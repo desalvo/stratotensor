@@ -87,7 +87,9 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          test -s HANDOFF.md
+          test -s docs/HANDOFF.md
+          test -s docs/ROADMAP.md
+          test -s docs/SECURITY.md
           mkdir -p handoff-dist
           git archive --format=zip --prefix=stratotensor/ HEAD > handoff-dist/stratotensor-source.zip
           git rev-parse HEAD > handoff-dist/COMMIT
