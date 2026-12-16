@@ -113,4 +113,31 @@ $("save-cluster").addEventListener("click",()=>{state.deployment.mode=$("cluster
 $("quick-chat").addEventListener("click",()=>{$("prompt").value=$("quick-prompt").value;show("chat");$("prompt").focus();});
 document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click",()=>{show("models");$("source").value=b.dataset.source;request++;sourceNote();}));
 document.querySelectorAll("[data-training]").forEach(b=>b.addEventListener("click",()=>{show("training");const method=$("method");if([...method.options].some(o=>o.value===b.dataset.training)){method.value=b.dataset.training;method.dispatchEvent(new Event("change"));}}));
+async function refreshDevices(){
+  const output=$("device-list");output.replaceChildren();
+  $("device-status").textContent="Checking local control service…";
+  try{
+    const options={signal:AbortSignal.timeout(5000),redirect:"error",cache:"no-store"};
+    const status=await fetch("/api/v1/status",options);
+    if(!status.ok)throw Error("Control service unavailable");
+    const s=await status.json();
+    if(s.schema!==1||s.mode!=="standalone-preview"||s.readOnly!==true)throw Error("Unknown control protocol");
+    $("dash-service").textContent="Standalone";
+    $("dash-service-detail").textContent="Read-only service online; no cluster";
+    const response=await fetch("/api/v1/devices",{...options,signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw Error("Inventory unavailable");
+    const data=await response.json();
+    if(!data.available||!Array.isArray(data.devices)||data.devices.length>256)throw Error("Inventory unavailable");
+    $("device-status").textContent=data.devices.length+" detected devices; readiness is backend-specific.";
+    for(const device of data.devices){
+      const row=el("div",undefined,"entry"),info=el("div");
+      info.append(el("strong",String(device.id)),el("small",String(device.name)));
+      row.append(info,el("span",device.state==="ready"?"Reference ready":"Detected only","muted"));output.append(row);
+    }
+  }catch{
+    $("device-status").textContent="Inventory unavailable. Static GUI or native control service not connected.";
+  }
+}
+$("refresh-devices").addEventListener("click",refreshDevices);
 settings();sourceNote();render();quantEstimate();taskChanged();renderWorkflows();renderDeployment();show("overview");
+refreshDevices();
