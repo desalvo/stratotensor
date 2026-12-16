@@ -32,6 +32,20 @@ cmake --build "$work/strato-build" --target strato-decode --parallel 2
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 > "$work/reference.bin"
 "$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-reference-tokens.json"
 rm "$work/reference.bin"
+cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 --packed > "$work/reference.bin"
+"$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-packed-tokens.json"
+rm "$work/reference.bin"
+python3 - "$root/benchmark-results" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+a = json.loads((p / "strato-reference-tokens.json").read_text())
+b = json.loads((p / "strato-packed-tokens.json").read_text())
+report = {"classification": "internal-reference-parity", "equal_tokens": a["tokens"] == b["tokens"], "fp32": a, "packed": b}
+(p / "strato-packed-parity.json").write_text(json.dumps(report, indent=2))
+assert report["equal_tokens"], report
+assert b["weight_payload_bytes"] < a["weight_payload_bytes"], report
+PY
 printf %s "The capital of Italy is" | python3 "$root/tools/reference_text.py" "$work/model.gguf" --rust-bin "$root/rust/strato-model/target/release" --decoder "$work/strato-build/strato-decode" --context 64 --new-tokens 8 > "$root/benchmark-results/strato-reference-text.json"
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 600 \
   "https://github.com/ollama/ollama/releases/download/$ollama_version/ollama-linux-amd64.tar.zst" -o "$work/ollama.tar.zst"
