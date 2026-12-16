@@ -5,7 +5,7 @@ use crate::{Directory,TokenizerValue,invalid};
 pub struct ByteBpe {
     vocab:Vec<String>, ids:HashMap<String,u32>, merges:HashMap<(u32,u32),(usize,u32)>,
     bytes:[char;256], inverse:HashMap<char,u8>, special:HashSet<u32>,
-    pub bos:Option<u32>,pub eos:Option<u32>,pub add_bos:bool,
+    pub bos:Option<u32>,pub eos:Option<u32>,pub add_bos:bool, split_digits:bool,
 }
 fn strings<'a>(d:&'a Directory,key:&str)->io::Result<&'a [String]>{
     match d.tokenizer.get(key){Some(TokenizerValue::Strings(x))=>Ok(x),_=>Err(invalid("missing tokenizer array"))}
@@ -26,6 +26,7 @@ impl ByteBpe{
         if text(d,"tokenizer.ggml.model")?!="gpt2"||!matches!(text(d,"tokenizer.ggml.pre")?,"gpt-2"|"smollm"){
             return Err(invalid("unsupported tokenizer/pretokenizer"));
         }
+        let split_digits=text(d,"tokenizer.ggml.pre")?=="smollm";
         let vocab=strings(d,"tokenizer.ggml.tokens")?.to_vec();
         let types=match d.tokenizer.get("tokenizer.ggml.token_type"){
             Some(TokenizerValue::Integers(x)) if x.len()==vocab.len()=>x,
@@ -50,7 +51,7 @@ impl ByteBpe{
         let add_bos=matches!(d.tokenizer.get("tokenizer.ggml.add_bos_token"),Some(TokenizerValue::Bool(true)));
         if add_bos&&bos.is_none(){return Err(invalid("missing BOS"));}
         if matches!(d.tokenizer.get("tokenizer.ggml.add_eos_token"),Some(TokenizerValue::Bool(true))){return Err(invalid("automatic EOS unsupported"));}
-        Ok(Self{vocab,ids,merges,bytes,inverse,special,bos,eos,add_bos})
+        Ok(Self{vocab,ids,merges,bytes,inverse,special,bos,eos,add_bos,split_digits})
     }
     // Restricted ASCII GPT-2 pretokenization: letters, digits, punctuation, spaces,
     // contractions; reject non-ASCII and non-space whitespace rather than silently
@@ -63,10 +64,11 @@ impl ByteBpe{
         while i<b.len(){
             let start=i;
             let contraction=["'s","'t","'re","'ve","'m","'ll","'d"].iter().find(|s|text[i..].starts_with(**s));
-            if let Some(s)=contraction{i+=s.len();}
+            if self.split_digits&&b[i].is_ascii_digit(){i+=1;}
+            else if let Some(s)=contraction{i+=s.len();}
             else if b[i]==b' '{
                 while i<b.len()&&b[i]==b' '{i+=1;}
-                if i<b.len(){if i-start>1{i-=1;}else{let c=category(b[i]);while i<b.len()&&category(b[i])==c{i+=1;}}}
+                if i<b.len()&&!(self.split_digits&&b[i].is_ascii_digit()){if i-start>1{i-=1;}else{let c=category(b[i]);while i<b.len()&&category(b[i])==c{i+=1;}}}
             }else{
                 let c=category(b[i]);i+=1;while i<b.len()&&category(b[i])==c{i+=1;}
             }
@@ -115,6 +117,8 @@ mod tests{
         let t=ByteBpe::from_directory(&d).unwrap();
         assert_eq!(t.encode("hello").unwrap(),vec![257,108,111]);
         for s in ["hello world","It's  42!","  test ","a123!"]{assert_eq!(t.decode(&t.encode(s).unwrap()).unwrap(),s.as_bytes());}
+        let mut t=t;t.split_digits=true;
+        assert_eq!(t.encode("12 34").unwrap(),vec![49,50,32,51,52]);
         assert!(t.encode("caffè").is_err());assert!(t.decode(&[9999]).is_err());
     }
 }
