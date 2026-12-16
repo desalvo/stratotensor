@@ -8,8 +8,9 @@ No RC tag is permitted until the required functionality and evidence exist. The 
 - RAG ingestion of PDF/text/Office/OpenDocument and approved web URLs, retrieval, model generation, provenance/citations, access control, cache correctness and quality evaluation.
 - Multimodal image/audio/video generation and analysis (including image-conditioned workflows), capability-based routing and hardware tests; unsupported combinations must fail explicitly.
 - Real downloadable media and PDF/DOCX/PPTX/XLSX/ODF/common text artifacts, with editable structure, safe rendering and file-format validation.
-- MCP client and server interoperability (stdio and Streamable HTTP), scoped tools, consent, authentication, injection/egress protections, agent budgets and audit; see docs/multimodal-studio.md.
-- LoRA/QLoRA training with loss/evaluation, restart and checkpoint verification.
+- MCP client and server interoperability (stdio and authenticated remote Streamable HTTP), scoped tools, consent, authentication, injection/egress protections, agent budgets and audit; see docs/multimodal-studio.md.
+- LoRA/QLoRA, continued pretraining and foundation training from random initialization with tokenizer/dataset configuration, loss/evaluation, reproducible checkpoints and restart; real tiny Transformer training in CI and hardware/distributed qualification.
+- Headless server fully manageable by CLI without GUI; independently installable/disableable/removable/updateable optional plugins, ABI/dependency resolution and isolation, GUI package optional; signed core/plugin stable and early-release feeds, rollback and health checks, update security verification.
 - Secure API, auth, resource limits, audit and isolation; mobile and desktop targets verified according to the agreed support matrix.
 - Studio desktop/mobile: responsive accessible menus, original licensed artwork and photography, live chat, real job submission/cancellation and metrics, authenticated model administration, multi-source browsing and verified resumable installation. Separate preview drafts from actual runtime state; browser and native-device E2E evidence required.
 - Signed native packages and OCI; least-privilege bare metal/LXC/container tests.
