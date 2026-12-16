@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Repository signing preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['packaging/**','apps/control/**','.github/workflows/repository-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: repository-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev createrepo-c apt-utils gnupg
+      - name: Build unsigned preview packages
+        run: |
+          bash packaging/build-preview.sh DEB
+          bash packaging/build-preview.sh RPM
+      - name: Test disposable signing key and repository metadata
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          chmod 700 "$GNUPGHOME"
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'StratoTensor CI ONLY <ci@example.invalid>' rsa2048 sign 1d
+          export STRATO_REPO_GPG_FINGERPRINT="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10;exit}')"
+          bash packaging/repositories/stage.sh packages repository-test
+          gpg --verify repository-test/early-release/apt/dists/early-release/InRelease
+          gpg --verify repository-test/early-release/apt/dists/early-release/Release.gpg repository-test/early-release/apt/dists/early-release/Release
+          gpg --verify repository-test/early-release/dnf/repodata/repomd.xml.asc repository-test/early-release/dnf/repodata/repomd.xml
+          rpm --dbpath "$RUNNER_TEMP/rpm-test-db" --import repository-test/stratotensor-repo.asc
+          for f in repository-test/early-release/dnf/*.rpm; do
+            rpm --dbpath "$RUNNER_TEMP/rpm-test-db" --checksig "$f"
+          done
+          # Never publish packages signed with this ephemeral test key.
+          rm -rf repository-test
