@@ -29,7 +29,7 @@ Inspect a locally acquired, immutable GGUF file:
 ```sh
 cargo run --release --manifest-path rust/strato-model/Cargo.toml --locked --offline -- model.gguf --validate-weights
 ```
-Verify model provenance, digest, license and resource limits first. The scalar scanner checks supported decoded weights, not architecture compatibility or task quality. A restricted Llama export-to-decoder bridge is under CI qualification; it accepts token IDs, not text, and expands weights to FP32. See [decoder](../../decoder.md).
+Verify model provenance, digest, license and resource limits first. The scalar scanner checks supported decoded weights, not architecture compatibility or task quality. A restricted Llama export-to-decoder bridge is under CI qualification; it accepts token IDs, with a restricted text client (section 9); FP32 and packed matrix storage are experimental. See [decoder](../../decoder.md).
 
 ## 5. Plugins and updates
 Stable is the intended default; early-release is opt-in. The experimental CLI checks, installs and invokes small trusted signed worker bundles with an administrator-pinned Ed25519 key. See [plugin lifecycle](../../plugins-and-updates.md). Process isolation is not a sandbox. Never run workers as root or install unreviewed code. No official signing roots or automatic application update feed yet.
@@ -53,3 +53,7 @@ The restricted GPT-2/SmolLM byte-level BPE tokenizer and offline text reference 
 
 ## 10. Packed reference mode
 Add `--packed` to the experimental text reference command to retain supported GGML matrix payloads. Normalization vectors, activations and KV cache remain FP32. The reported weight and KV payload counts exclude allocator overhead, temporary files and activations. This scalar mode is under qualification; it is not a GPU backend or a speed guarantee. See [decoder procedure](../../decoder.md).
+
+The full hosted run on 2026-12-16 exported the pinned 135M model to 538,060,032 bytes of FP32 weight payload and 103,668,480 bytes of packed weight payload (approximately 80.7% smaller). This is not a measurement of process RAM or performance. The run did not complete text generation: the tokenizer rejected a sparse vocabulary; the correction awaits comparative CI.
+
+The internal token-ID parity report contained identical output IDs in both modes. The one-off load-and-generation wall times were 1.008 s (FP32) and 3.506 s (packed), not isolated decode throughput. The packed reference is currently slower in this observation.

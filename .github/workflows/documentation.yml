@@ -3,7 +3,7 @@ name: Documentation preview
 on:
   push:
     branches: [main]
-    paths: ['apps/web/**','apps/shared/**','docs/**','tools/capture-studio.sh','.github/workflows/documentation.yml']
+    paths: ['apps/web/**','apps/shared/**','docs/**','tools/capture-studio.sh','tools/render-manuals.py','.github/workflows/documentation.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,13 @@ jobs:
           cp -R docs/manuals documentation-preview/manuals
           test -s documentation-preview/manuals/en/user-guide.md
           test -s documentation-preview/manuals/it/user-guide.md
+      - name: Render bilingual PDF and HTML
+        run: |
+          python3 -m venv "$RUNNER_TEMP/strato-docs-venv"
+          "$RUNNER_TEMP/strato-docs-venv/bin/python" -m pip install reportlab==4.4.10
+          "$RUNNER_TEMP/strato-docs-venv/bin/python" tools/render-manuals.py documentation-preview/screenshots documentation-preview/publications
+          test "$(find documentation-preview/publications -name '*.pdf' | wc -l)" -eq 6
+          test "$(find documentation-preview/publications -name '*.html' | wc -l)" -eq 6
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: documentation-preview-${{ github.sha }}

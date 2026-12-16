@@ -32,4 +32,6 @@ Cluster, Plugins and Updates currently store local planning preferences. They do
 ## 9. Privacy and troubleshooting
 Browser preferences and draft metadata are stored locally without encryption; clear them using Settings. Search requests to Hugging Face are user-initiated network requests. If inventory is unavailable, verify the control service and loopback port. If model search fails, check network access and browser restrictions. Report the exact commit, OS and error without including keys or private data.
 
-Screenshots: capture the real running GUI after browser qualification (overview, model source selector, chat, knowledge, training, optimization, agents, artifacts, hardware, cluster and plugins); do not substitute the approved design concept for current UI evidence.
+
+## 10. Reading the dashboard screenshots
+The illustrated edition shows the running static Studio at 1440 × 1000 and 540 × 1100 pixels. The narrow view uses the menu button to reveal navigation. Offline indicators and zero draft counts are the actual empty-session state; they are not benchmark results.

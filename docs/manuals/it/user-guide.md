@@ -32,4 +32,6 @@ Cluster, Plugins e Updates salvano al momento preferenze locali, senza unire nod
 ## 9. Privacy e risoluzione dei problemi
 Preferenze e metadati delle bozze sono salvati localmente nel browser senza cifratura; rimuoverli da Settings. Le ricerche Hugging Face comportano richieste di rete avviate dall'utente. Se l'inventario manca, verificare servizio e porta locale. Se la ricerca modelli fallisce, verificare rete e limitazioni del browser. Segnalare commit, sistema operativo ed errore senza includere chiavi o dati privati.
 
-Screenshot da acquisire sulla GUI reale dopo la qualifica browser: overview, selettore sorgenti, chat, knowledge, training, optimization, agenti, artifacts, hardware, cluster e plugin. Il concept approvato non sostituisce le schermate del software effettivo.
+
+## 10. Leggere le schermate della dashboard
+L’edizione illustrata mostra Studio statico in esecuzione a 1440 × 1000 e 540 × 1100 pixel. Nella vista stretta il pulsante del menu mostra la navigazione. Gli indicatori offline e i contatori delle bozze a zero rappresentano lo stato reale della sessione vuota, non misure di benchmark.

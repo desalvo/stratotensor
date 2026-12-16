@@ -29,10 +29,10 @@ int main(){
         check(b.matvec(std::vector<float>(32,1))[0]==-32);
         std::vector<std::uint8_t> qk(144,0);
         qk[1]=60;qk[3]=60;
-        std::fill(qk.begin()+4,qk.begin()+8,0x42);
-        std::fill(qk.begin()+8,qk.begin()+12,0x81);
-        std::fill(qk.begin()+12,qk.begin()+16,0x43);
-        std::fill(qk.begin()+16,qk.end(),0x21);
+        std::fill(qk.begin()+4,qk.begin()+8,std::uint8_t{0x42});
+        std::fill(qk.begin()+8,qk.begin()+12,std::uint8_t{0x81});
+        std::fill(qk.begin()+12,qk.begin()+16,std::uint8_t{0x43});
+        std::fill(qk.begin()+16,qk.end(),std::uint8_t{0x21});
         strato::PackedMatrix k(1,256,12,qk);
         const auto kr=k.row(0);
         check(kr[0]==1&&kr[32]==3&&kr[128]==-17&&kr[160]==2);
@@ -43,8 +43,8 @@ int main(){
         const auto k5r=k5.row(0);
         check(k5r[0]==33&&k5r[32]==3&&k5r[224]==306);
         std::vector<std::uint8_t> q6(210,0);
-        std::fill(q6.begin(),q6.begin()+128,0x21);
-        std::fill(q6.begin()+128,q6.begin()+192,0xe4);
+        std::fill(q6.begin(),q6.begin()+128,std::uint8_t{0x21});
+        std::fill(q6.begin()+128,q6.begin()+192,std::uint8_t{0xe4});
         for(std::size_t i=0;i<16;++i)q6[192+i]=static_cast<std::uint8_t>(static_cast<int>(i)-8);
         q6[209]=60;
         strato::PackedMatrix z(1,256,14,q6);

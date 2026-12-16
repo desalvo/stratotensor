@@ -29,7 +29,7 @@ Ispezionare un GGUF locale immutabile:
 ```sh
 cargo run --release --manifest-path rust/strato-model/Cargo.toml --locked --offline -- model.gguf --validate-weights
 ```
-Verificare prima provenienza, digest, licenza e limiti di risorse. La scansione scalare controlla i pesi supportati, non la compatibilità architetturale o la qualità. Il collegamento ristretto tra esportatore Llama e decoder è in qualifica CI: accetta token ID, non testo, ed espande i pesi in FP32. Consultare [decoder](../../decoder.md).
+Verificare prima provenienza, digest, licenza e limiti di risorse. La scansione scalare controlla i pesi supportati, non la compatibilità architetturale o la qualità. Il collegamento ristretto tra esportatore Llama e decoder è in qualifica CI: accetta ID dei token, con un client testuale limitato (sezione 9); i formati FP32 e packed sono sperimentali. Consultare [decoder](../../decoder.md).
 
 ## 5. Plugin e aggiornamenti
 Stable sarà il canale predefinito; early-release sarà opzionale. La CLI sperimentale verifica, installa ed esegue piccoli worker fidati con firma Ed25519 e chiave fissata dall'amministratore. Consultare [ciclo di vita plugin](../../plugins-and-updates.md). La separazione dei processi non equivale a sandboxing. Non eseguire worker come root né installare codice non verificato. Chiavi ufficiali e aggiornamento automatico del core non sono ancora disponibili.
@@ -53,3 +53,7 @@ Il tokenizer BPE a byte per le varianti GPT-2/SmolLM e il comando testuale offli
 
 ## 10. Modalità di riferimento compatta
 Aggiungere `--packed` al comando testuale sperimentale per conservare i payload matriciali GGML supportati. Vettori di normalizzazione, attivazioni e cache KV rimangono FP32. I byte dei pesi e della cache riportati non includono overhead dell'allocatore, file temporanei e attivazioni. La modalità scalare è in qualifica; non è un backend GPU e non garantisce maggiore velocità. Consultare [procedura del decoder](../../decoder.md).
+
+La CI hosted del 16 dicembre 2026 ha esportato il modello 135M vincolato a revisione in 538.060.032 byte di payload dei pesi FP32 e 103.668.480 byte di payload packed (circa 80,7% in meno). Non sono misure di RAM del processo o prestazioni. La generazione testuale non è stata completata: il tokenizer rifiutava un vocabolario sparso; la correzione attende la CI comparativa.
+
+Il rapporto interno di parità token-ID contiene gli stessi ID di output in entrambe le modalità. I tempi singoli di caricamento e generazione sono 1,008 s (FP32) e 3,506 s (packed), non throughput isolato di decodifica. In questa osservazione il riferimento packed è più lento.

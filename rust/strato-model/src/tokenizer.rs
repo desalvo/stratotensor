@@ -3,7 +3,7 @@
 use std::{collections::{HashMap,HashSet},io};
 use crate::{Directory,TokenizerValue,invalid};
 pub struct ByteBpe {
-    vocab:Vec<String>, ids:HashMap<String,u32>, merges:HashMap<(u32,u32),(usize,u32)>,
+    vocab:Vec<String>, ids:HashMap<String,u32>, merges:HashMap<String,HashMap<String,usize>>,
     bytes:[char;256], inverse:HashMap<char,u8>, special:HashSet<u32>,
     pub bos:Option<u32>,pub eos:Option<u32>,pub add_bos:bool, split_digits:bool,
 }
@@ -37,14 +37,19 @@ impl ByteBpe{
             if s.is_empty()||ids.insert(s.clone(),i as u32).is_some(){return Err(invalid("duplicate or empty token"));}
             if types[i]!=1{special.insert(i as u32);}
         }
-        let bytes=alphabet();let inverse=bytes.iter().enumerate().map(|(i,&c)|(c,i as u8)).collect();
-        for c in bytes{let id=ids.get(&c.to_string()).ok_or_else(||invalid("missing byte token"))?;if special.contains(id){return Err(invalid("special byte token"));}}
-        let mut merges=HashMap::new();
+        let bytes=alphabet();let inverse:HashMap<char,u8>=bytes.iter().enumerate().map(|(i,&c)|(c,i as u8)).collect();
+        // Sparse BPE vocabularies need not contain every byte-alphabet symbol.
+        // Resolve final pieces at encode time; never silently drop missing input.
+        let mut merges:HashMap<String,HashMap<String,usize>>=HashMap::new();
         for (rank,m) in strings(d,"tokenizer.ggml.merges")?.iter().enumerate(){
             let (a,b)=m.split_once(' ').ok_or_else(||invalid("invalid BPE merge"))?;
-            if a.is_empty()||b.is_empty()||b.contains(' '){return Err(invalid("invalid BPE merge"));}
-            let (x,y,z)=(*ids.get(a).ok_or_else(||invalid("unknown merge token"))?,*ids.get(b).ok_or_else(||invalid("unknown merge token"))?,*ids.get(&format!("{a}{b}")).ok_or_else(||invalid("missing merged token"))?);
-            if special.contains(&x)||special.contains(&y)||special.contains(&z)||merges.insert((x,y),(rank,z)).is_some(){return Err(invalid("invalid merge rule"));}
+            if a.is_empty()||b.is_empty()||a.len()+b.len()>4096||
+                !a.chars().chain(b.chars()).all(|c|inverse.contains_key(&c)){
+                return Err(invalid("invalid BPE merge symbols"));
+            }
+            if merges.entry(a.to_owned()).or_default().insert(b.to_owned(),rank).is_some(){
+                return Err(invalid("duplicate BPE merge rule"));
+            }
         }
         let id=|k:&str|->io::Result<Option<u32>>{match d.tokenizer.get(k){None=>Ok(None),Some(TokenizerValue::U32(v)) if (*v as usize)<vocab.len()=>Ok(Some(*v)),_=>Err(invalid("invalid special token ID"))}};
         let bos=id("tokenizer.ggml.bos_token_id")?;let eos=id("tokenizer.ggml.eos_token_id")?;
@@ -73,13 +78,26 @@ impl ByteBpe{
                 let c=category(b[i]);i+=1;while i<b.len()&&category(b[i])==c{i+=1;}
             }
             if i-start>1024{return Err(invalid("pretoken length limit"));}
-            let mut ids:Vec<u32>=b[start..i].iter().map(|&x|self.ids[&self.bytes[x as usize].to_string()]).collect();
-            while let Some((_,pair))=ids.windows(2).filter_map(|w|self.merges.get(&(w[0],w[1])).map(|(r,_)|(*r,(w[0],w[1])))).min(){
-                let z=self.merges[&pair].1;let mut next=Vec::with_capacity(ids.len());let mut j=0;
-                while j<ids.len(){if j+1<ids.len()&&(ids[j],ids[j+1])==pair{next.push(z);j+=2;}else{next.push(ids[j]);j+=1;}}
-                ids=next;
+            // Merge alphabet symbols, not token IDs: some merge intermediates
+            // are absent from the model's final vocabulary.
+            let mut pieces:Vec<String>=b[start..i].iter().map(|&x|self.bytes[x as usize].to_string()).collect();
+            while let Some((_,j))=pieces.windows(2).enumerate().filter_map(|(j,w)|
+                self.merges.get(&w[0]).and_then(|next|next.get(&w[1])).map(|&rank|(rank,j))).min(){
+                let right=pieces.remove(j+1);pieces[j].push_str(&right);
             }
-            out.extend(ids);
+            for piece in pieces{
+                if let Some(&id)=self.ids.get(&piece).filter(|id|!self.special.contains(*id)){
+                    out.push(id);
+                }else{
+                    // Lossless fallback for absent merged pieces. Refuse an
+                    // unrepresentable byte instead of emitting a wrong ID.
+                    for c in piece.chars(){
+                        let id=self.ids.get(&c.to_string()).filter(|id|!self.special.contains(*id))
+                            .ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("unrepresentable prompt byte 0x{:02x}",self.inverse[&c])))?;
+                        out.push(*id);
+                    }
+                }
+            }
         }
         Ok(out)
     }
@@ -120,6 +138,20 @@ mod tests{
         assert_eq!(t.encode("12").unwrap(),vec![258]);
         let mut t=t;t.split_digits=true;
         assert_eq!(t.encode("12 34").unwrap(),vec![49,50,32,51,52]);
+        // A sparse vocabulary can still encode all used printable bytes,
+        // including a merge through an intermediate absent from the vocabulary.
+        let mut sparse=d;
+        if let Some(TokenizerValue::Strings(v))=sparse.tokenizer.get_mut("tokenizer.ggml.tokens"){
+            v[0]="<unused-byte>".into();
+            v[256]="<unused-intermediate>".into();
+            v[63]="<missing-question>".into();
+        }
+        if let Some(TokenizerValue::Integers(v))=sparse.tokenizer.get_mut("tokenizer.ggml.token_type"){
+            v[0]=3;v[256]=3;v[63]=3;
+        }
+        let sparse=ByteBpe::from_directory(&sparse).unwrap();
+        assert_eq!(sparse.encode("hello").unwrap(),vec![257,108,111]);
+        assert!(sparse.encode("?").is_err());
         assert!(t.encode("caffè").is_err());assert!(t.decode(&[9999]).is_err());
     }
 }

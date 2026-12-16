@@ -16,4 +16,4 @@ Optional plugins and separate GUI deployment. Independently signed update channe
 
 ## Follow development
 https://github.com/desalvo/stratotensor
-This is a pre-RC product brochure draft. Planned capabilities are not production features. Final photographic layout, screenshots and measurements will be based on qualified releases.
+This is a pre-RC product brochure draft. Planned capabilities are not production features. The illustrated development edition includes an actual offline Studio capture. Production performance measurements will follow qualification.

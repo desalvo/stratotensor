@@ -16,4 +16,4 @@ Plugin opzionali e GUI installabile separatamente. Canali di aggiornamento firma
 
 ## Segui lo sviluppo
 https://github.com/desalvo/stratotensor
-Bozza di brochure pre-RC: le capacità previste non sono funzionalità di produzione. La veste fotografica definitiva, gli screenshot e le misure saranno basati sulle versioni qualificate.
+Bozza di brochure pre-RC: le capacità previste non sono funzionalità di produzione. L’edizione di sviluppo illustrata include una schermata reale di Studio offline. Le misure prestazionali di produzione seguiranno la qualifica.
