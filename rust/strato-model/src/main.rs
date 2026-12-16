@@ -19,7 +19,7 @@ fn main()->ExitCode {
         if validate {
             for i in 0..d.tensors.len(){
                 let weights=strato_model::decode::read_decoded(&mut reader,&d,i,512*1024*1024)
-                    .map_err(|e|std::io::Error::new(e.kind(),format!("tensor index {i}: {e}")))?;
+                    .map_err(|e|std::io::Error::new(e.kind(),format!("tensor index {i} name={} GGML type={}: {e}",d.tensors[i].name,d.tensors[i].ggml_type)))?;
                 elements=elements.checked_add(weights.len() as u64)
                     .ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"element count overflow"))?;
             }
