@@ -5,11 +5,16 @@ use strato_model::tokenizer::ByteBpe;
 fn bad(s:&'static str)->io::Error{io::Error::new(io::ErrorKind::InvalidInput,s)}
 fn run()->io::Result<()>{
     let args:Vec<_>=env::args_os().skip(1).collect();
-    if args.len()!=2{return Err(bad("Usage: strato-tokenize FILE.gguf encode|decode (input via stdin)"));}
+    if args.len()!=2{return Err(bad("Usage: strato-tokenize FILE.gguf encode|decode|info (text or IDs via stdin)"));}
     let f=File::open(&args[0])?;
     if !f.metadata()?.is_file(){return Err(bad("not a regular model file"));}
     let d=strato_model::inspect(BufReader::new(f))?;
     let t=ByteBpe::from_directory(&d)?;
+    if args[1]=="info" {
+        let eos=t.eos.map(|x|x.to_string()).unwrap_or_else(||"null".into());
+        println!("{{\"eos\":{eos},\"add_bos\":{}}}",t.add_bos);
+        return Ok(());
+    }
     let mut input=String::new();
     io::stdin().take(262145).read_to_string(&mut input)?;
     if input.len()>262144{return Err(bad("input exceeds limit"));}
