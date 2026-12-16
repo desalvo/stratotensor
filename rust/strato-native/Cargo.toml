@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: EUPL-1.2
+[package]
+name = "strato-native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "EUPL-1.2"
+publish = false
+build = "build.rs"
+[lib]
+path = "src/lib.rs"
