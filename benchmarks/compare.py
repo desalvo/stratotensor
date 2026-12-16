@@ -189,7 +189,7 @@ def compare(config, prompts, repetitions, max_tokens, timeout):
                 generate(engine, prompt, max_tokens, timeout)
                 samples = [generate(engine, prompt, max_tokens, timeout) for _ in range(repetitions)]
             except Exception as exc:
-                raise RuntimeError(f"{engine[\x27name\x27]} prompt {index}: {exc}") from exc
+                raise RuntimeError(f"{engine['name']} prompt {index}: {exc}") from exc
             results.append({"engine": engine["name"], "prompt_index": index,
                 "prompt_sha256": digest(prompt), "samples": samples,
                 "visible_output_samples": sum(s["visible_output"] for s in samples),
