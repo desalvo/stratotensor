@@ -33,7 +33,7 @@ std::size_t parse(std::string_view s){
 }
 int main(int argc,char** argv){
     try{
-        if(argc<4){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS PROMPT_TOKEN ...\n";return 2;}
+        if(argc<4){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS [--eos=ID] PROMPT_TOKEN ...\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48)throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -46,7 +46,15 @@ int main(int argc,char** argv){
             !s.ff||s.ff>131072||!s.layers||s.layers>256||!s.context||s.context>32768)throw std::invalid_argument("invalid reference shape");
         const auto n=parse(argv[2]);
         std::vector<std::size_t> prompt;
-        for(int i=3;i<argc;++i)prompt.push_back(parse(argv[i]));
+        std::size_t eos=std::numeric_limits<std::size_t>::max();
+        int first=3;
+        const std::string_view option(argv[first]);
+        if(option.starts_with("--eos=")){
+            eos=parse(option.substr(6));++first;
+            if(eos>=s.vocab)throw std::invalid_argument("EOS outside vocabulary");
+        }
+        for(int i=first;i<argc;++i)prompt.push_back(parse(argv[i]));
+        if(prompt.empty())throw std::invalid_argument("empty prompt");
         if(prompt.size()>s.context||n>s.context-prompt.size())throw std::length_error("context exhausted");
         const auto kv=s.kv_heads*(s.hidden/s.heads);
         const auto cache=strato::checked_product(strato::checked_product(strato::checked_product(s.context,kv),s.layers),2*sizeof(float));
@@ -64,7 +72,7 @@ int main(int argc,char** argv){
         }
         if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
         strato::ReferenceDecoder decoder(s,std::move(w),budget);
-        const auto result=decoder.generate(prompt,n);
+        const auto result=decoder.generate(prompt,n,eos);
         std::cout<<"{\"backend\":\"cpu-fp32-reference\",\"tokens\":[";
         for(std::size_t i=0;i<result.size();++i){if(i)std::cout<<',';std::cout<<result[i];}
         std::cout<<"]}\n";
