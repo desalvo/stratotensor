@@ -21,7 +21,7 @@ async function main(){
     await mkdir(lock,{mode:0o700});locked=true;
     let installed=null;
     try{installed=await load(path);}catch(e){if(e.code!=="ENOENT")throw e;}
-    if(installed){verifyBundle(installed,pem,{id,channel,previous:0});}
+    if(installed){const old=JSON.parse(installed.manifest);verifyBundle(installed,pem,{id,channel,previous:0,now:Math.min(Date.now(),old.expires-1)});}
     if(sub==="run"){
       if(!installed)throw Error("Plugin not installed");
       console.log(JSON.stringify(invokePlugin(installed,pem,{id,channel},source,JSON.parse(args[6]||"null"))));return;
