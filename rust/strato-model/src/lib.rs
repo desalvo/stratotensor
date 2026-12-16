@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 #![forbid(unsafe_code)]
 //! Bounded GGUF v3 little-endian directory and supported tensor span validation.
+pub mod decode;
 use std::{collections::BTreeSet, io::{self, Read, Seek, SeekFrom}};
 const MAX_DIRECTORY: u64 = 128 * 1024 * 1024;
 const MAX_STRING: u64 = 1024 * 1024;
