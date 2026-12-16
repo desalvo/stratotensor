@@ -15,3 +15,13 @@ cargo run --release --manifest-path rust/strato-model/Cargo.toml --locked --offl
 ./build/strato-decode reference.bin 4 1 2 3
 ```
 The caller must validate model provenance and delete partial output if export fails. The decoder takes explicit token IDs and emits JSON token IDs; it does not tokenize or render natural language, apply chat templates or automatically stop at model-specific EOS. CI now runs a synthetic GGUF end-to-end bridge test and attempts token generation with the pinned SmolLM2 fixture in full hosted comparison CI. Until these runs pass, real-model support remains unqualified. The generated token IDs are a smoke test, not a parity or speedup benchmark. Next: verify real-model compatibility and independent logits/token parity, tokenizer and chat templates, memory-mapped direct quantized kernels, physical GPU execution.
+
+## Text reference and tokenizer qualification
+The dependency-free Rust ByteBpe reference reads bounded GGUF tokenizer tables and explicit special-token metadata for GPT-2 and SmolLM pretokenizer variants. It implements the byte alphabet, ranked pair merges, distinct SmolLM single-digit splitting and decoding; printable ASCII prompts only (spaces supported, no Unicode or other whitespace yet). No special-token parsing or chat templates. It rejects unsupported variants, malformed tables and input rather than silently falling back. The decoder CLI accepts an optional --eos=ID; reference_text.py reads the declared EOS, applies the tokenizer BOS policy and returns generated token IDs and decoded UTF-8 text. Truncated UTF-8 sequences are represented by replacement characters. Only the single declared EOS is handled, not every model-specific stop token. The reference expands weights to FP32 and reloads for each invocation; not production throughput.
+
+```sh
+cargo build --release --manifest-path rust/strato-model/Cargo.toml --locked --offline --bins
+cmake --build build --target strato-decode
+printf %s 'The capital of Italy is' | python3 tools/reference_text.py model.gguf --rust-bin rust/strato-model/target/release --decoder build/strato-decode --context 64 --new-tokens 8
+```
+The model must be a reviewed immutable local GGUF. Use only supported architecture/tokenizer combinations; the above is an experimental invocation, not proof of quality. The synthetic bridge now tests text round-trip and generation. Hosted full CI attempts actual SmolLM2 text generation and compares tokenizer IDs for six ASCII prompts with the pinned llama.cpp /tokenize endpoint. These tests are separate from logits/quality and performance qualification. No result is claimed until CI completes. Full Unicode pretokenization, chat templates, broader architecture support and direct packed execution are next steps.
