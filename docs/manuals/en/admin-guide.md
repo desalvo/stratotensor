@@ -50,3 +50,6 @@ Apply least privilege, restrict access to accelerator devices, review licenses a
 
 ## 9. Experimental text generation
 The restricted GPT-2/SmolLM byte-level BPE tokenizer and offline text reference command are under qualification. Follow the [decoder procedure](../../decoder.md) to build the binaries and pass a printable ASCII prompt via stdin. No GUI execution, Unicode prompt support or chat templates yet. The FP32 bridge is intentionally limited to small reviewed models; no performance claim.
+
+## 10. Packed reference mode
+Add `--packed` to the experimental text reference command to retain supported GGML matrix payloads. Normalization vectors, activations and KV cache remain FP32. The reported weight and KV payload counts exclude allocator overhead, temporary files and activations. This scalar mode is under qualification; it is not a GPU backend or a speed guarantee. See [decoder procedure](../../decoder.md).
