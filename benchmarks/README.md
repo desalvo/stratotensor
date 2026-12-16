@@ -1,0 +1,38 @@
+# Comparative benchmark protocol
+The CI workflow .github/workflows/performance.yml runs on main pushes and pull requests using hosted CPU runners. It executes protocol tests against loopback mock servers and the native StratoTensor kernel benchmark. Mock measurements are not competitor benchmarks.
+
+The manually dispatched physical job uses one pre-provisioned host for all engines. Do not attach a persistent or privileged production runner to this public repository. A main-only job condition is not a security boundary against a modified workflow in an untrusted PR. Use ephemeral, isolated runners with no secrets, no production network/storage access, and enforce trusted workflow/ref restrictions outside the workflow (or move physical execution to a restricted private controller repository). Require approval on the hardware-benchmark environment and do not register a runner until isolation is established. Use unprivileged services on loopback only.
+
+## Provisioning
+Install exact reviewed versions of Ollama, llama.cpp server and vLLM supported on the selected hardware. StratoTensor will join once it has a compatible completion server. Check dependencies and model licenses before downloading or redistributing. No external binaries or model weights are bundled or automatically installed in this workflow. Set each server to the same context, device policy, model revision, tokenizer, comparable quantization and sampling options. Record all launch options, backend, driver, runtime, thermal state, power and memory limits. Verify artifacts locally (SHA-256); for multi-file checkpoints use a documented canonical hash of the manifest. GGUF and safetensors can have different hashes and are not assumed numerically equivalent. Use a single host, avoid GPU/UMA contention from simultaneously resident competitor models, and establish separate lifecycle control before formal qualification. Set environment variable/repository variable STRATO_BENCH_CONFIG to the absolute path of the local manifest. Do not put credentials in the manifest or launch_config because the report publishes it.
+
+Manifest example (placeholder hashes must be replaced with actual verified hashes; duplicate the object for each available engine):
+```json
+{
+  "hardware": "AMD Ryzen AI Max+ 395; 128 GB; exact driver and power settings",
+  "cache_policy": "warm repeated prompt; record each server's cache settings",
+  "engines": [{
+    "name": "ollama",
+    "port": 11434,
+    "model": "local-reviewed-model",
+    "version": "exact installed version",
+    "model_revision": "exact upstream revision",
+    "weights_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "tokenizer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "quantization": "exact quantization",
+    "backend": "HIP",
+    "device": "gfx1151",
+    "launch_config": "exact options without secrets",
+    "license": "verified SPDX identifier",
+    "context": 4096
+  }]
+}
+```
+Names: ollama (native /api/generate, raw prompt), llama.cpp, vllm and stratotensor (OpenAI-compatible /v1/completions). Usual ports are 11434, 8080, 8000 and a distinct configured StratoTensor port. No implicit network access or remote endpoints. Run locally:
+```sh
+python3 -m unittest discover -s benchmarks -p 'test_*.py' -v
+python3 benchmarks/compare.py --config /absolute/path/config.json --prompts benchmarks/prompts.json --output benchmark-results/comparison.json
+```
+
+## Metrics and limitations
+Raw prompt, greedy sampling request, fixed output cap, warm-up, repeated serial samples, TTFT at first visible content, end-to-end latency, p50/p95, server-reported prompt/output token counts, approximate streaming decode rate and raw engine timings when supplied. Tokens may be buffered or include hidden tokens; client TTFT is not pure prefill. The stream estimate is not engine decode throughput. Prompt counts can differ due to caching or tokenization. Early stop, divergent output hashes and cache policy must be checked. All reports remain exploratory and ranking-ineligible: the harness does not attest server configuration, model equivalence or output quality. Missing engines are explicit. No fake baseline values. Five samples are preliminary. Before RC, add long-context, cold/warm cache, concurrency, RAG quality, training, energy/peak memory and lifecycle-controlled tests plus confidence intervals, equivalence and provenance gates. Real StratoTensor comparisons are blocked until complete model inference exists.
