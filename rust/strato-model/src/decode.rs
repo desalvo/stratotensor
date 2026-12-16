@@ -14,10 +14,10 @@ fn half(bytes:&[u8])->f32{
     }
 }
 /// Decode contiguous complete blocks. Caller must validate row geometry separately.
-/// Supported layouts: F32, F16, BF16, Q4_0, Q8_0, Q4_K and Q6_K.
+/// Supported layouts: F32, F16, BF16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q4_K, Q5_K and Q6_K.
 /// See pinned GGML format definitions in docs/decoder.md.
 pub fn decode_blocks(kind:u32,raw:&[u8],budget:u64)->io::Result<Vec<f32>>{
-    if !matches!(kind,0|1|2|8|12|14|30){return Err(invalid("unsupported numerical tensor type"));}
+    if !matches!(kind,0|1|2|3|6|7|8|12|13|14|30){return Err(invalid("unsupported numerical tensor type"));}
     let (width,bytes)=block_layout(kind).ok_or_else(||invalid("unknown layout"))?;
     if raw.is_empty()||raw.len()%(bytes as usize)!=0{return Err(invalid("incomplete block"));}
     let n=(raw.len() as u64/bytes).checked_mul(width).ok_or_else(||invalid("decoded size overflow"))?;
@@ -38,20 +38,36 @@ pub fn decode_blocks(kind:u32,raw:&[u8],budget:u64)->io::Result<Vec<f32>>{
                     out.push(d*f32::from(i16::from(code)-8));
                 }
             },
+            3|6|7=>{
+                let d=half(block);
+                let affine=kind!=6;
+                let minimum=if affine{half(&block[2..4])}else{0.0};
+                let start=if affine{4}else{2};
+                let (high,qstart)=if kind==3{(0u32,start)}else{
+                    (u32::from_le_bytes(block[start..start+4].try_into().map_err(|_|invalid("Q5 high bits"))?),start+4)
+                };
+                for i in 0..32{
+                    let p=block[qstart+i%16];
+                    let low=if i<16{p&15}else{p>>4};
+                    let code=i16::from(low)+if kind==3{0}else{((high>>i)&1) as i16*16};
+                    out.push(d*f32::from(code-if affine{0}else{16})+minimum);
+                }
+            },
             8=>{
                 let d=half(block);
                 out.extend(block[2..].iter().map(|&q|d*f32::from(q as i8)));
             },
-            12=>{
+            12|13=>{
                 let d=half(&block[..2]);let minimum=half(&block[2..4]);
-                let s=&block[4..16];let q=&block[16..];
+                let s=&block[4..16];let q=&block[if kind==13{48}else{16}..];
                 for i in 0..256{
                     let group=i/32;
                     let (scale,offset)=if group<4{(s[group]&63,s[group+4]&63)}
                         else{((s[group+4]&15)|((s[group-4]>>6)<<4),
                               (s[group+4]>>4)|((s[group]>>6)<<4))};
                     let packed=q[(group/2)*32+i%32];
-                    let code=if group%2==0{packed&15}else{packed>>4};
+                    let low=if group%2==0{packed&15}else{packed>>4};
+                    let code=low|if kind==13{((block[16+i%32]>>group)&1)<<4}else{0};
                     out.push(d*f32::from(scale)*f32::from(code)-minimum*f32::from(offset));
                 }
             },
@@ -101,6 +117,22 @@ mod tests{
         let mut b=[255;34];b[..2].copy_from_slice(&[0,60]);
         assert_eq!(decode_blocks(8,&b,128).unwrap(),vec![-1.0;32]);
         assert!(decode_blocks(2,&b[..17],128).is_err());
+    }
+    #[test]fn affine_and_five_bit_blocks(){
+        let mut a=[0x21u8;20];a[..4].copy_from_slice(&[0,60,0,192]);
+        let x=decode_blocks(3,&a,128).unwrap();
+        assert_eq!(&x[..16],&[-1.0;16]);assert_eq!(&x[16..],&[0.0;16]);
+        let mut b=[0x21u8;22];b[..6].copy_from_slice(&[0,60,255,255,0,0]);
+        let x=decode_blocks(6,&b,128).unwrap();
+        assert_eq!(&x[..16],&[1.0;16]);assert_eq!(&x[16..],&[-14.0;16]);
+        let mut c=[0x21u8;24];c[..8].copy_from_slice(&[0,60,0,192,255,255,0,0]);
+        let x=decode_blocks(7,&c,128).unwrap();
+        assert_eq!(&x[..16],&[15.0;16]);assert_eq!(&x[16..],&[0.0;16]);
+        let mut k=[0u8;176];k[..4].copy_from_slice(&[0,60,0,60]);
+        k[4..8].fill(0x42);k[8..12].fill(0x81);k[12..16].fill(0x43);
+        k[16..48].fill(0x81);k[48..].fill(0x21);
+        let x=decode_blocks(13,&k,1024).unwrap();
+        assert_eq!(x[0],33.0);assert_eq!(x[32],3.0);assert_eq!(x[224],306.0);
     }
     #[test]fn k_blocks(){
         let mut b=[0u8;144];
