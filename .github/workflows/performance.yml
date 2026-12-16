@@ -14,7 +14,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: performance-${{ github.workflow }}-${{ github.ref }}-${{ inputs.hardware || 'hosted' }}
+  # A documentation or ordinary push must not cancel an active full model comparison.
+  group: performance-${{ github.workflow }}-${{ github.ref }}-${{ inputs.hardware || 'hosted' }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]') && 'full' || 'quick' }}
   cancel-in-progress: true
 jobs:
   hosted:

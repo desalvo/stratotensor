@@ -58,4 +58,27 @@ The full hosted run on 2026-12-16 exported the pinned 135M model to 538,060,032 
 
 The internal token-ID parity report contained identical output IDs in both modes. The one-off load-and-generation wall times were 1.008 s (FP32) and 3.506 s (packed), not isolated decode throughput. The packed reference is currently slower in this observation.
 
-The new opt-in AVX2 candidate can be selected with `--packed --packed-kernel avx2` in the text wrapper on a supported x86 CPU. The default remains scalar; other formats fall back to scalar. New timing fields distinguish loading from prefill and generation. Hosted qualification of the optimized path is pending.
+## 11. Running the optimized CPU experiment
+
+The packed AVX2 kernel is an explicit candidate, not an automatic production backend. Build the decoder and check CPU/compiler availability before requesting it:
+
+```sh
+cmake --build build --target strato-decode strato-packed-bench
+./build/strato-decode --packed-kernels
+./build/strato-packed-bench
+```
+
+If the capability report contains avx2: true, run an offline text experiment with a reviewed, locally stored GGUF model:
+
+```sh
+printf %s 'The capital of Italy is' | python3 tools/reference_text.py \
+  model.gguf --rust-bin rust/strato-model/target/release \
+  --decoder build/strato-decode --context 64 --new-tokens 8 \
+  --packed --packed-kernel avx2
+```
+
+The scalar reference remains the default. Q4_0, Q8_0, Q4_K, Q5_K and Q6_K receive direct AVX2 projection kernels; other supported formats use scalar fallback. No GPU or NPU acceleration is implied.
+
+**Synthetic benchmark evidence.** Hosted run 49919322925 measured 768 × 1536 matrices with five paired trials of eight matrix-vector products. Ratios of scalar to AVX2 median time: Q4_0 7.3×, Q8_0 8.4×, Q4_K 9.0×, Q5_K 8.2× and Q6_K 14.2×, with zero observed maximum absolute output error. These are isolated projection measurements, not model throughput or a comparison with another inference engine.
+
+**Interpret the JSON report.** load_seconds measures weight read and validation; prefill_and_generate_seconds measures prompt processing plus token generation. They are not independent decode throughput or first-token latency. Record the model hash, CPU, compiler, kernel, context, prompt, and token budget when comparing runs. Keep built-in scalar mode as the numerical reference.

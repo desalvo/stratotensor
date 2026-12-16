@@ -119,7 +119,11 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
         body=style('brochure-body',parent=body,fontSize=9.9,leading=13,spaceAfter=6)
         heading=style('brochure-heading',parent=heading,fontSize=12.5,leading=15,spaceBefore=6)
     for tag,value in blocks(content):
-        if tag=='h':story.append(Paragraph(esc(value),heading))
+        if tag=='h':
+            # The administrator experiment is a self-contained lab procedure.
+            if kind=='admin-guide' and value.startswith('11. '):
+                story.append(PageBreak())
+            story.append(Paragraph(esc(value),heading))
         elif tag=='p':story.append(Paragraph(inline(value,True),body))
         else:story.append(Preformatted(value,code,maxLineLength=96))
     # The figures are actual captures, independently of the cover artwork.

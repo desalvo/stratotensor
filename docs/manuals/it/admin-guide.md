@@ -58,4 +58,27 @@ La CI hosted del 16 dicembre 2026 ha esportato il modello 135M vincolato a revis
 
 Il rapporto interno di parità token-ID contiene gli stessi ID di output in entrambe le modalità. I tempi singoli di caricamento e generazione sono 1,008 s (FP32) e 3,506 s (packed), non throughput isolato di decodifica. In questa osservazione il riferimento packed è più lento.
 
-Il nuovo candidato AVX2 è selezionabile con `--packed --packed-kernel avx2` nel client testuale su CPU x86 compatibili. Il riferimento scalare resta predefinito; gli altri formati usano il percorso scalare. Il report distingue caricamento, prefill e generazione. La qualifica hosted del percorso ottimizzato è in attesa.
+## 11. Eseguire l'esperimento CPU ottimizzato
+
+Il kernel packed AVX2 è un candidato a selezione esplicita, non un backend di produzione automatico. Compilare il decoder e verificare la disponibilità sulla CPU e con il compilatore in uso:
+
+```sh
+cmake --build build --target strato-decode strato-packed-bench
+./build/strato-decode --packed-kernels
+./build/strato-packed-bench
+```
+
+Se il rapporto restituisce avx2: true, eseguire un esperimento testuale offline con un modello GGUF verificato e conservato localmente:
+
+```sh
+printf %s 'The capital of Italy is' | python3 tools/reference_text.py \
+  model.gguf --rust-bin rust/strato-model/target/release \
+  --decoder build/strato-decode --context 64 --new-tokens 8 \
+  --packed --packed-kernel avx2
+```
+
+Il riferimento scalare resta predefinito. Q4_0, Q8_0, Q4_K, Q5_K e Q6_K utilizzano proiezioni AVX2 dirette; gli altri formati supportati ricadono sul percorso scalare. Non è prevista accelerazione GPU o NPU in questo percorso.
+
+**Misure sintetiche.** Nella CI hosted 49919322925 sono state misurate matrici 768 × 1536 con cinque prove appaiate di otto prodotti matrice-vettore. Rapporto fra tempi mediani scalare e AVX2: Q4_0 7,3×, Q8_0 8,4×, Q4_K 9,0×, Q5_K 8,2× e Q6_K 14,2×, con errore assoluto massimo osservato nullo. Si tratta di proiezioni isolate, non del throughput del modello né di un confronto con altri motori AI.
+
+**Interpretare il rapporto JSON.** load_seconds misura lettura e validazione dei pesi; prefill_and_generate_seconds l'elaborazione del prompt e la generazione. Non corrispondono al throughput isolato o alla latenza del primo token. Annotare hash del modello, CPU, compilatore, kernel, contesto, prompt e numero di token. Mantenere il percorso scalare come riferimento numerico.
