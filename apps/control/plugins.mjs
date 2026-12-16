@@ -9,7 +9,7 @@ export function verifyBundle(bundle,pem,{id,channel,previous=0,now=Date.now()}){
   if(!idOk(id)||!channels.includes(channel)||!Number.isSafeInteger(previous)||previous<0)throw Error("Invalid component policy");
   if(!bundle||typeof bundle.manifest!=="string"||bundle.manifest.length>16384||
      typeof bundle.signature!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(bundle.signature)||
-     typeof bundle.payload!=="string"||bundle.payload.length>2*1024*1024)throw Error("Invalid bundle envelope");
+     typeof bundle.payload!=="string"||bundle.payload.length>90000)throw Error("Invalid bundle envelope");
   const key=createPublicKey(pem);
   if(key.asymmetricKeyType!=="ed25519"||!verify(null,Buffer.from(bundle.manifest),key,Buffer.from(bundle.signature,"base64")))throw Error("Signature rejected");
   const m=JSON.parse(bundle.manifest);
