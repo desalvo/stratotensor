@@ -47,3 +47,6 @@ Usare una chiave casuale di 32 byte protetta e conservata separatamente. La proc
 
 ## 8. Sicurezza, esercizio e qualifica
 Applicare il minimo privilegio, limitare l'accesso ai dispositivi acceleratori, verificare licenze e dipendenze, non includere chiavi nei log o nei sorgenti e conservare l'Handoff riferito a un commit. I requisiti di produzione comprendono OIDC/RBAC, audit, ciclo di vita sicuro, canali firmati, quorum cluster e prove hardware reali. Consultare [sicurezza](../../SECURITY.md) e [criteri RC](../../rc-criteria.md). Registrare CPU/GPU/NPU, driver, hash dei modelli e configurazione del benchmark; non dedurre accelerazioni da test sintetici.
+
+## 9. Generazione testuale sperimentale
+Il tokenizer BPE a byte per le varianti GPT-2/SmolLM e il comando testuale offline sono in qualifica. Seguire la [procedura del decoder](../../decoder.md) per compilare i binari e passare un prompt ASCII stampabile tramite stdin. La GUI, i prompt Unicode e i template chat non sono ancora collegati. Il formato FP32 temporaneo è limitato a piccoli modelli verificati; nessuna affermazione prestazionale.
