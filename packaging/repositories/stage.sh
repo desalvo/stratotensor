@@ -25,7 +25,7 @@ gpg --batch --armor --export "$fingerprint" > "$site/stratotensor-repo.asc"
 test -s "$site/stratotensor-repo.asc"
 # RPM clients must verify each package as well as repository metadata.
 for f in "$site/early-release/dnf/"*.rpm; do
-  rpmsign --define "_gpg_name $fingerprint" --addsign "$f"
+  rpmsign --define "_gpg_name $fingerprint" --define "_gpg_digest_algo sha256" --addsign "$f"
 done
 createrepo_c "$site/early-release/dnf"
 gpg --batch --local-user "$fingerprint" --armor --detach-sign "$site/early-release/dnf/repodata/repomd.xml"
@@ -44,6 +44,8 @@ gpg --batch --local-user "$fingerprint" --armor --detach-sign "$site/early-relea
     -o APT::FTPArchive::Release::Architectures="amd64 arm64" \
     -o APT::FTPArchive::Release::Components=main \
     release dists/early-release > Release.tmp
+  # The release is intentionally short-lived; refresh only via the signing pipeline.
+  printf 'Valid-Until: %s\n' "$(date -Ru -d '+7 days')" >> Release.tmp
   mv Release.tmp dists/early-release/Release
   gpg --batch --local-user "$fingerprint" --clearsign --output dists/early-release/InRelease dists/early-release/Release
   gpg --batch --local-user "$fingerprint" --armor --detach-sign --output dists/early-release/Release.gpg dists/early-release/Release
