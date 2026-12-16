@@ -26,11 +26,13 @@ printf '%s  %s\n' "$model_sha" "$work/model.gguf" | sha256sum -c -
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline -- "$work/model.gguf" --validate-weights \
   > "$root/benchmark-results/strato-gguf-inspection.txt"
 # Reference token-ID inference smoke. Not an engine speed comparison.
+cargo build --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bins
 cmake -S "$root" -B "$work/strato-build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$work/strato-build" --target strato-decode --parallel 2
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 > "$work/reference.bin"
 "$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-reference-tokens.json"
 rm "$work/reference.bin"
+printf %s "The capital of Italy is" | python3 "$root/tools/reference_text.py" "$work/model.gguf" --rust-bin "$root/rust/strato-model/target/release" --decoder "$work/strato-build/strato-decode" --context 64 --new-tokens 8 > "$root/benchmark-results/strato-reference-text.json"
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 600 \
   "https://github.com/ollama/ollama/releases/download/$ollama_version/ollama-linux-amd64.tar.zst" -o "$work/ollama.tar.zst"
 printf '%s  %s\n' "$ollama_sha" "$work/ollama.tar.zst" | sha256sum -c -
@@ -64,6 +66,7 @@ wait_http() {
   return 1
 }
 wait_http http://127.0.0.1:8080/health "$llama_pid"
+python3 "$root/benchmarks/tokenizer_parity.py" "$root/rust/strato-model/target/release/strato-tokenize" "$work/model.gguf" > "$root/benchmark-results/tokenizer-parity.json"
 wait_http http://127.0.0.1:11434/api/version "$ollama_pid"
 printf 'FROM %s\nPARAMETER num_ctx 4096\nPARAMETER num_gpu 0\nPARAMETER num_thread 2\n' "$work/model.gguf" > "$work/Modelfile"
 "$work/ollama/bin/ollama" create baseline -f "$work/Modelfile"
