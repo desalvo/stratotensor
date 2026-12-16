@@ -10,8 +10,9 @@ struct GgmlLayout { std::size_t width, bytes; };
 inline GgmlLayout ggml_layout(std::uint32_t type){
     switch(type){
         case 0:return {1,4};case 1:case 30:return {1,2};
-        case 2:return {32,18};case 8:return {32,34};
-        case 12:return {256,144};case 14:return {256,210};
+        case 2:return {32,18};case 3:return {32,20};
+        case 6:return {32,22};case 7:return {32,24};case 8:return {32,34};
+        case 12:return {256,144};case 13:return {256,176};case 14:return {256,210};
         default:throw std::invalid_argument("unsupported GGML type");
     }
 }
@@ -41,21 +42,38 @@ inline void ggml_expand(std::uint32_t type,const std::uint8_t* b,float* out){
                 out[i+16]=d*static_cast<float>(static_cast<int>(b[2+i]>>4)-8);
             }break;
         }
+        case 3:case 6:case 7:{
+            const float d=ggml_half(b);
+            const bool affine=type!=6;
+            const float m=affine?ggml_half(b+2):0.0f;
+            const std::size_t start=affine?4u:2u;
+            const auto high=type==3?0u:ggml_word(b+start);
+            const auto* q=b+start+(type==3?0u:4u);
+            for(std::size_t i=0;i<32;++i){
+                const auto p=q[i%16];
+                const auto low=i<16?p&15u:p>>4;
+                const auto code=low|(((high>>i)&1u)<<4);
+                out[i]=d*static_cast<float>(static_cast<int>(code)-(affine?0:16))+m;
+            }
+            break;
+        }
         case 8:{
             const float d=ggml_half(b);
             for(std::size_t i=0;i<32;++i)out[i]=d*static_cast<float>(signed_byte(b[2+i]));
             break;
         }
-        case 12:{
+        case 12:case 13:{
             const float d=ggml_half(b),m=ggml_half(b+2);
-            const auto* scales=b+4;const auto* q=b+16;
+            const auto* scales=b+4;const auto* q=b+(type==13?48:16);
             for(std::size_t g=0;g<8;++g){
                 const auto scale=g<4?scales[g]&63u:(scales[g+4]&15u)|((scales[g-4]>>6)<<4);
                 const auto offset=g<4?scales[g+4]&63u:(scales[g+4]>>4)|((scales[g]>>6)<<4);
                 const float ds=d*static_cast<float>(scale),dm=m*static_cast<float>(offset);
                 for(std::size_t lane=0;lane<32;++lane){
                     const auto packed=q[(g/2)*32+lane];
-                    out[g*32+lane]=ds*static_cast<float>(g%2?packed>>4:packed&15u)-dm;
+                    const auto low=g%2?packed>>4:packed&15u;
+                    const auto code=low|(type==13?((b[16+lane]>>g)&1u)<<4:0u);
+                    out[g*32+lane]=ds*static_cast<float>(code)-dm;
                 }
             }break;
         }
