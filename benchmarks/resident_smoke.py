@@ -5,6 +5,10 @@ import http.client
 import json
 from pathlib import Path
 import secrets
+import os
+import socket
+import subprocess
+import time
 import sys
 import threading
 
@@ -53,9 +57,59 @@ def main():
                     and first[1]["tokens"]==repeat[1]["tokens"]==expected["tokens"]
                     and chat[1]["prompt_token_ids"]==chat_expected["prompt_token_ids"]
                     and chat[1]["tokens"]==chat_expected["tokens"])
-                print(json.dumps(report,indent=2))
                 if not report["equal"]:
                     raise SystemExit("resident HTTP parity failed")
+                # Exercise the actual same-origin control hop with a separate
+                # client credential against this already loaded real model.
+                with socket.socket() as sock:
+                    sock.bind(("127.0.0.1",0))
+                    control_port=sock.getsockname()[1]
+                client_secret=secrets.token_hex(32)
+                env=dict(os.environ, STRATO_PORT=str(control_port), STRATO_STUDIO="1",
+                         STRATO_INFERENCE="1", STRATO_REFERENCE_PORT=str(server.server_port),
+                         STRATO_REFERENCE_TOKEN=secret, STRATO_STUDIO_TOKEN=client_secret)
+                control=subprocess.Popen(["node","apps/control/server.mjs"],env=env,
+                                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                def proxy_call(method,path,body=None,authenticated=True):
+                    conn=http.client.HTTPConnection("127.0.0.1",control_port,timeout=255)
+                    headers={"Origin":f"http://127.0.0.1:{control_port}","Content-Type":"application/json"}
+                    if authenticated:
+                        headers["Authorization"]="Bearer "+client_secret
+                    try:
+                        conn.request(method,"/api/v1/inference/"+path,
+                                     body=None if body is None else json.dumps(body).encode(),headers=headers)
+                        response=conn.getresponse()
+                        return response.status,json.loads(response.read())
+                    finally:
+                        conn.close()
+                try:
+                    for _ in range(60):
+                        try:
+                            proxy_health=proxy_call("GET","health")
+                            break
+                        except OSError:
+                            if control.poll() is not None:
+                                raise RuntimeError("control proxy exited")
+                            time.sleep(.1)
+                    else:
+                        raise RuntimeError("control proxy unavailable")
+                    proxy_unauth=proxy_call("GET","health",authenticated=False)[0]
+                    proxy_chat=proxy_call("POST","generate",{"messages":CASES[0],"max_new_tokens":4})
+                    report["control_proxy"]={"health":proxy_health[0],"unauthenticated":proxy_unauth,
+                                             "chat_status":proxy_chat[0],"chat":proxy_chat[1]}
+                    report["control_proxy"]["equal"]=(proxy_health[0]==200 and proxy_unauth==401
+                        and proxy_chat[0]==200 and proxy_chat[1].get("text")==chat[1]["text"]
+                        and proxy_chat[1].get("generated_tokens")==len(chat[1]["tokens"])
+                        and proxy_chat[1].get("prompt_tokens")==chat[1]["prompt_tokens"])
+                    print(json.dumps(report,indent=2))
+                    if not report["control_proxy"]["equal"]:
+                        raise SystemExit("control proxy parity failed")
+                finally:
+                    control.terminate()
+                    try:
+                        control.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        control.kill();control.wait()
             finally:
                 server.shutdown();thread.join()
 

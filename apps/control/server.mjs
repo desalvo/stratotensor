@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Loopback-only, read-only development control service. Not a public API.
+// Loopback-only development control service; inference is explicitly opt-in. Not a public API.
 import {createServer} from "node:http";
+import {createInferenceProxy} from "./inference-proxy.mjs";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {readFile,stat} from "node:fs/promises";
@@ -10,11 +11,13 @@ const run=promisify(execFile);
 const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const staticFiles=new Map([
  ["/web/","web/index.html"],["/web/index.html","web/index.html"],
- ...["style.css","app.mjs","catalog.mjs","workflows.mjs","artifact-export.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
+ ...["style.css","app.mjs","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
  ...["workflows.mjs","artifact-export.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
-export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices"}={}){
+export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices",inference=null}={}){
+ const proxy=inference?createInferenceProxy(inference):null;
+ if(inference?.port===port)throw Error("Inference upstream port must differ from control port");
  let inventory=null,pending=null;
  async function devices(){
   if(inventory&&Date.now()-inventory.time<5000)return inventory.value;
@@ -35,10 +38,17 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
  const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
   res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("X-Frame-Options","DENY");res.setHeader("Referrer-Policy","no-referrer");
-  const reply=(status,data)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
-  if(!["127.0.0.1:"+port,"localhost:"+port].includes(req.headers.host)||req.headers.origin!==undefined)return reply(403,{error:"loopback only"});
+  const reply=(status,data)=>{if(res.destroyed||res.writableEnded)return;res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
+  const hosts=req.headersDistinct.host||[],origins=req.headersDistinct.origin||[];
+  if(hosts.length!==1||!["127.0.0.1:"+port,"localhost:"+port].includes(hosts[0]))return reply(403,{error:"loopback only"});
+  const inferenceRoute=["/api/v1/inference/health","/api/v1/inference/generate"].includes(req.url);
+  if(origins.length&&(origins.length!==1||!inferenceRoute||origins[0]!=="http://"+hosts[0]))return reply(403,{error:"loopback only"});
+  if(inferenceRoute){
+   if(!proxy)return reply(404,{error:"Inference bridge disabled"});
+   return await proxy.handle(req,reply);
+  }
   if(req.method!=="GET")return reply(405,{error:"read-only"});
-  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,clusterConnected:false,studioEnabled:studio,readOnly:true});
+  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),clusterConnected:false,studioEnabled:studio,readOnly:!proxy});
   if(req.url==="/api/v1/devices")return reply(200,await devices());
   if(!studio||!staticFiles.has(req.url))return reply(404,{error:"not found"});
   try{
@@ -50,6 +60,8 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
    res.end(await readFile(path));
   }catch{return reply(404,{error:"asset unavailable"});}
  });
+ // No automatic 100 Continue for an unauthenticated or unsupported body.
+ server.on("checkContinue",(_req,res)=>{res.writeHead(417,{"Connection":"close","Cache-Control":"no-store"});res.end();});
  server.maxConnections=32;
  return server;
 }
@@ -57,6 +69,10 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const port=Number(process.env.STRATO_PORT||8765);
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error("Invalid STRATO_PORT");
  const studio=process.env.STRATO_STUDIO==="1";
- const server=createControlServer({port,studio,devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});
- server.listen(port,"127.0.0.1",()=>console.error("Read-only StratoTensor preview on loopback:"+port));
+ const enabled=process.env.STRATO_INFERENCE==="1";
+ const token=process.env.STRATO_REFERENCE_TOKEN,clientToken=process.env.STRATO_STUDIO_TOKEN;
+ delete process.env.STRATO_REFERENCE_TOKEN;delete process.env.STRATO_STUDIO_TOKEN;
+ const inference=enabled?{port:Number(process.env.STRATO_REFERENCE_PORT||8766),token,clientToken}:null;
+ const server=createControlServer({port,studio,inference,devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});
+ server.listen(port,"127.0.0.1",()=>console.error("StratoTensor control preview on loopback:"+port));
 }

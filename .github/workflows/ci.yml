@@ -71,6 +71,10 @@ jobs:
         with:
           persist-credentials: false
       - run: node --check apps/web/app.mjs && node --test apps/web/*.test.mjs apps/mcp/*.test.mjs apps/control/*.test.mjs apps/cluster/*.test.mjs
+      - name: Studio browser conversation smoke (synthetic service)
+        run: |
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/strato-browser-test" --save-exact --no-audit --no-fund playwright@1.51.1
+          STRATO_PLAYWRIGHT_MODULE="$RUNNER_TEMP/strato-browser-test/node_modules/playwright/index.mjs" STRATO_CHROME="$(command -v google-chrome || command -v chromium)" node tests/studio-browser-smoke.mjs
   bootstrap-gate:
     if: always()
     needs: [build, sanitizer, rust-ffi, model-parser, studio]

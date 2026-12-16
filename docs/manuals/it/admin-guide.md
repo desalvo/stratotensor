@@ -98,9 +98,9 @@ printf '%s' '[{"role":"system","content":"Rispondi in italiano."},{"role":"user"
   --new-tokens 16 --packed --chatml
 ```
 
-Limiti: 32 messaggi, 16 KiB dopo la formattazione e budget di contesto. I marcatori riservati nei contenuti sono rifiutati; non si eseguono template Jinja del modello. L'output JSON riporta ID, testo e tempi. La CI hosted 49924705555 ha confermato 3/3 conversazioni e quattro token generati identici a llama.cpp. Il collegamento alla GUI non è ancora disponibile. Consultare [procedura del decoder](../../decoder.md).
+Limiti: 32 messaggi, 16 KiB dopo la formattazione e budget di contesto. I marcatori riservati nei contenuti sono rifiutati; non si eseguono template Jinja del modello. L'output JSON riporta ID, testo e tempi. La CI hosted 49924705555 ha confermato 3/3 conversazioni e quattro token generati identici a llama.cpp. Il bridge testuale locale opzionale è in qualifica. Consultare [procedura del decoder](../../decoder.md).
 
-## 13. Servizio locale residente (in qualifica)
+## 13. Servizio locale residente e Studio
 
 L'anteprima separata del servizio di inferenza conserva un solo modello CPU in memoria, con cache KV logica azzerata tra richieste. Selezionare un GGUF verificato e il suo SHA256 atteso. Inizializzare la credenziale locale prima dell'avvio; non esporre la porta in rete.
 
@@ -109,4 +109,13 @@ export STRATO_REFERENCE_TOKEN="$(python3 -c   'import secrets; print(secrets.tok
 python3 tools/reference_service.py model.gguf   --sha256 "$MODEL_SHA256"   --rust-bin rust/strato-model/target/release   --decoder build/strato-decode --context 128 --port 8766
 ```
 
-GET /health verifica il worker; POST /v1/generate accetta JSON con prompt oppure messages e max_new_tokens, con autorizzazione Bearer. Il token non va registrato nei log. Leggere la [procedura completa e i limiti](../../reference-service.md). Il riferimento è seriale, senza streaming o accesso browser e non è ancora connesso a Studio. Non confondere l'assenza di caricamento dei pesi per richiesta con una misura di velocità generale. La qualifica sul modello reale è prevista dalla CI.
+GET /health verifica il worker; POST /v1/generate accetta JSON con prompt oppure messages e max_new_tokens, con autorizzazione Bearer. Il token non va registrato nei log. Leggere la [procedura completa e i limiti](../../reference-service.md). Il riferimento diretto è seriale, senza streaming o accesso browser. La CI 49926973259 ha confermato la parità raw/ChatML/raw e caricamento nullo per richiesta su un modello, non una velocità generale. Il bridge separato verso Studio è sperimentale.
+
+Generare un diverso STRATO_STUDIO_TOKEN nella shell fidata, mantenendo la credenziale originale del servizio, quindi lanciare:
+
+```sh
+STRATO_STUDIO=1 STRATO_INFERENCE=1 STRATO_REFERENCE_PORT=8766 \
+  node apps/control/server.mjs
+```
+
+Nel browser locale inserire soltanto la credenziale di Studio. Non esporre le porte. Il bridge rifiuta origini estranee e richieste concorrenti; mancano cancellazione nativa, TLS e autorizzazione multiutente. Dopo un errore di trasporto con stato incerto riavviare entrambi i servizi. Consultare la procedura completa.

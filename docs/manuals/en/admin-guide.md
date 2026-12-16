@@ -49,7 +49,7 @@ Use a protected 32-byte random key stored separately. This authenticates metadat
 Apply least privilege, restrict access to accelerator devices, review licenses and dependencies, keep signing keys out of logs and source, and preserve a commit-pinned handoff. Full production requirements include OIDC/RBAC, audit, secure lifecycle, verified release channels, cluster quorum and real hardware qualification. Consult [security](../../SECURITY.md) and [RC acceptance criteria](../../rc-criteria.md). Record actual CPU/GPU/NPU, drivers, model hashes and benchmark configuration; do not claim speedups from synthetic results.
 
 ## 9. Experimental text generation
-The restricted GPT-2/SmolLM byte-level BPE tokenizer and offline text reference command are under qualification. Follow the [decoder procedure](../../decoder.md) to build the binaries and pass a UTF-8 prompt via stdin (16 KiB limit, 1024 bytes per pretoken). Hosted CI 49922090251 matched llama.cpp on all 14 UTF-8 cases; sparse model vocabularies may still reject some characters. GUI execution is not connected. The FP32 bridge is intentionally limited to small reviewed models; no performance claim.
+The restricted GPT-2/SmolLM byte-level BPE tokenizer and offline text reference command are under qualification. Follow the [decoder procedure](../../decoder.md) to build the binaries and pass a UTF-8 prompt via stdin (16 KiB limit, 1024 bytes per pretoken). Hosted CI 49922090251 matched llama.cpp on all 14 UTF-8 cases; sparse model vocabularies may still reject some characters. An optional local text bridge is under qualification. The FP32 bridge is intentionally limited to small reviewed models; no performance claim.
 
 ## 10. Packed reference mode
 Add `--packed` to the experimental text reference command to retain supported GGML matrix payloads. Normalization vectors, activations and KV cache remain FP32. The reported weight and KV payload counts exclude allocator overhead, temporary files and activations. This scalar mode is under qualification; it is not a GPU backend or a speed guarantee. See [decoder procedure](../../decoder.md).
@@ -98,9 +98,9 @@ printf '%s' '[{"role":"system","content":"You are helpful."},{"role":"user","con
   --new-tokens 16 --packed --chatml
 ```
 
-Limits: 32 messages, 16 KiB rendered text and context budget. Reserved markers in content are rejected; model Jinja templates are not executed. JSON output reports IDs, text and timings. Hosted CI 49924705555 matched all three conversations and four generated tokens against llama.cpp. GUI execution is not connected. See the [decoder procedure](../../decoder.md).
+Limits: 32 messages, 16 KiB rendered text and context budget. Reserved markers in content are rejected; model Jinja templates are not executed. JSON output reports IDs, text and timings. Hosted CI 49924705555 matched all three conversations and four generated tokens against llama.cpp. An optional local text bridge is under qualification. See the [decoder procedure](../../decoder.md).
 
-## 13. Resident local service (under qualification)
+## 13. Resident local service and Studio
 
 The separate inference service preview retains one CPU model in memory, resetting logical KV state between requests. Select a reviewed GGUF and its expected SHA256 digest. Initialize the local credential before starting; do not expose the port to the network.
 
@@ -109,4 +109,13 @@ export STRATO_REFERENCE_TOKEN="$(python3 -c   'import secrets; print(secrets.tok
 python3 tools/reference_service.py model.gguf   --sha256 "$MODEL_SHA256"   --rust-bin rust/strato-model/target/release   --decoder build/strato-decode --context 128 --port 8766
 ```
 
-GET /health checks the worker; POST /v1/generate accepts JSON with prompt or messages and max_new_tokens, with Bearer authorization. Do not log the token. Read the [complete procedure and limits](../../reference-service.md). The reference is serial, without streaming or browser access, and is not connected to Studio. No per-request weight load is not proof of general speed. Full CI will qualify the real-model path.
+GET /health checks the worker; POST /v1/generate accepts JSON with prompt or messages and max_new_tokens, with Bearer authorization. Do not log the token. Read the [complete procedure and limits](../../reference-service.md). The direct reference is serial, without streaming or browser access. Hosted run 49926973259 confirmed raw/ChatML/raw parity and zero per-request weight load on one model, not general speed. The separate Studio bridge is experimental.
+
+Generate a different STRATO_STUDIO_TOKEN in the trusted shell, retain the original server credential, then run:
+
+```sh
+STRATO_STUDIO=1 STRATO_INFERENCE=1 STRATO_REFERENCE_PORT=8766 \
+  node apps/control/server.mjs
+```
+
+In the local browser enter only the Studio credential. Never expose the ports. The bridge rejects foreign origins and concurrent requests; native cancellation, TLS and multiuser authorization are not implemented. Restart both services after an uncertain generation transport failure. See the complete procedure.

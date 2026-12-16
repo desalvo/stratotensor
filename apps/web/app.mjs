@@ -2,6 +2,7 @@
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
+import {conversationRequest,localCredential,inferenceCall} from "./inference-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
@@ -11,6 +12,52 @@ let state=defaults();
 try {const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.catalog)&&Array.isArray(saved.jobs)&&saved.settings) state=saved;}catch{}
 if(!Array.isArray(state.mcp))state.mcp=[];
 let chatFiles=[],ragSources=[];
+let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0;
+function nativeControls(){
+ const connected=Boolean(nativeToken);
+ for(const id of ["native-credential","native-connect"])$(id).disabled=connected||nativeBusy;
+ for(const id of ["native-prompt","native-send"])$(id).disabled=!connected||nativeBusy||nativeBlocked;
+ $("native-budget").disabled=nativeBusy;
+ $("native-reset").disabled=!connected||nativeBusy;
+ $("native-disconnect").disabled=!connected&&!nativeBusy;
+ $("dash-inference").textContent=connected?"Local CPU conversation connected (experimental).":"Local text connection not authorized.";
+}
+function nativeReset(){nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
+function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared. A submitted generation may finish on the local server.";}
+function nativeTurn(role,text){const row=el("div",undefined,"native-turn");row.append(el("strong",role),el("p",text));$("native-history").append(row);$("native-history").scrollTop=$("native-history").scrollHeight;}
+$("native-connect").addEventListener("click",async()=>{
+ if(nativeBusy||nativeToken)return;
+ const token=$("native-credential").value;$("native-credential").value="";
+ if(!localCredential(token)){$("native-status").textContent="Enter the 64-digit Studio credential.";return;}
+ const epoch=++nativeEpoch;nativeBusy=true;nativeControls();$("native-status").textContent="Checking local inference…";
+ try{
+  const result=await inferenceCall("health",token);
+  if(epoch!==nativeEpoch)return;
+  if(result?.ready!==true||result.mode!=="resident-reference")throw Error("Local inference unavailable.");
+  nativeToken=token;$("native-status").textContent="Connected to the operator-selected local CPU model.";
+ }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
+ finally{if(epoch===nativeEpoch){nativeBusy=false;nativeControls();}}
+});
+$("native-disconnect").addEventListener("click",nativeDisconnect);
+$("native-reset").addEventListener("click",()=>{if(!nativeBusy){nativeReset();$("native-status").textContent="New conversation."; }});
+$("native-send").addEventListener("click",async()=>{
+ if(!nativeToken||nativeBusy||nativeBlocked)return;
+ const prompt=$("native-prompt").value;
+ let body;try{body=conversationRequest(nativeHistory,prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
+ const epoch=nativeEpoch;nativeBusy=true;nativeControls();$("native-status").textContent="Generating on the local CPU…";
+ try{
+  const result=await inferenceCall("generate",nativeToken,body);
+  if(epoch!==nativeEpoch)return;
+  if(result?.prompt_format!=="smollm-chatml"||typeof result.text!=="string"||!Number.isInteger(result.generated_tokens)||result.generated_tokens<1||result.generated_tokens>body.max_new_tokens||!Number.isFinite(result.seconds)||result.seconds<0||!["eos","length"].includes(result.finish_reason))throw Error("Invalid inference response.");
+  nativeTurn("You",prompt);nativeTurn("Assistant",result.text||"(No text returned)");
+  nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:result.text});
+  $("native-prompt").value="";
+  nativeBlocked=!result.text.trim()||/<\|im_(?:start|end)\|>/.test(result.text)||nativeHistory.length>30;
+  $("native-status").textContent=result.generated_tokens+" generated tokens · "+result.seconds.toFixed(2)+" s prefill + generation · "+result.finish_reason+(nativeBlocked?". Start a new conversation.":"");
+ }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
+ finally{if(epoch===nativeEpoch){nativeBusy=false;nativeControls();}}
+});
+
 if(!state.deployment||typeof state.deployment!=="object")state.deployment={mode:"standalone",channel:"stable",plugins:{}};
 if(!state.deployment.plugins||typeof state.deployment.plugins!=="object")state.deployment.plugins={};
 function notice(text){$("notice").textContent=text;}
@@ -47,7 +94,7 @@ $("search-form").addEventListener("submit",async e=>{e.preventDefault();const n=
 $("train-form").addEventListener("submit",e=>{e.preventDefault();if(!$("train-form").reportValidity()||state.jobs.length>=100)return;const scratch=$("method").value==="Foundation pretraining from scratch";if(!scratch&&!$("train-model").value){notice("Select a base model.");return;}state.jobs.push({name:$("job-name").value,model:scratch?null:$("train-model").value,method:$("method").value,scratch:scratch?{architecture:$("scratch-architecture").value,parameterMillions:Number($("scratch-params").value),tokenMillions:Number($("scratch-tokens").value),initialization:"random"}:null,dataset:$("dataset").value,epochs:Number($("epochs").value),batch:Number($("batch").value),lr:Number($("lr").value),rank:Number($("rank").value)});save();render();notice("Training draft saved locally.");});
 $("reset-chat").addEventListener("click",()=>{$("prompt").value="";chatFiles=[];$("chat-plan").replaceChildren();renderWorkflows();notice("Draft cleared.");});
 $("settings-form").addEventListener("submit",e=>{e.preventDefault();state.settings={appearance:$("appearance").value,backend:$("backend").value,memory:Number($("memory").value),context:Number($("context").value),source:$("default-source").value,responseProfile:state.settings.responseProfile||"balanced"};theme(state.settings.appearance);$("source").value=state.settings.source;request++;sourceNote();save();notice("Preferences saved locally; not applied to runtime.");});
-$("clear").addEventListener("click",()=>{if(confirm("Remove all local model references, drafts and preferences?")){state=defaults();chatFiles=[];ragSources=[];$("prompt").value="";$("chat-plan").replaceChildren();$("rag-results").replaceChildren();save();render();settings();request++;sourceNote();renderWorkflows();renderDeployment();notice("Local data cleared.");}});
+$("clear").addEventListener("click",()=>{if(confirm("Remove all local model references, drafts and preferences?")){state=defaults();nativeDisconnect();chatFiles=[];ragSources=[];$("prompt").value="";$("chat-plan").replaceChildren();$("rag-results").replaceChildren();save();render();settings();request++;sourceNote();renderWorkflows();renderDeployment();notice("Local data cleared.");}});
 function settings(){theme(state.settings.appearance);for(const id of ["backend","memory","context"])$(id).value=state.settings[id];const source=["hf","modelscope","ollama","local"].includes(state.settings.source)?state.settings.source:"hf";$("default-source").value=source;$("source").value=source;}
 $("cpu").textContent=(navigator.hardwareConcurrency||"Unknown")+" logical processors reported by browser; not runtime inventory.";
 function quantEstimate(){
@@ -121,9 +168,12 @@ async function refreshDevices(){
     const status=await fetch("/api/v1/status",options);
     if(!status.ok)throw Error("Control service unavailable");
     const s=await status.json();
-    if(s.schema!==1||s.mode!=="standalone-preview"||s.readOnly!==true)throw Error("Unknown control protocol");
+    if(s.schema!==1||s.mode!=="standalone-preview"||typeof s.readOnly!=="boolean")throw Error("Unknown control protocol");
+    $("resident-chat").hidden=s.inferenceConfigured!==true;
+    if(s.inferenceConfigured===true){nativeControls();}else if(nativeToken||nativeBusy){nativeDisconnect();$("dash-inference").textContent="No inference backend connected.";}
+
     $("dash-service").textContent="Standalone";
-    $("dash-service-detail").textContent="Read-only service online; no cluster";
+    $("dash-service-detail").textContent=s.inferenceConfigured?"Local inference bridge configured; no cluster":"Read-only service online; no cluster";
     const response=await fetch("/api/v1/devices",{...options,signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw Error("Inventory unavailable");
     const data=await response.json();
