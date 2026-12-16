@@ -5,7 +5,10 @@ No RC tag is permitted until the required functionality and evidence exist. The 
 ## Required evidence
 - Complete end-to-end inference for at least one openly licensed transformer model, verified tokenizer and weights, numerical parity and reproducible prompts.
 - CPU reference plus native Strix Halo HIP/Vulkan, with real-device prefill/decode, memory budget and fallback tests. NVIDIA CUDA, Apple Metal and ARM64/Raspberry Vulkan coverage; other accelerator backends must be labeled unsupported until qualified. XDNA2 is a priority, not an assumed capability.
-- RAG ingestion, retrieval, model generation, access control, cache correctness and quality evaluation.
+- RAG ingestion of PDF/text/Office/OpenDocument and approved web URLs, retrieval, model generation, provenance/citations, access control, cache correctness and quality evaluation.
+- Multimodal image/audio/video generation and analysis (including image-conditioned workflows), capability-based routing and hardware tests; unsupported combinations must fail explicitly.
+- Real downloadable media and PDF/DOCX/PPTX/XLSX/ODF/common text artifacts, with editable structure, safe rendering and file-format validation.
+- MCP client and server interoperability (stdio and Streamable HTTP), scoped tools, consent, authentication, injection/egress protections, agent budgets and audit; see docs/multimodal-studio.md.
 - LoRA/QLoRA training with loss/evaluation, restart and checkpoint verification.
 - Secure API, auth, resource limits, audit and isolation; mobile and desktop targets verified according to the agreed support matrix.
 - Studio desktop/mobile: responsive accessible menus, original licensed artwork and photography, live chat, real job submission/cancellation and metrics, authenticated model administration, multi-source browsing and verified resumable installation. Separate preview drafts from actual runtime state; browser and native-device E2E evidence required.
