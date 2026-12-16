@@ -34,6 +34,10 @@ cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locke
 rm "$work/reference.bin"
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 --packed > "$work/reference.bin"
 "$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-packed-tokens.json"
+"$work/strato-build/strato-decode" --packed-kernels > "$root/benchmark-results/strato-packed-capabilities.json"
+if python3 -c 'import json,sys;sys.exit(not json.load(sys.stdin)["avx2"])' < "$root/benchmark-results/strato-packed-capabilities.json"; then
+  "$work/strato-build/strato-decode" "$work/reference.bin" 4 --packed-kernel=avx2 1 2 3 > "$root/benchmark-results/strato-packed-avx2-tokens.json"
+fi
 rm "$work/reference.bin"
 python3 - "$root/benchmark-results" <<'PY'
 import json, sys
@@ -42,11 +46,24 @@ p = Path(sys.argv[1])
 a = json.loads((p / "strato-reference-tokens.json").read_text())
 b = json.loads((p / "strato-packed-tokens.json").read_text())
 report = {"classification": "internal-reference-parity", "equal_tokens": a["tokens"] == b["tokens"], "fp32": a, "packed": b}
+caps = json.loads((p / "strato-packed-capabilities.json").read_text())
+if caps["avx2"]:
+    avx = json.loads((p / "strato-packed-avx2-tokens.json").read_text())
+    report["avx2"] = avx
+    report["avx2_equal_tokens"] = avx["tokens"] == b["tokens"]
+    assert report["avx2_equal_tokens"], report
+    assert avx["weight_payload_bytes"] == b["weight_payload_bytes"], report
+else:
+    report["avx2"] = "unavailable on runner"
 (p / "strato-packed-parity.json").write_text(json.dumps(report, indent=2))
 assert report["equal_tokens"], report
 assert b["weight_payload_bytes"] < a["weight_payload_bytes"], report
 PY
 printf %s "The capital of Italy is" | python3 "$root/tools/reference_text.py" "$work/model.gguf" --rust-bin "$root/rust/strato-model/target/release" --decoder "$work/strato-build/strato-decode" --context 64 --new-tokens 8 > "$root/benchmark-results/strato-reference-text.json"
+printf %s "The capital of Italy is" | python3 "$root/tools/reference_text.py" "$work/model.gguf" --rust-bin "$root/rust/strato-model/target/release" --decoder "$work/strato-build/strato-decode" --context 64 --new-tokens 8 --packed > "$root/benchmark-results/strato-packed-text.json"
+if python3 -c 'import json,sys;sys.exit(not json.load(sys.stdin)["avx2"])' < "$root/benchmark-results/strato-packed-capabilities.json"; then
+  printf %s "The capital of Italy is" | python3 "$root/tools/reference_text.py" "$work/model.gguf" --rust-bin "$root/rust/strato-model/target/release" --decoder "$work/strato-build/strato-decode" --context 64 --new-tokens 8 --packed --packed-kernel avx2 > "$root/benchmark-results/strato-packed-avx2-text.json"
+fi
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 600 \
   "https://github.com/ollama/ollama/releases/download/$ollama_version/ollama-linux-amd64.tar.zst" -o "$work/ollama.tar.zst"
 printf '%s  %s\n' "$ollama_sha" "$work/ollama.tar.zst" | sha256sum -c -
@@ -81,6 +98,7 @@ wait_http() {
 }
 wait_http http://127.0.0.1:8080/health "$llama_pid"
 python3 "$root/benchmarks/tokenizer_parity.py" "$root/rust/strato-model/target/release/strato-tokenize" "$work/model.gguf" > "$root/benchmark-results/tokenizer-parity.json"
+python3 "$root/benchmarks/generation_parity.py" "$root/benchmark-results" > "$root/benchmark-results/generation-parity.json"
 wait_http http://127.0.0.1:11434/api/version "$ollama_pid"
 printf 'FROM %s\nPARAMETER num_ctx 4096\nPARAMETER num_gpu 0\nPARAMETER num_thread 2\n' "$work/model.gguf" > "$work/Modelfile"
 "$work/ollama/bin/ollama" create baseline -f "$work/Modelfile"

@@ -35,3 +35,5 @@ Browser preferences and draft metadata are stored locally without encryption; cl
 
 ## 10. Reading the dashboard screenshots
 The illustrated edition shows the running static Studio at 1440 × 1000 and 540 × 1100 pixels. The narrow view uses the menu button to reveal navigation. Offline indicators and zero draft counts are the actual empty-session state; they are not benchmark results.
+
+The repository also includes an experimental offline command-line text decoder for a restricted reviewed GGUF model. This is separate from Studio; see the administrator guide.

@@ -26,14 +26,14 @@ std::vector<float> tensor(std::istream& in,std::size_t n,std::size_t& remaining)
     }else{for(auto& x:out)x=std::bit_cast<float>(word(in));}
     return out;
 }
-strato::PackedMatrix packed_tensor(std::istream& in,std::size_t rows,std::size_t cols,std::size_t& remaining){
+strato::PackedMatrix packed_tensor(std::istream& in,std::size_t rows,std::size_t cols,std::size_t& remaining,strato::PackedKernel kernel=strato::PackedKernel::scalar){
     const auto type=word(in);
     const auto bytes=strato::PackedMatrix::required_bytes(rows,cols,type);
     if(bytes>remaining)throw std::length_error("packed reference weight budget exceeded");
     remaining-=bytes;
     std::vector<std::uint8_t> data(bytes);
     if(!in.read(reinterpret_cast<char*>(data.data()),static_cast<std::streamsize>(bytes)))throw std::runtime_error("truncated packed weights");
-    return strato::PackedMatrix(rows,cols,type,std::move(data));
+    return strato::PackedMatrix(rows,cols,type,std::move(data),kernel);
 }
 std::vector<float> packed_norm(std::istream& in,std::size_t n,std::size_t& remaining){
     auto temp=remaining;
@@ -51,7 +51,11 @@ std::size_t parse(std::string_view s){
 }
 int main(int argc,char** argv){
     try{
-        if(argc<4){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS [--eos=ID] PROMPT_TOKEN ...\n";return 2;}
+        if(argc==2&&std::string_view(argv[1])=="--packed-kernels"){
+            std::cout<<"{\"scalar\":true,\"avx2\":"<<(strato::packed_kernel_supported(strato::PackedKernel::avx2)?"true":"false")<<"}\n";
+            return 0;
+        }
+        if(argc<4){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS [--eos=ID] [--packed-kernel=scalar|avx2] PROMPT_TOKEN ...\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -68,10 +72,20 @@ int main(int argc,char** argv){
         std::vector<std::size_t> prompt;
         std::size_t eos=std::numeric_limits<std::size_t>::max();
         int first=3;
-        const std::string_view option(argv[first]);
-        if(option.starts_with("--eos=")){
-            eos=parse(option.substr(6));++first;
-            if(eos>=s.vocab)throw std::invalid_argument("EOS outside vocabulary");
+        auto kernel=strato::PackedKernel::scalar;
+        bool eos_set=false,kernel_set=false;
+        while(first<argc&&std::string_view(argv[first]).starts_with("--")){
+            const std::string_view option(argv[first++]);
+            if(option.starts_with("--eos=")&&!eos_set){
+                eos_set=true;eos=parse(option.substr(6));
+                if(eos>=s.vocab)throw std::invalid_argument("EOS outside vocabulary");
+            }else if(option.starts_with("--packed-kernel=")&&!kernel_set&&packed){
+                kernel_set=true;
+                const auto k=option.substr(16);
+                if(k=="avx2")kernel=strato::PackedKernel::avx2;
+                else if(k!="scalar")throw std::invalid_argument("unknown packed kernel");
+                if(!strato::packed_kernel_supported(kernel))throw std::invalid_argument("unsupported packed kernel");
+            }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
         for(int i=first;i<argc;++i)prompt.push_back(parse(argv[i]));
         if(prompt.empty())throw std::invalid_argument("empty prompt");
@@ -82,19 +96,21 @@ int main(int argc,char** argv){
         std::size_t left=budget-cache;
         std::vector<std::size_t> result;
         const auto begin=std::chrono::steady_clock::now();
+        auto ready=begin;
         if(packed){
             strato::PackedDecoderWeights w;
-            w.embedding=packed_tensor(in,s.vocab,s.hidden,left);w.final_norm=packed_norm(in,s.hidden,left);
-            if(!tied)w.output=packed_tensor(in,s.vocab,s.hidden,left);
+            w.embedding=packed_tensor(in,s.vocab,s.hidden,left,kernel);w.final_norm=packed_norm(in,s.hidden,left);
+            if(!tied)w.output=packed_tensor(in,s.vocab,s.hidden,left,kernel);
             for(std::size_t i=0;i<s.layers;++i){
-                w.layers.push_back({packed_norm(in,s.hidden,left),packed_tensor(in,s.hidden,s.hidden,left),
-                    packed_tensor(in,kv,s.hidden,left),packed_tensor(in,kv,s.hidden,left),
-                    packed_tensor(in,s.hidden,s.hidden,left),packed_norm(in,s.hidden,left),
-                    packed_tensor(in,s.ff,s.hidden,left),packed_tensor(in,s.ff,s.hidden,left),
-                    packed_tensor(in,s.hidden,s.ff,left)});
+                w.layers.push_back({packed_norm(in,s.hidden,left),packed_tensor(in,s.hidden,s.hidden,left,kernel),
+                    packed_tensor(in,kv,s.hidden,left,kernel),packed_tensor(in,kv,s.hidden,left,kernel),
+                    packed_tensor(in,s.hidden,s.hidden,left,kernel),packed_norm(in,s.hidden,left),
+                    packed_tensor(in,s.ff,s.hidden,left,kernel),packed_tensor(in,s.ff,s.hidden,left,kernel),
+                    packed_tensor(in,s.hidden,s.ff,left,kernel)});
             }
             if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
             strato::PackedDecoder decoder(s,std::move(w),budget);
+            ready=std::chrono::steady_clock::now();
             result=decoder.generate(prompt,n,eos);
         }else{
         strato::DecoderWeights w;
@@ -109,11 +125,19 @@ int main(int argc,char** argv){
         }
         if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
         strato::ReferenceDecoder decoder(s,std::move(w),budget);
+        ready=std::chrono::steady_clock::now();
         result=decoder.generate(prompt,n,eos);
         }
-        const auto elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+        const auto end=std::chrono::steady_clock::now();
+        const auto elapsed=std::chrono::duration<double>(end-begin).count();
+        const auto load_elapsed=std::chrono::duration<double>(ready-begin).count();
+        const auto generation_elapsed=std::chrono::duration<double>(end-ready).count();
         std::cout<<"{\"backend\":\""<<(packed?"cpu-ggml-packed-reference":"cpu-fp32-reference")
-                 <<"\",\"load_and_generate_seconds\":"<<elapsed
+                 <<"\",\"packed_kernel\":";
+        if(packed)std::cout<<'"'<<strato::packed_kernel_name(kernel)<<'"';else std::cout<<"null";
+        std::cout<<",\"load_and_generate_seconds\":"<<elapsed
+                 <<",\"load_seconds\":"<<load_elapsed
+                 <<",\"prefill_and_generate_seconds\":"<<generation_elapsed
                  <<",\"weight_payload_bytes\":"<<(budget-cache-left)<<",\"kv_payload_bytes\":"<<cache<<",\"tokens\":[";
         for(std::size_t i=0;i<result.size();++i){if(i)std::cout<<',';std::cout<<result[i];}
         std::cout<<"]}\n";

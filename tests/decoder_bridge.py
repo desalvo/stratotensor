@@ -94,11 +94,24 @@ def main():
                                stdout=out, check=True, timeout=30)
             result = json.loads(subprocess.check_output([decoder, str(ref), "3", "65"], timeout=30))
             assert result["tokens"] == [65, 65, 65], result
+            assert result["load_seconds"] >= 0 and result["prefill_and_generate_seconds"] >= 0
+            assert result["packed_kernel"] == ("scalar" if packed else None)
             if packed:
                 assert result["backend"] == "cpu-ggml-packed-reference"
                 assert result["weight_payload_bytes"] < fp32_bytes / 3
+                capabilities = json.loads(subprocess.check_output([decoder, "--packed-kernels"], timeout=30))
+                if capabilities["avx2"]:
+                    candidate = json.loads(subprocess.check_output(
+                        [decoder, str(ref), "3", "--packed-kernel=avx2", "65"], timeout=30))
+                    assert candidate["packed_kernel"] == "avx2" and candidate["tokens"] == result["tokens"]
+                    assert candidate["weight_payload_bytes"] == result["weight_payload_bytes"]
+                for option in ("--packed-kernel=unknown", "--packed-kernel=scalar --packed-kernel=scalar"):
+                    assert subprocess.run([decoder, str(ref), "1", *option.split(), "65"],
+                                          capture_output=True, timeout=30).returncode != 0
             else:
                 fp32_bytes = result["weight_payload_bytes"]
+                assert subprocess.run([decoder, str(ref), "1", "--packed-kernel=scalar", "65"],
+                                      capture_output=True, timeout=30).returncode != 0
         print("GGUF to native decoder bridge: synthetic FP32 and Q4_0 reference passed")
 if __name__ == "__main__":
     main()

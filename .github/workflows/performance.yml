@@ -26,13 +26,15 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s benchmarks -p 'test_*.py' -v
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build --target strato-kernel-bench strato-quant-bench --parallel 2
+      - run: cmake --build build --target strato-kernel-bench strato-quant-bench strato-packed-bench --parallel 2
       - run: |
           mkdir -p benchmark-results
           ./build/strato-kernel-bench > benchmark-results/native-kernels.jsonl
           cat benchmark-results/native-kernels.jsonl
           ./build/strato-quant-bench > benchmark-results/quantization.jsonl
           cat benchmark-results/quantization.jsonl
+          ./build/strato-packed-bench > benchmark-results/packed-kernels.jsonl
+          cat benchmark-results/packed-kernels.jsonl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: hosted-native-kernels

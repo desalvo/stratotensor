@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 #pragma once
 #include "strato/core.hpp"
+#include "strato/simd.hpp"
 #include <bit>
 #include <utility>
 namespace strato {
@@ -23,11 +24,14 @@ inline std::uint32_t ggml_word(const std::uint8_t* b){
 inline float ggml_half(const std::uint8_t* b){
     const auto h=std::uint32_t(b[0])|(std::uint32_t(b[1])<<8);
     const auto exp=(h>>10)&31u,frac=h&1023u;
-    float value;
-    if(exp==0)value=std::ldexp(static_cast<float>(frac),-24);
-    else if(exp==31)value=frac?std::numeric_limits<float>::quiet_NaN():std::numeric_limits<float>::infinity();
-    else value=std::ldexp(1.0f+static_cast<float>(frac)/1024.0f,static_cast<int>(exp)-15);
-    return h&0x8000u?-value:value;
+    const auto sign=(h&0x8000u)<<16;
+    // Normal and special half values map exactly to binary32 bits.
+    if(exp==31)return std::bit_cast<float>(sign|0x7f800000u|(frac?0x00400000u:0u));
+    if(exp!=0)return std::bit_cast<float>(sign|((exp+112u)<<23)|(frac<<13));
+    // Preserve signed zero and decode subnormals exactly.
+    if(frac==0)return std::bit_cast<float>(sign);
+    const auto value=std::ldexp(static_cast<float>(frac),-24);
+    return sign?-value:value;
 }
 inline int signed_byte(std::uint8_t v){return v<128?static_cast<int>(v):static_cast<int>(v)-256;}
 inline void ggml_expand(std::uint32_t type,const std::uint8_t* b,float* out){
@@ -89,11 +93,107 @@ inline void ggml_expand(std::uint32_t type,const std::uint8_t* b,float* out){
         default:throw std::invalid_argument("unsupported GGML type");
     }
 }
+// Packed and internal Q4 layouts differ. Never dispatch GGML blocks to
+// the internal Q4 kernels. An explicit AVX2 request specializes the most
+// common K-quants; unsupported formats use the same validated scalar path.
+enum class PackedKernel { scalar, avx2 };
+inline const char* packed_kernel_name(PackedKernel k) noexcept {
+    return k==PackedKernel::avx2?"avx2":"scalar";
+}
+inline bool packed_kernel_supported(PackedKernel k) noexcept {
+    return k==PackedKernel::scalar||(k==PackedKernel::avx2&&kernel_supported(Kernel::avx2));
+}
+using PackedBlockDot=double(*)(std::uint32_t,const std::uint8_t*,const float*);
+inline double ggml_scalar_dot(std::uint32_t type,const std::uint8_t* b,const float* x){
+    std::array<float,256> block;
+    ggml_expand(type,b,block.data());
+    double sum=0;
+    for(std::size_t i=0;i<ggml_layout(type).width;++i)sum+=static_cast<double>(block[i])*x[i];
+    return sum;
+}
+#ifdef STRATO_X86_TARGETS
+// Use FP32 dequantization arithmetic (not a quantized activation
+// approximation) followed by FP64 products and reduction. Each group
+// loads exactly eight packed bytes, including the last group of a block.
+__attribute__((target("avx2,no-fma"))) inline __m256i ggml_load8(const std::uint8_t* b){
+    return _mm256_cvtepu8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(b)));
+}
+__attribute__((target("avx2,no-fma"))) inline __m256d ggml_accumulate8(__m256d acc,__m256 w,const float* x){
+    const auto lo=_mm256_cvtps_pd(_mm256_castps256_ps128(w));
+    const auto hi=_mm256_cvtps_pd(_mm256_extractf128_ps(w,1));
+    acc=_mm256_add_pd(acc,_mm256_mul_pd(lo,_mm256_cvtps_pd(_mm_loadu_ps(x))));
+    return _mm256_add_pd(acc,_mm256_mul_pd(hi,_mm256_cvtps_pd(_mm_loadu_ps(x+4))));
+}
+__attribute__((target("avx2,no-fma"))) inline double ggml_avx2_dot(std::uint32_t type,const std::uint8_t* b,const float* x){
+    __m256d acc=_mm256_setzero_pd();
+    const auto mask15=_mm256_set1_epi32(15);
+    if(type==12||type==13){
+        const float d=ggml_half(b),m=ggml_half(b+2);
+        const auto* scales=b+4;const auto* q=b+(type==13?48:16);
+        for(std::size_t g=0;g<8;++g){
+            const auto scale=g<4?scales[g]&63u:(scales[g+4]&15u)|((scales[g-4]>>6)<<4);
+            const auto offset=g<4?scales[g+4]&63u:(scales[g+4]>>4)|((scales[g]>>6)<<4);
+            const auto ds=_mm256_set1_ps(d*static_cast<float>(scale));
+            const auto dm=_mm256_set1_ps(m*static_cast<float>(offset));
+            for(std::size_t lane=0;lane<32;lane+=8){
+                const auto p=ggml_load8(q+(g/2)*32+lane);
+                auto code=_mm256_and_si256(g%2?_mm256_srli_epi32(p,4):p,mask15);
+                if(type==13){
+                    auto high=_mm256_srlv_epi32(ggml_load8(b+16+lane),_mm256_set1_epi32(static_cast<int>(g)));
+                    high=_mm256_slli_epi32(_mm256_and_si256(high,_mm256_set1_epi32(1)),4);
+                    code=_mm256_or_si256(code,high);
+                }
+                const auto w=_mm256_sub_ps(_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code)),dm);
+                acc=ggml_accumulate8(acc,w,x+g*32+lane);
+            }
+        }
+    }else if(type==14){
+        const float d=ggml_half(b+208);
+        for(std::size_t h=0;h<2;++h)for(std::size_t g=0;g<4;++g){
+            for(std::size_t lane=0;lane<32;lane+=8){
+                const auto p=ggml_load8(b+h*64+(g%2)*32+lane);
+                const auto lo=_mm256_and_si256(g<2?p:_mm256_srli_epi32(p,4),mask15);
+                const auto upper=_mm256_srlv_epi32(ggml_load8(b+128+h*32+lane),_mm256_set1_epi32(static_cast<int>(2*g)));
+                const auto high=_mm256_slli_epi32(_mm256_and_si256(upper,_mm256_set1_epi32(3)),4);
+                const auto code=_mm256_sub_epi32(_mm256_or_si256(lo,high),_mm256_set1_epi32(32));
+                const auto i=h*128+g*32+lane;
+                const auto ds=_mm256_set1_ps(d*static_cast<float>(signed_byte(b[192+i/16])));
+                acc=ggml_accumulate8(acc,_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code)),x+i);
+            }
+        }
+    }else if(type==2||type==8){
+        const auto d=_mm256_set1_ps(ggml_half(b));
+        for(std::size_t i=0;i<32;i+=8){
+            __m256i code;
+            if(type==2){
+                const auto p=ggml_load8(b+2+i%16);
+                code=_mm256_sub_epi32(_mm256_and_si256(i<16?p:_mm256_srli_epi32(p,4),mask15),_mm256_set1_epi32(8));
+            }else{
+                code=_mm256_cvtepi8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(b+2+i)));
+            }
+            acc=ggml_accumulate8(acc,_mm256_mul_ps(d,_mm256_cvtepi32_ps(code)),x+i);
+        }
+    }else return ggml_scalar_dot(type,b,x);
+    alignas(32) double sums[4];
+    _mm256_store_pd(sums,acc);
+    return sums[0]+sums[1]+sums[2]+sums[3];
+}
+#endif
+inline PackedBlockDot select_packed_dot(PackedKernel k,std::uint32_t type){
+    if(!packed_kernel_supported(k))throw std::invalid_argument("unsupported packed kernel");
+#ifdef STRATO_X86_TARGETS
+    if(k==PackedKernel::avx2&&(type==2||type==8||type==12||type==13||type==14))return ggml_avx2_dot;
+#else
+    (void)type;
+#endif
+    return ggml_scalar_dot;
+}
 class PackedMatrix {
     std::size_t rows_=0,cols_=0,row_bytes_=0;
     std::uint32_t type_=0;
     GgmlLayout layout_{1,4};
     std::vector<std::uint8_t> data_;
+    PackedBlockDot dot_=ggml_scalar_dot;
 public:
     PackedMatrix()=default;
     static std::size_t required_bytes(std::size_t rows,std::size_t cols,std::uint32_t type){
@@ -101,8 +201,8 @@ public:
         if(!rows||!cols||cols%l.width)throw std::invalid_argument("invalid packed matrix shape");
         return checked_product(checked_product(rows,cols/l.width),l.bytes);
     }
-    PackedMatrix(std::size_t rows,std::size_t cols,std::uint32_t type,std::vector<std::uint8_t> data)
-        :rows_(rows),cols_(cols),type_(type),layout_(ggml_layout(type)),data_(std::move(data)){
+    PackedMatrix(std::size_t rows,std::size_t cols,std::uint32_t type,std::vector<std::uint8_t> data, PackedKernel kernel=PackedKernel::scalar)
+        :rows_(rows),cols_(cols),type_(type),layout_(ggml_layout(type)),data_(std::move(data)),dot_(select_packed_dot(kernel,type)){
         if(data_.size()!=required_bytes(rows,cols,type))throw std::invalid_argument("packed payload size mismatch");
         row_bytes_=required_bytes(1,cols,type);
         std::array<float,256> block{};
@@ -131,9 +231,12 @@ public:
         for(std::size_t r=0;r<rows_;++r){
             double sum=0;
             for(std::size_t j=0;j<cols_/layout_.width;++j){
-                ggml_expand(type_,data_.data()+r*row_bytes_+j*layout_.bytes,block.data());
-                for(std::size_t i=0;i<layout_.width;++i)
-                    sum+=static_cast<double>(block[i])*x[j*layout_.width+i];
+                const auto* b=data_.data()+r*row_bytes_+j*layout_.bytes;
+                const auto* input=x.data()+j*layout_.width;
+                if(dot_==ggml_scalar_dot){
+                    ggml_expand(type_,b,block.data());
+                    for(std::size_t i=0;i<layout_.width;++i)sum+=static_cast<double>(block[i])*input[i];
+                }else sum+=dot_(type_,b,input);
             }
             if(!std::isfinite(sum)||std::abs(sum)>std::numeric_limits<float>::max())throw std::overflow_error("packed output overflow");
             y[r]=static_cast<float>(sum);

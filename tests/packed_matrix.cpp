@@ -1,9 +1,66 @@
 // SPDX-License-Identifier: EUPL-1.2
 #include "strato/packed_matrix.hpp"
 #include <iostream>
+#include <random>
 void check(bool v){if(!v)throw std::runtime_error("packed reference mismatch");}
+void test_half_conversion(){
+    for(std::uint32_t h=0;h<65536;++h){
+        const std::uint8_t b[2]={static_cast<std::uint8_t>(h),static_cast<std::uint8_t>(h>>8)};
+        const auto exp=(h>>10)&31u,frac=h&1023u;
+        float expected=0;
+        if(exp==0)expected=std::ldexp(static_cast<float>(frac),-24);
+        else if(exp==31)expected=frac?std::numeric_limits<float>::quiet_NaN():std::numeric_limits<float>::infinity();
+        else expected=std::ldexp(1.0f+static_cast<float>(frac)/1024.0f,static_cast<int>(exp)-15);
+        if(h&0x8000u)expected=-expected;
+        const auto actual=strato::ggml_half(b);
+        check(std::isnan(expected)?std::isnan(actual):std::bit_cast<std::uint32_t>(actual)==std::bit_cast<std::uint32_t>(expected));
+    }
+}
+void test_packed_simd(){
+    if(!strato::packed_kernel_supported(strato::PackedKernel::avx2)){
+        try{strato::PackedMatrix unsupported(1,32,2,std::vector<std::uint8_t>(18),strato::PackedKernel::avx2);}
+        catch(const std::invalid_argument&){return;}
+        throw std::runtime_error("unavailable packed kernel accepted");
+    }
+    std::mt19937 gen(73192);
+    for(const std::uint32_t type:{2u,3u,6u,7u,8u,12u,13u,14u}){
+        const auto layout=strato::ggml_layout(type);
+        constexpr std::size_t rows=7,cols=768;
+        std::vector<std::uint8_t> bytes(strato::PackedMatrix::required_bytes(rows,cols,type));
+        for(auto& byte:bytes)byte=static_cast<std::uint8_t>(gen());
+        // Rewrite half scale/min to known finite varied numbers, including
+        // signs, subnormals and zeros; leave all quant bits randomized.
+        const std::uint16_t scales[]={0x0001,0x0000,0x2c00,0x3c00,0xbc00,0x5b21,0x9a23};
+        for(std::size_t j=0;j<bytes.size()/layout.bytes;++j){
+            const auto o=j*layout.bytes;
+            const auto put=[&](std::size_t loc,std::uint16_t v){bytes[o+loc]=static_cast<std::uint8_t>(v);bytes[o+loc+1]=static_cast<std::uint8_t>(v>>8);};
+            put(type==14?208u:0u,scales[j%std::size(scales)]);
+            if(type==3||type==7||type==12||type==13)put(2,scales[(j+3)%std::size(scales)]);
+        }
+        const strato::PackedMatrix scalar(rows,cols,type,bytes);
+        const strato::PackedMatrix simd(rows,cols,type,bytes,strato::PackedKernel::avx2);
+        for(unsigned repetition=0;repetition<5;++repetition){
+            std::vector<float> x(cols);
+            for(auto& v:x)v=static_cast<float>(static_cast<int>(gen()%2001u)-1000)/127.0f;
+            const auto a=scalar.matvec(x),b=simd.matvec(x);
+            for(std::size_t r=0;r<rows;++r){
+                const auto weights=scalar.row(r);
+                double independent=0,absolute=0;
+                for(std::size_t c=0;c<cols;++c){
+                    const double term=static_cast<double>(weights[c])*x[c];
+                    independent+=term;absolute+=std::abs(term);
+                }
+                check(a[r]==static_cast<float>(independent));
+                check(std::abs(static_cast<double>(a[r])-b[r])<=1e-6*std::max(1.0,absolute));
+            }
+        }
+        auto bad=std::vector<float>(cols,std::numeric_limits<float>::quiet_NaN());
+        try{simd.matvec(bad);throw std::runtime_error("nonfinite SIMD input accepted");}catch(const std::invalid_argument&){}
+    }
+}
 int main(){
     try{
+        test_half_conversion();test_packed_simd();
         std::vector<std::uint8_t> q4(18,0xf0);
         q4[0]=0;q4[1]=60;
         strato::PackedMatrix a(1,32,2,q4);
@@ -37,8 +94,9 @@ int main(){
         const auto kr=k.row(0);
         check(kr[0]==1&&kr[32]==3&&kr[128]==-17&&kr[160]==2);
         check(k.matvec(std::vector<float>(256,1))[0]==-704);
-        auto q5k=qk;
-        q5k.insert(q5k.begin()+16,32,0x81);
+        std::vector<std::uint8_t> q5k(176,std::uint8_t{0x81});
+        std::copy_n(qk.begin(),16,q5k.begin());
+        std::copy(qk.begin()+16,qk.end(),q5k.begin()+48);
         strato::PackedMatrix k5(1,256,13,q5k);
         const auto k5r=k5.row(0);
         check(k5r[0]==33&&k5r[32]==3&&k5r[224]==306);

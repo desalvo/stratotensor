@@ -54,6 +54,8 @@ The restricted GPT-2/SmolLM byte-level BPE tokenizer and offline text reference 
 ## 10. Packed reference mode
 Add `--packed` to the experimental text reference command to retain supported GGML matrix payloads. Normalization vectors, activations and KV cache remain FP32. The reported weight and KV payload counts exclude allocator overhead, temporary files and activations. This scalar mode is under qualification; it is not a GPU backend or a speed guarantee. See [decoder procedure](../../decoder.md).
 
-The full hosted run on 2026-12-16 exported the pinned 135M model to 538,060,032 bytes of FP32 weight payload and 103,668,480 bytes of packed weight payload (approximately 80.7% smaller). This is not a measurement of process RAM or performance. The run did not complete text generation: the tokenizer rejected a sparse vocabulary; the correction awaits comparative CI.
+The full hosted run on 2026-12-16 exported the pinned 135M model to 538,060,032 bytes of FP32 weight payload and 103,668,480 bytes of packed weight payload (approximately 80.7% smaller). This is not a measurement of process RAM or performance. The corrected full hosted CI 49900826641 succeeded: SmolLM2 produced actual text offline and all six ASCII tokenization cases matched llama.cpp.
 
 The internal token-ID parity report contained identical output IDs in both modes. The one-off load-and-generation wall times were 1.008 s (FP32) and 3.506 s (packed), not isolated decode throughput. The packed reference is currently slower in this observation.
+
+The new opt-in AVX2 candidate can be selected with `--packed --packed-kernel avx2` in the text wrapper on a supported x86 CPU. The default remains scalar; other formats fall back to scalar. New timing fields distinguish loading from prefill and generation. Hosted qualification of the optimized path is pending.

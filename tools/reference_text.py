@@ -16,7 +16,10 @@ def main():
     parser.add_argument("--context", type=int, default=128)
     parser.add_argument("--new-tokens", type=int, default=16)
     parser.add_argument("--packed", action="store_true", help="retain GGML packed weight storage")
+    parser.add_argument("--packed-kernel", choices=["scalar", "avx2"], help="explicit packed CPU kernel; default scalar")
     a = parser.parse_args()
+    if a.packed_kernel and not a.packed:
+        parser.error("--packed-kernel requires --packed")
     if not 1 <= a.context <= 4096 or not 1 <= a.new_tokens < a.context:
         parser.error("invalid reference context or generation budget")
     model = str(a.model.resolve(strict=True))
@@ -31,6 +34,8 @@ def main():
         parser.error("prompt and generation exceed context")
     meta = json.loads(subprocess.check_output([tokenizer, model, "info"], timeout=30))
     args = [] if meta["eos"] is None else ["--eos=" + str(meta["eos"])]
+    if a.packed_kernel:
+        args.append("--packed-kernel=" + a.packed_kernel)
     with tempfile.TemporaryDirectory(prefix="strato-reference-") as tmp:
         ref = pathlib.Path(tmp) / "reference.bin"
         with ref.open("xb") as out:
@@ -44,11 +49,14 @@ def main():
         input=" ".join(map(str, tokens)).encode("ascii"), timeout=30)
     # A finite token limit may end inside a UTF-8 byte sequence. Keep IDs and
     # replacement characters explicit in the report rather than losing bytes.
-    print(json.dumps({"backend": result["backend"], "prompt_tokens": len(ids),
+    print(json.dumps({"backend": result["backend"], "prompt_tokens": len(ids), "prompt_token_ids": [int(x) for x in ids],
+        "packed_kernel": result["packed_kernel"],
         "tokens": tokens, "text": decoded.decode("utf-8", errors="replace"),
         "weight_payload_bytes": result["weight_payload_bytes"],
         "kv_payload_bytes": result["kv_payload_bytes"],
         "load_and_generate_seconds": result["load_and_generate_seconds"],
+        "load_seconds": result["load_seconds"],
+        "prefill_and_generate_seconds": result["prefill_and_generate_seconds"],
         "classification": "unqualified-reference"}, ensure_ascii=True))
 
 if __name__ == "__main__":

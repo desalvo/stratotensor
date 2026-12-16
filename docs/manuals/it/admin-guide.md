@@ -54,6 +54,8 @@ Il tokenizer BPE a byte per le varianti GPT-2/SmolLM e il comando testuale offli
 ## 10. Modalità di riferimento compatta
 Aggiungere `--packed` al comando testuale sperimentale per conservare i payload matriciali GGML supportati. Vettori di normalizzazione, attivazioni e cache KV rimangono FP32. I byte dei pesi e della cache riportati non includono overhead dell'allocatore, file temporanei e attivazioni. La modalità scalare è in qualifica; non è un backend GPU e non garantisce maggiore velocità. Consultare [procedura del decoder](../../decoder.md).
 
-La CI hosted del 16 dicembre 2026 ha esportato il modello 135M vincolato a revisione in 538.060.032 byte di payload dei pesi FP32 e 103.668.480 byte di payload packed (circa 80,7% in meno). Non sono misure di RAM del processo o prestazioni. La generazione testuale non è stata completata: il tokenizer rifiutava un vocabolario sparso; la correzione attende la CI comparativa.
+La CI hosted del 16 dicembre 2026 ha esportato il modello 135M vincolato a revisione in 538.060.032 byte di payload dei pesi FP32 e 103.668.480 byte di payload packed (circa 80,7% in meno). Non sono misure di RAM del processo o prestazioni. La CI hosted corretta 49900826641 è riuscita: SmolLM2 ha generato testo reale offline e tutti i sei casi ASCII del tokenizer coincidono con llama.cpp.
 
 Il rapporto interno di parità token-ID contiene gli stessi ID di output in entrambe le modalità. I tempi singoli di caricamento e generazione sono 1,008 s (FP32) e 3,506 s (packed), non throughput isolato di decodifica. In questa osservazione il riferimento packed è più lento.
+
+Il nuovo candidato AVX2 è selezionabile con `--packed --packed-kernel avx2` nel client testuale su CPU x86 compatibili. Il riferimento scalare resta predefinito; gli altri formati usano il percorso scalare. Il report distingue caricamento, prefill e generazione. La qualifica hosted del percorso ottimizzato è in attesa.
