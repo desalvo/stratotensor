@@ -3,6 +3,7 @@
 //! Bounded GGUF v3 little-endian directory and supported tensor span validation.
 pub mod decode;
 pub mod llama;
+pub mod tokenizer;
 use std::{collections::{BTreeMap,BTreeSet}, io::{self, Read, Seek, SeekFrom}};
 const MAX_DIRECTORY: u64 = 128 * 1024 * 1024;
 const MAX_STRING: u64 = 1024 * 1024;
@@ -69,7 +70,10 @@ pub struct Tensor {pub name:String,pub dimensions:Vec<u64>,pub ggml_type:u32,pub
 #[derive(Debug,PartialEq,Eq)]
 pub enum LlamaValue { U32(u32), F32Bits(u32), String(String), Unsupported }
 #[derive(Debug,PartialEq,Eq)]
+pub enum TokenizerValue { Text(String), U32(u32), Bool(bool), Strings(Vec<String>), Integers(Vec<i32>) }
+#[derive(Debug,PartialEq,Eq)]
 pub struct Directory {
+    pub tokenizer: BTreeMap<String, TokenizerValue>,
     pub llama: BTreeMap<String, LlamaValue>,
     pub architecture:Option<String>,pub alignment:u32,pub data_start:u64,
     pub metadata_count:u64,pub tensors:Vec<Tensor>,pub file_size:u64
@@ -86,6 +90,7 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
     let mut alignment=32u32;
     let mut keys=BTreeSet::new();
     let mut llama=BTreeMap::new();
+    let mut tokenizer=BTreeMap::new();
     for _ in 0..metadata_count {
         let key=r.string()?;
         if key.is_empty() || key.len()>1024 || !keys.insert(key.clone()) {return Err(invalid("invalid or duplicate metadata key"));}
@@ -104,6 +109,43 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
                     return Err(invalid("invalid alignment"));
                 }
             }
+            "tokenizer.ggml.model"|"tokenizer.ggml.pre"=>{
+                if t!=8{return Err(invalid("invalid tokenizer string type"));}
+                tokenizer.insert(key,TokenizerValue::Text(r.string()?));
+            },
+            "tokenizer.ggml.bos_token_id"|"tokenizer.ggml.eos_token_id"=>{
+                if t!=4{return Err(invalid("invalid tokenizer ID type"));}
+                tokenizer.insert(key,TokenizerValue::U32(r.u32()?));
+            },
+            "tokenizer.ggml.add_bos_token"|"tokenizer.ggml.add_eos_token"=>{
+                if t!=7{return Err(invalid("invalid tokenizer boolean type"));}
+                let b=r.bytes::<1>()?[0];
+                if b>1{return Err(invalid("invalid tokenizer boolean"));}
+                tokenizer.insert(key,TokenizerValue::Bool(b==1));
+            },
+            "tokenizer.ggml.tokens"|"tokenizer.ggml.merges"|"tokenizer.ggml.token_type"=>{
+                if t!=9{return Err(invalid("invalid tokenizer array type"));}
+                let element=r.u32()?;let n=r.u64()?;
+                if n>1_000_000{return Err(invalid("tokenizer array limit"));}
+                if key=="tokenizer.ggml.token_type"{
+                    if element!=5{return Err(invalid("invalid tokenizer type array"));}
+                    let mut a=Vec::new();
+                    a.try_reserve_exact(n as usize).map_err(|_|invalid("tokenizer allocation failed"))?;
+                    for _ in 0..n{a.push(i32::from_le_bytes(r.bytes()?));}
+                    tokenizer.insert(key,TokenizerValue::Integers(a));
+                }else{
+                    if element!=8{return Err(invalid("invalid tokenizer string array"));}
+                    let mut a=Vec::new();let mut size=0usize;
+                    a.try_reserve_exact(n as usize).map_err(|_|invalid("tokenizer allocation failed"))?;
+                    for _ in 0..n{
+                        let s=r.string()?;
+                        size=size.checked_add(s.len()).ok_or_else(||invalid("tokenizer size overflow"))?;
+                        if size>32*1024*1024{return Err(invalid("tokenizer string budget exceeded"));}
+                        a.push(s);
+                    }
+                    tokenizer.insert(key,TokenizerValue::Strings(a));
+                }
+            },
             _ if key.starts_with("llama.")=>{
                 let value=match t {4=>LlamaValue::U32(r.u32()?),6=>LlamaValue::F32Bits(r.u32()?),8=>LlamaValue::String(r.string()?),_=>{r.skip_value(t)?;LlamaValue::Unsupported}};
                 llama.insert(key,value);
@@ -138,7 +180,7 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
     for tensor in &tensors {
         if tensor.offset>=r.end-data_start {return Err(invalid("tensor offset outside file"));}
     }
-    Ok(Directory{llama,architecture,alignment,data_start,metadata_count,tensors,file_size:r.end})
+    Ok(Directory{tokenizer,llama,architecture,alignment,data_start,metadata_count,tensors,file_size:r.end})
 }
 
 /// Supported GGML block layouts (elements, bytes). Unknown types fail closed.
