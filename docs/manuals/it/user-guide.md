@@ -36,4 +36,4 @@ Preferenze e metadati delle bozze sono salvati localmente nel browser senza cifr
 ## 10. Leggere le schermate della dashboard
 L’edizione illustrata mostra Studio statico in esecuzione a 1440 × 1000 e 540 × 1100 pixel. Nella vista stretta il pulsante del menu mostra la navigazione. Gli indicatori offline e i contatori delle bozze a zero rappresentano lo stato reale della sessione vuota, non misure di benchmark.
 
-Il repository include anche un decoder testuale sperimentale offline a riga di comando per un modello GGUF verificato e con compatibilità limitata. È separato da Studio; consultare il manuale amministratore.
+Il repository include anche un decoder testuale sperimentale offline a riga di comando per un modello GGUF verificato e con compatibilità limitata. È separato da Studio; il supporto ai prompt UTF-8 è in qualifica estesa. Consultare il manuale amministratore.

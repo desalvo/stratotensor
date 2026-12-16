@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 //! Restricted byte-level BPE reference. No arbitrary model chat templates.
 use std::{collections::{HashMap,HashSet},io};
-use crate::{Directory,TokenizerValue,invalid};
+use crate::{Directory,TokenizerValue,invalid,unicode_categories::category};
 pub struct ByteBpe {
     vocab:Vec<String>, ids:HashMap<String,u32>, merges:HashMap<String,HashMap<String,usize>>,
     bytes:[char;256], inverse:HashMap<char,u8>, special:HashSet<u32>,
@@ -20,6 +20,45 @@ fn alphabet()->[char;256]{
         out[b as usize]=char::from_u32(n).expect("fixed byte alphabet");
     }
     out
+}
+// Split over scalar values, preserving exact UTF-8 byte boundaries and the
+// optional literal ASCII-space prefix. SmolLM first isolates each N* scalar;
+// that creates a segment boundary for preceding whitespace.
+fn pretokens(text: &str, split_digits: bool) -> io::Result<Vec<&str>> {
+    if text.len() > 16384 { return Err(invalid("prompt byte limit")); }
+    let chars: Vec<(usize,char)> = text.char_indices().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let start = i;
+        let c = category(chars[i].1);
+        let contraction = ["'s","'t","'re","'ve","'m","'ll","'d"]
+            .iter().find(|s| text[chars[i].0..].starts_with(**s));
+        if split_digits && c == 2 {
+            i += 1;
+        } else if let Some(s) = contraction {
+            i += s.len(); // contractions are ASCII
+        } else if c == 0 {
+            while i < chars.len() && category(chars[i].1) == 0 { i += 1; }
+            if i < chars.len() && !(split_digits && category(chars[i].1) == 2) {
+                if i - start > 1 {
+                    // Greedy whitespace before nonspace leaves the last scalar.
+                    i -= 1;
+                } else if chars[start].1 == ' ' {
+                    let next = category(chars[i].1);
+                    while i < chars.len() && category(chars[i].1) == next { i += 1; }
+                }
+            }
+        } else {
+            i += 1;
+            while i < chars.len() && category(chars[i].1) == c { i += 1; }
+        }
+        let lo = chars[start].0;
+        let hi = chars.get(i).map_or(text.len(), |&(offset,_)| offset);
+        if hi - lo > 1024 { return Err(invalid("pretoken length limit")); }
+        out.push(&text[lo..hi]);
+    }
+    Ok(out)
 }
 impl ByteBpe{
     pub fn from_directory(d:&Directory)->io::Result<Self>{
@@ -58,29 +97,14 @@ impl ByteBpe{
         if matches!(d.tokenizer.get("tokenizer.ggml.add_eos_token"),Some(TokenizerValue::Bool(true))){return Err(invalid("automatic EOS unsupported"));}
         Ok(Self{vocab,ids,merges,bytes,inverse,special,bos,eos,add_bos,split_digits})
     }
-    // Restricted ASCII GPT-2 pretokenization: letters, digits, punctuation, spaces,
-    // contractions; reject non-ASCII and non-space whitespace rather than silently
-    // using different Unicode category semantics. No special-token parsing.
+    // Bounded UTF-8 GPT-2/SmolLM pretokenization using pinned UCD categories.
+    // No special-token parsing, normalization or arbitrary chat templates.
     pub fn encode(&self,text:&str)->io::Result<Vec<u32>>{
-        if text.len()>16384||!text.bytes().all(|b|b==b' '||b.is_ascii_graphic()){return Err(invalid("reference tokenizer supports bounded printable ASCII only"));}
         let mut out=Vec::new();if self.add_bos{out.push(self.bos.ok_or_else(||invalid("missing BOS"))?);}
-        let b=text.as_bytes();let mut i=0;
-        fn category(b:u8)->u8{if b.is_ascii_alphabetic(){1}else if b.is_ascii_digit(){2}else if b==b' '{0}else{3}}
-        while i<b.len(){
-            let start=i;
-            let contraction=["'s","'t","'re","'ve","'m","'ll","'d"].iter().find(|s|text[i..].starts_with(**s));
-            if self.split_digits&&b[i].is_ascii_digit(){i+=1;}
-            else if let Some(s)=contraction{i+=s.len();}
-            else if b[i]==b' '{
-                while i<b.len()&&b[i]==b' '{i+=1;}
-                if i<b.len()&&!(self.split_digits&&b[i].is_ascii_digit()){if i-start>1{i-=1;}else{let c=category(b[i]);while i<b.len()&&category(b[i])==c{i+=1;}}}
-            }else{
-                let c=category(b[i]);i+=1;while i<b.len()&&category(b[i])==c{i+=1;}
-            }
-            if i-start>1024{return Err(invalid("pretoken length limit"));}
+        for pretoken in pretokens(text, self.split_digits)? {
             // Merge alphabet symbols, not token IDs: some merge intermediates
             // are absent from the model's final vocabulary.
-            let mut pieces:Vec<String>=b[start..i].iter().map(|&x|self.bytes[x as usize].to_string()).collect();
+            let mut pieces:Vec<String>=pretoken.as_bytes().iter().map(|&x|self.bytes[x as usize].to_string()).collect();
             while let Some((_,j))=pieces.windows(2).enumerate().filter_map(|(j,w)|
                 self.merges.get(&w[0]).and_then(|next|next.get(&w[1])).map(|&rank|(rank,j))).min(){
                 let right=pieces.remove(j+1);pieces[j].push_str(&right);
@@ -119,6 +143,18 @@ impl ByteBpe{
 mod tests{
     use super::*;
     use std::collections::BTreeMap;
+    #[test]fn unicode_pretoken_boundaries(){
+        assert_eq!(pretokens("Caffè  déjà\n世界! １２٣",false).unwrap(),
+            ["Caffè"," "," déjà","\n","世界","!"," １２٣"]);
+        assert_eq!(pretokens("Caffè  déjà\n世界! １２٣",true).unwrap(),
+            ["Caffè"," "," déjà","\n","世界","!"," ","１","２","٣"]);
+        assert_eq!(pretokens("e\u{301} Ⅷ² +🧪\t\nfoo",false).unwrap(),
+            ["e","\u{301}"," Ⅷ²"," +🧪","\t","\n","foo"]);
+        assert_eq!(pretokens("It's l'été  x\u{a0} ",true).unwrap(),
+            ["It","'s"," l","'","été"," "," x","\u{a0} "]);
+        assert_eq!(pretokens("a\t 12",true).unwrap(), ["a","\t ","1","2"]);
+        assert_eq!(pretokens("",false).unwrap(), Vec::<&str>::new());
+    }
     #[test]fn byte_alphabet_roundtrip(){
         let a=alphabet();assert_eq!(a[32],'Ġ');assert_eq!(a[10],'Ċ');
         assert_eq!(a.iter().collect::<HashSet<_>>().len(),256);
@@ -152,6 +188,11 @@ mod tests{
         let sparse=ByteBpe::from_directory(&sparse).unwrap();
         assert_eq!(sparse.encode("hello").unwrap(),vec![257,108,111]);
         assert!(sparse.encode("?").is_err());
-        assert!(t.encode("caffè").is_err());assert!(t.decode(&[9999]).is_err());
+        for prompt in ["caffè e tè", "déjà vu", "東京 🧪", "e\u{301}", "１２٣ Ⅷ", "a\t b\r\n", "a\u{a0}b"] {
+            assert_eq!(t.decode(&t.encode(prompt).unwrap()).unwrap(), prompt.as_bytes());
+        }
+        assert!(t.encode(&"é".repeat(513)).is_err());
+        assert!(t.encode(&"a ".repeat(8193)).is_err());
+        assert!(t.decode(&[9999]).is_err());
     }
 }

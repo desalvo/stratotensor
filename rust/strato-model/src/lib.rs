@@ -4,6 +4,7 @@
 pub mod decode;
 pub mod llama;
 pub mod tokenizer;
+mod unicode_categories;
 use std::{collections::{BTreeMap,BTreeSet}, io::{self, Read, Seek, SeekFrom}};
 const MAX_DIRECTORY: u64 = 128 * 1024 * 1024;
 const MAX_STRING: u64 = 1024 * 1024;
