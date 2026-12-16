@@ -71,7 +71,7 @@ pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result
     let mut take=|name:&str,dims:&[u32]|->io::Result<()>{
         let i=*index.get(name).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("missing tensor {name}")))?;
         let t=&d.tensors[i];
-        if !matches!(t.ggml_type,0|1|2|8|12|14|30)||!t.dimensions.iter().copied().eq(dims.iter().map(|&x|u64::from(x)))||!used.insert(i){
+        if !matches!(t.ggml_type,0|1|2|3|6|7|8|12|13|14|30)||!t.dimensions.iter().copied().eq(dims.iter().map(|&x|u64::from(x)))||!used.insert(i){
             return Err(io::Error::new(io::ErrorKind::InvalidData,format!("unsupported shape/type for {name}")));
         }
         let bytes=dims.iter().try_fold(4u64,|acc,&v|acc.checked_mul(u64::from(v))).ok_or_else(||invalid("weight size overflow"))?;
