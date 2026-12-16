@@ -1,0 +1,24 @@
+[Unit]
+Description=StratoTensor read-only headless development service
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=stratotensor
+Environment=STRATO_PORT=8765
+Environment=STRATO_STUDIO=0
+EnvironmentFile=-/etc/stratotensor/server.env
+ExecStart=/usr/bin/node /usr/share/stratotensor/apps/control/server.mjs
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
