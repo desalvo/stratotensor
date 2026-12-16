@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-import {tasks,searchText} from "../web/workflows.mjs";
-import {exportText,localFormats} from "../web/artifact-export.mjs";
+import {tasks,searchText} from "../shared/workflows.mjs";
+import {exportText,localFormats} from "../shared/artifact-export.mjs";
 const VERSION="2025-11-25";
 const schema=(properties,required)=>({type:"object",properties,required,additionalProperties:false});
 const tools=[
