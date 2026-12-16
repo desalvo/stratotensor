@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: EUPL-1.2
+# Isolated hosted Linux x86_64 CPU baseline. External comparators are not distributed.
+set -euo pipefail
+export LC_ALL=C
+root="$(pwd)"
+work="$(mktemp -d)"
+llama_pid=""
+ollama_pid=""
+cleanup() {
+  if [[ -n "$llama_pid" ]]; then kill "$llama_pid" 2>/dev/null || true; wait "$llama_pid" 2>/dev/null || true; fi
+  if [[ -n "$ollama_pid" ]]; then kill "$ollama_pid" 2>/dev/null || true; wait "$ollama_pid" 2>/dev/null || true; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+mkdir -p "$root/benchmark-results" "$work/ollama"
+model_rev=70aea55455e563ba7fd0deac27af1c27ee4d8e85
+model_sha=2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d
+llama_rev=123d31f7860916dead7eb13753be014a36ee9e43
+ollama_version=v0.40.21
+ollama_sha=cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b
+# Fixed official sources, pinned revision and published checksums.
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 300 \
+  "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/$model_rev/SmolLM2-135M-Instruct-Q4_K_M.gguf" -o "$work/model.gguf"
+printf '%s  %s\n' "$model_sha" "$work/model.gguf" | sha256sum -c -
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 600 \
+  "https://github.com/ollama/ollama/releases/download/$ollama_version/ollama-linux-amd64.tar.zst" -o "$work/ollama.tar.zst"
+printf '%s  %s\n' "$ollama_sha" "$work/ollama.tar.zst" | sha256sum -c -
+tar --zstd -xf "$work/ollama.tar.zst" --no-same-owner --no-same-permissions -C "$work/ollama"
+rm "$work/ollama.tar.zst"
+git init -q "$work/llama"
+git -C "$work/llama" remote add origin https://github.com/ggml-org/llama.cpp.git
+git -C "$work/llama" fetch --depth 1 origin "$llama_rev"
+git -C "$work/llama" checkout --detach FETCH_HEAD
+test "$(git -C "$work/llama" rev-parse HEAD)" = "$llama_rev"
+cmake -S "$work/llama" -B "$work/llama-build" -DCMAKE_BUILD_TYPE=Release \
+  -DGGML_NATIVE=OFF -DGGML_CUDA=OFF -DGGML_VULKAN=OFF -DLLAMA_CURL=OFF \
+  -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+cmake --build "$work/llama-build" --target llama-server --parallel 2
+"$work/llama-build/bin/llama-server" --model "$work/model.gguf" --alias baseline \
+  --host 127.0.0.1 --port 8080 --ctx-size 4096 --threads 2 --threads-batch 2 --parallel 1 \
+  --n-gpu-layers 0 > "$root/benchmark-results/llama-server.log" 2>&1 &
+llama_pid=$!
+export OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$work/models" OLLAMA_NO_CLOUD=1
+export OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_CONTEXT_LENGTH=4096
+export CUDA_VISIBLE_DEVICES="" ROCR_VISIBLE_DEVICES="" HIP_VISIBLE_DEVICES=""
+"$work/ollama/bin/ollama" serve > "$root/benchmark-results/ollama-server.log" 2>&1 &
+ollama_pid=$!
+wait_http() {
+  local url="$1" pid="$2"
+  for ((i=0;i<120;i++)); do
+    kill -0 "$pid" 2>/dev/null || return 1
+    if curl --silent --fail --max-time 2 "$url" >/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+wait_http http://127.0.0.1:8080/health "$llama_pid"
+wait_http http://127.0.0.1:11434/api/version "$ollama_pid"
+printf 'FROM %s\nPARAMETER num_ctx 4096\nPARAMETER num_gpu 0\nPARAMETER num_thread 2\n' "$work/model.gguf" > "$work/Modelfile"
+"$work/ollama/bin/ollama" create baseline -f "$work/Modelfile"
+export model_rev model_sha llama_rev ollama_version
+python3 - "$work/config.json" <<'PY'
+import json, os, platform, sys
+from pathlib import Path
+common = {
+    "model": "baseline", "model_revision": os.environ["model_rev"],
+    "weights_sha256": os.environ["model_sha"], "tokenizer_sha256": os.environ["model_sha"],
+    "tokenizer_fingerprint_kind": "same verified GGUF artifact containing tokenizer; not tokenizer-only hash",
+    "quantization": "Q4_K_M", "backend": "CPU", "device": platform.machine(),
+    "context": 4096, "license": "Apache-2.0"
+}
+engines = [
+    dict(common, name="llama.cpp", port=8080, version=os.environ["llama_rev"],
+         launch_config="2 threads; 2 batch threads; 0 GPU layers; parallel 1; GGML_NATIVE=OFF"),
+    dict(common, name="ollama", port=11434, version=os.environ["ollama_version"],
+         launch_config="Modelfile num_gpu 0; num_thread 2; num_ctx 4096; OLLAMA_NUM_PARALLEL=1")
+]
+cpu = Path("/proc/cpuinfo").read_text().splitlines()
+model = next((x.split(":",1)[1].strip() for x in cpu if x.startswith("model name")), platform.processor())
+config = {"hardware": f"GitHub hosted Linux x86_64; {model}; logical CPUs {os.cpu_count()}; shared VM",
+          "cache_policy": "warm repeated prompt; default engine prefix cache policies; not controlled",
+          "engines": engines}
+Path(sys.argv[1]).write_text(json.dumps(config), encoding="utf-8")
+PY
+python3 "$root/benchmarks/compare.py" --config "$work/config.json" --prompts "$root/benchmarks/prompts.json" \
+  --output "$root/benchmark-results/hosted-cpu-baselines.json" --repetitions 5 --max-tokens 64
