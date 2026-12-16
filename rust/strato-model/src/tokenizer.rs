@@ -105,18 +105,19 @@ mod tests{
         let a=alphabet();assert_eq!(a[32],'Ġ');assert_eq!(a[10],'Ċ');
         assert_eq!(a.iter().collect::<HashSet<_>>().len(),256);
         let mut tokens:Vec<String>=a.iter().map(|c|c.to_string()).collect();
-        tokens.push("he".into());tokens.push("hel".into());
+        tokens.push("he".into());tokens.push("hel".into());tokens.push("12".into());
         let meta=BTreeMap::from([
           ("tokenizer.ggml.model".into(),TokenizerValue::Text("gpt2".into())),
           ("tokenizer.ggml.pre".into(),TokenizerValue::Text("gpt-2".into())),
           ("tokenizer.ggml.token_type".into(),TokenizerValue::Integers(vec![1;tokens.len()])),
           ("tokenizer.ggml.tokens".into(),TokenizerValue::Strings(tokens)),
-          ("tokenizer.ggml.merges".into(),TokenizerValue::Strings(vec!["h e".into(),"he l".into()]))
+          ("tokenizer.ggml.merges".into(),TokenizerValue::Strings(vec!["h e".into(),"he l".into(),"1 2".into()]))
         ]);
         let d=Directory{tokenizer:meta,llama:BTreeMap::new(),architecture:None,alignment:32,data_start:0,metadata_count:0,tensors:vec![],file_size:0};
         let t=ByteBpe::from_directory(&d).unwrap();
         assert_eq!(t.encode("hello").unwrap(),vec![257,108,111]);
         for s in ["hello world","It's  42!","  test ","a123!"]{assert_eq!(t.decode(&t.encode(s).unwrap()).unwrap(),s.as_bytes());}
+        assert_eq!(t.encode("12").unwrap(),vec![258]);
         let mut t=t;t.split_digits=true;
         assert_eq!(t.encode("12 34").unwrap(),vec![49,50,32,51,52]);
         assert!(t.encode("caffè").is_err());assert!(t.decode(&[9999]).is_err());
