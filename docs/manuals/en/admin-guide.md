@@ -49,7 +49,7 @@ Use a protected 32-byte random key stored separately. This authenticates metadat
 Apply least privilege, restrict access to accelerator devices, review licenses and dependencies, keep signing keys out of logs and source, and preserve a commit-pinned handoff. Full production requirements include OIDC/RBAC, audit, secure lifecycle, verified release channels, cluster quorum and real hardware qualification. Consult [security](../../SECURITY.md) and [RC acceptance criteria](../../rc-criteria.md). Record actual CPU/GPU/NPU, drivers, model hashes and benchmark configuration; do not claim speedups from synthetic results.
 
 ## 9. Experimental text generation
-The restricted GPT-2/SmolLM byte-level BPE tokenizer and offline text reference command are under qualification. Follow the [decoder procedure](../../decoder.md) to build the binaries and pass a UTF-8 prompt via stdin (16 KiB limit, 1024 bytes per pretoken). Unicode 15.0 tokenization is under expanded qualification; sparse model vocabularies may reject some characters. No GUI execution or chat templates yet. The FP32 bridge is intentionally limited to small reviewed models; no performance claim.
+The restricted GPT-2/SmolLM byte-level BPE tokenizer and offline text reference command are under qualification. Follow the [decoder procedure](../../decoder.md) to build the binaries and pass a UTF-8 prompt via stdin (16 KiB limit, 1024 bytes per pretoken). Hosted CI 49922090251 matched llama.cpp on all 14 UTF-8 cases; sparse model vocabularies may still reject some characters. GUI execution is not connected. The FP32 bridge is intentionally limited to small reviewed models; no performance claim.
 
 ## 10. Packed reference mode
 Add `--packed` to the experimental text reference command to retain supported GGML matrix payloads. Normalization vectors, activations and KV cache remain FP32. The reported weight and KV payload counts exclude allocator overhead, temporary files and activations. This scalar mode is under qualification; it is not a GPU backend or a speed guarantee. See [decoder procedure](../../decoder.md).
@@ -84,3 +84,18 @@ The scalar reference remains the default. Q4_0, Q8_0, Q4_K, Q5_K and Q6_K receiv
 **Real model.** Hosted comparison 49919322925 passed: eight identical tokens versus llama.cpp; prefill + generation fell from 4.33 s (packed scalar) to 2.81 s (AVX2), versus 2.66 s FP32. One prompt only, not a production benchmark.
 
 **Interpret the JSON report.** load_seconds measures weight read and validation; prefill_and_generate_seconds measures prompt processing plus token generation. They are not independent decode throughput or first-token latency. Record the model hash, CPU, compiler, kernel, context, prompt, and token budget when comparing runs. Keep built-in scalar mode as the numerical reference.
+
+
+## 12. Offline ChatML conversations (under qualification)
+
+Explicit `--chatml` mode reads a JSON list of messages with role and content fields from stdin. Provide an initial system message, alternate user and assistant, end with user. Use a reviewed SmolLM Instruct GGUF with compatible special markers and EOS.
+
+```sh
+printf '%s' '[{"role":"system","content":"You are helpful."},{"role":"user","content":"Hello!"}]' |
+  python3 tools/reference_text.py model.gguf \
+  --rust-bin rust/strato-model/target/release \
+  --decoder build/strato-decode --context 128 \
+  --new-tokens 16 --packed --chatml
+```
+
+Limits: 32 messages, 16 KiB rendered text and context budget. Reserved markers in content are rejected; model Jinja templates are not executed. JSON output reports IDs, text and timings. No GUI or persistent service integration yet. New chat parity tests require hosted qualification. See the [decoder procedure](../../decoder.md).

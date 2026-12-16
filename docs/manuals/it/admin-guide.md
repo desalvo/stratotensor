@@ -49,7 +49,7 @@ Usare una chiave casuale di 32 byte protetta e conservata separatamente. La proc
 Applicare il minimo privilegio, limitare l'accesso ai dispositivi acceleratori, verificare licenze e dipendenze, non includere chiavi nei log o nei sorgenti e conservare l'Handoff riferito a un commit. I requisiti di produzione comprendono OIDC/RBAC, audit, ciclo di vita sicuro, canali firmati, quorum cluster e prove hardware reali. Consultare [sicurezza](../../SECURITY.md) e [criteri RC](../../rc-criteria.md). Registrare CPU/GPU/NPU, driver, hash dei modelli e configurazione del benchmark; non dedurre accelerazioni da test sintetici.
 
 ## 9. Generazione testuale sperimentale
-Il tokenizer BPE a byte per le varianti GPT-2/SmolLM e il comando testuale offline sono in qualifica. Seguire la [procedura del decoder](../../decoder.md) per compilare i binari e passare un prompt UTF-8 tramite stdin (limite 16 KiB, 1024 byte per segmento). Il tokenizer Unicode 15.0 è in qualifica estesa; un vocabolario sparso può rifiutare alcuni caratteri. Non è collegato alla GUI e non applica template chat. Il formato FP32 temporaneo è limitato a piccoli modelli verificati; nessuna affermazione prestazionale.
+Il tokenizer BPE a byte per le varianti GPT-2/SmolLM e il comando testuale offline sono in qualifica. Seguire la [procedura del decoder](../../decoder.md) per compilare i binari e passare un prompt UTF-8 tramite stdin (limite 16 KiB, 1024 byte per segmento). La CI hosted 49922090251 ha confermato 14/14 casi UTF-8 identici a llama.cpp; un vocabolario sparso può comunque rifiutare alcuni caratteri. Non è collegato alla GUI. Il formato FP32 temporaneo è limitato a piccoli modelli verificati; nessuna affermazione prestazionale.
 
 ## 10. Modalità di riferimento compatta
 Aggiungere `--packed` al comando testuale sperimentale per conservare i payload matriciali GGML supportati. Vettori di normalizzazione, attivazioni e cache KV rimangono FP32. I byte dei pesi e della cache riportati non includono overhead dell'allocatore, file temporanei e attivazioni. La modalità scalare è in qualifica; non è un backend GPU e non garantisce maggiore velocità. Consultare [procedura del decoder](../../decoder.md).
@@ -84,3 +84,18 @@ Il riferimento scalare resta predefinito. Q4_0, Q8_0, Q4_K, Q5_K e Q6_K utilizza
 **Modello reale.** Il confronto hosted 49919322925 è riuscito: 8 token identici a llama.cpp e prefill + generazione da 4,33 s (packed scalare) a 2,81 s (AVX2), contro 2,66 s FP32. Un solo prompt, non un benchmark di produzione.
 
 **Interpretare il rapporto JSON.** load_seconds misura lettura e validazione dei pesi; prefill_and_generate_seconds l'elaborazione del prompt e la generazione. Non corrispondono al throughput isolato o alla latenza del primo token. Annotare hash del modello, CPU, compilatore, kernel, contesto, prompt e numero di token. Mantenere il percorso scalare come riferimento numerico.
+
+
+## 12. Conversazioni ChatML offline (in qualifica)
+
+La modalità esplicita `--chatml` accetta da stdin una lista JSON di messaggi con campi role e content. Inserire un messaggio system iniziale, alternare user e assistant e terminare con user. Usare un modello SmolLM Instruct GGUF verificato, con marcatori speciali e EOS compatibili.
+
+```sh
+printf '%s' '[{"role":"system","content":"Rispondi in italiano."},{"role":"user","content":"Salve!"}]' |
+  python3 tools/reference_text.py model.gguf \
+  --rust-bin rust/strato-model/target/release \
+  --decoder build/strato-decode --context 128 \
+  --new-tokens 16 --packed --chatml
+```
+
+Limiti: 32 messaggi, 16 KiB dopo la formattazione e budget di contesto. I marcatori riservati nei contenuti sono rifiutati; non si eseguono template Jinja del modello. L'output JSON riporta ID, testo e tempi. La GUI e il servizio persistente non sono ancora collegati. Le nuove prove di parità chat devono passare in CI. Consultare [procedura del decoder](../../decoder.md).

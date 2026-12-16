@@ -6,6 +6,7 @@ pub struct ByteBpe {
     vocab:Vec<String>, ids:HashMap<String,u32>, merges:HashMap<String,HashMap<String,usize>>,
     bytes:[char;256], inverse:HashMap<char,u8>, special:HashSet<u32>,
     pub bos:Option<u32>,pub eos:Option<u32>,pub add_bos:bool, split_digits:bool,
+    chatml:Option<(u32,u32)>,
 }
 fn strings<'a>(d:&'a Directory,key:&str)->io::Result<&'a [String]>{
     match d.tokenizer.get(key){Some(TokenizerValue::Strings(x))=>Ok(x),_=>Err(invalid("missing tokenizer array"))}
@@ -95,12 +96,39 @@ impl ByteBpe{
         let add_bos=matches!(d.tokenizer.get("tokenizer.ggml.add_bos_token"),Some(TokenizerValue::Bool(true)));
         if add_bos&&bos.is_none(){return Err(invalid("missing BOS"));}
         if matches!(d.tokenizer.get("tokenizer.ggml.add_eos_token"),Some(TokenizerValue::Bool(true))){return Err(invalid("automatic EOS unsupported"));}
-        Ok(Self{vocab,ids,merges,bytes,inverse,special,bos,eos,add_bos,split_digits})
+        // Explicit SmolLM ChatML only: known family, distinct control/user-defined
+        // markers and declared EOS matching the end-of-turn marker.
+        let control_id=|s:&str| ids.get(s).copied().filter(|&id|matches!(types[id as usize],3|4));
+        let chatml=match (control_id(crate::chat::START),control_id(crate::chat::END)) {
+            (Some(start),Some(end)) if split_digits && start!=end && eos==Some(end)=>Some((start,end)),
+            _=>None,
+        };
+        Ok(Self{vocab,ids,merges,bytes,inverse,special,bos,eos,add_bos,split_digits,chatml})
     }
     // Bounded UTF-8 GPT-2/SmolLM pretokenization using pinned UCD categories.
     // No special-token parsing, normalization or arbitrary chat templates.
     pub fn encode(&self,text:&str)->io::Result<Vec<u32>>{
         let mut out=Vec::new();if self.add_bos{out.push(self.bos.ok_or_else(||invalid("missing BOS"))?);}
+        self.encode_plain(text,&mut out)?;
+        Ok(out)
+    }
+    /// Insert control IDs directly instead of parsing reserved spellings in user text.
+    pub fn encode_chatml(&self,messages:&[crate::chat::Message<'_>])->io::Result<Vec<u32>>{
+        crate::chat::validate(messages)?;
+        let (start,end)=self.chatml.ok_or_else(||invalid("unsupported SmolLM ChatML markers/EOS"))?;
+        let mut out=Vec::new();
+        if self.add_bos {out.push(self.bos.ok_or_else(||invalid("missing BOS"))?);}
+        for m in messages{
+            out.push(start);
+            self.encode_plain(&format!("{}\n{}",m.role.as_str(),m.content),&mut out)?;
+            out.push(end);
+            self.encode_plain("\n",&mut out)?;
+        }
+        out.push(start);
+        self.encode_plain("assistant\n",&mut out)?;
+        Ok(out)
+    }
+    fn encode_plain(&self,text:&str,out:&mut Vec<u32>)->io::Result<()> {
         for pretoken in pretokens(text, self.split_digits)? {
             // Merge alphabet symbols, not token IDs: some merge intermediates
             // are absent from the model's final vocabulary.
@@ -123,7 +151,7 @@ impl ByteBpe{
                 }
             }
         }
-        Ok(out)
+        Ok(())
     }
     pub fn decode(&self,tokens:&[u32])->io::Result<Vec<u8>>{
         if tokens.len()>32768{return Err(invalid("token count limit"));}
@@ -154,6 +182,34 @@ mod tests{
             ["It","'s"," l","'","été"," "," x","\u{a0} "]);
         assert_eq!(pretokens("a\t 12",true).unwrap(), ["a","\t ","1","2"]);
         assert_eq!(pretokens("",false).unwrap(), Vec::<&str>::new());
+    }
+    #[test]fn explicit_chatml_ids(){
+        use crate::chat::{Message,Role};
+        let mut tokens:Vec<String>=alphabet().iter().map(|c|c.to_string()).collect();
+        tokens.extend([crate::chat::START.to_owned(),crate::chat::END.to_owned(),"<bos>".to_owned()]);
+        let mut types=vec![1;256];types.extend([3,3,3]);
+        let meta=BTreeMap::from([
+          ("tokenizer.ggml.model".into(),TokenizerValue::Text("gpt2".into())),
+          ("tokenizer.ggml.pre".into(),TokenizerValue::Text("smollm".into())),
+          ("tokenizer.ggml.token_type".into(),TokenizerValue::Integers(types)),
+          ("tokenizer.ggml.tokens".into(),TokenizerValue::Strings(tokens)),
+          ("tokenizer.ggml.merges".into(),TokenizerValue::Strings(vec![])),
+          ("tokenizer.ggml.bos_token_id".into(),TokenizerValue::U32(258)),
+          ("tokenizer.ggml.eos_token_id".into(),TokenizerValue::U32(257)),
+          ("tokenizer.ggml.add_bos_token".into(),TokenizerValue::Bool(true))
+        ]);
+        let mut d=Directory{tokenizer:meta,llama:BTreeMap::new(),architecture:None,alignment:32,data_start:0,metadata_count:0,tensors:vec![],file_size:0};
+        let t=ByteBpe::from_directory(&d).unwrap();
+        let m=[Message{role:Role::System,content:"rules"},Message{role:Role::User,content:"caffè"}];
+        let mut expected=vec![258,256];
+        expected.extend(b"system\nrules".iter().map(|&b|u32::from(b)));
+        expected.extend([257,10,256]);
+        expected.extend("user\ncaffè".bytes().map(u32::from));
+        expected.extend([257,10,256]);expected.extend(b"assistant\n".iter().map(|&b|u32::from(b)));
+        assert_eq!(t.encode_chatml(&m).unwrap(),expected);
+        assert!(t.encode(crate::chat::START).unwrap().iter().all(|&id|id!=256));
+        d.tokenizer.insert("tokenizer.ggml.eos_token_id".into(),TokenizerValue::U32(258));
+        assert!(ByteBpe::from_directory(&d).unwrap().encode_chatml(&m).is_err());
     }
     #[test]fn byte_alphabet_roundtrip(){
         let a=alphabet();assert_eq!(a[32],'Ġ');assert_eq!(a[10],'Ċ');

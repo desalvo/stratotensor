@@ -7,6 +7,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+from chat_messages import MAX_JSON, load_frame
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -17,6 +18,7 @@ def main():
     parser.add_argument("--new-tokens", type=int, default=16)
     parser.add_argument("--packed", action="store_true", help="retain GGML packed weight storage")
     parser.add_argument("--packed-kernel", choices=["scalar", "avx2"], help="explicit packed CPU kernel; default scalar")
+    parser.add_argument("--chatml", action="store_true", help="explicit SmolLM ChatML; read JSON messages via stdin")
     a = parser.parse_args()
     if a.packed_kernel and not a.packed:
         parser.error("--packed-kernel requires --packed")
@@ -26,10 +28,18 @@ def main():
     tokenizer = str((a.rust_bin / "strato-tokenize").resolve(strict=True))
     exporter = str((a.rust_bin / "strato-export-decoder").resolve(strict=True))
     decoder = str(a.decoder.resolve(strict=True))
-    prompt = sys.stdin.buffer.read(16385)
-    if not prompt or len(prompt) > 16384:
-        parser.error("prompt must contain 1..16384 bytes")
-    ids = subprocess.check_output([tokenizer, model, "encode"], input=prompt, timeout=30).split()
+    if a.chatml:
+        try:
+            prompt = load_frame(sys.stdin.buffer.read(MAX_JSON + 1))
+        except (ValueError, RecursionError) as error:
+            parser.error(str(error))
+        operation = "chatml"
+    else:
+        prompt = sys.stdin.buffer.read(16385)
+        if not prompt or len(prompt) > 16384:
+            parser.error("prompt must contain 1..16384 bytes")
+        operation = "encode"
+    ids = subprocess.check_output([tokenizer, model, operation], input=prompt, timeout=30).split()
     if not ids or len(ids) + a.new_tokens > a.context:
         parser.error("prompt and generation exceed context")
     meta = json.loads(subprocess.check_output([tokenizer, model, "info"], timeout=30))
@@ -49,7 +59,7 @@ def main():
         input=" ".join(map(str, tokens)).encode("ascii"), timeout=30)
     # A finite token limit may end inside a UTF-8 byte sequence. Keep IDs and
     # replacement characters explicit in the report rather than losing bytes.
-    print(json.dumps({"backend": result["backend"], "prompt_tokens": len(ids), "prompt_token_ids": [int(x) for x in ids],
+    print(json.dumps({"backend": result["backend"], "prompt_format": "smollm-chatml" if a.chatml else "raw-text", "prompt_tokens": len(ids), "prompt_token_ids": [int(x) for x in ids],
         "packed_kernel": result["packed_kernel"],
         "tokens": tokens, "text": decoded.decode("utf-8", errors="replace"),
         "weight_payload_bytes": result["weight_payload_bytes"],

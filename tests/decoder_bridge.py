@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-def fixture(path, quantized=False):
+def fixture(path, quantized=False, chat=False):
     def u32(x): return struct.pack("<I", x)
     def u64(x): return struct.pack("<Q", x)
     def string(x):
@@ -19,7 +19,7 @@ def fixture(path, quantized=False):
     for key, value in {
         "embedding_length": h, "attention.head_count": 1,
         "attention.head_count_kv": 1, "block_count": 1,
-        "feed_forward_length": h, "context_length": 8,
+        "feed_forward_length": h, "context_length": 64 if chat else 8,
         "rope.dimension_count": h,
     }.items():
         metadata.append(("llama." + key, 4, u32(value)))
@@ -32,15 +32,19 @@ def fixture(path, quantized=False):
         else:
             alphabet.append(chr(next_code))
             next_code += 1
+    tokens = alphabet + (["<|im_start|>", "<|im_end|>"] if chat else [])
+    kinds = [1] * 256 + ([3, 3] if chat else [])
+    if chat:
+        metadata.append(("tokenizer.ggml.eos_token_id", 4, u32(257)))
     metadata += [
         ("tokenizer.ggml.model", 8, string("gpt2")),
-        ("tokenizer.ggml.pre", 8, string("gpt-2")),
-        ("tokenizer.ggml.tokens", 9, u32(8) + u64(256) + b"".join(map(string, alphabet))),
-        ("tokenizer.ggml.token_type", 9, u32(5) + u64(256) + u32(1) * 256),
+        ("tokenizer.ggml.pre", 8, string("smollm" if chat else "gpt-2")),
+        ("tokenizer.ggml.tokens", 9, u32(8) + u64(len(tokens)) + b"".join(map(string, tokens))),
+        ("tokenizer.ggml.token_type", 9, u32(5) + u64(len(kinds)) + b"".join(map(u32,kinds))),
         ("tokenizer.ggml.merges", 9, u32(8) + u64(0)),
     ]
     tensors = [
-        ("token_embd.weight", [h, 256], [float((i == 1 and j == 0) or (i == 65 and j == 1)) for i in range(256) for j in range(h)]),
+        ("token_embd.weight", [h, len(tokens)], [float((i == 1 and j == 0) or (i == 65 and j == 1)) for i in range(len(tokens)) for j in range(h)]),
         ("output_norm.weight", [h], [1.] * h),
     ]
     for suffix in ("attn_norm", "attn_q", "attn_k", "attn_v", "attn_output",
@@ -112,6 +116,28 @@ def main():
                 fp32_bytes = result["weight_payload_bytes"]
                 assert subprocess.run([decoder, str(ref), "1", "--packed-kernel=scalar", "65"],
                                       capture_output=True, timeout=30).returncode != 0
-        print("GGUF to native decoder bridge: synthetic FP32 and Q4_0 reference passed")
+        sys.path.insert(0, str(runner.parent))
+        from chat_messages import pack_messages
+        messages = [{"role":"system","content":"Rules"},{"role":"user","content":"Caffè?"}]
+        frame = pack_messages(messages)
+        tok = str(pathlib.Path(exporter).parent / "strato-tokenize")
+        # A base tokenizer without special ChatML IDs must refuse the mode.
+        assert subprocess.run([tok, str(model), "chatml"], input=frame, capture_output=True, timeout=30).returncode != 0
+        fixture(model, chat=True)
+        expected = [256, *b"system\nRules", 257, 10, 256, *"user\nCaffè?".encode(), 257, 10, 256, *b"assistant\n"]
+        ids = subprocess.check_output([tok, str(model), "chatml"], input=frame, timeout=30)
+        assert [int(x) for x in ids.split()] == expected
+        for bad in [frame[:-1], frame+b"extra", b"broken frame"]:
+            assert subprocess.run([tok, str(model), "chatml"], input=bad, capture_output=True, timeout=30).returncode != 0
+        # The raw text operation never interprets marker spellings as control IDs.
+        raw = subprocess.check_output([tok, str(model), "encode"], input=b"<|im_start|>", timeout=30)
+        assert [int(x) for x in raw.split()] == list(b"<|im_start|>")
+        chat_result = json.loads(subprocess.check_output(
+            [sys.executable, str(runner), str(model), "--rust-bin", str(pathlib.Path(exporter).parent),
+             "--decoder", decoder, "--context", "64", "--new-tokens", "3", "--chatml"],
+            input=json.dumps(messages).encode(), timeout=60))
+        assert chat_result["prompt_token_ids"] == expected and chat_result["prompt_format"] == "smollm-chatml"
+        assert 1 <= len(chat_result["tokens"]) <= 3
+        print("GGUF to native decoder bridge: synthetic FP32, Q4_0 and explicit ChatML reference passed")
 if __name__ == "__main__":
     main()
