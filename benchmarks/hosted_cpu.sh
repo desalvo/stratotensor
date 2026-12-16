@@ -23,6 +23,8 @@ ollama_sha=cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 300 \
   "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/$model_rev/SmolLM2-135M-Instruct-Q4_K_M.gguf" -o "$work/model.gguf"
 printf '%s  %s\n' "$model_sha" "$work/model.gguf" | sha256sum -c -
+cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline -- "$work/model.gguf" \
+  > "$root/benchmark-results/strato-gguf-inspection.txt"
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 600 \
   "https://github.com/ollama/ollama/releases/download/$ollama_version/ollama-linux-amd64.tar.zst" -o "$work/ollama.tar.zst"
 printf '%s  %s\n' "$ollama_sha" "$work/ollama.tar.zst" | sha256sum -c -
