@@ -42,7 +42,11 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
   const hosts=req.headersDistinct.host||[],origins=req.headersDistinct.origin||[];
   if(hosts.length!==1||!["127.0.0.1:"+port,"localhost:"+port].includes(hosts[0]))return reply(403,{error:"loopback only"});
   const inferenceRoute=["/api/v1/inference/health","/api/v1/inference/generate"].includes(req.url);
-  if(origins.length&&(origins.length!==1||!inferenceRoute||origins[0]!=="http://"+hosts[0]))return reply(403,{error:"loopback only"});
+  // Module-script fetches use CORS mode and may include the exact same
+  // Origin even on loopback. Permit that for explicitly allowlisted assets,
+  // never for foreign origins or arbitrary file paths.
+  const staticRoute=studio&&req.method==="GET"&&staticFiles.has(req.url);
+  if(origins.length&&(origins.length!==1||!(inferenceRoute||staticRoute)||origins[0]!=="http://"+hosts[0]))return reply(403,{error:"loopback only"});
   if(inferenceRoute){
    if(!proxy)return reply(404,{error:"Inference bridge disabled"});
    return await proxy.handle(req,reply);

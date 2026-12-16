@@ -24,8 +24,10 @@ try{
  browser=await chromium.launch({executablePath:process.env.STRATO_CHROME||"/usr/bin/chromium",headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
  const errors=[];page.on("pageerror",error=>errors.push(error.message));
+ page.on("console",message=>{if(message.type()==="error")console.error("Browser console:",message.text());});
+ page.on("response",response=>{if(response.status()>=400)console.error("Browser HTTP:",response.status(),new URL(response.url()).pathname);});
  await page.goto("http://127.0.0.1:"+port+"/web/");
- await page.getByRole("button",{name:"Chat",exact:true}).click();
+ await page.locator('#nav [data-page="chat"]').click();
  await page.locator("#resident-chat").waitFor({state:"visible"});
  assert.equal(await page.locator("#native-send").isDisabled(),true);
  await page.locator("#native-credential").fill(clientToken);
