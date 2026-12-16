@@ -3,6 +3,9 @@
 #include "strato/attention.hpp"
 #include "strato/kv_cache.hpp"
 #include "strato/transformer_ops.hpp"
+#include "strato/packed_matrix.hpp"
+#include <type_traits>
+#include <utility>
 namespace strato {
 // Dense, bias-free decoder-only FP32 numerical reference.
 // Token IDs in, logits out. Not a GGUF loader or a trained language model.
@@ -11,16 +14,24 @@ struct DecoderShape {
     double theta=10000.0, epsilon=1e-5;
     bool interleaved_rope=false;
 };
-struct DecoderLayer {
-    std::vector<float> attention_norm,q,k,v,o,ff_norm,gate,up,down;
+template<class Matrix> struct DecoderLayerT {
+    std::vector<float> attention_norm;
+    Matrix q,k,v,o;
+    std::vector<float> ff_norm;
+    Matrix gate,up,down;
 };
-struct DecoderWeights {
-    std::vector<float> embedding,final_norm,output;
-    std::vector<DecoderLayer> layers;
+template<class Matrix> struct DecoderWeightsT {
+    Matrix embedding;
+    std::vector<float> final_norm;
+    Matrix output;
+    std::vector<DecoderLayerT<Matrix>> layers;
 };
-class ReferenceDecoder {
+using DecoderLayer=DecoderLayerT<std::vector<float>>;
+using DecoderWeights=DecoderWeightsT<std::vector<float>>;
+using PackedDecoderWeights=DecoderWeightsT<PackedMatrix>;
+template<class Matrix> class BasicDecoder {
     DecoderShape shape_;
-    DecoderWeights weights_;
+    DecoderWeightsT<Matrix> weights_;
     std::vector<KVCache> caches_;
     std::size_t position_=0;
     static float checked_float(double v) {
@@ -38,12 +49,25 @@ class ReferenceDecoder {
         }
         return out;
     }
+    static std::vector<float> project(const Matrix& w,std::span<const float> x,std::size_t rows) {
+        if constexpr(std::is_same_v<Matrix,PackedMatrix>){
+            if(w.rows()!=rows)throw std::invalid_argument("packed projection shape");
+            return w.matvec(x);
+        }else return linear(w,x,rows);
+    }
+    static std::vector<float> embedding_row(const Matrix& w,std::size_t token,std::size_t hidden){
+        if constexpr(std::is_same_v<Matrix,PackedMatrix>)return w.row(token);
+        else{
+            const auto offset=token*hidden;
+            return {w.begin()+static_cast<std::ptrdiff_t>(offset),w.begin()+static_cast<std::ptrdiff_t>(offset+hidden)};
+        }
+    }
     static void residual(std::vector<float>& x,std::span<const float> y) {
         if(x.size()!=y.size())throw std::invalid_argument("residual shape mismatch");
         for(std::size_t i=0;i<x.size();++i)x[i]=checked_float(static_cast<double>(x[i])+y[i]);
     }
 public:
-    ReferenceDecoder(DecoderShape shape,DecoderWeights weights,std::size_t persistent_budget)
+    BasicDecoder(DecoderShape shape,DecoderWeightsT<Matrix> weights,std::size_t persistent_budget)
         :shape_(shape),weights_(std::move(weights)){
         const auto& s=shape_;
         if(!s.vocab||!s.hidden||!s.heads||!s.kv_heads||!s.ff||!s.layers||!s.context||
@@ -59,16 +83,23 @@ public:
             remaining-=bytes;
             for(float x:w)if(!std::isfinite(x))throw std::invalid_argument("nonfinite decoder weight");
         };
-        validate(weights_.embedding,checked_product(s.vocab,s.hidden));
-        if(!weights_.output.empty())validate(weights_.output,checked_product(s.vocab,s.hidden));
+        const auto matrix=[&](const Matrix& w,std::size_t rows,std::size_t cols){
+            if constexpr(std::is_same_v<Matrix,PackedMatrix>){
+                if(w.rows()!=rows||w.cols()!=cols)throw std::invalid_argument("invalid packed decoder tensor shape");
+                if(w.storage_bytes()>remaining)throw std::length_error("packed decoder budget exceeded");
+                remaining-=w.storage_bytes();
+            }else validate(w,checked_product(rows,cols));
+        };
+        matrix(weights_.embedding,s.vocab,s.hidden);
+        if(!weights_.output.empty())matrix(weights_.output,s.vocab,s.hidden);
         validate(weights_.final_norm,s.hidden);
         for(const auto& l:weights_.layers){
             validate(l.attention_norm,s.hidden);validate(l.ff_norm,s.hidden);
-            validate(l.q,checked_product(s.hidden,s.hidden));
-            validate(l.k,checked_product(kv,s.hidden));validate(l.v,checked_product(kv,s.hidden));
-            validate(l.o,checked_product(s.hidden,s.hidden));
-            validate(l.gate,checked_product(s.ff,s.hidden));validate(l.up,checked_product(s.ff,s.hidden));
-            validate(l.down,checked_product(s.hidden,s.ff));
+            matrix(l.q,s.hidden,s.hidden);
+            matrix(l.k,kv,s.hidden);matrix(l.v,kv,s.hidden);
+            matrix(l.o,s.hidden,s.hidden);
+            matrix(l.gate,s.ff,s.hidden);matrix(l.up,s.ff,s.hidden);
+            matrix(l.down,s.hidden,s.ff);
         }
         const auto cache_bytes=checked_product(checked_product(s.context,kv),2*sizeof(float));
         if(checked_product(cache_bytes,s.layers)>remaining)throw std::length_error("decoder KV budget exceeded");
@@ -82,23 +113,21 @@ public:
         if(token>=s.vocab)throw std::out_of_range("token outside vocabulary");
         if(position_>=s.context)throw std::length_error("context exhausted");
         const auto dim=s.hidden/s.heads,kv=s.kv_heads*dim;
-        const auto offset=token*s.hidden;
-        std::vector<float> x(weights_.embedding.begin()+static_cast<std::ptrdiff_t>(offset),
-                             weights_.embedding.begin()+static_cast<std::ptrdiff_t>(offset+s.hidden));
+        auto x=embedding_row(weights_.embedding,token,s.hidden);
         try{
             for(std::size_t i=0;i<s.layers;++i){
                 const auto& l=weights_.layers[i];
                 auto n=rmsnorm(x,l.attention_norm,s.epsilon);
-                auto q=rope(linear(l.q,n,s.hidden),s.heads,dim,dim,position_,s.theta,s.interleaved_rope);
-                auto k=rope(linear(l.k,n,kv),s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope);
-                auto v=linear(l.v,n,kv);
+                auto q=rope(project(l.q,n,s.hidden),s.heads,dim,dim,position_,s.theta,s.interleaved_rope);
+                auto k=rope(project(l.k,n,kv),s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope);
+                auto v=project(l.v,n,kv);
                 caches_[i].append(k,v);
-                residual(x,linear(l.o,caches_[i].decode(q,s.heads),s.hidden));
+                residual(x,project(l.o,caches_[i].decode(q,s.heads),s.hidden));
                 n=rmsnorm(x,l.ff_norm,s.epsilon);
-                auto gate=linear(l.gate,n,s.ff),up=linear(l.up,n,s.ff);
-                residual(x,linear(l.down,swiglu(gate,up),s.hidden));
+                auto gate=project(l.gate,n,s.ff),up=project(l.up,n,s.ff);
+                residual(x,project(l.down,swiglu(gate,up),s.hidden));
             }
-            auto logits=linear(weights_.output.empty()?weights_.embedding:weights_.output,rmsnorm(x,weights_.final_norm,s.epsilon),s.vocab);
+            auto logits=project(weights_.output.empty()?weights_.embedding:weights_.output,rmsnorm(x,weights_.final_norm,s.epsilon),s.vocab);
             ++position_;return logits;
         }catch(...){reset();throw;} // Never retain an inconsistent partial-layer cache.
     }
@@ -119,4 +148,6 @@ public:
         return result;
     }
 };
+using ReferenceDecoder=BasicDecoder<std::vector<float>>;
+using PackedDecoder=BasicDecoder<PackedMatrix>;
 }
