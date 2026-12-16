@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: EUPL-1.2
+// Loopback-only, read-only development control service. Not a public API.
+import {createServer} from "node:http";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+import {readFile,stat} from "node:fs/promises";
+import {resolve,dirname} from "node:path";
+import {fileURLToPath,pathToFileURL} from "node:url";
+const run=promisify(execFile);
+const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+const staticFiles=new Map([
+ ["/web/","web/index.html"],["/web/index.html","web/index.html"],
+ ...["style.css","app.mjs","catalog.mjs","workflows.mjs","artifact-export.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
+ ...["workflows.mjs","artifact-export.mjs"].map(x=>["/shared/"+x,"shared/"+x])
+]);
+const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
+export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices"}={}){
+ let inventory=null,pending=null;
+ async function devices(){
+  if(inventory&&Date.now()-inventory.time<5000)return inventory.value;
+  if(!pending)pending=(async()=>{
+   try{
+    const {stdout}=await run(devicePath,[],{timeout:3000,maxBuffer:65536,env:{PATH:"/usr/bin:/bin",LC_ALL:"C"}});
+    const rows=stdout.trim().split("\n").filter(Boolean).map(line=>{
+     const [id,name,state,...extra]=line.split("\t");
+     if(!id||!name||extra.length||!["ready","detected-only"].includes(state))throw Error("Invalid inventory");
+     return {id,name,state};
+    });
+    if(!rows.length||rows.length>256)throw Error("Invalid inventory count");
+    return {available:true,devices:rows};
+   }catch{return {available:false,devices:[]};}
+  })();
+  try{const value=await pending;inventory={time:Date.now(),value};return value;}finally{pending=null;}
+ }
+ const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
+  res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
+  res.setHeader("X-Frame-Options","DENY");res.setHeader("Referrer-Policy","no-referrer");
+  const reply=(status,data)=>{res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
+  if(!["127.0.0.1:"+port,"localhost:"+port].includes(req.headers.host)||req.headers.origin!==undefined)return reply(403,{error:"loopback only"});
+  if(req.method!=="GET")return reply(405,{error:"read-only"});
+  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,clusterConnected:false,studioEnabled:studio,readOnly:true});
+  if(req.url==="/api/v1/devices")return reply(200,await devices());
+  if(!studio||!staticFiles.has(req.url))return reply(404,{error:"not found"});
+  try{
+   const path=resolve(apps,staticFiles.get(req.url)),s=await stat(path);
+   if(!s.isFile()||s.size>2*1024*1024)return reply(404,{error:"asset unavailable"});
+   const type=mime[path.split(".").pop()];
+   res.setHeader("Content-Type",type);
+   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://huggingface.co; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+   res.end(await readFile(path));
+  }catch{return reply(404,{error:"asset unavailable"});}
+ });
+ server.maxConnections=32;
+ return server;
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ const port=Number(process.env.STRATO_PORT||8765);
+ if(!Number.isInteger(port)||port<1024||port>65535)throw Error("Invalid STRATO_PORT");
+ const studio=process.env.STRATO_STUDIO==="1";
+ const server=createControlServer({port,studio,devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});
+ server.listen(port,"127.0.0.1",()=>console.error("Read-only StratoTensor preview on loopback:"+port));
+}
