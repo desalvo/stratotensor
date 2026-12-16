@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--decoder", type=pathlib.Path, required=True)
     parser.add_argument("--context", type=int, default=128)
     parser.add_argument("--new-tokens", type=int, default=16)
+    parser.add_argument("--packed", action="store_true", help="retain GGML packed weight storage")
     a = parser.parse_args()
     if not 1 <= a.context <= 4096 or not 1 <= a.new_tokens < a.context:
         parser.error("invalid reference context or generation budget")
@@ -33,7 +34,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="strato-reference-") as tmp:
         ref = pathlib.Path(tmp) / "reference.bin"
         with ref.open("xb") as out:
-            subprocess.run([exporter, model, str(a.context)], stdout=out, check=True, timeout=180)
+            subprocess.run([exporter, model, str(a.context), *(["--packed"] if a.packed else [])], stdout=out, check=True, timeout=180)
         result = json.loads(subprocess.check_output(
             [decoder, str(ref), str(a.new_tokens), *args, *(x.decode("ascii") for x in ids)], timeout=600))
     tokens = result["tokens"]
@@ -45,6 +46,9 @@ def main():
     # replacement characters explicit in the report rather than losing bytes.
     print(json.dumps({"backend": result["backend"], "prompt_tokens": len(ids),
         "tokens": tokens, "text": decoded.decode("utf-8", errors="replace"),
+        "weight_payload_bytes": result["weight_payload_bytes"],
+        "kv_payload_bytes": result["kv_payload_bytes"],
+        "load_and_generate_seconds": result["load_and_generate_seconds"],
         "classification": "unqualified-reference"}, ensure_ascii=True))
 
 if __name__ == "__main__":
