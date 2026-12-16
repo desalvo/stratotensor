@@ -10,7 +10,7 @@ EUPL-1.2 open-source research engine for hardware-aware inference, RAG and train
 `node apps/control/cli.mjs info` runs without the GUI. Signed optional worker installation/check/update and explicit invocation are experimental. MCP can run independently from Studio. See [component lifecycle](docs/plugins-and-updates.md).
 
 ## Studio preview
-Run `python3 -m http.server 8765 --bind 127.0.0.1 --directory apps` and open http://127.0.0.1:8765/web/. Responsive navigation, theme, public Hugging Face search and revision-pinned browser download links, local catalog metadata, settings and training drafts. No inference or installation yet; other source adapters and native clients remain planned. See [Studio documentation](apps/web/README.md).
+Run `python3 -m http.server 8765 --bind 127.0.0.1 --directory apps` and open http://127.0.0.1:8765/web/. Approved Concept B identity, responsive cyan/violet dashboard, local cluster/plugin/update preferences, theme, public Hugging Face search and revision-pinned browser download links, local catalog metadata, settings and training drafts. No inference or installation yet; other source adapters and native clients remain planned. See [Studio documentation](apps/web/README.md).
 
 ## Build
 ```sh
@@ -29,6 +29,6 @@ Linux Rust FFI test (Rust 1.85+): `STRATO_LIB_DIR="$PWD/build" cargo test --mani
 
 Model directory inspection: `cargo run --release --manifest-path rust/strato-model/Cargo.toml --locked --offline -- model.gguf`.
 
-[Cluster mode](docs/cluster.md) | [Handoff](HANDOFF.md) | [Plugins and updates](docs/plugins-and-updates.md) | [Multimodal Studio and MCP](docs/multimodal-studio.md) | [Model optimization](docs/model-optimization.md) | [Comparative benchmarks and CI](benchmarks/README.md) | [Kernel strategy](docs/adr/0001-language-and-kernel-strategy.md) | [Native ABI](docs/native-abi.md) | [Italian documentation](docs/it/README.md) | [Architecture](docs/architecture.md) | [Roadmap](ROADMAP.md) | [Security](SECURITY.md) | [Licenses](compliance/licenses.md) | [SSDLC](compliance/ssdlc.md)
+[Cluster mode](docs/cluster.md) | [Handoff](docs/HANDOFF.md) | [Plugins and updates](docs/plugins-and-updates.md) | [Multimodal Studio and MCP](docs/multimodal-studio.md) | [Model optimization](docs/model-optimization.md) | [Comparative benchmarks and CI](benchmarks/README.md) | [Kernel strategy](docs/adr/0001-language-and-kernel-strategy.md) | [Native ABI](docs/native-abi.md) | [Italian documentation](docs/it/README.md) | [Architecture](docs/architecture.md) | [Roadmap](docs/ROADMAP.md) | [Security](docs/SECURITY.md) | [Licenses](compliance/licenses.md) | [SSDLC](compliance/ssdlc.md)
 
 License: [EUPL-1.2](LICENSE). Hardware SDKs, models and third-party components retain their own licenses.
