@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Native package preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['packaging/**','CMakeLists.txt','.github/workflows/package-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: package-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        generator: [DEB, RPM]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev
+      - run: bash packaging/build-preview.sh "${{ matrix.generator }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: preview-${{ matrix.os }}-${{ matrix.generator }}
+          path: packages/
+          retention-days: 10
+  oci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: docker build -f packaging/oci/Dockerfile -t strato-preview .
+      - run: docker run --rm --network none strato-preview info
