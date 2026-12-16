@@ -50,3 +50,6 @@ Applicare il minimo privilegio, limitare l'accesso ai dispositivi acceleratori, 
 
 ## 9. Generazione testuale sperimentale
 Il tokenizer BPE a byte per le varianti GPT-2/SmolLM e il comando testuale offline sono in qualifica. Seguire la [procedura del decoder](../../decoder.md) per compilare i binari e passare un prompt ASCII stampabile tramite stdin. La GUI, i prompt Unicode e i template chat non sono ancora collegati. Il formato FP32 temporaneo è limitato a piccoli modelli verificati; nessuna affermazione prestazionale.
+
+## 10. Modalità di riferimento compatta
+Aggiungere `--packed` al comando testuale sperimentale per conservare i payload matriciali GGML supportati. Vettori di normalizzazione, attivazioni e cache KV rimangono FP32. I byte dei pesi e della cache riportati non includono overhead dell'allocatore, file temporanei e attivazioni. La modalità scalare è in qualifica; non è un backend GPU e non garantisce maggiore velocità. Consultare [procedura del decoder](../../decoder.md).
