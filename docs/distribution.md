@@ -24,3 +24,15 @@ docker build -f packaging/oci/Dockerfile -t strato-preview .
 docker run --rm --network none strato-preview info
 
 The server preview package needs Node >=22, not provided by all distributions' default repos. Document a verified dependency source or package the native control plane before production. GUI optional; no public network binding by default. LXC must use a real system rootfs with systemd, not a converted Docker image. See packaging/proxmox/README.md.
+
+## Headless server preview
+The server package installs a disabled systemd unit. After installing a matching Node >=22 runtime and preview packages, an administrator can opt in:
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now stratotensor
+strato server status
+curl http://127.0.0.1:8765/api/v1/devices
+```
+To enable Studio, install the matching stratotensor-studio package and set STRATO_STUDIO=1 in /etc/stratotensor/server.env (create a root-owned directory and file), then restart the service. Open http://127.0.0.1:8765/web/. Use SSH port forwarding for administration from another machine. The preview binds localhost only, is read-only and has no authentication; never expose it through a public reverse proxy. It reports actual sysfs inventory but does not execute GPU/NPU jobs. Server admin writes, global cluster state, inference and training APIs are pending.
+
+The previous Native package preview run 49858934919 passed four package builds and OCI smoke. A separate Repository signing preview CI now tests the signing stage with a disposable key and verifies signatures, never publishing them. The real signing environment and Pages deployment workflow remain pending; do not add production secrets yet. APT metadata expires after seven days. The production pipeline must preserve both channels, qualify signed packages and refresh metadata before expiry.
