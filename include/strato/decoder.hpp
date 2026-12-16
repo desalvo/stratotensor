@@ -9,6 +9,7 @@ namespace strato {
 struct DecoderShape {
     std::size_t vocab, hidden, heads, kv_heads, ff, layers, context;
     double theta=10000.0, epsilon=1e-5;
+    bool interleaved_rope=false;
 };
 struct DecoderLayer {
     std::vector<float> attention_norm,q,k,v,o,ff_norm,gate,up,down;
@@ -59,7 +60,7 @@ public:
             for(float x:w)if(!std::isfinite(x))throw std::invalid_argument("nonfinite decoder weight");
         };
         validate(weights_.embedding,checked_product(s.vocab,s.hidden));
-        validate(weights_.output,checked_product(s.vocab,s.hidden));
+        if(!weights_.output.empty())validate(weights_.output,checked_product(s.vocab,s.hidden));
         validate(weights_.final_norm,s.hidden);
         for(const auto& l:weights_.layers){
             validate(l.attention_norm,s.hidden);validate(l.ff_norm,s.hidden);
@@ -88,8 +89,8 @@ public:
             for(std::size_t i=0;i<s.layers;++i){
                 const auto& l=weights_.layers[i];
                 auto n=rmsnorm(x,l.attention_norm,s.epsilon);
-                auto q=rope(linear(l.q,n,s.hidden),s.heads,dim,dim,position_,s.theta);
-                auto k=rope(linear(l.k,n,kv),s.kv_heads,dim,dim,position_,s.theta);
+                auto q=rope(linear(l.q,n,s.hidden),s.heads,dim,dim,position_,s.theta,s.interleaved_rope);
+                auto k=rope(linear(l.k,n,kv),s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope);
                 auto v=linear(l.v,n,kv);
                 caches_[i].append(k,v);
                 residual(x,linear(l.o,caches_[i].decode(q,s.heads),s.hidden));
@@ -97,7 +98,7 @@ public:
                 auto gate=linear(l.gate,n,s.ff),up=linear(l.up,n,s.ff);
                 residual(x,linear(l.down,swiglu(gate,up),s.hidden));
             }
-            auto logits=linear(weights_.output,rmsnorm(x,weights_.final_norm,s.epsilon),s.vocab);
+            auto logits=linear(weights_.output.empty()?weights_.embedding:weights_.output,rmsnorm(x,weights_.final_norm,s.epsilon),s.vocab);
             ++position_;return logits;
         }catch(...){reset();throw;} // Never retain an inconsistent partial-layer cache.
     }
