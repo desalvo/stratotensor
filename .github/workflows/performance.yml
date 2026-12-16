@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Comparative performance
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      hardware:
+        description: "Pre-provisioned trusted benchmark runner (manual main only)"
+        type: choice
+        options: [hosted-only, strix-halo, nvidia, raspberry-pi, apple-silicon, cpu]
+        default: hosted-only
+permissions:
+  contents: read
+concurrency:
+  group: performance-${{ github.workflow }}-${{ github.ref }}-${{ inputs.hardware || 'hosted' }}
+  cancel-in-progress: true
+jobs:
+  hosted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s benchmarks -p 'test_*.py' -v
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --target strato-kernel-bench --parallel 2
+      - run: |
+          mkdir -p benchmark-results
+          ./build/strato-kernel-bench > benchmark-results/native-kernels.jsonl
+          cat benchmark-results/native-kernels.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hosted-native-kernels
+          path: benchmark-results/
+          retention-days: 10
+  physical:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.hardware != 'hosted-only'
+    runs-on: [self-hosted, stratotensor-benchmark, "${{ inputs.hardware }}"]
+    environment: hardware-benchmark
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Benchmark locally provisioned engines
+        shell: bash
+        env:
+          STRATO_BENCH_CONFIG: ${{ vars.STRATO_BENCH_CONFIG }}
+        run: |
+          set -eu
+          : "${STRATO_BENCH_CONFIG:?Configure absolute local benchmark manifest path}"
+          python3 benchmarks/compare.py --config "$STRATO_BENCH_CONFIG" --prompts benchmarks/prompts.json --output benchmark-results/comparison.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: comparison-${{ inputs.hardware }}
+          path: benchmark-results/
+          retention-days: 10
