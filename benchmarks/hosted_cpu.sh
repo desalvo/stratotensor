@@ -25,6 +25,12 @@ curl --fail --silent --show-error --location --proto '=https' --proto-redir '=ht
 printf '%s  %s\n' "$model_sha" "$work/model.gguf" | sha256sum -c -
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline -- "$work/model.gguf" --validate-weights \
   > "$root/benchmark-results/strato-gguf-inspection.txt"
+# Reference token-ID inference smoke. Not an engine speed comparison.
+cmake -S "$root" -B "$work/strato-build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$work/strato-build" --target strato-decode --parallel 2
+cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 > "$work/reference.bin"
+"$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-reference-tokens.json"
+rm "$work/reference.bin"
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 600 \
   "https://github.com/ollama/ollama/releases/download/$ollama_version/ollama-linux-amd64.tar.zst" -o "$work/ollama.tar.zst"
 printf '%s  %s\n' "$ollama_sha" "$work/ollama.tar.zst" | sha256sum -c -
