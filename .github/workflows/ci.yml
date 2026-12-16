@@ -48,6 +48,8 @@ jobs:
       - run: cmake --build build --target strato-decode --parallel 2
       - run: cargo build --release --manifest-path rust/strato-model/Cargo.toml --locked --offline
       - run: python3 tests/test_chat_messages.py
+      - run: python3 tests/test_reference_service.py
+      - run: python3 tests/worker_smoke.py build/strato-decode
       - run: python3 tests/decoder_bridge.py rust/strato-model/target/release/strato-export-decoder build/strato-decode
   model-parser:
     strategy:

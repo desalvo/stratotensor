@@ -86,7 +86,7 @@ Il riferimento scalare resta predefinito. Q4_0, Q8_0, Q4_K, Q5_K e Q6_K utilizza
 **Interpretare il rapporto JSON.** load_seconds misura lettura e validazione dei pesi; prefill_and_generate_seconds l'elaborazione del prompt e la generazione. Non corrispondono al throughput isolato o alla latenza del primo token. Annotare hash del modello, CPU, compilatore, kernel, contesto, prompt e numero di token. Mantenere il percorso scalare come riferimento numerico.
 
 
-## 12. Conversazioni ChatML offline (in qualifica)
+## 12. Conversazioni ChatML offline
 
 La modalità esplicita `--chatml` accetta da stdin una lista JSON di messaggi con campi role e content. Inserire un messaggio system iniziale, alternare user e assistant e terminare con user. Usare un modello SmolLM Instruct GGUF verificato, con marcatori speciali e EOS compatibili.
 
@@ -98,4 +98,15 @@ printf '%s' '[{"role":"system","content":"Rispondi in italiano."},{"role":"user"
   --new-tokens 16 --packed --chatml
 ```
 
-Limiti: 32 messaggi, 16 KiB dopo la formattazione e budget di contesto. I marcatori riservati nei contenuti sono rifiutati; non si eseguono template Jinja del modello. L'output JSON riporta ID, testo e tempi. La GUI e il servizio persistente non sono ancora collegati. Le nuove prove di parità chat devono passare in CI. Consultare [procedura del decoder](../../decoder.md).
+Limiti: 32 messaggi, 16 KiB dopo la formattazione e budget di contesto. I marcatori riservati nei contenuti sono rifiutati; non si eseguono template Jinja del modello. L'output JSON riporta ID, testo e tempi. La CI hosted 49924705555 ha confermato 3/3 conversazioni e quattro token generati identici a llama.cpp. Il collegamento alla GUI non è ancora disponibile. Consultare [procedura del decoder](../../decoder.md).
+
+## 13. Servizio locale residente (in qualifica)
+
+L'anteprima separata del servizio di inferenza conserva un solo modello CPU in memoria, con cache KV logica azzerata tra richieste. Selezionare un GGUF verificato e il suo SHA256 atteso. Inizializzare la credenziale locale prima dell'avvio; non esporre la porta in rete.
+
+```sh
+export STRATO_REFERENCE_TOKEN="$(python3 -c   'import secrets; print(secrets.token_hex(32))')"
+python3 tools/reference_service.py model.gguf   --sha256 "$MODEL_SHA256"   --rust-bin rust/strato-model/target/release   --decoder build/strato-decode --context 128 --port 8766
+```
+
+GET /health verifica il worker; POST /v1/generate accetta JSON con prompt oppure messages e max_new_tokens, con autorizzazione Bearer. Il token non va registrato nei log. Leggere la [procedura completa e i limiti](../../reference-service.md). Il riferimento è seriale, senza streaming o accesso browser e non è ancora connesso a Studio. Non confondere l'assenza di caricamento dei pesi per richiesta con una misura di velocità generale. La qualifica sul modello reale è prevista dalla CI.

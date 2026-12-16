@@ -61,7 +61,7 @@ Run [49919322925](https://github.com/desalvo/stratotensor/actions/runs/499193229
 
 Packed AVX2 is 1.54× faster than packed scalar for prefill + generation in this observation, still slightly slower than expanded FP32 in that phase. Weight payload is ~80.7% smaller; this is not peak RAM. No broader logits parity, physical accelerator or cross-engine performance conclusion is warranted. The next comparison expands tokenizer inputs without changing the generation prompt.
 
-## Explicit SmolLM ChatML reference (candidate)
+## Explicit SmolLM ChatML reference
 
 The complete hosted comparison [49922090251](https://github.com/desalvo/stratotensor/actions/runs/49922090251) for 18dfbf937214ee682144b9c375f58f3fefdb2ccd verified 14/14 UTF-8 tokenizer cases and the original eight-token independent greedy smoke. The verified artifact 17056376828 has SHA256 c9be1bdf418f4e536862e7dbb2eea594b6ea4f500b6ab1a6e44103c35cf34127. Results apply only to the pinned SmolLM2 fixture and observed prompts, not all languages/models.
 
@@ -77,3 +77,10 @@ printf '%s' '[{"role":"system","content":"Rispondi in italiano."},{"role":"user"
 JSON input is limited to 128 KiB; rendered conversation to 16 KiB, 32 messages and 1024 bytes per pretoken, plus the existing prompt-token/context budget. The output JSON identifies prompt_format as smollm-chatml and includes token IDs, decoded UTF-8 text, payload and timing. It stops on the model-declared EOS or token budget. The Python wrapper invokes local binaries using argument arrays, not a shell. Unsupported markers/metadata, malformed messages, roles or frames fail closed. These controls distinguish message framing from application-level authorization or prompt injection defenses.
 
 The bridge CI uses a synthetic chat vocabulary to verify exact marker IDs and raw-text isolation. Full comparative CI compares three explicit conversations with pinned llama.cpp /apply-template + /tokenize and four greedy generation IDs on one conversation. These are new gates and require a successful hosted result before external parity is claimed.
+
+
+Full hosted comparative run [49924705555](https://github.com/desalvo/stratotensor/actions/runs/49924705555) passed. Verified artifact 17056898131, SHA256 ed43d8bb8d5ff2e1e0e88cedc11a270b5a30760f68a92188f0f269d091b44aa1: 14/14 plain UTF-8 prompt parity, 3/3 ChatML prompt parity (28, 32, 44 model tokens) and identical four greedy IDs [504,1296,4683,281], decoded as 'The three colors in'. Single pinned model and finite prompts only; no general chat or quality qualification.
+
+## Resident worker candidate
+
+`strato-decode reference.bin --worker [--eos=ID] [--packed-kernel=scalar|avx2]` loads once, emits a STRWORK1 readiness JSON line, then accepts bounded lines `NEW_TOKENS PROMPT_ID ...`. Each result is one JSON line; resident=true and load_seconds=0 are per-request fields, not total startup cost. Readiness reports startup load and weight/KV payload. Context max 4096, new-token max 256, strict maximum line 65536 bytes. Semantic errors reset the decoder and emit a generic error; oversized or incomplete frames terminate the worker. Requests are serial, independent and reset logical KV state after use; no prefix caching, session reuse or physical memory zeroization claim. CLI one-shot output remains compatible (additional resident field). The separate [loopback reference service](reference-service.md) snapshots and verifies the local GGUF, exports once, starts the worker and tokenizes each request against that private snapshot. Actual HTTP resident parity is a new full-CI gate; local FP32/packed synthetic worker tests pass.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
 """Exercise the actual Rust GGUF -> C++ decoder bridge without external weights."""
+import hashlib
 import json
 import pathlib
 import struct
@@ -138,6 +139,19 @@ def main():
             input=json.dumps(messages).encode(), timeout=60))
         assert chat_result["prompt_token_ids"] == expected and chat_result["prompt_format"] == "smollm-chatml"
         assert 1 <= len(chat_result["tokens"]) <= 3
-        print("GGUF to native decoder bridge: synthetic FP32, Q4_0 and explicit ChatML reference passed")
+        from reference_service import ResidentModel
+        digest = hashlib.sha256(model.read_bytes()).hexdigest()
+        with ResidentModel(model, digest, pathlib.Path(exporter).parent, decoder,
+                           context=64, packed=True, timeout=30) as engine:
+            first = engine.generate("encode", b"A", 3)
+            other = engine.generate("encode", b"\x01", 3)
+            chat = engine.generate("chatml", frame, 3)
+            repeat = engine.generate("encode", b"A", 3)
+            assert first["tokens"] == repeat["tokens"] == [65,65,65]
+            assert other["tokens"] == [1,1,1]
+            assert chat["prompt_token_ids"] == expected
+            assert all(x["resident"] and x["load_seconds"] == 0 for x in (first,other,chat,repeat))
+        assert not engine.alive
+        print("GGUF to native decoder bridge: synthetic FP32, Q4_0, ChatML and resident reference passed")
 if __name__ == "__main__":
     main()

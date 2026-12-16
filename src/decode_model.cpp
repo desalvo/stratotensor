@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <string_view>
+#include <sstream>
 #include <utility>
 namespace {
 constexpr std::size_t budget=1024ull*1024*1024;
@@ -48,6 +49,69 @@ std::size_t parse(std::string_view s){
     if(ec!=std::errc{}||end!=s.data()+s.size())throw std::invalid_argument("invalid integer argument");
     return n;
 }
+void emit_result(bool packed,strato::PackedKernel kernel,double load,double generate,
+                 std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident){
+    std::cout<<"{\"backend\":\""<<(packed?"cpu-ggml-packed-reference":"cpu-fp32-reference")
+             <<"\",\"packed_kernel\":";
+    if(packed)std::cout<<'"'<<strato::packed_kernel_name(kernel)<<'"';else std::cout<<"null";
+    std::cout<<",\"load_and_generate_seconds\":"<<load+generate
+             <<",\"load_seconds\":"<<load<<",\"prefill_and_generate_seconds\":"<<generate
+             <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache
+             <<",\"resident\":"<<(resident?"true":"false")<<",\"tokens\":[";
+    for(std::size_t i=0;i<result.size();++i){if(i)std::cout<<',';std::cout<<result[i];}
+    std::cout<<"]}\n"<<std::flush;
+}
+using Clock=std::chrono::steady_clock;
+template<class Decoder>
+void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,bool packed,
+             strato::PackedKernel kernel,std::size_t weights,std::size_t cache,
+             std::size_t eos,const std::vector<std::size_t>& prompt,std::size_t count,
+             Clock::time_point begin){
+    const auto load=std::chrono::duration<double>(Clock::now()-begin).count();
+    auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident){
+        const auto start=Clock::now();
+        auto result=decoder.generate(ids,n,eos);
+        const auto seconds=std::chrono::duration<double>(Clock::now()-start).count();
+        decoder.reset(); // No session/prefix cache survives a request.
+        emit_result(packed,kernel,resident?0.0:load,seconds,weights,cache,result,resident);
+    };
+    if(!worker){request(prompt,count,false);return;}
+    std::cout<<"{\"protocol\":\"STRWORK1\",\"ready\":true,\"context\":"<<s.context
+             <<",\"vocab\":"<<s.vocab<<",\"load_seconds\":"<<load
+             <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache<<"}\n"<<std::flush;
+    // One bounded ASCII request per line: NEW_TOKENS PROMPT_ID ... .
+    // Oversized/unterminated frames are fatal; semantic errors are isolated.
+    std::string line;
+    char c{};
+    while(std::cin.get(c)){
+        if(c!='\n'){
+            if(line.size()>=65536)throw std::length_error("worker frame too large");
+            line.push_back(c);continue;
+        }
+        try{
+            std::istringstream fields(line);
+            std::string field;
+            if(!(fields>>field))throw std::invalid_argument("empty request");
+            const auto n=parse(field);
+            if(!n||n>256||n>=s.context)throw std::length_error("worker generation limit");
+            std::vector<std::size_t> ids;
+            while(fields>>field){
+                if(ids.size()>=s.context-n)throw std::length_error("worker context limit");
+                const auto id=parse(field);
+                if(id>=s.vocab)throw std::out_of_range("worker token outside vocabulary");
+                ids.push_back(id);
+            }
+            if(ids.empty())throw std::invalid_argument("empty prompt");
+            request(ids,n,true);
+        }catch(const std::exception&){
+            decoder.reset();
+            std::cout<<"{\"error\":\"invalid or failed worker request\"}\n"<<std::flush;
+        }
+        line.clear();
+    }
+    if(!line.empty()||!std::cin.eof())throw std::runtime_error("incomplete worker frame");
+}
+
 }
 int main(int argc,char** argv){
     try{
@@ -55,7 +119,7 @@ int main(int argc,char** argv){
             std::cout<<"{\"scalar\":true,\"avx2\":"<<(strato::packed_kernel_supported(strato::PackedKernel::avx2)?"true":"false")<<"}\n";
             return 0;
         }
-        if(argc<4){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS [--eos=ID] [--packed-kernel=scalar|avx2] PROMPT_TOKEN ...\n";return 2;}
+        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker [--eos=ID] [--packed-kernel=scalar|avx2] [PROMPT_TOKEN ...]\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -68,7 +132,9 @@ int main(int argc,char** argv){
         if(tied>1||!s.vocab||s.vocab>1000000||!s.hidden||s.hidden>32768||!s.heads||s.heads>256||
             !s.kv_heads||s.heads%s.kv_heads||s.hidden%s.heads||(s.hidden/s.heads)%2||
             !s.ff||s.ff>131072||!s.layers||s.layers>256||!s.context||s.context>32768)throw std::invalid_argument("invalid reference shape");
-        const auto n=parse(argv[2]);
+        const bool worker=std::string_view(argv[2])=="--worker";
+        if(worker&&s.context>4096)throw std::invalid_argument("worker context limit");
+        const auto n=worker?std::size_t{0}:parse(argv[2]);
         std::vector<std::size_t> prompt;
         std::size_t eos=std::numeric_limits<std::size_t>::max();
         int first=3;
@@ -88,15 +154,17 @@ int main(int argc,char** argv){
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
         for(int i=first;i<argc;++i)prompt.push_back(parse(argv[i]));
-        if(prompt.empty())throw std::invalid_argument("empty prompt");
-        if(prompt.size()>s.context||n>s.context-prompt.size())throw std::length_error("context exhausted");
+        if(worker){
+            if(!prompt.empty())throw std::invalid_argument("worker takes no command-line prompt");
+        }else{
+            if(prompt.empty())throw std::invalid_argument("empty prompt");
+            if(prompt.size()>s.context||n>s.context-prompt.size())throw std::length_error("context exhausted");
+        }
         const auto kv=s.kv_heads*(s.hidden/s.heads);
         const auto cache=strato::checked_product(strato::checked_product(strato::checked_product(s.context,kv),s.layers),2*sizeof(float));
         if(cache>budget)throw std::length_error("reference cache budget exceeded");
         std::size_t left=budget-cache;
-        std::vector<std::size_t> result;
-        const auto begin=std::chrono::steady_clock::now();
-        auto ready=begin;
+        const auto begin=Clock::now();
         if(packed){
             strato::PackedDecoderWeights w;
             w.embedding=packed_tensor(in,s.vocab,s.hidden,left,kernel);w.final_norm=packed_norm(in,s.hidden,left);
@@ -109,9 +177,9 @@ int main(int argc,char** argv){
                     packed_tensor(in,s.hidden,s.ff,left,kernel)});
             }
             if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
+            in.close();
             strato::PackedDecoder decoder(s,std::move(w),budget);
-            ready=std::chrono::steady_clock::now();
-            result=decoder.generate(prompt,n,eos);
+            execute(decoder,s,worker,packed,kernel,budget-cache-left,cache,eos,prompt,n,begin);
         }else{
         strato::DecoderWeights w;
         const auto emb=strato::checked_product(s.vocab,s.hidden);
@@ -124,22 +192,9 @@ int main(int argc,char** argv){
                 tensor(in,fh,left),tensor(in,fh,left)});
         }
         if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
+        in.close();
         strato::ReferenceDecoder decoder(s,std::move(w),budget);
-        ready=std::chrono::steady_clock::now();
-        result=decoder.generate(prompt,n,eos);
+        execute(decoder,s,worker,packed,kernel,budget-cache-left,cache,eos,prompt,n,begin);
         }
-        const auto end=std::chrono::steady_clock::now();
-        const auto elapsed=std::chrono::duration<double>(end-begin).count();
-        const auto load_elapsed=std::chrono::duration<double>(ready-begin).count();
-        const auto generation_elapsed=std::chrono::duration<double>(end-ready).count();
-        std::cout<<"{\"backend\":\""<<(packed?"cpu-ggml-packed-reference":"cpu-fp32-reference")
-                 <<"\",\"packed_kernel\":";
-        if(packed)std::cout<<'"'<<strato::packed_kernel_name(kernel)<<'"';else std::cout<<"null";
-        std::cout<<",\"load_and_generate_seconds\":"<<elapsed
-                 <<",\"load_seconds\":"<<load_elapsed
-                 <<",\"prefill_and_generate_seconds\":"<<generation_elapsed
-                 <<",\"weight_payload_bytes\":"<<(budget-cache-left)<<",\"kv_payload_bytes\":"<<cache<<",\"tokens\":[";
-        for(std::size_t i=0;i<result.size();++i){if(i)std::cout<<',';std::cout<<result[i];}
-        std::cout<<"]}\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

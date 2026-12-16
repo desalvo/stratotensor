@@ -86,7 +86,7 @@ The scalar reference remains the default. Q4_0, Q8_0, Q4_K, Q5_K and Q6_K receiv
 **Interpret the JSON report.** load_seconds measures weight read and validation; prefill_and_generate_seconds measures prompt processing plus token generation. They are not independent decode throughput or first-token latency. Record the model hash, CPU, compiler, kernel, context, prompt, and token budget when comparing runs. Keep built-in scalar mode as the numerical reference.
 
 
-## 12. Offline ChatML conversations (under qualification)
+## 12. Offline ChatML conversations
 
 Explicit `--chatml` mode reads a JSON list of messages with role and content fields from stdin. Provide an initial system message, alternate user and assistant, end with user. Use a reviewed SmolLM Instruct GGUF with compatible special markers and EOS.
 
@@ -98,4 +98,15 @@ printf '%s' '[{"role":"system","content":"You are helpful."},{"role":"user","con
   --new-tokens 16 --packed --chatml
 ```
 
-Limits: 32 messages, 16 KiB rendered text and context budget. Reserved markers in content are rejected; model Jinja templates are not executed. JSON output reports IDs, text and timings. No GUI or persistent service integration yet. New chat parity tests require hosted qualification. See the [decoder procedure](../../decoder.md).
+Limits: 32 messages, 16 KiB rendered text and context budget. Reserved markers in content are rejected; model Jinja templates are not executed. JSON output reports IDs, text and timings. Hosted CI 49924705555 matched all three conversations and four generated tokens against llama.cpp. GUI execution is not connected. See the [decoder procedure](../../decoder.md).
+
+## 13. Resident local service (under qualification)
+
+The separate inference service preview retains one CPU model in memory, resetting logical KV state between requests. Select a reviewed GGUF and its expected SHA256 digest. Initialize the local credential before starting; do not expose the port to the network.
+
+```sh
+export STRATO_REFERENCE_TOKEN="$(python3 -c   'import secrets; print(secrets.token_hex(32))')"
+python3 tools/reference_service.py model.gguf   --sha256 "$MODEL_SHA256"   --rust-bin rust/strato-model/target/release   --decoder build/strato-decode --context 128 --port 8766
+```
+
+GET /health checks the worker; POST /v1/generate accepts JSON with prompt or messages and max_new_tokens, with Bearer authorization. Do not log the token. Read the [complete procedure and limits](../../reference-service.md). The reference is serial, without streaming or browser access, and is not connected to Studio. No per-request weight load is not proof of general speed. Full CI will qualify the real-model path.

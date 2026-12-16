@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
+import hashlib
+import http.client
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "tools"))
+from reference_service import parse_request, snapshot_model, create_server, BadRequest, Unavailable, Worker
+
+TOKEN="a"*64
+
+
+class Fake:
+    alive=True
+    def generate(self, operation, prompt, n):
+        if prompt==b"fail":
+            raise Unavailable("private error")
+        return {"operation":operation,"n":n,"bytes":len(prompt)}
+
+
+class ServiceTests(unittest.TestCase):
+    def test_request_schema(self):
+        self.assertEqual(parse_request(b'{"prompt":"abc","max_new_tokens":2}'),("encode",b"abc",2))
+        chat={"messages":[{"role":"system","content":"rules"},{"role":"user","content":"Caffè?"}],"max_new_tokens":4}
+        self.assertEqual(parse_request(json.dumps(chat).encode())[0],"chatml")
+        for raw in [b"{}",b'{"prompt":"a","max_new_tokens":true}',b'{"prompt":"a","max_new_tokens":257}',
+                    b'{"prompt":"a","prompt":"b","max_new_tokens":2}',
+                    b'{"prompt":"a","max_new_tokens":2,"model":"/tmp/path"}',b'{"prompt":"\\ud800","max_new_tokens":1}',
+                    b'{"prompt":"a","max_new_tokens":NaN}',b" " * 131073]:
+            with self.subTest(raw=raw[:80]),self.assertRaises(BadRequest):
+                parse_request(raw)
+
+    def test_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src,dst=Path(tmp)/"model",Path(tmp)/"snapshot"
+            src.write_bytes(b"reviewed")
+            expected=hashlib.sha256(src.read_bytes()).hexdigest()
+            snapshot_model(src,dst,expected)
+            src.write_bytes(b"changed")
+            self.assertEqual(dst.read_bytes(),b"reviewed")
+            with self.assertRaises(ValueError):
+                snapshot_model(src,Path(tmp)/"bad",expected)
+
+    def test_http(self):
+        with self.assertRaises(ValueError):
+            create_server(Fake(),"weak",0)
+        with create_server(Fake(),TOKEN,0) as server:
+            port=server.server_port
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            def call(method,path,body=None,headers=None):
+                connection=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+                try:
+                    connection.request(method,path,body=body,headers=headers or {})
+                    response=connection.getresponse()
+                    return response.status,json.loads(response.read())
+                finally:
+                    connection.close()
+            auth={"Authorization":"Bearer "+TOKEN}
+            req={**auth,"Content-Type":"application/json"}
+            try:
+                self.assertEqual(call("GET","/health")[0],401)
+                self.assertEqual(call("GET","/health",headers=auth)[0],200)
+                self.assertEqual(call("GET","/health",headers={**auth,"Origin":"http://127.0.0.1"})[0],403)
+                self.assertEqual(call("GET","/health",headers={**auth,"Host":"evil.example"})[0],403)
+                self.assertEqual(call("GET","/unknown",headers=auth)[0],404)
+                self.assertEqual(call("POST","/v1/generate",b'{"prompt":"hi","max_new_tokens":3}',req),
+                                 (200,{"operation":"encode","n":3,"bytes":2}))
+                self.assertEqual(call("POST","/v1/generate",b'{"prompt":"hi","max_new_tokens":3}',auth)[0],400)
+                self.assertEqual(call("POST","/v1/generate",b'{"prompt":"hi","max_new_tokens":3}',{**req,"Transfer-Encoding":"chunked"})[0],400)
+                self.assertEqual(call("POST","/v1/generate",b'{"prompt":"fail","max_new_tokens":3}',req),
+                                 (503,{"error":"inference unavailable"}))
+                self.assertEqual(call("POST","/v1/generate",b'{"prompt":"hi","max_new_tokens":0}',req)[0],400)
+                self.assertEqual(call("POST","/v1/generate",b'{"prompt":"hi","max_new_tokens":3}',req)[0],200)
+                self.assertEqual(call("GET","/health",headers=auth)[0],200)
+            finally:
+                server.shutdown();thread.join()
+
+    def test_worker_timeout(self):
+        code=("import sys,time; print('{\"protocol\":\"STRWORK1\",\"ready\":true,\"context\":16,"
+              "\"vocab\":8,\"kv_payload_bytes\":0,\"weight_payload_bytes\":0}',flush=True);"
+              "sys.stdin.readline();time.sleep(20)")
+        w=Worker([sys.executable,"-c",code],16,2)
+        try:
+            w.timeout=.1
+            with self.assertRaises(Unavailable):
+                w.generate([1],1)
+            self.assertFalse(w.alive)
+        finally:
+            w.close()
+
+
+if __name__=="__main__":
+    unittest.main()
