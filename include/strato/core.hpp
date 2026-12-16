@@ -70,7 +70,8 @@ public:
         }
     }
     std::size_t storage_bytes() const { return checked_product(blocks_.size(), sizeof(Q4Block)); }
-    std::vector<float> matvec(std::span<const float> x) const {
+    template<class Dot>
+    std::vector<float> matvec_with(std::span<const float> x, Dot dot) const {
         if (x.size() != cols_) throw std::invalid_argument("vector size mismatch");
         for (float v : x) if (!std::isfinite(v)) throw std::invalid_argument("nonfinite input");
         std::vector<float> y(rows_, 0.0f);
@@ -80,9 +81,7 @@ public:
                 const auto& b = blocks_[r * blocks_per_row_ + j];
                 const auto offset = j * Q4Block::width;
                 const auto count = std::min(Q4Block::width, cols_ - offset);
-                double partial = 0;
-                for (std::size_t i = 0; i < count; ++i)
-                    partial += static_cast<double>(b.code(i)) * x[offset + i];
+                const double partial = dot(b, x.data() + offset, count);
                 sum += static_cast<double>(b.scale) * partial;
             }
             if (!std::isfinite(sum) || std::abs(sum) > std::numeric_limits<float>::max())
@@ -90,6 +89,13 @@ public:
             y[r] = static_cast<float>(sum);
         }
         return y;
+    }
+    std::vector<float> matvec(std::span<const float> x) const {
+        return matvec_with(x, [](const Q4Block& b, const float* p, std::size_t n) {
+            double sum=0;
+            for(std::size_t i=0;i<n;++i) sum+=static_cast<double>(b.code(i))*p[i];
+            return sum;
+        });
     }
 };
 inline double cosine(std::span<const float> a, std::span<const float> b) {
