@@ -16,3 +16,17 @@ test("headless service and optional GUI route isolation",async()=>{
   assert.equal((await fetch(url+"/api/v1/status",{headers:{Origin:"https://bad.example"}})).status,403);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+test("optional Studio serves only explicitly registered browser assets",async()=>{
+ const probe=createServer();await new Promise(r=>probe.listen(0,"127.0.0.1",r));const port=probe.address().port;await new Promise(r=>probe.close(r));
+ const server=createControlServer({port,studio:true,devicePath:"/nonexistent/strato-devices"});
+ await new Promise(r=>server.listen(port,"127.0.0.1",r));
+ try{
+  const url="http://127.0.0.1:"+port;
+  const index=await fetch(url+"/web/");
+  assert.equal(index.status,200);assert.ok((await index.text()).includes("StratoTensor"));
+  assert.ok(index.headers.get("content-security-policy").includes("frame-ancestors 'none'"));
+  for(const path of ["/web/app.mjs","/shared/workflows.mjs","/web/assets/mark.svg"])assert.equal((await fetch(url+path)).status,200);
+  for(const path of ["/control/cli.mjs","/cluster/snapshot.mjs","/web/%2e%2e/control/cli.mjs","/web/README.md"])assert.equal((await fetch(url+path)).status,404);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
