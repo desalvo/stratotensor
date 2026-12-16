@@ -19,6 +19,13 @@ class Handler(BaseHTTPRequestHandler):
                       {"response":"","done":True,"prompt_eval_count":4,"eval_count":2,"done_reason":"stop"}]
             for frame in frames:
                 self.wfile.write(json.dumps(frame).encode()+b"\n")
+        elif self.path == "/completion":
+            assert data["n_predict"] > 0
+            frames = [{"content":"hello","stop":False}, {"content":" world","stop":False},
+                      {"content":"","stop":True,"stop_type":"eos","tokens_evaluated":4,
+                       "tokens_predicted":2,"truncated":False,"timings":{"predicted_n":2}}]
+            for frame in frames:
+                self.wfile.write(b"data: "+json.dumps(frame).encode()+b"\n\n")
         else:
             assert data["stream_options"]["include_usage"] is True
             frames = [{"choices":[{"text":"hello","finish_reason":None}]},
