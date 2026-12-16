@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
+"""Experimental offline text reference, not a production inference service."""
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", type=pathlib.Path)
+    parser.add_argument("--rust-bin", type=pathlib.Path, required=True)
+    parser.add_argument("--decoder", type=pathlib.Path, required=True)
+    parser.add_argument("--context", type=int, default=128)
+    parser.add_argument("--new-tokens", type=int, default=16)
+    a = parser.parse_args()
+    if not 1 <= a.context <= 4096 or not 1 <= a.new_tokens < a.context:
+        parser.error("invalid reference context or generation budget")
+    model = str(a.model.resolve(strict=True))
+    tokenizer = str((a.rust_bin / "strato-tokenize").resolve(strict=True))
+    exporter = str((a.rust_bin / "strato-export-decoder").resolve(strict=True))
+    decoder = str(a.decoder.resolve(strict=True))
+    prompt = sys.stdin.buffer.read(16385)
+    if not prompt or len(prompt) > 16384:
+        parser.error("prompt must contain 1..16384 bytes")
+    ids = subprocess.check_output([tokenizer, model, "encode"], input=prompt, timeout=30).split()
+    if not ids or len(ids) + a.new_tokens > a.context:
+        parser.error("prompt and generation exceed context")
+    meta = json.loads(subprocess.check_output([tokenizer, model, "info"], timeout=30))
+    args = [] if meta["eos"] is None else ["--eos=" + str(meta["eos"])]
+    with tempfile.TemporaryDirectory(prefix="strato-reference-") as tmp:
+        ref = pathlib.Path(tmp) / "reference.bin"
+        with ref.open("xb") as out:
+            subprocess.run([exporter, model, str(a.context)], stdout=out, check=True, timeout=180)
+        result = json.loads(subprocess.check_output(
+            [decoder, str(ref), str(a.new_tokens), *args, *(x.decode("ascii") for x in ids)], timeout=600))
+    tokens = result["tokens"]
+    if not isinstance(tokens, list) or not 1 <= len(tokens) <= a.new_tokens or any(type(t) is not int or t < 0 for t in tokens):
+        raise RuntimeError("invalid native decoder response")
+    decoded = subprocess.check_output([tokenizer, model, "decode"],
+        input=" ".join(map(str, tokens)).encode("ascii"), timeout=30)
+    # A finite token limit may end inside a UTF-8 byte sequence. Keep IDs and
+    # replacement characters explicit in the report rather than losing bytes.
+    print(json.dumps({"backend": result["backend"], "prompt_tokens": len(ids),
+        "tokens": tokens, "text": decoded.decode("utf-8", errors="replace"),
+        "classification": "unqualified-reference"}, ensure_ascii=True))
+
+if __name__ == "__main__":
+    main()
