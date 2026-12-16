@@ -1,0 +1,17 @@
+# First release candidate acceptance
+
+No RC tag is permitted until the required functionality and evidence exist. The current development state is not an RC.
+
+## Required evidence
+- Complete end-to-end inference for at least one openly licensed transformer model, verified tokenizer and weights, numerical parity and reproducible prompts.
+- CPU reference plus native Strix Halo HIP/Vulkan, with real-device prefill/decode, memory budget and fallback tests. NVIDIA CUDA, Apple Metal and ARM64/Raspberry Vulkan coverage; other accelerator backends must be labeled unsupported until qualified. XDNA2 is a priority, not an assumed capability.
+- RAG ingestion, retrieval, model generation, access control, cache correctness and quality evaluation.
+- LoRA/QLoRA training with loss/evaluation, restart and checkpoint verification.
+- Secure API, auth, resource limits, audit and isolation; mobile and desktop targets verified according to the agreed support matrix.
+- Signed native packages and OCI; least-privilege bare metal/LXC/container tests.
+- AgID SSDLC traceability, threat model, vulnerability and license gates, SBOM, reproducibility and provenance.
+- Comparative performance: matched model, quantization, workload, hardware, thermal state, quality; report cold/warm TTFT, prefill/decode, p95/p99, training throughput and energy where measurable. No claim based on simulated device profiles.
+- Self-hosted GPU/NPU runners require explicit setup, isolation and trusted code only.
+
+## Current implementation
+CPU reference math, normalized exact retrieval, Linux sysfs device inventory, scheduler memory reservation and release, causal GQA/RMSNorm, bounded FP32 single-layer KV cache and unit tests. The scheduler selects only explicitly executable devices with measured profiles; synthetic test profiles are not benchmark data. No stable accelerator ABI or physical GPU execution yet. All other requirements remain open. No tag or release published.
