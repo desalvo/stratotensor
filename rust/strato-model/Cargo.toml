@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 [package]
 name = "strato-model"
+default-run = "strato-model"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
