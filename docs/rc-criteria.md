@@ -16,6 +16,7 @@ No RC tag is permitted until the required functionality and evidence exist. The 
 - Signed native packages and OCI; least-privilege bare metal/LXC/container tests.
 - AgID SSDLC traceability, threat model, vulnerability and license gates, SBOM, reproducibility and provenance.
 - Comparative performance: matched model, quantization, workload, hardware, thermal state, quality; report cold/warm TTFT, prefill/decode, p95/p99, training throughput and energy where measurable. No claim based on simulated device profiles.
+- Cluster mode: three-node validation, arbitrary healthy gateway and global state, network-aware training/inference/RAG/MCP, partition/failover safety, low-bandwidth tests and on-demand/scheduled encrypted export and restore. See docs/cluster.md.
 - Self-hosted GPU/NPU runners require explicit setup, isolation and trusted code only.
 
 ## Current implementation
