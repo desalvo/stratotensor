@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: EUPL-1.2
+import {readFile,mkdir,writeFile,rename,unlink,stat} from "node:fs/promises";
+import {resolve,join} from "node:path";
+import {randomUUID} from "node:crypto";
+import {verifyBundle,fetchBundle,invokePlugin,channels} from "./plugins.mjs";
+const args=process.argv.slice(2);
+const [cmd,sub,id,channel,source,keyfile]=args;
+const root=resolve(process.env.STRATO_STATE_DIR||".stratotensor-state");
+async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size>max)throw Error("Invalid or oversized file");return readFile(path,"utf8");}
+async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
+async function atomic(path,value){const tmp=path+"."+randomUUID()+".tmp";try{await writeFile(tmp,JSON.stringify(value),{flag:"wx",mode:0o600});await rename(tmp,path);}finally{await unlink(tmp).catch(()=>{});}}
+async function main(){
+  if(cmd==="info"){console.log(JSON.stringify({version:"0.1.0",mode:"headless-preview",channels,guiRequired:false,modelExecution:false}));return;}
+  if(cmd!=="plugin"||!["check","install","update","run"].includes(sub)||!id||!/^[a-z][a-z0-9-]{0,62}$/.test(id)||!channels.includes(channel)||!source||!keyfile)throw Error("Usage: strato info | plugin check|install|update ID CHANNEL BUNDLE_OR_GITHUB_URL PUBLIC_KEY | plugin run ID CHANNEL CAPABILITY PUBLIC_KEY [JSON_INPUT]");
+  const pem=await bounded(keyfile,16384);
+  // Private, administrator-owned directory only. Never run as root.
+  await mkdir(root,{recursive:true,mode:0o700});
+  const path=join(root,id+"."+channel+".json"),lock=path+".lock";
+  let locked=false;
+  try{
+    await mkdir(lock,{mode:0o700});locked=true;
+    let installed=null;
+    try{installed=await load(path);}catch(e){if(e.code!=="ENOENT")throw e;}
+    if(installed){verifyBundle(installed,pem,{id,channel,previous:0});}
+    if(sub==="run"){
+      if(!installed)throw Error("Plugin not installed");
+      console.log(JSON.stringify(invokePlugin(installed,pem,{id,channel},source,JSON.parse(args[6]||"null"))));return;
+    }
+    const previous=installed?JSON.parse(installed.manifest).sequence:0;
+    const bundle=source.startsWith("https://")?await fetchBundle(source):await load(source);
+    const {manifest}=verifyBundle(bundle,pem,{id,channel,previous});
+    if(sub!=="check")await atomic(path,bundle);
+    console.log(JSON.stringify({action:sub,manifest,installed:sub!=="check"}));
+  }finally{if(locked)await import("node:fs/promises").then(fs=>fs.rmdir(lock));}
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});
