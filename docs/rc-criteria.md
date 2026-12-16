@@ -8,6 +8,7 @@ No RC tag is permitted until the required functionality and evidence exist. The 
 - RAG ingestion, retrieval, model generation, access control, cache correctness and quality evaluation.
 - LoRA/QLoRA training with loss/evaluation, restart and checkpoint verification.
 - Secure API, auth, resource limits, audit and isolation; mobile and desktop targets verified according to the agreed support matrix.
+- Studio desktop/mobile: responsive accessible menus, original licensed artwork and photography, live chat, real job submission/cancellation and metrics, authenticated model administration, multi-source browsing and verified resumable installation. Separate preview drafts from actual runtime state; browser and native-device E2E evidence required.
 - Signed native packages and OCI; least-privilege bare metal/LXC/container tests.
 - AgID SSDLC traceability, threat model, vulnerability and license gates, SBOM, reproducibility and provenance.
 - Comparative performance: matched model, quantization, workload, hardware, thermal state, quality; report cold/warm TTFT, prefill/decode, p95/p99, training throughput and energy where measurable. No claim based on simulated device profiles.
