@@ -37,7 +37,7 @@ class Check(HTMLParser):
 c=Check(); c.feed(Path(sys.argv[1]).read_text())
 assert {"overview","models","chat","cluster","plugins","updates"} <= c.pages and c.active, "Studio JS navigation did not initialize"
 PY
-for spec in desktop:1440:1000 narrow:480:1100; do
+for spec in desktop:1440:1000 narrow:540:1100; do
   IFS=: read -r name width height <<< "$spec"
   "$chrome" --headless --disable-gpu --disable-background-networking --no-first-run \
     --user-data-dir="$work/$name" --force-device-scale-factor=1 --window-size="$width,$height" \
