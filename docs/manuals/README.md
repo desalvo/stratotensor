@@ -11,3 +11,5 @@ Editorial policy: approved Concept B logo, A4 portrait photographic cover, origi
 
 ## Screenshot automation
 The Documentation preview workflow runs `bash tools/capture-studio.sh documentation-preview/screenshots` using Chromium/Chrome. It checks initialized navigation and captures Overview at desktop and narrow responsive viewport sizes; the CI artifact includes actual screenshots, browser version, source commit, context and bilingual drafts. This is the static preview, not a native mobile screenshot or real server telemetry. Additional interactive screens, cover integration and PDF/Office/HTML rendering remain pending. The initial workflow is not yet qualified.
+
+The first real screenshot capture workflow [49871318807](https://github.com/desalvo/stratotensor/actions/runs/49871318807) completed successfully. The artifact records the commit and browser; screenshots have not yet been reviewed visually or incorporated into formatted manuals. Do not treat successful capture as full UI qualification.
