@@ -3,13 +3,16 @@ import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} f
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
 const $=id=>document.getElementById(id);
-const pages=[["overview","◈","Overview"],["chat","▤","Chat"],["models","◫","Models"],["optimization","◇","Optimization"],["knowledge","▱","Knowledge bases"],["artifacts","▧","Artifacts"],["agents","⊞","Agents & MCP"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
+const pages=[["overview","⌂","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
+const pluginCatalog=[["inference","LLM inference"],["hip","AMD HIP / ROCm"],["cuda","NVIDIA CUDA"],["vulkan","Vulkan"],["metal","Metal"],["npu","NPU backends"],["rag","RAG & knowledge"],["training","Foundation training"],["optimization","Model optimization"],["image","Image generation"],["video","Video generation"],["audio","Audio & music"],["artifacts","Document artifacts"],["mcp","MCP gateway"],["agents","Agent orchestration"],["cluster","Distributed compute"],["studio","Web Studio"]];
 const defaults=()=>({catalog:[],jobs:[],mcp:[],settings:{appearance:"dark",backend:"auto",memory:8192,context:4096,source:"hf",responseProfile:"balanced"}});
 let state=defaults();
 try {const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.catalog)&&Array.isArray(saved.jobs)&&saved.settings) state=saved;}catch{}
 if(!Array.isArray(state.mcp))state.mcp=[];
 let chatFiles=[],ragSources=[];
+if(!state.deployment||typeof state.deployment!=="object")state.deployment={mode:"standalone",channel:"stable",plugins:{}};
+if(!state.deployment.plugins||typeof state.deployment.plugins!=="object")state.deployment.plugins={};
 function notice(text){$("notice").textContent=text;}
 function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{notice("Local storage unavailable; changes are session-only.");}}
 function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
@@ -24,6 +27,7 @@ function theme(value){document.documentElement.dataset.theme=value==="light"?"li
 $("theme").addEventListener("click",()=>{state.settings.appearance=document.documentElement.dataset.theme==="dark"?"light":"dark";theme(state.settings.appearance);save();});
 function render(){
   $("model-count").textContent=state.catalog.length;$("job-count").textContent=state.jobs.length;
+  renderDashboard();
   const catalog=$("catalog");catalog.replaceChildren();if(!state.catalog.length)catalog.append(el("p","No catalog entries."));
   const filter=$("catalog-filter").value.trim().toLowerCase();
   state.catalog.forEach((m,i)=>{if(![m.name,m.source,m.format].some(v=>typeof v==="string"&&v.toLowerCase().includes(filter)))return;const row=el("div",undefined,"entry"),info=el("div"),buttons=el("div",undefined,"actions");info.append(el("strong",m.name),el("small",m.source+" · "+m.format+" · Metadata only"));buttons.append(action("Remove",()=>{state.catalog.splice(i,1);save();render();}));row.append(info,buttons);catalog.append(row);});
@@ -57,6 +61,7 @@ $("quant-bits").addEventListener("change",quantEstimate);
 $("response-profile").value=["balanced","direct","research","creative"].includes(state.settings.responseProfile)?state.settings.responseProfile:"balanced";
 $("response-profile").addEventListener("change",()=>{state.settings.responseProfile=$("response-profile").value;save();notice("Local response preference saved; no inference backend connected.");});
 function renderWorkflows(){
+  renderDashboard();
   const files=$("chat-files");files.replaceChildren();
   chatFiles.forEach((f,i)=>{const row=el("div",undefined,"entry");row.append(el("span",f.name+" · "+f.kind+" · "+(f.size/1024).toFixed(1)+" KiB"),action("Remove",()=>{chatFiles.splice(i,1);renderWorkflows();}));files.append(row);});
   const rag=$("rag-sources");rag.replaceChildren();if(!ragSources.length)rag.append(el("p","No session sources."));
@@ -80,4 +85,32 @@ $("rag-file").addEventListener("change",async e=>{try{const files=[...e.target.f
 $("rag-search-form").addEventListener("submit",e=>{e.preventDefault();const out=$("rag-results");out.replaceChildren();try{const hits=searchText(ragSources,$("rag-query").value);if(!hits.length)out.append(el("p","No matching text chunks."));for(const hit of hits){const row=el("article");row.append(el("strong",hit.source+" · character "+hit.offset),el("p",hit.text));out.append(row);}}catch(err){notice(err.message);}});
 $("mcp-form").addEventListener("submit",e=>{e.preventDefault();try{if(state.mcp.length>=32)throw Error("Maximum 32 server drafts");state.mcp.push(mcpDraft($("mcp-name").value,$("mcp-url").value));save();renderWorkflows();e.target.reset();notice("Disabled MCP draft saved; no connection made.");}catch(err){notice(err.message);}});
 $("artifact-form").addEventListener("submit",e=>{e.preventDefault();try{const artifact=exportText($("artifact-title").value,$("artifact-text").value,$("artifact-format").value);const url=URL.createObjectURL(new Blob([artifact.content],{type:artifact.mime+";charset=utf-8"}));const a=el("a");a.href=url;a.download=artifact.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notice("Local text export requested; no model executed.");}catch(err){notice(err.message);}});
-settings();sourceNote();render();quantEstimate();taskChanged();renderWorkflows();show("overview");
+function renderDashboard(){
+  $("header-jobs").textContent=state.jobs.length+" drafts";
+  $("dash-mcp").textContent=state.mcp.length;
+  const list=$("dash-models");list.replaceChildren();
+  if(!state.catalog.length)list.append(el("p","No saved model references. Browse a model source to get started.","mini-note"));
+  for(const m of state.catalog.slice(0,4)){const row=el("div");row.append(el("strong",String(m.name||"Model")),el("span",String(m.format||"Reference"),"muted"));list.append(row);}
+}
+function renderDeployment(){
+  $("header-channel").value=state.deployment.channel==="early-release"?"early-release":"stable";
+  $("cluster-mode").value=state.deployment.mode==="clustered"?"clustered":"standalone";
+  const list=$("plugin-plan");list.replaceChildren();
+  for(const [id,title] of pluginCatalog){
+    const row=el("div",undefined,"plugin-row"),info=el("div"),status=el("small","Not verified · planning only","muted");
+    info.append(el("strong",title),status);
+    const select=el("select");select.setAttribute("aria-label",title+" release channel");
+    for(const [v,t] of [["stable","Stable"],["early-release","Early-release"]]){const opt=el("option",t);opt.value=v;select.append(opt);}
+    select.value=state.deployment.plugins[id]?.channel==="early-release"?"early-release":"stable";
+    const label=el("label",undefined,"toggle-label"),check=el("input");check.type="checkbox";check.checked=state.deployment.plugins[id]?.selected===true;label.append(check,el("span","Select"));
+    function persist(){state.deployment.plugins[id]={channel:select.value,selected:check.checked};save();notice("Local plugin preference saved; no package installed.");}
+    check.addEventListener("change",persist);select.addEventListener("change",persist);
+    row.append(info,select,label);list.append(row);
+  }
+}
+$("header-channel").addEventListener("change",()=>{state.deployment.channel=$("header-channel").value;save();notice("Local channel preference saved; no update applied.");});
+$("save-cluster").addEventListener("click",()=>{state.deployment.mode=$("cluster-mode").value;save();notice("Deployment preference saved locally; no cluster joined.");});
+$("quick-chat").addEventListener("click",()=>{$("prompt").value=$("quick-prompt").value;show("chat");$("prompt").focus();});
+document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click",()=>{show("models");$("source").value=b.dataset.source;sourceNote();}));
+document.querySelectorAll("[data-training]").forEach(b=>b.addEventListener("click",()=>{show("training");const method=$("method");if([...method.options].some(o=>o.value===b.dataset.training)){method.value=b.dataset.training;method.dispatchEvent(new Event("change"));}}));
+settings();sourceNote();render();quantEstimate();taskChanged();renderWorkflows();renderDeployment();show("overview");
