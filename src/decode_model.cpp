@@ -2,6 +2,7 @@
 #include "strato/decoder.hpp"
 #include <bit>
 #include <charconv>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -25,6 +26,23 @@ std::vector<float> tensor(std::istream& in,std::size_t n,std::size_t& remaining)
     }else{for(auto& x:out)x=std::bit_cast<float>(word(in));}
     return out;
 }
+strato::PackedMatrix packed_tensor(std::istream& in,std::size_t rows,std::size_t cols,std::size_t& remaining){
+    const auto type=word(in);
+    const auto bytes=strato::PackedMatrix::required_bytes(rows,cols,type);
+    if(bytes>remaining)throw std::length_error("packed reference weight budget exceeded");
+    remaining-=bytes;
+    std::vector<std::uint8_t> data(bytes);
+    if(!in.read(reinterpret_cast<char*>(data.data()),static_cast<std::streamsize>(bytes)))throw std::runtime_error("truncated packed weights");
+    return strato::PackedMatrix(rows,cols,type,std::move(data));
+}
+std::vector<float> packed_norm(std::istream& in,std::size_t n,std::size_t& remaining){
+    auto temp=remaining;
+    const auto m=packed_tensor(in,1,n,temp);
+    const auto bytes=strato::checked_product(n,sizeof(float));
+    if(bytes>temp)throw std::length_error("packed norm decode budget exceeded");
+    remaining-=bytes;
+    return m.row(0);
+}
 std::size_t parse(std::string_view s){
     std::size_t n=0;const auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),n);
     if(ec!=std::errc{}||end!=s.data()+s.size())throw std::invalid_argument("invalid integer argument");
@@ -34,10 +52,12 @@ std::size_t parse(std::string_view s){
 int main(int argc,char** argv){
     try{
         if(argc<4){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS [--eos=ID] PROMPT_TOKEN ...\n";return 2;}
-        if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48)throw std::invalid_argument("invalid reference file");
+        if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
-        if(!in.read(magic.data(),8)||magic!=std::array<char,8>{'S','T','R','D','E','C','1','\0'})throw std::invalid_argument("invalid reference magic");
+        if(!in.read(magic.data(),8))throw std::invalid_argument("invalid reference magic");
+        const bool packed=magic==std::array<char,8>{'S','T','R','D','E','C','2','\0'};
+        if(!packed&&magic!=std::array<char,8>{'S','T','R','D','E','C','1','\0'})throw std::invalid_argument("invalid reference magic");
         strato::DecoderShape s{word(in),word(in),word(in),word(in),word(in),word(in),word(in)};
         s.theta=std::bit_cast<float>(word(in));s.epsilon=std::bit_cast<float>(word(in));s.interleaved_rope=true;
         const auto tied=word(in);
@@ -60,6 +80,23 @@ int main(int argc,char** argv){
         const auto cache=strato::checked_product(strato::checked_product(strato::checked_product(s.context,kv),s.layers),2*sizeof(float));
         if(cache>budget)throw std::length_error("reference cache budget exceeded");
         std::size_t left=budget-cache;
+        std::vector<std::size_t> result;
+        const auto begin=std::chrono::steady_clock::now();
+        if(packed){
+            strato::PackedDecoderWeights w;
+            w.embedding=packed_tensor(in,s.vocab,s.hidden,left);w.final_norm=packed_norm(in,s.hidden,left);
+            if(!tied)w.output=packed_tensor(in,s.vocab,s.hidden,left);
+            for(std::size_t i=0;i<s.layers;++i){
+                w.layers.push_back({packed_norm(in,s.hidden,left),packed_tensor(in,s.hidden,s.hidden,left),
+                    packed_tensor(in,kv,s.hidden,left),packed_tensor(in,kv,s.hidden,left),
+                    packed_tensor(in,s.hidden,s.hidden,left),packed_norm(in,s.hidden,left),
+                    packed_tensor(in,s.ff,s.hidden,left),packed_tensor(in,s.ff,s.hidden,left),
+                    packed_tensor(in,s.hidden,s.ff,left)});
+            }
+            if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
+            strato::PackedDecoder decoder(s,std::move(w),budget);
+            result=decoder.generate(prompt,n,eos);
+        }else{
         strato::DecoderWeights w;
         const auto emb=strato::checked_product(s.vocab,s.hidden);
         w.embedding=tensor(in,emb,left);w.final_norm=tensor(in,s.hidden,left);
@@ -72,8 +109,12 @@ int main(int argc,char** argv){
         }
         if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
         strato::ReferenceDecoder decoder(s,std::move(w),budget);
-        const auto result=decoder.generate(prompt,n,eos);
-        std::cout<<"{\"backend\":\"cpu-fp32-reference\",\"tokens\":[";
+        result=decoder.generate(prompt,n,eos);
+        }
+        const auto elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+        std::cout<<"{\"backend\":\""<<(packed?"cpu-ggml-packed-reference":"cpu-fp32-reference")
+                 <<"\",\"load_and_generate_seconds\":"<<elapsed
+                 <<",\"weight_payload_bytes\":"<<(budget-cache-left)<<",\"kv_payload_bytes\":"<<cache<<",\"tokens\":[";
         for(std::size_t i=0;i<result.size();++i){if(i)std::cout<<',';std::cout<<result[i];}
         std::cout<<"]}\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
