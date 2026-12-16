@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: EUPL-1.2
+#![forbid(unsafe_code)]
+use std::{env,fs::File,io::{self,BufReader,BufWriter,Write},process::ExitCode};
+fn run()->io::Result<()>{
+    let args:Vec<_>=env::args_os().skip(1).collect();
+    if args.len()!=2{return Err(io::Error::new(io::ErrorKind::InvalidInput,"Usage: strato-export-decoder FILE.gguf CONTEXT > reference.bin"));}
+    let context=args[1].to_str().and_then(|s|s.parse::<u32>().ok()).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"invalid context"))?;
+    let f=File::open(&args[0])?;
+    if !f.metadata()?.is_file(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"not a regular file"));}
+    let mut reader=BufReader::new(f);
+    let d=strato_model::inspect(&mut reader)?;
+    let stdout=io::stdout();let mut out=BufWriter::new(stdout.lock());
+    let p=strato_model::llama::export(&mut reader,&d,context,1024*1024*1024,&mut out)?;
+    out.flush()?;
+    eprintln!("reference export: shape={:?} tied={} weight_bytes={}",p.shape,p.tied,p.weight_bytes);
+    Ok(())
+}
+fn main()->ExitCode{match run(){Ok(())=>ExitCode::SUCCESS,Err(e)=>{eprintln!("{e}");ExitCode::FAILURE}}}
