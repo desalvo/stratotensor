@@ -14,6 +14,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.path == "/api/generate":
             assert data["raw"] is True
+            if data["prompt"] == "empty":
+                self.wfile.write(b'{"response":"","done":true,"done_reason":"stop","eval_count":0}\n')
+                return
+            if data["prompt"] == "missing":
+                self.wfile.write(b'{"response":"hello","done":false}\n')
+                self.wfile.write(b'{"response":"","done":true}\n')
+                return
             frames = [{"response":"hello","done":False},
                       {"response":" world","done":False},
                       {"response":"","done":True,"prompt_eval_count":4,"eval_count":2,"done_reason":"stop"}]
@@ -65,6 +72,16 @@ class TestCompare(unittest.TestCase):
     def test_invalid_engine(self):
         with self.assertRaises(ValueError):
             generate(self.engine("unknown"), "test", 4, 5)
+    def test_empty_and_unknown_counts(self):
+        empty = generate(self.engine("ollama"), "empty", 4, 5)
+        self.assertIsNone(empty["ttft_ms"])
+        self.assertIsNone(empty["prompt_tokens_reported"])
+        self.assertEqual(empty["output_tokens"], 0)
+        self.assertFalse(empty["visible_output"])
+        missing = generate(self.engine("ollama"), "missing", 4, 5)
+        self.assertIsNone(missing["output_tokens"])
+        self.assertIsNone(missing["e2e_output_tokens_s"])
+        self.assertEqual(missing["finish_reason"], "unspecified")
     def test_budget(self):
         with self.assertRaises(ValueError):
             generate(self.engine("ollama"), "test", 1, 5)
