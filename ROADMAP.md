@@ -1,12 +1,13 @@
 # 0.1.0 roadmap
 Status: source bootstrap; acceptance tests pending. No performance claims.
 - [ ] Foundation: secure CI, EUPL, SSDLC, reproducible builds, policy.
+- [ ] Headless server and CLI, optional independently versioned plugins for all capabilities, GUI separately packaged, dynamic registry, dependency and lifecycle management, isolation, signed updates for core and plugins with independent stable/early-release channels. Preview signed plugin CLI and opt-in update timer exist.
 - [ ] Hardware discovery, bandwidth probes, CPU/GPU/NPU memory accounting.
 - [ ] Native tensor runtime, UMA, AVX and NEON.
 - [ ] HIP gfx1151, Vulkan (including Raspberry Pi 5/CM5), CUDA, Metal, autotuning.
 - [ ] Model loaders, transformer, KV cache, prefill/decode, batching.
 - [ ] RAG, hybrid search, safe ingestion and persistent cache; document/text uploads, PDF/Office/OpenDocument parsing, OCR, URLs and versioned web snapshots with citations, refresh, ACL and injection-resistant ingestion. Session-only lexical text preview is implemented.
-- [ ] LoRA/QLoRA, training and evaluation.
+- [ ] LoRA/QLoRA, full fine-tuning, continued pretraining, foundation model pretraining from random initialization, tokenizer and datasets, distributed training and evaluation.
 - [ ] Optimization Studio: multi-bit and mixed-precision quantization, validated model conversion, KV compression, optional pruning/distillation, quality and performance gates, immutable originals and versioned derivatives.
 - [ ] Response styles and helpfulness tuning on legitimate prompts, model import, appropriate-refusal and safety regression evaluation; application security policy remains separate. See docs/model-optimization.md.
 - [ ] API, RBAC, audit, quotas, SDK and dashboard.
