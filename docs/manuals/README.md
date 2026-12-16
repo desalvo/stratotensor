@@ -8,3 +8,6 @@ Version 0.1.0 development draft — not an RC manual. The English and Italian ed
 | Product brochure | [Brochure](en/brochure.md) | [Brochure](it/brochure.md) |
 
 Editorial policy: approved Concept B logo, A4 portrait photographic cover, original or appropriately licensed imagery, reproducible screenshots from the actual application, clear labels for preview/planned functionality. No simulated metrics or mockups presented as screenshots. Generate PDF/HTML and editable office editions after the source and actual GUI are verified; these drafts are not final designed manuals. Update both languages and the relevant screenshots at each change, record the source commit and capture environment. No private data, secrets, or unqualified speedup claims in documentation.
+
+## Screenshot automation
+The Documentation preview workflow runs `bash tools/capture-studio.sh documentation-preview/screenshots` using Chromium/Chrome. It checks initialized navigation and captures Overview at desktop and narrow responsive viewport sizes; the CI artifact includes actual screenshots, browser version, source commit, context and bilingual drafts. This is the static preview, not a native mobile screenshot or real server telemetry. Additional interactive screens, cover integration and PDF/Office/HTML rendering remain pending. The initial workflow is not yet qualified.
