@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: EUPL-1.2
+set -eu
+exec node /usr/share/stratotensor/apps/control/cli.mjs "$@"
