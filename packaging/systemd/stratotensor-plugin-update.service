@@ -1,0 +1,9 @@
+[Unit]
+Description=StratoTensor optional plugin update check (user service)
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/stratotensor
+Environment=STRATO_STATE_DIR=%h/.local/state/stratotensor/plugins
+ExecStart=/usr/bin/node %h/.local/share/stratotensor/apps/control/auto-update.mjs %h/.config/stratotensor/update-policy.json
+NoNewPrivileges=true
+PrivateTmp=true
