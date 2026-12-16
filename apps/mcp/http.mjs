@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: EUPL-1.2
+// Read-only legacy MCP HTTP preview. TLS must terminate at an authenticated reverse proxy.
+import {createServer} from "node:http";
+import {randomUUID,timingSafeEqual} from "node:crypto";
+import {createSession} from "./protocol.mjs";
+const VERSION="2025-11-25";
+export function createMcpHttp(token,port=8766){
+  if(typeof token!=="string"||!/^[-_A-Za-z0-9]{43,128}$/.test(token))throw Error("Require a high-entropy base64url bearer token");
+  const expected=Buffer.from("Bearer "+token),sessions=new Map();
+  const server=createServer({requestTimeout:15000,headersTimeout:10000,maxHeaderSize:8192},async(req,res)=>{
+    const send=(status,body)=>{res.statusCode=status;res.setHeader("Cache-Control","no-store");if(body!==undefined){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(body));}else res.end();};
+    try{
+      if(req.url!=="/mcp")return send(404);
+      if(req.headers.host!=="127.0.0.1:"+port&&req.headers.host!=="localhost:"+port)return send(403);
+      if(req.headers.origin!==undefined)return send(403);
+      const auth=Buffer.from(req.headers.authorization||"");
+      if(auth.length!==expected.length||!timingSafeEqual(auth,expected)){res.setHeader("WWW-Authenticate","Bearer");return send(401);}
+      const now=Date.now();for(const [id,s] of sessions)if(s.last+900000<now)sessions.delete(id);
+      const sid=req.headers["mcp-session-id"];
+      if(req.method==="GET"){res.setHeader("Allow","POST, DELETE");return send(405);}
+      if(req.method==="DELETE"){if(!sessions.has(sid))return send(404);if(req.headers["mcp-protocol-version"]!==VERSION)return send(400);sessions.delete(sid);return send(204);}
+      if(req.method!=="POST"){res.setHeader("Allow","POST, DELETE");return send(405);}
+      if((req.headers["content-type"]||"").split(";")[0].trim()!=="application/json")return send(415);
+      const accept=req.headers.accept||"";
+      if(!accept.includes("application/json")||!accept.includes("text/event-stream"))return send(406);
+      const parts=[];let size=0;
+      for await(const part of req){size+=part.length;if(size>2*1024*1024){send(413);return;}parts.push(part);}
+      let message;try{message=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(parts)));}catch{return send(400,{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Parse error"}});}
+      if(!message||typeof message!=="object"||Array.isArray(message))return send(400);
+      if(message.method==="initialize"){
+        if(sid!==undefined||sessions.size>=64)return send(409);
+        const dispatch=createSession(),response=dispatch(message);
+        if(!response?.result)return send(400,response);
+        const id=randomUUID();sessions.set(id,{dispatch,last:now});res.setHeader("Mcp-Session-Id",id);
+        return send(200,response);
+      }
+      if(req.headers["mcp-protocol-version"]!==VERSION)return send(400);
+      const s=sessions.get(sid);if(!s)return send(404);
+      s.last=now;const response=s.dispatch(message);
+      return response===null?send(202):send(200,response);
+    }catch{if(!res.headersSent)send(500);else res.end();}
+  });
+  server.maxConnections=64;
+  server.on("close",()=>sessions.clear());
+  return server;
+}
