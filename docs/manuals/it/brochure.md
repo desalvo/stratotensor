@@ -1,0 +1,19 @@
+# StratoTensor
+**Intelligenza unificata. Prestazioni native.**
+Anteprima di sviluppo · EUPL-1.2
+
+## Un'unica area di lavoro, dall'edge all'HPC
+StratoTensor è un progetto di ricerca open source per una piattaforma AI modulare e self-hosted. L'obiettivo è riunire inferenza, conoscenza privata, training e creazione multimodale in un ambiente consapevole dell'hardware: dai dispositivi ARM alle workstation e ai cluster eterogenei.
+
+## Progettato intorno al tuo hardware
+Rilevamento CPU, GPU e NPU, budget espliciti di memoria, scheduling consapevole dell'UMA e backend di accelerazione qualificati singolarmente. Fra i target: AMD Strix Halo, NVIDIA, Apple Silicon e Raspberry Pi. Rilevamento hardware e riferimenti CPU esistono; esecuzione GPU/NPU reale e vantaggi prestazionali non sono ancora dimostrati.
+
+## Controlla l'intero workflow
+Studio offre nell'anteprima ricerca modelli, riferimenti locali, configurazioni di training, bozze multimodali, ricerca testuale ed esportazioni documentali di base. La piattaforma prevista include generazione nativa, ingestione RAG completa, training fondazionale, artefatti Office/PDF modificabili, sintesi multimediale e orchestrazione di agenti.
+
+## Modulare, privata, distribuita
+Plugin opzionali e GUI installabile separatamente. Canali di aggiornamento firmati indipendenti, amministrazione globale del cluster, placement sensibile alla rete e ripristino cifrato sono obiettivi architetturali. Verifica di worker firmati, controllo locale, anteprima MCP ed export cifrato di metadati sono prime implementazioni.
+
+## Segui lo sviluppo
+https://github.com/desalvo/stratotensor
+Bozza di brochure pre-RC: le capacità previste non sono funzionalità di produzione. La veste fotografica definitiva, gli screenshot e le misure saranno basati sulle versioni qualificate.
