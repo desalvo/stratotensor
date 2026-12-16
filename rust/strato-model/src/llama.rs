@@ -2,7 +2,7 @@
 //! Restricted dense Llama GGUF export to a versioned FP32 reference stream.
 use std::io::{self,Read,Seek,Write};
 use std::collections::{BTreeMap,BTreeSet};
-use crate::{Directory,LlamaValue,invalid,validate_spans,decode::read_decoded};
+use crate::{Directory,LlamaValue,invalid,validate_spans,read_tensor,block_layout,decode::read_decoded};
 #[derive(Debug)]
 pub struct Plan {
     pub shape:[u32;7],pub theta:f32,pub epsilon:f32,pub tied:bool,
@@ -21,6 +21,9 @@ fn optional_equal(d:&Directory,key:&str,want:u32)->io::Result<()>{
     Ok(())
 }
 pub fn plan(d:&Directory,context:u32,budget:u64)->io::Result<Plan>{
+    plan_storage(d,context,budget,false)
+}
+pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result<Plan>{
     if d.architecture.as_deref()!=Some("llama"){return Err(invalid("only dense llama architecture supported"));}
     validate_spans(d,u64::MAX)?;
     // Unknown architecture-specific metadata is rejected rather than ignored.
@@ -72,6 +75,10 @@ pub fn plan(d:&Directory,context:u32,budget:u64)->io::Result<Plan>{
             return Err(io::Error::new(io::ErrorKind::InvalidData,format!("unsupported shape/type for {name}")));
         }
         let bytes=dims.iter().try_fold(4u64,|acc,&v|acc.checked_mul(u64::from(v))).ok_or_else(||invalid("weight size overflow"))?;
+        let bytes=if packed && dims.len()==2{
+            let (width,block)=block_layout(t.ggml_type).ok_or_else(||invalid("unknown block type"))?;
+            (bytes/4/width).checked_mul(block).ok_or_else(||invalid("packed size overflow"))?
+        }else{bytes};
         total=total.checked_add(bytes).ok_or_else(||invalid("weight size overflow"))?;
         if total>budget{return Err(invalid("weight budget exceeded"));}
         order.push(i);Ok(())
@@ -97,12 +104,22 @@ pub fn plan(d:&Directory,context:u32,budget:u64)->io::Result<Plan>{
 /// Writes a local temporary reference stream, not a standardized model format.
 /// Caller owns publication, cleanup and digest/provenance checks.
 pub fn export<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u32,budget:u64,out:&mut W)->io::Result<Plan>{
-    let p=plan(d,context,budget)?;
-    out.write_all(b"STRDEC1\0")?;
+    export_storage(source,d,context,budget,out,false)
+}
+pub fn export_storage<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u32,budget:u64,out:&mut W,packed:bool)->io::Result<Plan>{
+    let p=plan_storage(d,context,budget,packed)?;
+    out.write_all(if packed{b"STRDEC2\0"}else{b"STRDEC1\0"})?;
     for v in p.shape{out.write_all(&v.to_le_bytes())?;}
     out.write_all(&p.theta.to_le_bytes())?;out.write_all(&p.epsilon.to_le_bytes())?;
     out.write_all(&u32::from(p.tied).to_le_bytes())?;
     for &i in &p.ordered_indices{
+        if packed{
+            let t=&d.tensors[i];
+            let raw=read_tensor(source,d,i,512*1024*1024)?;
+            out.write_all(&t.ggml_type.to_le_bytes())?;
+            out.write_all(&raw)?;
+            continue;
+        }
         let weights=read_decoded(source,d,i,512*1024*1024)?;
         let mut bytes=[0u8;16384];
         for chunk in weights.chunks(4096){
