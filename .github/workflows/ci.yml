@@ -77,3 +77,23 @@ jobs:
           MODEL_PARSER: ${{ needs.model-parser.result }}
           STUDIO: ${{ needs.studio.result }}
         run: test "$BUILD" = success && test "$SANITIZER" = success && test "$RUST_FFI" = success && test "$MODEL_PARSER" = success && test "$STUDIO" = success
+  handoff:
+    needs: [bootstrap-gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          test -s HANDOFF.md
+          mkdir -p handoff-dist
+          git archive --format=zip --prefix=stratotensor/ HEAD > handoff-dist/stratotensor-source.zip
+          git rev-parse HEAD > handoff-dist/COMMIT
+          (cd handoff-dist && sha256sum stratotensor-source.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stratotensor-handoff-${{ github.sha }}
+          path: handoff-dist/
+          retention-days: 10
