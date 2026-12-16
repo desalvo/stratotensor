@@ -6,8 +6,11 @@ EUPL-1.2 open-source research engine for hardware-aware inference, RAG and train
 ## Status
 0.1.0 development: scalar CPU reference block INT4 matvec, exact normalized cosine index, CPU and Linux sysfs GPU/accelerator discovery, measured-cost scheduler with shared memory reservations, causal grouped-query attention, RMSNorm and bounded single-session KV decode. Experimental C ABI v1, safe Rust ownership wrapper and explicit AVX2/AVX-512 (GCC/Clang x86) and NEON (AArch64) CPU kernel candidates are included. Full packed INT4 blocks use vectorized nibble unpacking in the SIMD candidates; tails use the scalar reference. Automatic selection remains scalar until hardware qualification. A dependency-free safe Rust GGUF v3 inspector validates supported tensor spans, block geometry, overlap and file bounds; bounded individual tensor reads are available. Numerical weights, architecture semantics and tokenizer are not yet qualified. Native split-half RoPE, SwiGLU and greedy token selection are included. Detected GPU/NPU devices are not executable backends yet. No complete LLM, GPU acceleration, training or comparative speedup yet.
 
+## Headless control preview
+`node apps/control/cli.mjs info` runs without the GUI. Signed optional worker installation/check/update and explicit invocation are experimental. MCP can run independently from Studio. See [component lifecycle](docs/plugins-and-updates.md).
+
 ## Studio preview
-Run `python3 -m http.server 8765 --bind 127.0.0.1 --directory apps/web` and open http://127.0.0.1:8765. Responsive navigation, theme, public Hugging Face search and revision-pinned browser download links, local catalog metadata, settings and training drafts. No inference or installation yet; other source adapters and native clients remain planned. See [Studio documentation](apps/web/README.md).
+Run `python3 -m http.server 8765 --bind 127.0.0.1 --directory apps` and open http://127.0.0.1:8765/web/. Responsive navigation, theme, public Hugging Face search and revision-pinned browser download links, local catalog metadata, settings and training drafts. No inference or installation yet; other source adapters and native clients remain planned. See [Studio documentation](apps/web/README.md).
 
 ## Build
 ```sh
@@ -26,6 +29,6 @@ Linux Rust FFI test (Rust 1.85+): `STRATO_LIB_DIR="$PWD/build" cargo test --mani
 
 Model directory inspection: `cargo run --release --manifest-path rust/strato-model/Cargo.toml --locked --offline -- model.gguf`.
 
-[Multimodal Studio and MCP](docs/multimodal-studio.md) | [Model optimization](docs/model-optimization.md) | [Comparative benchmarks and CI](benchmarks/README.md) | [Kernel strategy](docs/adr/0001-language-and-kernel-strategy.md) | [Native ABI](docs/native-abi.md) | [Italian documentation](docs/it/README.md) | [Architecture](docs/architecture.md) | [Roadmap](ROADMAP.md) | [Security](SECURITY.md) | [Licenses](compliance/licenses.md) | [SSDLC](compliance/ssdlc.md)
+[Handoff](HANDOFF.md) | [Plugins and updates](docs/plugins-and-updates.md) | [Multimodal Studio and MCP](docs/multimodal-studio.md) | [Model optimization](docs/model-optimization.md) | [Comparative benchmarks and CI](benchmarks/README.md) | [Kernel strategy](docs/adr/0001-language-and-kernel-strategy.md) | [Native ABI](docs/native-abi.md) | [Italian documentation](docs/it/README.md) | [Architecture](docs/architecture.md) | [Roadmap](ROADMAP.md) | [Security](SECURITY.md) | [Licenses](compliance/licenses.md) | [SSDLC](compliance/ssdlc.md)
 
 License: [EUPL-1.2](LICENSE). Hardware SDKs, models and third-party components retain their own licenses.
