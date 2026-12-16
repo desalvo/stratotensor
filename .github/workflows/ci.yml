@@ -31,12 +31,24 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DSTRATO_SANITIZE=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
+  rust-ffi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --target strato_abi --parallel 2
+      - run: rustc --version && cargo --version
+      - run: STRATO_LIB_DIR="$PWD/build" cargo test --manifest-path rust/strato-native/Cargo.toml --locked --offline
   bootstrap-gate:
     if: always()
-    needs: [build, sanitizer]
+    needs: [build, sanitizer, rust-ffi]
     runs-on: ubuntu-24.04
     steps:
       - env:
           BUILD: ${{ needs.build.result }}
           SANITIZER: ${{ needs.sanitizer.result }}
-        run: test "$BUILD" = success && test "$SANITIZER" = success
+          RUST_FFI: ${{ needs.rust-ffi.result }}
+        run: test "$BUILD" = success && test "$SANITIZER" = success && test "$RUST_FFI" = success
