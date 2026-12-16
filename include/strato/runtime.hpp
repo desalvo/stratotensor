@@ -70,6 +70,10 @@ public:
               const std::unordered_map<std::string, std::size_t>& limits)
         : devices_(std::move(devices)), profiles_(std::move(profiles)) {
         for (const auto& [id, limit] : limits) pools_.emplace(id, Pool{limit, 0});
+        std::unordered_map<std::string, bool> ids;
+        for (const auto& d : devices_) {
+            if (d.id.empty() || !ids.emplace(d.id,true).second) throw std::invalid_argument("duplicate or empty device ID");
+        }
         for (const auto& p : profiles_) {
             if (!std::isfinite(p.execution_ms) || !std::isfinite(p.transfer_ms) ||
                 p.execution_ms < 0 || p.transfer_ms < 0 ||
@@ -101,6 +105,55 @@ public:
         active_.emplace(ticket, std::make_pair(best->memory_domain, req.bytes));
         pools_.at(best->memory_domain).used += req.bytes;
         return Reservation{ticket, std::move(*best)};
+    }
+    // Atomically reserve a homogeneous workload on distinct eligible devices.
+    // bytes is the per-device requirement; shared UMA domains are charged once
+    // per allocation, not once per physical device's reported capacity.
+    // This is placement only, not a collective communication implementation.
+    std::optional<std::vector<Reservation>> reserve_group(Request req, std::size_t count) {
+        std::lock_guard guard(lock_);
+        if (!count || count > devices_.size()) return std::nullopt;
+        std::vector<Selection> candidates;
+        for (const auto& d : devices_) {
+            if (!d.executable || (!req.allow_cpu && d.kind == DeviceKind::cpu) ||
+                std::find(d.operations.begin(),d.operations.end(),req.operation)==d.operations.end() ||
+                !pools_.contains(d.memory_domain)) continue;
+            std::optional<double> cost;
+            for (const auto& p : profiles_) {
+                if (p.device==d.id && p.operation==req.operation) {
+                    const double v=p.execution_ms+p.transfer_ms;
+                    if (!cost || v<*cost) cost=v;
+                }
+            }
+            if (cost) candidates.push_back({d.id,d.memory_domain,*cost});
+        }
+        std::sort(candidates.begin(),candidates.end(),[](const Selection& a,const Selection& b){
+            return a.predicted_ms==b.predicted_ms ? a.device<b.device : a.predicted_ms<b.predicted_ms;
+        });
+        auto pools=pools_;
+        std::vector<Selection> selected;
+        for (const auto& d : candidates) {
+            auto& pool=pools.at(d.memory_domain);
+            if (req.bytes>pool.limit-pool.used) continue;
+            pool.used+=req.bytes;
+            selected.push_back(d);
+            if (selected.size()==count) break;
+        }
+        if (selected.size()!=count) return std::nullopt;
+        if (count>std::numeric_limits<std::uint64_t>::max()-next_) throw std::overflow_error("ticket exhaustion");
+        auto active=active_;
+        auto next=next_;
+        std::vector<Reservation> reservations;
+        reservations.reserve(count);
+        for (auto& d : selected) {
+            const auto ticket=next++;
+            active.emplace(ticket,std::make_pair(d.memory_domain,req.bytes));
+            reservations.push_back({ticket,std::move(d)});
+        }
+        pools_.swap(pools);
+        active_.swap(active);
+        next_=next;
+        return reservations;
     }
     bool release(std::uint64_t ticket) {
         std::lock_guard guard(lock_);
