@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="17" fill="#192d49"/><path d="M32 9 55 21 32 33 9 21Z" fill="#83efda"/><path d="M9 29 32 41 55 29M9 39 32 51 55 39" stroke="#ad9aff" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="StratoTensor interlocking tensor layers">
+<!-- SPDX-License-Identifier: EUPL-1.2; vector adaptation of approved Concept B -->
+<defs><linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#75f7ff"/><stop offset="1" stop-color="#00b6dd"/></linearGradient><linearGradient id="violet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d5a4ff"/><stop offset="1" stop-color="#7334ee"/></linearGradient><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#28c6f4"/><stop offset="1" stop-color="#2748b9"/></linearGradient></defs>
+<path d="M12 43 64 12 86 25 34 56Z" fill="url(#cyan)"/><path d="M12 43 34 56 34 81 12 68Z" fill="#05c7e4"/><path d="M64 12 86 25 86 52 64 39Z" fill="url(#blue)"/>
+<path d="M34 81 86 50 108 63 56 94Z" fill="url(#violet)"/><path d="M86 50 108 63 108 90 86 77Z" fill="#7538e9"/><path d="M56 94 108 63 108 90 56 121Z" fill="url(#violet)"/>
+<path d="M12 68 64 99 86 86 34 55Z" fill="url(#cyan)" opacity=".92"/><path d="M12 68 12 94 56 121 56 94Z" fill="url(#blue)"/><path d="M34 55 56 68 56 94 34 81Z" fill="#56e8f8"/>
+<path d="M56 68 108 37 108 63 56 94Z" fill="url(#violet)" opacity=".94"/><path d="M86 24 108 37 56 68 34 55Z" fill="#9d71fa"/>
+</svg>
