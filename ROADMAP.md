@@ -8,6 +8,8 @@ Status: source bootstrap; acceptance tests pending. No performance claims.
 - [ ] RAG, hybrid search, safe ingestion and persistent cache.
 - [ ] LoRA/QLoRA, training and evaluation.
 - [ ] API, RBAC, audit, quotas, SDK and dashboard.
+- [ ] Studio: shared responsive desktop/mobile UX, collapsible navigation, accessible light/dark theme, original photographic and illustrated assets, chat streaming, RAG, job monitor and training controls.
+- [ ] Multi-source model management: Hugging Face, ModelScope, Ollama import, local files/directories, configurable private OCI/PackSphere/S3/HTTPS registries; browse/search/filter and version selection, license review, digest verification, download queue with resume/cancel/progress, atomic install and uninstall, model compatibility, per-model settings. Preview supports HF public search and revision-pinned browser downloads, local references and external catalog links only.
 - [ ] Signed RPM/DNF and DEB/APT, OCI ARM64/x86_64, LXC, Helm.
 - [ ] Windows/macOS packages, native iOS and Android local/remote clients.
 - [ ] Distributed compute, disaster recovery and RC.
