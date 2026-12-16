@@ -89,7 +89,7 @@ def generate(engine, prompt, max_tokens, timeout=120):
                     # Ollama may omit a zero prompt_eval_count on a cache hit.
                     # Missing counts are unknown, not zero; retain null in report.
                     usage = (item.get("prompt_eval_count"), item.get("eval_count"))
-                    finish = item.get("done_reason")
+                    finish = item.get("done_reason") or "unspecified"
                     engine_timings = {k: item[k] for k in ("load_duration", "prompt_eval_duration",
                                       "eval_duration", "total_duration") if k in item}
                     done = True
@@ -121,23 +121,26 @@ def generate(engine, prompt, max_tokens, timeout=120):
             if done:
                 break
         end = time.perf_counter()
-        if not done or first is None or usage is None or finish is None:
+        if not done or usage is None or finish is None:
             raise RuntimeError(f"{name}: incomplete stream (done={done}, visible_content={first is not None}, "
                                f"usage_present={usage is not None}, finish_present={finish is not None})")
         # A fully cached prompt may have zero newly evaluated tokens (Ollama).
         prompt_tokens = usage[0]
         if prompt_tokens is not None and (type(prompt_tokens) is not int or prompt_tokens < 0):
             raise ValueError(f"{name}: invalid reported prompt token count")
-        output_tokens = positive_int(usage[1], "output token count")
-        if output_tokens > max_tokens:
+        output_tokens = usage[1]
+        if output_tokens is not None and (type(output_tokens) is not int or output_tokens < 0):
+            raise ValueError(f"{name}: invalid reported output token count")
+        if output_tokens is not None and output_tokens > max_tokens:
             raise ValueError("engine exceeded requested token budget")
-        return {"ttft_ms": (first-start)*1000, "e2e_ms": (end-start)*1000,
+        return {"ttft_ms": (first-start)*1000 if first is not None else None,
+                "visible_output": first is not None, "e2e_ms": (end-start)*1000,
                 "prompt_tokens_reported": prompt_tokens,
                 "prompt_count_semantics": "newly_evaluated" if name == "ollama" else "server_reported_total",
                 "output_tokens": output_tokens,
-                "e2e_output_tokens_s": output_tokens/max(end-start, 1e-12),
+                "e2e_output_tokens_s": output_tokens/max(end-start, 1e-12) if output_tokens is not None else None,
                 "stream_decode_tokens_s_estimate": (output_tokens-1)/(last-first)
-                    if output_tokens > 1 and last > first else None,
+                    if output_tokens is not None and output_tokens > 1 and first is not None and last > first else None,
                 "finish_reason": finish, "output_sha256": digest("".join(chunks)),
                 "engine_timings_raw": engine_timings}
     finally:
@@ -168,6 +171,10 @@ def validate_config(config):
         raise ValueError("cache policy required")
     return seen
 
+def metric(samples, key, aggregate):
+    values = [s[key] for s in samples if s[key] is not None]
+    return aggregate(values) if values else None
+
 def compare(config, prompts, repetitions, max_tokens, timeout):
     seen = validate_config(config)
     if not 1 <= repetitions <= 50 or not 1 <= max_tokens <= 2048 or not 1 <= timeout <= 600:
@@ -178,15 +185,20 @@ def compare(config, prompts, repetitions, max_tokens, timeout):
     for engine in config["engines"]:
         for index, prompt in enumerate(prompts):
             # Warm-up separate from timed samples. Not a cold-cache benchmark.
-            generate(engine, prompt, max_tokens, timeout)
-            samples = [generate(engine, prompt, max_tokens, timeout) for _ in range(repetitions)]
+            try:
+                generate(engine, prompt, max_tokens, timeout)
+                samples = [generate(engine, prompt, max_tokens, timeout) for _ in range(repetitions)]
+            except Exception as exc:
+                raise RuntimeError(f"{engine[\x27name\x27]} prompt {index}: {exc}") from exc
             results.append({"engine": engine["name"], "prompt_index": index,
                 "prompt_sha256": digest(prompt), "samples": samples,
-                "ttft_p50_ms": statistics.median(s["ttft_ms"] for s in samples),
-                "ttft_p95_ms": percentile([s["ttft_ms"] for s in samples], .95),
+                "visible_output_samples": sum(s["visible_output"] for s in samples),
+                "known_output_token_samples": sum(s["output_tokens"] is not None for s in samples),
+                "ttft_p50_ms": metric(samples, "ttft_ms", statistics.median),
+                "ttft_p95_ms": metric(samples, "ttft_ms", lambda x: percentile(x, .95)),
                 "e2e_p50_ms": statistics.median(s["e2e_ms"] for s in samples),
                 "e2e_p95_ms": percentile([s["e2e_ms"] for s in samples], .95),
-                "e2e_output_tokens_s_p50": statistics.median(s["e2e_output_tokens_s"] for s in samples)})
+                "e2e_output_tokens_s_p50": metric(samples, "e2e_output_tokens_s", statistics.median)})
     missing = sorted(ENGINES - seen)
     # Metadata is operator supplied, not attested by server. No automatic
     # speedup claim: tokenization, quality, actual device and cache state
