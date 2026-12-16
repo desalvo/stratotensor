@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: EUPL-1.2
+import {tasks,searchText} from "../web/workflows.mjs";
+import {exportText,localFormats} from "../web/artifact-export.mjs";
+const VERSION="2025-11-25";
+const schema=(properties,required)=>({type:"object",properties,required,additionalProperties:false});
+const tools=[
+  {name:"strato_capabilities",description:"List planned workflow capabilities and actual preview availability.",inputSchema:schema({},[]),annotations:{readOnlyHint:true,openWorldHint:false}},
+  {name:"strato_search_text",description:"Lexically search caller-supplied text sources. No filesystem or network access.",inputSchema:schema({query:{type:"string",maxLength:1000},sources:{type:"array",maxItems:16,items:schema({name:{type:"string",maxLength:120},text:{type:"string",maxLength:262144}},["name","text"])}},["query","sources"]),annotations:{readOnlyHint:true,openWorldHint:false}},
+  {name:"strato_export_text",description:"Return a text artifact (TXT, Markdown, HTML or JSON) from caller-provided content. Does not write files.",inputSchema:schema({title:{type:"string",maxLength:120},text:{type:"string",maxLength:262144},format:{type:"string",enum:localFormats}},["title","text","format"]),annotations:{readOnlyHint:true,openWorldHint:false}}
+];
+const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const exact=(x,keys)=>object(x)&&Object.keys(x).every(k=>keys.includes(k))&&keys.every(k=>Object.hasOwn(x,k));
+const text=(x,max)=>typeof x==="string"&&x.length>0&&x.length<=max;
+const result=(id,value)=>({jsonrpc:"2.0",id,result:value});
+const error=(id,code,message)=>({jsonrpc:"2.0",id,error:{code,message}});
+const toolResult=value=>({content:[{type:"text",text:JSON.stringify(value)}]});
+const toolError=message=>({isError:true,content:[{type:"text",text:message}]});
+export function createSession(){
+  let phase="new";
+  return function dispatch(req){
+    if(!object(req)||req.jsonrpc!=="2.0"||typeof req.method!=="string")return error(null,-32600,"Invalid request");
+    const hasId=Object.hasOwn(req,"id"),id=req.id;
+    if(hasId&&typeof id!=="string"&&!(typeof id==="number"&&Number.isSafeInteger(id)))return error(null,-32600,"Invalid request id");
+    if(!hasId){if(req.method==="notifications/initialized"&&phase==="initializing")phase="ready";return null;}
+    const p=req.params??{};
+    if(!object(p))return error(id,-32602,"Invalid params");
+    if(req.method==="ping")return result(id,{});
+    if(req.method==="initialize"){
+      if(phase!=="new")return error(id,-32600,"Already initialized");
+      if(typeof p.protocolVersion!=="string"||!object(p.capabilities)||!object(p.clientInfo))return error(id,-32602,"Invalid initialization");
+      phase="initializing";
+      return result(id,{protocolVersion:VERSION,capabilities:{tools:{}},serverInfo:{name:"stratotensor-preview",version:"0.1.0"},instructions:"Read-only preview tools only. No model execution, file access or network."});
+    }
+    if(req.method==="server/discover")return error(id,-32601,"Modern lifecycle not supported by this preview");
+    if(phase!=="ready")return error(id,-32000,"Initialize first");
+    if(req.method==="tools/list"){
+      if(p.cursor!==undefined)return error(id,-32602,"No pagination cursor");
+      return result(id,{tools});
+    }
+    if(req.method!=="tools/call")return error(id,-32601,"Method not found");
+    if(typeof p.name!=="string"||!tools.some(t=>t.name===p.name))return error(id,-32602,"Unknown tool");
+    const a=p.arguments??{};
+    try{
+      switch(p.name){
+        case "strato_capabilities":
+          if(!exact(a,[]))throw Error("Invalid arguments");
+          return result(id,toolResult({modelExecution:false,available:["lexical-search","text-export"],plannedTasks:tasks}));
+        case "strato_search_text":{
+          if(!exact(a,["query","sources"])||!text(a.query,1000)||!Array.isArray(a.sources)||a.sources.length>16)throw Error("Invalid search arguments");
+          let size=0;
+          const sources=a.sources.map(s=>{if(!exact(s,["name","text"])||!text(s.name,120)||!text(s.text,262144))throw Error("Invalid source");size+=s.text.length;return {kind:"text",name:s.name,text:s.text};});
+          if(size>524288)throw Error("Aggregate text limit exceeded");
+          return result(id,toolResult(searchText(sources,a.query)));
+        }
+        case "strato_export_text":
+          if(!exact(a,["title","text","format"]))throw Error("Invalid export arguments");
+          return result(id,toolResult(exportText(a.title,a.text,a.format)));
+      }
+    }catch(e){return result(id,toolError(e.message));}
+    return error(id,-32601,"Method not found");
+  };
+}
