@@ -7,6 +7,8 @@ Status: source bootstrap; acceptance tests pending. No performance claims.
 - [ ] Model loaders, transformer, KV cache, prefill/decode, batching.
 - [ ] RAG, hybrid search, safe ingestion and persistent cache.
 - [ ] LoRA/QLoRA, training and evaluation.
+- [ ] Optimization Studio: multi-bit and mixed-precision quantization, validated model conversion, KV compression, optional pruning/distillation, quality and performance gates, immutable originals and versioned derivatives.
+- [ ] Response styles and helpfulness tuning on legitimate prompts, model import, appropriate-refusal and safety regression evaluation; application security policy remains separate. See docs/model-optimization.md.
 - [ ] API, RBAC, audit, quotas, SDK and dashboard.
 - [ ] Studio: shared responsive desktop/mobile UX, collapsible navigation, accessible light/dark theme, original photographic and illustrated assets, chat streaming, RAG, job monitor and training controls.
 - [ ] Multi-source model management: Hugging Face, ModelScope, Ollama import, local files/directories, configurable private OCI/PackSphere/S3/HTTPS registries; browse/search/filter and version selection, license review, digest verification, download queue with resume/cancel/progress, atomic install and uninstall, model compatibility, per-model settings. Preview supports HF public search and revision-pinned browser downloads, local references and external catalog links only.
