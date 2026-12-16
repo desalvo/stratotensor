@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: node --check apps/web/app.mjs && node --test apps/web/catalog.test.mjs
+      - run: node --check apps/web/app.mjs && node --test apps/web/*.test.mjs apps/mcp/*.test.mjs
   bootstrap-gate:
     if: always()
     needs: [build, sanitizer, rust-ffi, model-parser, studio]
