@@ -5,7 +5,7 @@ namespace strato {
 // Reference Llama-style split-half rotary embedding. Position is an absolute
 // token index. Input layout [heads, head_dim]. Partial rotary dims supported.
 inline std::vector<float> rope(std::span<const float> x,std::size_t heads,
-    std::size_t dim,std::size_t rotary_dim,std::uint64_t position,double theta=10000.0) {
+    std::size_t dim,std::size_t rotary_dim,std::uint64_t position,double theta=10000.0,bool interleaved=false) {
     if(!heads || !dim || !rotary_dim || rotary_dim>dim || rotary_dim%2 ||
        x.size()!=checked_product(heads,dim) || !std::isfinite(theta) || theta<=1 ||
        position>9007199254740991ULL)
@@ -17,7 +17,7 @@ inline std::vector<float> rope(std::span<const float> x,std::size_t heads,
         const double angle=static_cast<double>(position)*std::pow(theta,-2.0*static_cast<double>(i)/static_cast<double>(rotary_dim));
         const double c=std::cos(angle),s=std::sin(angle);
         for(std::size_t h=0;h<heads;++h) {
-            const auto j=h*dim+i,k=j+half;
+            const auto j=h*dim+(interleaved?2*i:i),k=j+(interleaved?1:half);
             const double a=x[j],b=x[k];
             const double u=a*c-b*s,v=a*s+b*c;
             if(std::abs(u)>std::numeric_limits<float>::max() || std::abs(v)>std::numeric_limits<float>::max())
