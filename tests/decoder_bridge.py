@@ -23,8 +23,23 @@ def fixture(path):
     }.items():
         metadata.append(("llama." + key, 4, u32(value)))
     metadata.append(("llama.attention.layer_norm_rms_epsilon", 6, struct.pack("<f", 1e-5)))
+    alphabet = []
+    next_code = 256
+    for b in range(256):
+        if 33 <= b <= 126 or 161 <= b <= 172 or 174 <= b <= 255:
+            alphabet.append(chr(b))
+        else:
+            alphabet.append(chr(next_code))
+            next_code += 1
+    metadata += [
+        ("tokenizer.ggml.model", 8, string("gpt2")),
+        ("tokenizer.ggml.pre", 8, string("gpt-2")),
+        ("tokenizer.ggml.tokens", 9, u32(8) + u64(256) + b"".join(map(string, alphabet))),
+        ("tokenizer.ggml.token_type", 9, u32(5) + u64(256) + u32(1) * 256),
+        ("tokenizer.ggml.merges", 9, u32(8) + u64(0)),
+    ]
     tensors = [
-        ("token_embd.weight", [4, 4], [float(i == j) for i in range(4) for j in range(4)]),
+        ("token_embd.weight", [4, 256], [float((i == 1 and j == 0) or (i == 65 and j == 1)) for i in range(256) for j in range(4)]),
         ("output_norm.weight", [4], [1.] * 4),
     ]
     for suffix in ("attn_norm", "attn_q", "attn_k", "attn_v", "attn_output",
@@ -55,9 +70,14 @@ def main():
             subprocess.run([exporter, str(model), "8"], stdout=out, check=True, timeout=30)
         result = json.loads(subprocess.check_output([decoder, str(ref), "3", "1"], timeout=30))
         assert result["tokens"] == [1, 1, 1], result
-        for args in ([decoder, str(ref), "9", "1"], [decoder, str(ref), "1", "99"],
+        for args in ([decoder, str(ref), "9", "1"], [decoder, str(ref), "1", "999"],
                      [exporter, str(model), "9"]):
             assert subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).returncode != 0
+        runner = pathlib.Path(__file__).resolve().parents[1] / "tools/reference_text.py"
+        text_result = json.loads(subprocess.check_output(
+            [sys.executable, str(runner), str(model), "--rust-bin", str(pathlib.Path(exporter).parent),
+             "--decoder", decoder, "--context", "8", "--new-tokens", "3"], input=b"A", timeout=60))
+        assert text_result["tokens"] == [65, 65, 65] and text_result["text"] == "AAA", text_result
         ref.write_bytes(ref.read_bytes()[:-1])
         assert subprocess.run([decoder, str(ref), "1", "1"], capture_output=True, timeout=30).returncode != 0
         print("GGUF to native decoder bridge: synthetic reference passed")
