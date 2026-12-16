@@ -28,9 +28,11 @@ async function main(){
     }
     const previous=installed?JSON.parse(installed.manifest).sequence:0;
     const bundle=source.startsWith("https://")?await fetchBundle(source):await load(source);
-    const {manifest}=verifyBundle(bundle,pem,{id,channel,previous});
+    const {manifest}=verifyBundle(bundle,pem,{id,channel,previous:0});
+    if(manifest.sequence===previous&&installed&&bundle.manifest===installed.manifest&&bundle.signature===installed.signature&&bundle.payload===installed.payload){console.log(JSON.stringify({action:sub,status:"up-to-date",manifest,installed:true}));return;}
+    if(manifest.sequence<=previous)throw Error("Rollback or conflicting release rejected");
     if(sub!=="check")await atomic(path,bundle);
-    console.log(JSON.stringify({action:sub,manifest,installed:sub!=="check"}));
+    console.log(JSON.stringify({action:sub,status:sub==="check"?"available":"installed",manifest,installed:sub!=="check"}));
   }finally{if(locked)await import("node:fs/promises").then(fs=>fs.rmdir(lock));}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
