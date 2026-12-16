@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
-const pages=[["overview","◈","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge bases"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
+const pages=[["overview","◈","Overview"],["chat","▤","Chat"],["models","◫","Models"],["optimization","◇","Optimization"],["knowledge","▱","Knowledge bases"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
-const defaults=()=>({catalog:[],jobs:[],settings:{appearance:"dark",backend:"auto",memory:8192,context:4096,source:"hf"}});
+const defaults=()=>({catalog:[],jobs:[],settings:{appearance:"dark",backend:"auto",memory:8192,context:4096,source:"hf",responseProfile:"balanced"}});
 let state=defaults();
 try {const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.catalog)&&Array.isArray(saved.jobs)&&saved.settings) state=saved;}catch{}
 function notice(text){$("notice").textContent=text;}
@@ -38,8 +38,18 @@ async function files(model,container){try{container.replaceChildren(el("p","Load
 $("search-form").addEventListener("submit",async e=>{e.preventDefault();const n=++request,s=sources[$("source").value],q=$("query").value.trim(),out=$("results");out.replaceChildren();if(s.mode==="local"){for(const m of state.catalog.filter(x=>x.name.toLowerCase().includes(q.toLowerCase())))out.append(el("p",m.name+" · "+m.format));if(!out.childNodes.length)out.append(el("p","No matching references."));return;}if(s.mode==="external"){const url=new URL(s.url);if($("source").value==="ollama"&&q)url.searchParams.set("q",q);out.append(el("p","Continue browsing the official catalog."),link("Open "+s.name+" ↗",url));return;}if(s.mode!=="api")return;out.append(el("p","Loading public models…"));try{const data=await fetchJson(hfSearchUrl(q,$("format").value,$("sort").value));if(n!==request)return;if(!Array.isArray(data))throw new Error("Unexpected catalog response");out.replaceChildren();for(const m of data.slice(0,30).map(normalizeModel).filter(Boolean)){const row=el("div",undefined,"entry"),info=el("div"),buttons=el("div",undefined,"actions"),fileList=el("div");info.append(el("strong",m.id),el("small",m.task+" · License: "+m.license+" · "+(m.downloads??"Unknown")+" downloads"+(m.gated?" · Gated":"")));buttons.append(link("Model card",hfRepoUrl(m.id)),action("Files",()=>files(m,fileList)));row.append(info,buttons);out.append(row,fileList);}if(!out.childNodes.length)out.append(el("p","No matching models."));}catch(err){if(n===request)out.replaceChildren(el("p","Search unavailable: "+err.message));}});
 $("train-form").addEventListener("submit",e=>{e.preventDefault();if(!$("train-form").reportValidity()||state.jobs.length>=100)return;state.jobs.push({name:$("job-name").value,model:$("train-model").value,method:$("method").value,dataset:$("dataset").value,epochs:Number($("epochs").value),batch:Number($("batch").value),lr:Number($("lr").value),rank:Number($("rank").value)});save();render();notice("Training draft saved locally.");});
 $("reset-chat").addEventListener("click",()=>{$("prompt").value="";notice("Draft cleared.");});
-$("settings-form").addEventListener("submit",e=>{e.preventDefault();state.settings={appearance:$("appearance").value,backend:$("backend").value,memory:Number($("memory").value),context:Number($("context").value),source:$("default-source").value};theme(state.settings.appearance);$("source").value=state.settings.source;request++;sourceNote();save();notice("Preferences saved locally; not applied to runtime.");});
+$("settings-form").addEventListener("submit",e=>{e.preventDefault();state.settings={appearance:$("appearance").value,backend:$("backend").value,memory:Number($("memory").value),context:Number($("context").value),source:$("default-source").value,responseProfile:state.settings.responseProfile||"balanced"};theme(state.settings.appearance);$("source").value=state.settings.source;request++;sourceNote();save();notice("Preferences saved locally; not applied to runtime.");});
 $("clear").addEventListener("click",()=>{if(confirm("Remove all local model references, drafts and preferences?")){state=defaults();save();render();settings();request++;sourceNote();notice("Local data cleared.");}});
 function settings(){theme(state.settings.appearance);for(const id of ["backend","memory","context"])$(id).value=state.settings[id];const source=["hf","modelscope","ollama","local"].includes(state.settings.source)?state.settings.source:"hf";$("default-source").value=source;$("source").value=source;}
 $("cpu").textContent=(navigator.hardwareConcurrency||"Unknown")+" logical processors reported by browser; not runtime inventory.";
-settings();sourceNote();render();show("overview");
+function quantEstimate(){
+  const bits=Number($("quant-bits").value),n=Number($("quant-params").value)*1000000;
+  if(![2,3,4,5,6,8].includes(bits)||!Number.isSafeInteger(n)||n<1000000||n>1e12)return;
+  const bytes=Math.ceil(n/32)*(4+4*bits);
+  $("quant-estimate").textContent="Estimated packed weights: "+(bytes/1e9).toFixed(2)+" GB; FP32: "+(n*4/1e9).toFixed(2)+" GB. Not total runtime memory.";
+}
+$("optimization-form").addEventListener("submit",e=>{e.preventDefault();quantEstimate();});
+$("quant-bits").addEventListener("change",quantEstimate);
+$("response-profile").value=["balanced","direct","research","creative"].includes(state.settings.responseProfile)?state.settings.responseProfile:"balanced";
+$("response-profile").addEventListener("change",()=>{state.settings.responseProfile=$("response-profile").value;save();notice("Local response preference saved; no inference backend connected.");});
+settings();sourceNote();render();quantEstimate();show("overview");
