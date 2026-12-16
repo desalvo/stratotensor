@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: EUPL-1.2
+# Native preview components, not a production inference server.
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/control" "${CMAKE_SOURCE_DIR}/apps/cluster"
+  DESTINATION share/stratotensor/apps COMPONENT server
+  FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/shared"
+  DESTINATION share/stratotensor/apps COMPONENT server
+  FILES_MATCHING PATTERN "*.mjs")
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/web/"
+  DESTINATION share/stratotensor/apps/web COMPONENT studio
+  FILES_MATCHING PATTERN "*.mjs" PATTERN "*.html" PATTERN "*.css" PATTERN "*.svg"
+  PATTERN "*.test.mjs" EXCLUDE)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/mcp"
+  DESTINATION share/stratotensor/apps COMPONENT mcp
+  FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE)
+install(PROGRAMS "${CMAKE_SOURCE_DIR}/packaging/strato" DESTINATION bin COMPONENT server)
+install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" DESTINATION share/doc/stratotensor COMPONENT core)
+set(CPACK_PACKAGE_NAME stratotensor)
+set(CPACK_PACKAGE_VENDOR StratoTensor)
+set(CPACK_PACKAGE_CONTACT "StratoTensor maintainers")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "StratoTensor development preview")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_COMPONENTS_ALL core server studio mcp)
+set(CPACK_DEB_COMPONENT_INSTALL ON)
+set(CPACK_RPM_COMPONENT_INSTALL ON)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_SECTION science)
+set(CPACK_RPM_PACKAGE_LICENSE "EUPL-1.2")
+set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/share/stratotensor /usr/share/stratotensor/apps /usr/share/doc/stratotensor)
+foreach(component CORE SERVER STUDIO MCP)
+  string(TOLOWER "${component}" lower)
+  set(CPACK_DEBIAN_${component}_PACKAGE_NAME "stratotensor-${lower}")
+  set(CPACK_RPM_${component}_PACKAGE_NAME "stratotensor-${lower}")
+endforeach()
+set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "stratotensor-core (= ${PROJECT_VERSION}), nodejs (>= 22)")
+set(CPACK_DEBIAN_STUDIO_PACKAGE_DEPENDS "stratotensor-server (= ${PROJECT_VERSION})")
+set(CPACK_DEBIAN_MCP_PACKAGE_DEPENDS "stratotensor-server (= ${PROJECT_VERSION})")
+set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "stratotensor-core = ${PROJECT_VERSION}, nodejs >= 22")
+set(CPACK_RPM_STUDIO_PACKAGE_REQUIRES "stratotensor-server = ${PROJECT_VERSION}")
+set(CPACK_RPM_MCP_PACKAGE_REQUIRES "stratotensor-server = ${PROJECT_VERSION}")
+include(CPack)
