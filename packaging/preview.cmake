@@ -14,6 +14,7 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/mcp"
   DESTINATION share/stratotensor/apps COMPONENT mcp
   FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE)
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/packaging/strato" DESTINATION bin COMPONENT server)
+install(FILES "${CMAKE_SOURCE_DIR}/packaging/systemd/stratotensor.service" DESTINATION lib/systemd/system COMPONENT server)
 install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" DESTINATION share/doc/stratotensor COMPONENT core)
 set(CPACK_PACKAGE_NAME stratotensor)
 set(CPACK_PACKAGE_VENDOR StratoTensor)
