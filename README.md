@@ -26,6 +26,6 @@ Linux Rust FFI test (Rust 1.85+): `STRATO_LIB_DIR="$PWD/build" cargo test --mani
 
 Model directory inspection: `cargo run --release --manifest-path rust/strato-model/Cargo.toml --locked --offline -- model.gguf`.
 
-[Model optimization](docs/model-optimization.md) | [Comparative benchmarks and CI](benchmarks/README.md) | [Kernel strategy](docs/adr/0001-language-and-kernel-strategy.md) | [Native ABI](docs/native-abi.md) | [Italian documentation](docs/it/README.md) | [Architecture](docs/architecture.md) | [Roadmap](ROADMAP.md) | [Security](SECURITY.md) | [Licenses](compliance/licenses.md) | [SSDLC](compliance/ssdlc.md)
+[Multimodal Studio and MCP](docs/multimodal-studio.md) | [Model optimization](docs/model-optimization.md) | [Comparative benchmarks and CI](benchmarks/README.md) | [Kernel strategy](docs/adr/0001-language-and-kernel-strategy.md) | [Native ABI](docs/native-abi.md) | [Italian documentation](docs/it/README.md) | [Architecture](docs/architecture.md) | [Roadmap](ROADMAP.md) | [Security](SECURITY.md) | [Licenses](compliance/licenses.md) | [SSDLC](compliance/ssdlc.md)
 
 License: [EUPL-1.2](LICENSE). Hardware SDKs, models and third-party components retain their own licenses.
