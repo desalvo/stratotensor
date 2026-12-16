@@ -1,0 +1,26 @@
+# Distribution and update channels
+
+## Current state
+GitHub Pages is configured by the administrator to use GitHub Actions. Native package preview CI builds separate core/server/studio/mcp RPM and DEB artifacts on Linux amd64/arm64; OCI smoke builds a non-root CLI container. These are development artifacts, not a fully operational inference server. RPMs built on Ubuntu are not qualified for Rocky Linux 10; native EL10 builds and install tests are required. Proxmox rootfs template design is documented under packaging/proxmox, not yet generated.
+
+## Channels
+main is the integration branch. Early-release uses monotonically numbered preview builds; stable is reserved for qualified version tags. No separate branches needed. Preview DEB versions sort below the stable version (0.1.0~early.N), RPM releases use 0.early.N. The final workflow must gate both channels on the unified production gate, preserve existing channel contents, publish immutable assets and maintain signed repository indices. No stable release is authorized yet.
+
+Proposed GitHub Pages layout (not live until deployment succeeds):
+- https://desalvo.github.io/stratotensor/early-release/apt/
+- https://desalvo.github.io/stratotensor/early-release/dnf/
+- https://desalvo.github.io/stratotensor/stable/apt/
+- https://desalvo.github.io/stratotensor/stable/dnf/
+
+The staging script packaging/repositories/stage.sh requires reviewed packages and an administrator-supplied GPG key in an isolated signing environment. It signs RPMs and APT/DNF metadata, exports the public key and creates an early-only site. Never deploy this staging tree over an existing stable repository: production publication must merge and verify both channels before an atomic Pages deployment. Add expiry, key rotation, repository retention and tested signed install/upgrade/rollback before publication. Package provenance and hardware-specific compatibility gates remain required.
+
+## GitHub configuration
+Pages source: GitHub Actions (already set by administrator). Use a protected repository environment named release-signing with required approval and main-only deployment policy where available. Planned secrets: STRATO_REPO_GPG_PRIVATE_KEY (armored dedicated key), STRATO_REPO_GPG_PASSPHRASE (if applicable); variable STRATO_REPO_GPG_FINGERPRINT (full fingerprint). Do not upload a personal key or put any private key in source/Handoff. Do not configure secrets until the signing workflow is reviewed and ready to consume them. Signing key must be isolated from untrusted PR builds. Production workflow will need contents: read, pages: write, id-token: write on deployment job; packages: write on GHCR publishing job only. Keep default GITHUB_TOKEN read-only. GHCR target ghcr.io/desalvo/stratotensor, early-release/stable tags and immutable commit digest, not yet published. Docker Hub optional.
+
+## Local development
+bash packaging/build-preview.sh DEB
+bash packaging/build-preview.sh RPM
+docker build -f packaging/oci/Dockerfile -t strato-preview .
+docker run --rm --network none strato-preview info
+
+The server preview package needs Node >=22, not provided by all distributions' default repos. Document a verified dependency source or package the native control plane before production. GUI optional; no public network binding by default. LXC must use a real system rootfs with systemd, not a converted Docker image. See packaging/proxmox/README.md.
