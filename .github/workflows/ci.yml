@@ -45,6 +45,9 @@ jobs:
       - run: cmake --build build --target strato_abi --parallel 2
       - run: rustc --version && cargo --version
       - run: STRATO_LIB_DIR="$PWD/build" cargo test --manifest-path rust/strato-native/Cargo.toml --locked --offline
+      - run: cmake --build build --target strato-decode --parallel 2
+      - run: cargo build --release --manifest-path rust/strato-model/Cargo.toml --locked --offline
+      - run: python3 tests/decoder_bridge.py rust/strato-model/target/release/strato-export-decoder build/strato-decode
   model-parser:
     strategy:
       fail-fast: false
