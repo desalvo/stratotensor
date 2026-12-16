@@ -2,7 +2,8 @@
 #![forbid(unsafe_code)]
 //! Bounded GGUF v3 little-endian directory and supported tensor span validation.
 pub mod decode;
-use std::{collections::BTreeSet, io::{self, Read, Seek, SeekFrom}};
+pub mod llama;
+use std::{collections::{BTreeMap,BTreeSet}, io::{self, Read, Seek, SeekFrom}};
 const MAX_DIRECTORY: u64 = 128 * 1024 * 1024;
 const MAX_STRING: u64 = 1024 * 1024;
 const MAX_ARRAY: u64 = 2_000_000;
@@ -66,7 +67,10 @@ impl<R: Read + Seek> Reader<R> {
 #[derive(Debug,PartialEq,Eq)]
 pub struct Tensor {pub name:String,pub dimensions:Vec<u64>,pub ggml_type:u32,pub offset:u64}
 #[derive(Debug,PartialEq,Eq)]
+pub enum LlamaValue { U32(u32), F32Bits(u32), String(String), Unsupported }
+#[derive(Debug,PartialEq,Eq)]
 pub struct Directory {
+    pub llama: BTreeMap<String, LlamaValue>,
     pub architecture:Option<String>,pub alignment:u32,pub data_start:u64,
     pub metadata_count:u64,pub tensors:Vec<Tensor>,pub file_size:u64
 }
@@ -81,6 +85,7 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
     let mut architecture=None;
     let mut alignment=32u32;
     let mut keys=BTreeSet::new();
+    let mut llama=BTreeMap::new();
     for _ in 0..metadata_count {
         let key=r.string()?;
         if key.is_empty() || key.len()>1024 || !keys.insert(key.clone()) {return Err(invalid("invalid or duplicate metadata key"));}
@@ -99,6 +104,10 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
                     return Err(invalid("invalid alignment"));
                 }
             }
+            _ if key.starts_with("llama.")=>{
+                let value=match t {4=>LlamaValue::U32(r.u32()?),6=>LlamaValue::F32Bits(r.u32()?),8=>LlamaValue::String(r.string()?),_=>{r.skip_value(t)?;LlamaValue::Unsupported}};
+                llama.insert(key,value);
+            },
             _=>r.skip_value(t)?
         }
     }
@@ -129,7 +138,7 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
     for tensor in &tensors {
         if tensor.offset>=r.end-data_start {return Err(invalid("tensor offset outside file"));}
     }
-    Ok(Directory{architecture,alignment,data_start,metadata_count,tensors,file_size:r.end})
+    Ok(Directory{llama,architecture,alignment,data_start,metadata_count,tensors,file_size:r.end})
 }
 
 /// Supported GGML block layouts (elements, bytes). Unknown types fail closed.
