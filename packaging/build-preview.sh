@@ -3,7 +3,7 @@
 set -euo pipefail
 generator="${1:?Use DEB or RPM}"
 case "$generator" in DEB|RPM) ;; *) exit 2;; esac
-cmake -S . -B build-package -DCMAKE_BUILD_TYPE=Release -DSTRATO_PACKAGE_PREVIEW=ON
+cmake -S . -B build-package -DCMAKE_BUILD_TYPE=Release -DSTRATO_PACKAGE_PREVIEW=ON -DSTRATO_BUILD_SEQUENCE="${GITHUB_RUN_NUMBER:-0}"
 cmake --build build-package --parallel 2
 ctest --test-dir build-package --output-on-failure
 mkdir -p packages
