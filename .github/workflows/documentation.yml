@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Documentation preview
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web/**','apps/shared/**','docs/**','tools/capture-studio.sh','.github/workflows/documentation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docs-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash tools/capture-studio.sh documentation-preview/screenshots
+      - run: |
+          cp -R docs/manuals documentation-preview/manuals
+          test -s documentation-preview/manuals/en/user-guide.md
+          test -s documentation-preview/manuals/it/user-guide.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: documentation-preview-${{ github.sha }}
+          path: documentation-preview/
+          retention-days: 10
