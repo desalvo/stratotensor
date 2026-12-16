@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: EUPL-1.2
+import json
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from compare import compare, generate
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(200)
+        self.end_headers()
+        if self.path == "/api/generate":
+            assert data["raw"] is True
+            frames = [{"response":"hello","done":False},
+                      {"response":" world","done":False},
+                      {"response":"","done":True,"prompt_eval_count":4,"eval_count":2,"done_reason":"stop"}]
+            for frame in frames:
+                self.wfile.write(json.dumps(frame).encode()+b"\n")
+        else:
+            assert data["stream_options"]["include_usage"] is True
+            frames = [{"choices":[{"text":"hello","finish_reason":None}]},
+                      {"choices":[{"text":" world","finish_reason":"stop"}]},
+                      {"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":2}}]
+            for frame in frames:
+                self.wfile.write(b"data: "+json.dumps(frame).encode()+b"\n\n")
+            self.wfile.write(b"data: [DONE]\n\n")
+
+class TestCompare(unittest.TestCase):
+    def setUp(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+    def engine(self, name):
+        return {"name":name,"port":self.server.server_port,"version":"test",
+                "model":"fixture","model_revision":"fixture","weights_sha256":"a"*64,
+                "tokenizer_sha256":"b"*64,"quantization":"fixture","backend":"mock",
+                "device":"mock","launch_config":"mock","license":"EUPL-1.2","context":1024}
+    def test_adapters(self):
+        for name in ("ollama","llama.cpp","vllm","stratotensor"):
+            result = generate(self.engine(name), "test", 4, 5)
+            self.assertEqual(result["output_tokens"], 2)
+            self.assertEqual(result["prompt_tokens_reported"], 4)
+            self.assertGreaterEqual(result["e2e_ms"], result["ttft_ms"])
+    def test_report_never_ranks_mock(self):
+        config = {"engines":[self.engine("ollama"),self.engine("vllm")],
+                  "hardware":"mock","cache_policy":"mock"}
+        report = compare(config, ["test"], 2, 4, 5)
+        self.assertFalse(report["ranking_eligible"])
+        self.assertEqual(report["missing_engines"], ["llama.cpp","stratotensor"])
+        self.assertEqual(len(report["results"][0]["samples"]), 2)
+    def test_invalid_engine(self):
+        with self.assertRaises(ValueError):
+            generate(self.engine("unknown"), "test", 4, 5)
+    def test_budget(self):
+        with self.assertRaises(ValueError):
+            generate(self.engine("ollama"), "test", 1, 5)
+if __name__ == "__main__":
+    unittest.main()
