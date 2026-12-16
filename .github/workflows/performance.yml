@@ -9,7 +9,7 @@ on:
       hardware:
         description: "Pre-provisioned trusted benchmark runner (manual main only)"
         type: choice
-        options: [hosted-only, strix-halo, nvidia, raspberry-pi, apple-silicon, cpu]
+        options: [hosted-only, hosted-cpu, strix-halo, nvidia, raspberry-pi, apple-silicon, cpu]
         default: hosted-only
 permissions:
   contents: read
@@ -36,8 +36,23 @@ jobs:
           name: hosted-native-kernels
           path: benchmark-results/
           retention-days: 10
+  hosted-cpu-baselines:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.hardware == 'hosted-cpu') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash benchmarks/hosted_cpu.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hosted-cpu-baselines
+          path: benchmark-results/
+          retention-days: 10
   physical:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.hardware != 'hosted-only'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.hardware != 'hosted-only' && inputs.hardware != 'hosted-cpu'
     runs-on: [self-hosted, stratotensor-benchmark, "${{ inputs.hardware }}"]
     environment: hardware-benchmark
     timeout-minutes: 60
