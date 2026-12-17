@@ -123,3 +123,7 @@ Nel browser locale inserire soltanto la credenziale di Studio. Non esporre le po
 ## Anteprima sorgente AMD gfx1151
 
 Una build HIP Linux separata seleziona le proiezioni packed su gfx1151 con dispositivo e budget di memoria espliciti. Attenzione e cache KV rimangono sulla CPU; gli errori arrestano il worker senza fallback silenzioso. I pacchetti standard rimangono CPU-only. Seguire la [procedura di compilazione e qualifica fisica](../../hip-preview.md). Le prestazioni GPU non sono ancora qualificate.
+
+## Servizio nativo e indice persistente
+
+Il candidato Linux C++ usa gli strumenti Rust e il decoder residente senza Python: [build e procedura](../../native-server.md). Il riferimento HIP resta separato. L'indice FTS5 locale conserva fonti testuali con SHA-256 e offset: [procedura](../../knowledge-index.md). Non è ancora integrato in Studio; non è cifrato.

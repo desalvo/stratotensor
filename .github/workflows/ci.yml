@@ -49,8 +49,15 @@ jobs:
       - run: cargo build --release --manifest-path rust/strato-model/Cargo.toml --locked --offline
       - run: python3 tests/test_chat_messages.py
       - run: python3 tests/test_reference_service.py
+      - run: python3 tests/test_knowledge_index.py
       - run: python3 tests/worker_smoke.py build/strato-decode
       - run: python3 tests/decoder_bridge.py rust/strato-model/target/release/strato-export-decoder build/strato-decode
+      - name: Native Linux HTTP service integration (real Rust and C++)
+        run: |
+          cmake -S . -B build -DSTRATO_ENABLE_NATIVE_SERVER=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target strato-native-server --parallel 2
+          python3 tests/native_server_smoke.py build/strato-native-server build/strato-decode rust/strato-model/target/release
+
   model-parser:
     strategy:
       fail-fast: false

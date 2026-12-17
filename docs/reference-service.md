@@ -119,3 +119,7 @@ printf '{"request_id":"%s"}' "$REQUEST_ID" | node apps/control/cli.mjs server ca
 ## Optional HIP source candidate
 
 See [HIP preview](hip-preview.md) for the separate build, explicit device budget, backend attestation and physical qualification. No silent CPU fallback. Standard packages remain CPU-only.
+
+## Native Linux alternative
+
+See [native Linux HTTP service](native-server.md) for the opt-in C++ source candidate using the same API. The Python service remains the reference and the HIP path until qualification.

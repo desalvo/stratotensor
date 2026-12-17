@@ -27,8 +27,8 @@ cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locke
   > "$root/benchmark-results/strato-gguf-inspection.txt"
 # Reference token-ID inference smoke. Not an engine speed comparison.
 cargo build --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bins
-cmake -S "$root" -B "$work/strato-build" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$work/strato-build" --target strato-decode --parallel 2
+cmake -S "$root" -B "$work/strato-build" -DCMAKE_BUILD_TYPE=Release -DSTRATO_ENABLE_NATIVE_SERVER=ON
+cmake --build "$work/strato-build" --target strato-decode strato-native-server --parallel 2
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 > "$work/reference.bin"
 "$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-reference-tokens.json"
 rm "$work/reference.bin"
@@ -101,6 +101,8 @@ python3 "$root/benchmarks/tokenizer_parity.py" "$root/rust/strato-model/target/r
 python3 "$root/benchmarks/generation_parity.py" "$root/benchmark-results" > "$root/benchmark-results/generation-parity.json"
 python3 "$root/benchmarks/chat_parity.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$work/strato-build/strato-decode" > "$root/benchmark-results/chat-parity.json"
 python3 "$root/benchmarks/resident_smoke.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$model_sha" "$work/strato-build/strato-decode" "$root/benchmark-results" > "$root/benchmark-results/resident-parity.json"
+python3 "$root/benchmarks/resident_smoke.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$model_sha" "$work/strato-build/strato-decode" "$root/benchmark-results" "$work/strato-build/strato-native-server" > "$root/benchmark-results/native-resident-parity.json"
+
 wait_http http://127.0.0.1:11434/api/version "$ollama_pid"
 printf 'FROM %s\nPARAMETER num_ctx 4096\nPARAMETER num_gpu 0\nPARAMETER num_thread 2\n' "$work/model.gguf" > "$work/Modelfile"
 "$work/ollama/bin/ollama" create baseline -f "$work/Modelfile"

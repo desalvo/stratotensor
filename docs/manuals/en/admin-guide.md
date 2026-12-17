@@ -123,3 +123,7 @@ In the local browser enter only the Studio credential. Never expose the ports. T
 ## AMD gfx1151 source preview
 
 A separate Linux HIP build can select packed matrix projections on gfx1151 with an explicit device ordinal and memory budget. Attention and KV remain on CPU; errors stop the worker, with no silent fallback. Standard packages remain CPU-only. Follow the [build and physical qualification procedure](../../hip-preview.md). No GPU performance is qualified yet.
+
+## Native service and persistent index
+
+The Linux C++ candidate uses native Rust tools and the resident decoder without Python: [build and procedure](../../native-server.md). The HIP reference remains separate. Local FTS5 stores text sources with SHA-256 and offsets: [procedure](../../knowledge-index.md). Not yet integrated with Studio; not encrypted.

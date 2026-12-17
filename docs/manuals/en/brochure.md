@@ -9,7 +9,7 @@ StratoTensor is an open-source research project building a modular, self-hosted 
 CPU, GPU and NPU discovery, explicit memory budgets and UMA-aware scheduling. Targets: AMD Strix Halo, NVIDIA, Apple Silicon and Raspberry Pi. Offline CPU inference is verified on one small model, with AVX2, UTF-8 and ChatML parity in selected tests. AMD gfx1151 HIP source preview: physical qualification and GPU/NPU performance remain pending.
 
 ## Own the workflow
-The Studio preview provides model discovery, local references, training configuration, multimodal request drafts, text retrieval and basic document export. The optional local CPU chat bridge has an experimental streaming and stop preview. The intended platform adds full RAG ingestion, foundation training, editable Office/PDF artifacts, media synthesis and agent orchestration.
+The Studio preview provides model discovery, local references, training configuration, multimodal request drafts, text retrieval and basic document export. Local CPU chat provides streaming and stop; separate previews add a native Linux HTTP service and persistent text indexing. The intended platform adds full RAG ingestion, foundation training, editable Office/PDF artifacts, media synthesis and agent orchestration.
 
 ## Modular, private, distributed
 Optional plugins and separate GUI deployment. Independently signed update channels, clustered global administration, network-aware placement and encrypted recovery are architectural goals. Signed worker checks, local control, MCP preview and encrypted metadata export are initial implementations.

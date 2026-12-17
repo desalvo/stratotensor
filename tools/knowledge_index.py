@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
+"""Local operator-only persistent lexical index preview. No network, model,
+automatic prompt injection, shell execution or retrieval of arbitrary paths."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+import sys
+
+MAX_SOURCE = 256 * 1024
+MAX_TOTAL = 32 * 1024 * 1024
+MAX_DOCUMENTS = 256
+CHUNK = 1200
+STEP = 1000
+APPLICATION_ID = 0x53544B31  # STK1
+SCHEMA = 1
+
+
+def private_store(path):
+    path = Path(path)
+    path.mkdir(mode=0o700, parents=False, exist_ok=True)
+    s = path.lstat()
+    if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o077:
+        raise ValueError("store must be a private operator-owned directory (0700)")
+    db = path / "knowledge.sqlite3"
+    try:
+        fd = os.open(db, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        os.close(fd)
+    except FileExistsError:
+        pass
+    s = db.lstat()
+    if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o077 or s.st_nlink != 1:
+        raise ValueError("index must be an operator-owned private regular file (0600)")
+    return db
+
+
+def checked_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", value):
+        raise ValueError("invalid logical source ID")
+    return value
+
+
+def checked_name(value):
+    if not isinstance(value, str) or not 1 <= len(value.encode("utf-8")) <= 256 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError("invalid source label")
+    return value
+
+
+def decode(raw):
+    if not isinstance(raw, bytes) or not 1 <= len(raw) <= MAX_SOURCE:
+        raise ValueError("source size out of bounds")
+    text = raw.decode("utf-8", errors="strict")
+    if "\x00" in text or not text.strip():
+        raise ValueError("text must be nonempty UTF-8 without NUL")
+    return text
+
+
+def chunks(text):
+    for i, start in enumerate(range(0, len(text), STEP)):
+        piece = text[start:start + CHUNK]
+        if piece.strip():
+            yield i, start, start + len(piece), piece
+        if start + CHUNK >= len(text):
+            break
+
+
+def query_expression(query):
+    if not isinstance(query, str) or not 1 <= len(query.encode("utf-8")) <= 1000:
+        raise ValueError("query size out of bounds")
+    # Quote literal terms rather than letting an untrusted query become FTS
+    # grammar. Dedup and bound before BM25; no SQL interpolation.
+    terms = list(dict.fromkeys(re.findall(r"[^\W_]+", query.lower(), flags=re.UNICODE)))
+    if len(terms) > 16 or any(len(x) > 64 for x in terms):
+        raise ValueError("query term limit")
+    return " OR ".join('"' + term + '"' for term in terms)
+
+
+class KnowledgeIndex:
+    def __init__(self, directory):
+        db = private_store(directory)
+        self.conn = sqlite3.connect(db, timeout=5, isolation_level=None)
+        try:
+            self.conn.execute("PRAGMA trusted_schema=OFF")
+            self.conn.execute("PRAGMA journal_mode=DELETE")
+            self.conn.execute("PRAGMA synchronous=FULL")
+            self.conn.execute("PRAGMA secure_delete=ON")
+            self.conn.execute("BEGIN IMMEDIATE")
+            application = self.conn.execute("PRAGMA application_id").fetchone()[0]
+            version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+            if application == 0 and version == 0:
+                if self.conn.execute("SELECT COUNT(*) FROM sqlite_schema").fetchone()[0]:
+                    raise ValueError("refusing unrelated SQLite database")
+                self.conn.execute("CREATE TABLE sources (id TEXT PRIMARY KEY, label TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL CHECK(size>0)) WITHOUT ROWID")
+                self.conn.execute("CREATE VIRTUAL TABLE chunks USING fts5(source_id UNINDEXED, ordinal UNINDEXED, lo UNINDEXED, hi UNINDEXED, text, tokenize='unicode61 remove_diacritics 2')")
+                self.conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
+                self.conn.execute(f"PRAGMA user_version={SCHEMA}")
+            elif application != APPLICATION_ID or version != SCHEMA:
+                raise ValueError("unknown index schema")
+            self.conn.execute("COMMIT")
+        except BaseException:
+            self.conn.close()
+            raise
+
+    def close(self):
+        self.conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def ingest(self, source_id, label, raw):
+        source_id, label = checked_id(source_id), checked_name(label)
+        text = decode(raw)
+        digest = hashlib.sha256(raw).hexdigest()
+        rows = list(chunks(text))
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            old = self.conn.execute("SELECT sha,size,label FROM sources WHERE id=?", (source_id,)).fetchone()
+            count, size = self.conn.execute("SELECT COUNT(*),COALESCE(SUM(size),0) FROM sources").fetchone()
+            if count + (old is None) > MAX_DOCUMENTS or size - (old[1] if old else 0) + len(raw) > MAX_TOTAL:
+                raise ValueError("index quota exceeded")
+            if old and old[0] == digest and old[2] == label:
+                self.conn.execute("COMMIT")
+                return {"id":source_id, "sha256":digest, "changed":False,"chunks":len(rows)}
+            self.conn.execute("DELETE FROM chunks WHERE source_id=?", (source_id,))
+            self.conn.execute("INSERT INTO sources VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,sha=excluded.sha,size=excluded.size",
+                              (source_id,label,digest,len(raw)))
+            self.conn.executemany("INSERT INTO chunks(source_id,ordinal,lo,hi,text) VALUES (?,?,?,?,?)",
+                                  ((source_id,*row) for row in rows))
+            self.conn.execute("COMMIT")
+            return {"id":source_id,"sha256":digest,"changed":True,"chunks":len(rows)}
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+
+    def search(self, query, limit=5):
+        if type(limit) is not int or not 1 <= limit <= 20:
+            raise ValueError("result limit")
+        expr = query_expression(query)
+        if not expr:
+            return []
+        rows = self.conn.execute("""
+            SELECT s.id,s.label,s.sha,c.ordinal,c.lo,c.hi,c.text,bm25(chunks)
+            FROM chunks AS c JOIN sources AS s ON s.id=c.source_id
+            WHERE chunks MATCH ? ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?
+        """, (expr,limit)).fetchall()
+        return [dict(source_id=a,label=b,sha256=c,chunk=d,start=e,end=f,text=g,bm25=h,
+                     offset_unit="unicode-code-points") for a,b,c,d,e,f,g,h in rows]
+
+    def list(self):
+        return [dict(id=a,label=b,sha256=c,size_bytes=d)
+                for a,b,c,d in self.conn.execute("SELECT id,label,sha,size FROM sources ORDER BY id")]
+
+    def delete(self, source_id):
+        source_id=checked_id(source_id)
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute("DELETE FROM chunks WHERE source_id=?", (source_id,))
+            removed=self.conn.execute("DELETE FROM sources WHERE id=?", (source_id,)).rowcount==1
+            self.conn.execute("COMMIT")
+            return removed
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+
+
+def read_source(filename):
+    if filename == "-":
+        return sys.stdin.buffer.read(MAX_SOURCE + 1)
+    fd = os.open(filename,os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        s=os.fstat(f.fileno())
+        if not stat.S_ISREG(s.st_mode) or not 1 <= s.st_size <= MAX_SOURCE:
+            raise ValueError("source must be a bounded regular file")
+        return f.read(MAX_SOURCE+1)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--store",required=True,type=Path)
+    p=parser.add_subparsers(dest="action",required=True)
+    add=p.add_parser("ingest");add.add_argument("id");add.add_argument("label");add.add_argument("file")
+    search=p.add_parser("search");search.add_argument("query");search.add_argument("--limit",type=int,default=5)
+    p.add_parser("list")
+    delete=p.add_parser("delete");delete.add_argument("id")
+    args=parser.parse_args()
+    try:
+        with KnowledgeIndex(args.store) as idx:
+            if args.action=="ingest":
+                result=idx.ingest(args.id,args.label,read_source(args.file))
+            elif args.action=="search":
+                result=idx.search(args.query,args.limit)
+            elif args.action=="list":
+                result=idx.list()
+            else:
+                result={"deleted":idx.delete(args.id)}
+        print(json.dumps(result,ensure_ascii=True,allow_nan=False))
+        return 0
+    except (ValueError,OSError,sqlite3.Error):
+        print("Knowledge index operation rejected or unavailable.",file=sys.stderr)
+        return 1
+
+
+if __name__=="__main__":
+    sys.exit(main())
