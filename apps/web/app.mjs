@@ -3,6 +3,7 @@ import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} f
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
 import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
+import {knowledgeCall,validateSource,ragPrompt} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
@@ -12,18 +13,21 @@ let state=defaults();
 try {const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.catalog)&&Array.isArray(saved.jobs)&&saved.settings) state=saved;}catch{}
 if(!Array.isArray(state.mcp))state.mcp=[];
 let chatFiles=[],ragSources=[];
+let indexToken="",indexBusy=false,indexConfigured=false,indexSources=[],indexEpoch=0,ragHits=[],ragSelection=new Set();
 let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0,nativeRequestId="",nativeStarted=false,nativeStopping=false;
 function nativeControls(){
  const connected=Boolean(nativeToken);
  for(const id of ["native-credential","native-connect"])$(id).disabled=connected||nativeBusy;
- for(const id of ["native-prompt","native-send"])$(id).disabled=!connected||nativeBusy||nativeBlocked;
+ $("native-prompt").disabled=!connected||nativeBusy||nativeBlocked;
+ $("native-send").disabled=!connected||nativeBusy||nativeBlocked||indexBusy;
  $("native-budget").disabled=nativeBusy;
  $("native-reset").disabled=!connected||nativeBusy;
  $("native-disconnect").disabled=nativeBusy||!connected;
  $("native-stop").disabled=!nativeStarted||nativeStopping||!nativeBusy;
+ knowledgeControls();
  $("dash-inference").textContent=connected?"Local model conversation connected (experimental).":"Local text connection not authorized.";
 }
-function nativeReset(){nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
+function nativeReset(){clearRag();nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
 function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared.";}
 function nativeTurn(role,text){const row=el("div",undefined,"native-turn");row.append(el("strong",role),el("p",text));$("native-history").append(row);$("native-history").scrollTop=$("native-history").scrollHeight;return row;}
 $("native-connect").addEventListener("click",async()=>{
@@ -53,13 +57,18 @@ $("native-stop").addEventListener("click",async()=>{
  }
 });
 $("native-send").addEventListener("click",async()=>{
- if(!nativeToken||nativeBusy||nativeBlocked)return;
+ if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
  const prompt=$("native-prompt").value;
- let body;try{body=conversationRequest(nativeHistory,prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
+ let body,rag;try{rag=ragPrompt(prompt,ragHits.filter((_,i)=>ragSelection.has(i)));body=conversationRequest(nativeHistory,rag.prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
  nativeRequestId=crypto.randomUUID().replaceAll("-","");nativeControls();
  $("native-status").textContent="Starting local generation…";
  const userRow=nativeTurn("You",prompt),answerRow=nativeTurn("Assistant","Waiting for first token…");
+ if(rag.citations.length){
+  const details=el("details");details.append(el("summary","Supplied excerpts ("+rag.citations.length+") — not verified model citations"));
+  for(const hit of rag.citations)details.append(excerptCard(hit,hit.ref));
+  userRow.append(details);
+ }
  let text="",committed=false;
  try{
   const terminal=await inferenceStream(nativeToken,body,nativeRequestId,event=>{
@@ -77,7 +86,7 @@ $("native-send").addEventListener("click",async()=>{
   }
   answerRow.lastChild.textContent=text||"(No text returned)";
   nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:text});committed=true;
-  $("native-prompt").value="";
+  $("native-prompt").value="";clearRag();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
   $("native-status").textContent=terminal.generated_tokens+" generated tokens · "+terminal.seconds.toFixed(2)+" s streamed elapsed · "+terminal.finish_reason+(nativeBlocked?". Start a new conversation.":"");
  }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
@@ -93,6 +102,118 @@ function notice(text){$("notice").textContent=text;}
 function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{notice("Local storage unavailable; changes are session-only.");}}
 function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
 function action(text,fn){const b=el("button",text);b.type="button";b.addEventListener("click",fn);return b;}
+
+function clearRag(){
+ ragHits=[];ragSelection.clear();$("native-rag-results").replaceChildren();
+ $("native-rag-status").textContent=indexToken?"Retrieve and select excerpts for the next message.":"Connect in Knowledge first.";
+}
+function knowledgeControls(){
+ const connected=Boolean(indexToken),busy=indexBusy||nativeBusy;
+ $("persistent-knowledge").hidden=!indexConfigured;
+ $("persistent-rag").hidden=!indexConfigured;
+ $("index-credential").disabled=connected||busy;
+ $("index-connect").disabled=connected||busy;
+ $("index-disconnect").disabled=!connected||busy;
+ $("index-refresh").disabled=!connected||busy;
+ $("index-ingest").hidden=!connected;
+ $("index-search").hidden=!connected;
+ for(const id of ["index-id","index-label","index-file","index-text","index-save","index-query","index-find"])$(id).disabled=!connected||busy;
+ for(const button of $("index-sources").querySelectorAll("button"))button.disabled=!connected||busy;
+ $("native-rag-query").disabled=!connected||busy||!nativeToken;
+ $("native-rag-search").disabled=!connected||busy||!nativeToken;
+ $("native-rag-clear").disabled=busy||!ragHits.length;
+ for(const check of $("native-rag-results").querySelectorAll("input"))check.disabled=!connected||busy||!nativeToken;
+ $("native-send").disabled=!nativeToken||nativeBusy||nativeBlocked||indexBusy;
+}
+function excerptCard(hit,ref){
+ const row=el("article",undefined,"rag-excerpt");
+ row.append(el("strong",(ref?"["+ref+"] ":"")+hit.label+" · "+hit.source_id),el("small","SHA-256 "+hit.sha256+" · Unicode offsets "+hit.start+"–"+hit.end),el("p",hit.text));
+ return row;
+}
+function renderIndexSources(){
+ const output=$("index-sources");output.replaceChildren();
+ if(!indexSources.length)output.append(el("p","No persistent sources."));
+ for(const source of indexSources){
+  const row=el("div",undefined,"entry"),info=el("div");
+  info.append(el("strong",source.label),el("small",source.id+" · "+source.size_bytes+" bytes · SHA-256 "+source.sha256));
+  row.append(info,action("Delete",()=>{if(!indexBusy&&!nativeBusy&&indexToken&&confirm("Delete persistent source "+source.id+"?"))void indexOperation(async call=>{const result=await call("delete",{id:source.id});clearRag();$("index-results").replaceChildren();indexSources=await call("list");renderIndexSources();return result.deleted?"Source deleted.":"Source already absent.";});}));
+  output.append(row);
+ }
+}
+async function indexOperation(work){
+ if(!indexToken||indexBusy||nativeBusy)return;
+ const token=indexToken,epoch=indexEpoch;indexBusy=true;knowledgeControls();$("index-status").textContent="Working…";
+ const call=async(action,body)=>{
+  const data=await knowledgeCall(action,token,body);
+  if(epoch!==indexEpoch)throw Error("Knowledge session changed.");
+  return data;
+ };
+ try{const message=await work(call);if(epoch===indexEpoch)$("index-status").textContent=message;}
+ catch(err){if(epoch===indexEpoch)$("index-status").textContent=err.message;}
+ finally{if(epoch===indexEpoch){indexBusy=false;knowledgeControls();}}
+}
+function indexDisconnect(){
+ indexEpoch++;indexToken="";indexBusy=false;indexSources=[];clearRag();
+ $("index-credential").value="";$("index-ingest").reset();$("index-search").reset();$("native-rag-query").value="";
+ $("index-sources").replaceChildren();$("index-results").replaceChildren();
+ $("index-status").textContent="Disconnected; visible index data cleared.";knowledgeControls();
+}
+$("index-connect").addEventListener("click",async()=>{
+ if(indexToken||indexBusy||nativeBusy)return;
+ const token=$("index-credential").value;$("index-credential").value="";
+ if(!localCredential(token)){$("index-status").textContent="Enter the 64-digit knowledge credential.";return;}
+ const epoch=++indexEpoch;indexBusy=true;knowledgeControls();$("index-status").textContent="Checking local index…";
+ try{const sources=await knowledgeCall("list",token);if(epoch!==indexEpoch)return;indexToken=token;indexSources=sources;renderIndexSources();clearRag();$("index-status").textContent="Connected to the persistent index.";}
+ catch(err){if(epoch===indexEpoch)$("index-status").textContent=err.message;}
+ finally{if(epoch===indexEpoch){indexBusy=false;knowledgeControls();}}
+});
+$("index-disconnect").addEventListener("click",indexDisconnect);
+$("index-refresh").addEventListener("click",()=>void indexOperation(async call=>{indexSources=await call("list");renderIndexSources();return "Source list refreshed.";}));
+$("index-file").addEventListener("change",async e=>{
+ const file=e.target.files[0];e.target.value="";if(!file||!indexToken||indexBusy||nativeBusy)return;
+ const epoch=indexEpoch;
+ try{
+  if(file.size<1||file.size>262144)throw Error("Text file exceeds the 256 KiB limit.");
+  const text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+  if(epoch!==indexEpoch||indexBusy||nativeBusy)return;
+  $("index-text").value=text;if(!$("index-label").value)$("index-label").value=file.name;
+  $("index-status").textContent="Text loaded locally. Review and submit to index.";
+ }catch(err){if(epoch===indexEpoch)$("index-status").textContent=err.message;}
+});
+$("index-ingest").addEventListener("submit",e=>{
+ e.preventDefault();let data;try{data=validateSource($("index-id").value,$("index-label").value,$("index-text").value);}catch(err){$("index-status").textContent=err.message;return;}
+ if(indexSources.some(s=>s.id===data.id)&&!confirm("Replace persistent source "+data.id+"?"))return;
+ void indexOperation(async call=>{
+  const result=await call("ingest",data);clearRag();$("index-results").replaceChildren();e.target.reset();
+  indexSources=await call("list");renderIndexSources();return result.changed?"Source indexed.":"Source already identical.";
+ });
+});
+$("index-search").addEventListener("submit",e=>{
+ e.preventDefault();void indexOperation(async call=>{
+  const hits=await call("search",{query:$("index-query").value});
+  $("index-results").replaceChildren(...hits.map(h=>excerptCard(h)));
+  return hits.length?hits.length+" matching excerpts.":"No matching excerpts.";
+ });
+});
+$("native-rag-search").addEventListener("click",()=>{
+ if(!indexToken||indexBusy||nativeBusy||!nativeToken)return;
+ clearRag();void indexOperation(async call=>{
+  ragHits=await call("search",{query:$("native-rag-query").value});
+  for(const [i,hit] of ragHits.entries()){
+   const row=excerptCard(hit),label=el("label"),check=el("input");check.type="checkbox";
+   check.addEventListener("change",()=>{
+    if(check.checked&&ragSelection.size>=3){check.checked=false;return;}
+    if(check.checked)ragSelection.add(i);else ragSelection.delete(i);
+    $("native-rag-status").textContent=ragSelection.size+" selected for the next message.";
+   });
+   label.append(check,el("span","Include this excerpt"));row.prepend(label);$("native-rag-results").append(row);
+  }
+  $("native-rag-status").textContent=ragHits.length?"Inspect and select excerpts.":"No matching excerpts.";
+  return "Chat retrieval completed.";
+ }).then(()=>{if(!ragHits.length&&$("index-status").textContent!=="Chat retrieval completed.")$("native-rag-status").textContent=$("index-status").textContent;});
+});
+$("native-rag-clear").addEventListener("click",()=>{clearRag();knowledgeControls();});
+
 function link(text,url){const a=el("a",text,"button");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";return a;}
 function show(page){if(!pages.some(p=>p[0]===page))return;for(const [id,,title] of pages){$(id).hidden=id!==page;const b=$("nav").querySelector('[data-page="'+id+'"]');if(id===page){b.setAttribute("aria-current","page");$("crumb").textContent=title;}else b.removeAttribute("aria-current");}notice("");if(innerWidth<=720)setCollapsed(true);$("main").focus({preventScroll:true});window.scrollTo(0,0);}
 for(const [id,icon,title] of pages){const b=action("",()=>show(id));b.dataset.page=id;b.setAttribute("aria-label",title);const g=el("span",icon,"glyph");g.setAttribute("aria-hidden","true");b.append(g,el("span",title,"nav-text"));$("nav").append(b);}
@@ -198,11 +319,14 @@ async function refreshDevices(){
     if(!status.ok)throw Error("Control service unavailable");
     const s=await status.json();
     if(s.schema!==1||s.mode!=="standalone-preview"||typeof s.readOnly!=="boolean")throw Error("Unknown control protocol");
+    indexConfigured=s.knowledgeConfigured===true;
+    if(!indexConfigured&&(indexToken||indexBusy))indexDisconnect();
+    knowledgeControls();
     $("resident-chat").hidden=s.inferenceConfigured!==true;
     if(s.inferenceConfigured===true){nativeControls();}else if(nativeToken||nativeBusy){nativeDisconnect();$("dash-inference").textContent="No inference backend connected.";}
 
     $("dash-service").textContent="Standalone";
-    $("dash-service-detail").textContent=s.inferenceConfigured?"Local inference bridge configured; no cluster":"Read-only service online; no cluster";
+    $("dash-service-detail").textContent=s.inferenceConfigured||s.knowledgeConfigured?"Local service configured; no cluster":"Read-only service online; no cluster";
     const response=await fetch("/api/v1/devices",{...options,signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw Error("Inventory unavailable");
     const data=await response.json();

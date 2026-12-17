@@ -64,5 +64,4 @@ Local tests use the actual C++ worker and synthetic executable fixtures for
 the Rust tools where Cargo is unavailable. Hosted bootstrap builds native
 Rust tools and exercises real synthetic GGUF raw/ChatML/stream/cancel/reuse
 plus the existing Studio bridge; full comparative CI repeats the pinned
-pretrained model through both the Python and C++ services. Until those hosted
-tests pass, the native server remains a source candidate. No speed claim.
+pretrained model through both the Python and C++ services. The hosted Bootstrap 50046040367 and full comparative run 50046040517 passed; the native service matched raw/ChatML/raw, control-hop, eight streamed IDs/text and stop/reuse on one pinned real model with zero per-request weight load. This is still a pre-RC CPU preview, not a broad quality or speed claim.

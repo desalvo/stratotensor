@@ -2,9 +2,12 @@
 // Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
 import {createServer} from "node:http";
 import assert from "node:assert/strict";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
-const upstreamToken="a".repeat(64),clientToken="b".repeat(64);
+const upstreamToken="a".repeat(64),clientToken="b".repeat(64),knowledgeToken="c".repeat(64);
 const turns=[];
 let active=null,stop;
 const upstream=createServer(async(req,res)=>{
@@ -31,7 +34,8 @@ const upstream=createServer(async(req,res)=>{
 const listen=server=>new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.address().port)));
 const close=server=>new Promise(r=>{server.closeAllConnections();server.close(r);});
 const upstreamPort=await listen(upstream),probe=createServer(),port=await listen(probe);await close(probe);
-const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken}});
+const root=await mkdtemp(join(tmpdir(),"strato-browser-"));
+const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,python:process.env.STRATO_TEST_PYTHON||"/usr/bin/python3"}});
 await new Promise(r=>control.listen(port,"127.0.0.1",r));
 let browser;
 try{
@@ -70,11 +74,43 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===6&&!document.getElementById("native-send").disabled);
  assert.ok(!JSON.stringify(turns[3]).includes("Cancel this question"));
  assert.equal(await page.locator("#native-credential").inputValue(),"");
+ await page.locator('#nav [data-page="knowledge"]').click();
+ await page.locator("#persistent-knowledge").waitFor({state:"visible"});
+ await page.locator("#index-credential").fill(knowledgeToken);
+ await page.locator("#index-connect").click();
+ await page.locator("#index-ingest").waitFor({state:"visible"});
+ await page.locator("#index-id").fill("doc-1");
+ await page.locator("#index-label").fill("Local notes");
+ await page.locator("#index-text").fill("Galactica <script>literal excerpt</script> 🌌");
+ await page.locator("#index-save").click();
+ await page.waitForFunction(()=>document.getElementById("index-status").textContent==="Source indexed.");
+ await page.locator('#nav [data-page="chat"]').click();
+ await page.locator("#native-rag-query").fill("Galactica");
+ await page.locator("#native-rag-search").click();
+ await page.locator("#native-rag-results input").waitFor({state:"visible"});
+ await page.waitForFunction(()=>!document.querySelector("#native-rag-results input").disabled);
+ await page.locator("#native-rag-results input").check();
+ await page.locator("#native-prompt").fill("Use my notes");
+ await page.locator("#native-send").click();
+ await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===8&&!document.getElementById("native-send").disabled);
+ assert.ok(turns[4].messages.at(-1).content.includes("[S1]"));
+ assert.ok(turns[4].messages.at(-1).content.includes("Galactica"));
+ assert.equal(await page.locator("#native-history details").count(),1);
+ assert.equal(await page.locator("#native-history script").count(),0);
+ await page.locator("#native-prompt").fill("Next question");
+ await page.locator("#native-send").click();
+ await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===10&&!document.getElementById("native-send").disabled);
+ assert.ok(!JSON.stringify(turns[5]).includes("Galactica")); // no implicit reuse
+ assert.ok(JSON.stringify(turns[5]).includes("Use my notes"));
+ await page.locator('#nav [data-page="knowledge"]').click();
+ await page.locator("#index-disconnect").click();
+ assert.equal(await page.locator("#index-sources").textContent(),"");
+ await page.locator('#nav [data-page="chat"]').click();
  const storage=await page.evaluate(()=>JSON.stringify(localStorage));
- assert.ok(!storage.includes(clientToken)&&!storage.includes("First question"));
+ assert.ok(!storage.includes(clientToken)&&!storage.includes(knowledgeToken)&&!storage.includes("First question")&&!storage.includes("Galactica"));
  if(process.env.STRATO_SMOKE_SCREENSHOT)await page.screenshot({path:process.env.STRATO_SMOKE_SCREENSHOT});
  await page.locator("#native-reset").click();assert.equal(await page.locator(".native-turn").count(),0);
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);
  assert.deepEqual(errors,[]);
  console.log("Studio browser smoke passed: synthetic streamed turns, cancellation and reuse, escaped rendering, session reset and no persisted credential/history.");
-}finally{if(browser)await browser.close();await close(control);await close(upstream);}
+}finally{if(browser)await browser.close();await close(control);await close(upstream);await rm(root,{recursive:true,force:true});}

@@ -13,6 +13,8 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/web/"
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/mcp"
   DESTINATION share/stratotensor/apps COMPONENT mcp
   FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE)
+install(FILES "${CMAKE_SOURCE_DIR}/tools/knowledge_index.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_rpc.py"
+  DESTINATION share/stratotensor/tools COMPONENT server)
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/packaging/strato" DESTINATION bin COMPONENT server)
 install(FILES "${CMAKE_SOURCE_DIR}/packaging/systemd/stratotensor.service" DESTINATION lib/systemd/system COMPONENT server)
 install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" DESTINATION share/doc/stratotensor COMPONENT core)

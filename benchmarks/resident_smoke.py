@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Actual pinned model over authenticated loopback; repeated raw/chat isolation."""
 import http.client
+import hashlib
+import tempfile
 import json
 from pathlib import Path
 import secrets
@@ -111,9 +113,13 @@ def main():
             sock.bind(("127.0.0.1",0))
             control_port=sock.getsockname()[1]
         client_secret=secrets.token_hex(32)
+        knowledge_secret=secrets.token_hex(32)
+        knowledge_dir=tempfile.TemporaryDirectory()
         env=dict(os.environ, STRATO_PORT=str(control_port), STRATO_STUDIO="1",
                  STRATO_INFERENCE="1", STRATO_REFERENCE_PORT=str(port),
-                 STRATO_REFERENCE_TOKEN=secret, STRATO_STUDIO_TOKEN=client_secret)
+                 STRATO_REFERENCE_TOKEN=secret, STRATO_STUDIO_TOKEN=client_secret,
+                 STRATO_KNOWLEDGE="1", STRATO_KNOWLEDGE_STORE=str(Path(knowledge_dir.name)/"store"),
+                 STRATO_KNOWLEDGE_TOKEN=knowledge_secret, STRATO_KNOWLEDGE_PYTHON=sys.executable)
         control=subprocess.Popen(["node","apps/control/server.mjs"],env=env,
                                  stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         def proxy_call(method,path,body=None,authenticated=True):
@@ -183,6 +189,51 @@ def main():
                 and after[1]["generated_tokens"]==len(first[1]["tokens"]))
             if not report["streaming"]["equal"]:
                 raise SystemExit("stream/cancel parity failed")
+            if native:
+                # Actual local index + exact Studio prompt builder + native model.
+                # This verifies the transport/retrieval contract, not factual answer quality.
+                def knowledge(action, body, authorized=True):
+                    conn=http.client.HTTPConnection("127.0.0.1",control_port,timeout=20)
+                    headers={"Origin":f"http://127.0.0.1:{control_port}","Content-Type":"application/json",
+                             "Authorization":"Bearer "+(knowledge_secret if authorized else client_secret)}
+                    try:
+                        conn.request("POST","/api/v1/knowledge/"+action,json.dumps(body).encode(),headers)
+                        response=conn.getresponse()
+                        return response.status,json.loads(response.read())
+                    finally:
+                        conn.close()
+                raw="Rome is the capital of Italy."
+                unauthorized=knowledge("list",{},False)[0]
+                added=knowledge("ingest",{"id":"test-doc","label":"Test notes","text":raw})
+                found=knowledge("search",{"query":"Rome Italy"})
+                assert unauthorized==401 and added[0]==200 and found[0]==200
+                hits=found[1]["hits"]
+                assert len(hits)==1 and hits[0]["text"]==raw and hits[0]["sha256"]==hashlib.sha256(raw.encode()).hexdigest()
+                # Run exactly the exported browser functions, without simulating model output.
+                node_script=(
+                    'import {ragPrompt} from "./apps/web/knowledge-session.mjs";'
+                    'import {conversationRequest} from "./apps/web/inference-session.mjs";'
+                    'let raw=""; for await (const part of process.stdin) raw+=part;'
+                    'const {prompt,citations}=ragPrompt("What is the capital?",JSON.parse(raw));'
+                    'console.log(JSON.stringify({body:conversationRequest([],prompt,4),citations}));'
+                )
+                prepared=json.loads(subprocess.check_output(["node","--input-type=module","-e",node_script],
+                                                            input=json.dumps(hits).encode(),timeout=10))
+                direct=call("POST","/v1/generate",prepared["body"])
+                through=proxy_call("POST","generate",prepared["body"])
+                equal=(direct[0]==200 and through[0]==200
+                       and direct[1]["text"]==through[1]["text"]
+                       and direct[1]["prompt_tokens"]==through[1]["prompt_tokens"]
+                       and len(direct[1]["tokens"])==through[1]["generated_tokens"]
+                       and prepared["citations"][0]["sha256"]==hits[0]["sha256"])
+                report["rag_transport"]={"classification":"retrieval-and-transport-smoke-not-answer-quality",
+                                         "equal":equal,"source":prepared["citations"][0],
+                                         "statuses":[added[0],found[0],direct[0],through[0]],
+                                         "unauthorized_status":unauthorized,
+                                         "prompt_tokens":through[1].get("prompt_tokens"),
+                                         "generated_tokens":through[1].get("generated_tokens")}
+                if not equal:
+                    raise SystemExit("RAG retrieval/transport parity failed")
             print(json.dumps(report,indent=2))
             if not report["control_proxy"]["equal"]:
                 raise SystemExit("control proxy parity failed")
@@ -192,6 +243,7 @@ def main():
                 control.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 control.kill();control.wait()
+            knowledge_dir.cleanup()
 
 
 

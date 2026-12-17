@@ -126,4 +126,4 @@ A separate Linux HIP build can select packed matrix projections on gfx1151 with 
 
 ## Native service and persistent index
 
-The Linux C++ candidate uses native Rust tools and the resident decoder without Python: [build and procedure](../../native-server.md). The HIP reference remains separate. Local FTS5 stores text sources with SHA-256 and offsets: [procedure](../../knowledge-index.md). Not yet integrated with Studio; not encrypted.
+The Linux C++ candidate uses native Rust tools and the resident decoder without Python: [build and procedure](../../native-server.md). The HIP reference remains separate. Local FTS5 stores text sources with SHA-256 and offsets: [procedure](../../knowledge-index.md). Opt-in Studio RAG: set STRATO_KNOWLEDGE=1, an absolute STRATO_KNOWLEDGE_STORE and a distinct STRATO_KNOWLEDGE_TOKEN. Provision Python 3/FTS5; see the linked procedure. Text-only, unencrypted, one operator; selected excerpts are not verified answer citations.

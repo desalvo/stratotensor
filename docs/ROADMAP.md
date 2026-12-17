@@ -1,12 +1,12 @@
 # 0.1.0 roadmap
 Status: source bootstrap; acceptance tests pending. No performance claims.
 - [ ] Foundation: secure CI, EUPL, SSDLC, reproducible builds, policy.
-- [ ] Headless server and CLI, optional independently versioned plugins for all capabilities, GUI separately packaged, dynamic registry, dependency and lifecycle management, isolation, signed updates for core and plugins with independent stable/early-release channels. Preview signed plugin CLI and opt-in update timer exist. Native Linux C++ resident HTTP service source candidate added; hosted integration pending.
+- [ ] Headless server and CLI, optional independently versioned plugins for all capabilities, GUI separately packaged, dynamic registry, dependency and lifecycle management, isolation, signed updates for core and plugins with independent stable/early-release channels. Preview signed plugin CLI and opt-in update timer exist. Native Linux C++ resident HTTP service source candidate added; hosted synthetic and pinned real-model parity passed; standard packaging pending.
 - [ ] Hardware discovery, bandwidth probes, CPU/GPU/NPU memory accounting.
 - [ ] Native tensor runtime, UMA, AVX and NEON.
 - [ ] HIP gfx1151 (hybrid source candidate; hardware gate pending), Vulkan (including Raspberry Pi 5/CM5), CUDA, Metal, autotuning.
 - [ ] Model loaders, transformer, KV cache, prefill/decode, batching.
-- [ ] RAG, hybrid search, safe ingestion and persistent cache; document/text uploads, PDF/Office/OpenDocument parsing, OCR, URLs and versioned web snapshots with citations, refresh, ACL and injection-resistant ingestion. Session-only Studio lexical preview plus operator-local persistent SQLite FTS5 index with digest/offset citations implemented; integration pending.
+- [ ] RAG, hybrid search, safe ingestion and persistent cache; document/text uploads, PDF/Office/OpenDocument parsing, OCR, URLs and versioned web snapshots with citations, refresh, ACL and injection-resistant ingestion. Session-only lexical preview plus opt-in operator-local persistent SQLite FTS5 CRUD, search and explicit per-turn Studio RAG with digest/offset source snapshots implemented; full document ingestion, embeddings, ACL, answer-quality qualification pending.
 - [ ] LoRA/QLoRA, full fine-tuning, continued pretraining, foundation model pretraining from random initialization, tokenizer and datasets, distributed training and evaluation.
 - [ ] Optimization Studio: multi-bit and mixed-precision quantization, validated model conversion, KV compression, optional pruning/distillation, quality and performance gates, immutable originals and versioned derivatives.
 - [ ] Response styles and helpfulness tuning on legitimate prompts, model import, appropriate-refusal and safety regression evaluation; application security policy remains separate. See docs/model-optimization.md.

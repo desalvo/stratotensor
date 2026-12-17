@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packaging/**','CMakeLists.txt','.github/workflows/package-preview.yml']
+    paths: ['packaging/**','apps/**','tools/knowledge*.py','CMakeLists.txt','.github/workflows/package-preview.yml']
 permissions:
   contents: read
 concurrency:

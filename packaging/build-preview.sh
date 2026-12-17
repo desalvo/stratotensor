@@ -9,7 +9,11 @@ ctest --test-dir build-package --output-on-failure
 mkdir -p packages
 cpack --config build-package/CPackConfig.cmake -G "$generator" -B "$PWD/packages"
 case "$generator" in
- DEB) for f in packages/*.deb; do dpkg-deb --info "$f"; done;;
- RPM) for f in packages/*.rpm; do rpm -qpl "$f"; done;;
+ DEB) for f in packages/*.deb; do dpkg-deb --info "$f"; done
+      dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_rpc.py'
+      dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_index.py';;
+ RPM) for f in packages/*.rpm; do rpm -qpl "$f"; done
+      rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_rpc.py'
+      rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_index.py';;
 esac
 (cd packages && sha256sum *."$(echo "$generator" | tr '[:upper:]' '[:lower:]')" > SHA256SUMS)

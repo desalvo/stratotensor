@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: EUPL-1.2
+// Fixed authenticated local index routes. No arbitrary paths, shells or queries.
+import {spawn} from "node:child_process";
+import {timingSafeEqual} from "node:crypto";
+import {isAbsolute} from "node:path";
+import {fileURLToPath} from "node:url";
+const adapter=fileURLToPath(new URL("../../tools/knowledge_rpc.py",import.meta.url));
+export const knowledgeRoutes=new Map(["list","search","ingest","delete"].map(action=>["/api/v1/knowledge/"+action,action]));
+const MAX_BODY=6*256*1024+4096,MAX_REPLY=1024*1024;
+const unavailable={error:"Local knowledge index unavailable."};
+const invalid={error:"Invalid or rejected knowledge request."};
+const secret=/^[0-9a-f]{64}$/;
+
+export function createKnowledgeProxy({store,token,python="/usr/bin/python3"}){
+ if(typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof token!=="string"||!secret.test(token))throw Error("Invalid knowledge configuration");
+ const expected=Buffer.from("Bearer "+token);
+ let busy=false;
+ function authorized(req){
+  const values=req.headersDistinct.authorization||[];
+  if(values.length!==1)return false;
+  const got=Buffer.from(values[0]);return got.length===expected.length&&timingSafeEqual(got,expected);
+ }
+ async function collect(req){
+  const headers=req.headersDistinct,len=headers["content-length"]||[],types=headers["content-type"]||[];
+  if(headers["transfer-encoding"]||headers.expect||len.length!==1||!/^\d{1,7}$/.test(len[0])||+len[0]<2||+len[0]>MAX_BODY||types.length!==1||types[0]!=="application/json")throw Error("Invalid framing");
+  let size=0;const chunks=[];
+  const timer=setTimeout(()=>req.destroy(Error("Body deadline")),10000);
+  try{
+   for await(const part of req){size+=part.length;if(size>MAX_BODY)throw Error("Body limit");chunks.push(part);}
+   if(size!==+len[0])throw Error("Truncated body");
+   return Buffer.concat(chunks);
+  }finally{clearTimeout(timer);}
+ }
+ function invoke(action,body){
+  return new Promise((resolve,reject)=>{
+   const child=spawn(python,["-B",adapter,store,action],{env:{PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1"},stdio:["pipe","pipe","ignore"],shell:false});
+   let size=0,failed=false;const chunks=[];
+   const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},15000);
+   child.stdout.on("data",chunk=>{size+=chunk.length;if(size>MAX_REPLY){failed=true;child.kill("SIGKILL");}else chunks.push(chunk);});
+   child.stdout.on("error",()=>{failed=true;child.kill("SIGKILL");});
+   child.stdin.on("error",()=>{failed=true;child.kill("SIGKILL");});
+   child.on("error",()=>{failed=true;});
+   child.on("close",code=>{
+    clearTimeout(timer);
+    if(failed||code!==0)return reject(Error("Index adapter failed"));
+    try{resolve(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks))));}catch(e){reject(e);}
+   });
+   child.stdin.end(body);
+  });
+ }
+ async function handle(req,res,reply){
+  if(!authorized(req))return reply(401,{error:"Unauthorized"});
+  if(req.method!=="POST")return reply(405,{error:"Method not allowed"});
+  const action=knowledgeRoutes.get(req.url);
+  if(!action)return reply(404,{error:"Not found"});
+  if(busy)return reply(429,{error:"Knowledge index busy"});
+  busy=true;
+  try{
+   let body;
+   try{body=await collect(req);}catch{return reply(400,invalid);}
+   if(res.destroyed)return;
+   const result=await invoke(action,body);
+   if(result?.ok===true&&result.data&&typeof result.data==="object")return reply(200,result.data);
+   if(result?.ok===false&&result.error==="invalid")return reply(400,invalid);
+   return reply(503,unavailable);
+  }catch{return reply(503,unavailable);}
+  finally{busy=false;}
+ }
+ return {handle};
+}

@@ -126,4 +126,4 @@ Una build HIP Linux separata seleziona le proiezioni packed su gfx1151 con dispo
 
 ## Servizio nativo e indice persistente
 
-Il candidato Linux C++ usa gli strumenti Rust e il decoder residente senza Python: [build e procedura](../../native-server.md). Il riferimento HIP resta separato. L'indice FTS5 locale conserva fonti testuali con SHA-256 e offset: [procedura](../../knowledge-index.md). Non è ancora integrato in Studio; non è cifrato.
+Il candidato Linux C++ usa gli strumenti Rust e il decoder residente senza Python: [build e procedura](../../native-server.md). Il riferimento HIP resta separato. L'indice FTS5 locale conserva fonti testuali con SHA-256 e offset: [procedura](../../knowledge-index.md). RAG Studio opzionale: impostare STRATO_KNOWLEDGE=1, STRATO_KNOWLEDGE_STORE assoluto e STRATO_KNOWLEDGE_TOKEN distinto. Predisporre Python 3/FTS5 (vedere procedura). Solo testo, senza cifratura e per un operatore; le fonti non attestano la correttezza della risposta.

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: EUPL-1.2
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:net";
+import {mkdtemp,rm,stat} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createHash} from "node:crypto";
+import {createControlServer} from "./server.mjs";
+const token="c".repeat(64),other="b".repeat(64);
+async function start(knowledge){
+ const probe=createServer();await new Promise(r=>probe.listen(0,"127.0.0.1",r));const port=probe.address().port;await new Promise(r=>probe.close(r));
+ const server=createControlServer({port,studio:true,knowledge});await new Promise(r=>server.listen(port,"127.0.0.1",r));
+ return {server,url:"http://127.0.0.1:"+port,close:async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));}};
+}
+const python=process.env.STRATO_TEST_PYTHON||"/usr/bin/python3";
+test("persistent knowledge bridge fixed routes, independent authorization, source digest, CRUD and bounds",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"strato-knowledge-")),store=join(root,"store");
+ const config={store,token,python};
+ let control=await start(config);
+ const call=(action,body={},options={})=>fetch(control.url+"/api/v1/knowledge/"+action,{method:"POST",
+  headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Origin:control.url,...options.headers},body:options.raw??JSON.stringify(body)});
+ try{
+  assert.equal((await (await fetch(control.url+"/api/v1/status")).json()).knowledgeConfigured,true);
+  assert.equal((await fetch(control.url+"/web/knowledge-session.mjs",{headers:{Origin:control.url}})).status,200);
+  assert.equal((await call("list",{}, {headers:{Authorization:"Bearer "+other}})).status,401);
+  assert.equal((await call("list",{}, {headers:{Origin:"https://bad.example"}})).status,403);
+  assert.equal((await call("list",{path:"/etc/passwd"})).status,400);
+  assert.equal((await call("list",{},{raw:'{"path":1,"path":2}'})).status,400);
+  assert.equal((await call("search",{query:"x"},{raw:'{"query":"x","query":"y"}'})).status,400);
+  assert.equal((await call("ingest",{id:"../bad",label:"X",text:"abc"})).status,400);
+  assert.equal((await call("ingest",{id:"doc",label:"Notes",text:"x".repeat(262145)})).status,400);
+  assert.equal((await call("ingest",{id:"doc",label:"Notes",text:"\ud800"})).status,400);
+  const raw="Caffè e tè. 🌌 astronomia <strong>galattica</strong>";
+  const add=await call("ingest",{id:"doc",label:"Notes",text:raw});
+  assert.equal(add.status,200);const receipt=await add.json();
+  assert.equal(receipt.sha256,createHash("sha256").update(raw).digest("hex"));
+  assert.equal(receipt.changed,true);
+  assert.equal((await (await call("ingest",{id:"doc",label:"Notes",text:raw})).json()).changed,false);
+  const data=await (await call("search",{query:"caffe OR galattica"})).json();
+  assert.equal(data.hits.length,1);const hit=data.hits[0];
+  assert.equal(hit.sha256,receipt.sha256);assert.equal(hit.text,[...raw].slice(hit.start,hit.end).join(""));
+  await control.close();control=await start(config);
+  const sources=(await (await call("list")).json()).sources;
+  assert.equal(sources[0].sha256,receipt.sha256);
+  assert.equal((await stat(store)).mode&0o777,0o700);
+  assert.equal((await stat(join(store,"knowledge.sqlite3"))).mode&0o777,0o600);
+  assert.equal((await call("ingest",{id:"doc",label:"Replacement",text:"Orione"})).status,200);
+  assert.equal((await (await call("search",{query:"galattica"})).json()).hits.length,0);
+  assert.equal((await (await call("delete",{id:"doc"})).json()).deleted,true);
+  assert.deepEqual((await (await call("list")).json()).sources,[]);
+  assert.equal((await fetch(control.url+"/api/v1/knowledge/list",{headers:{Authorization:"Bearer "+token}})).status,405);
+  assert.equal((await call("arbitrary",{})).status,403); // unknown Origin-bearing route refused
+ }finally{await control.close();await rm(root,{recursive:true,force:true});}
+});
+test("knowledge disabled by default and credentials cannot overlap inference",async()=>{
+ const control=await start(null);
+ try{
+  assert.equal((await (await fetch(control.url+"/api/v1/status")).json()).knowledgeConfigured,false);
+  assert.equal((await fetch(control.url+"/api/v1/knowledge/list",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"})).status,404);
+ }finally{await control.close();}
+ assert.throws(()=>createControlServer({inference:{port:8766,token:other,clientToken:token},knowledge:{store:"/tmp/index",token}}),/separate/);
+ assert.throws(()=>createControlServer({knowledge:{store:"relative",token}}),/Invalid knowledge/);
+});
