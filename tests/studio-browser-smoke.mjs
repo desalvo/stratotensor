@@ -214,7 +214,7 @@ try{
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);
  const accountStore=join(root,"accounts");
  const password="studio-fixture-access";
- execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","manager"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:accountStore}});
+ execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:accountStore}});
  const probe2=createServer(),accountPort=await listen(probe2);await close(probe2);
  const managed=createControlServer({port:accountPort,studio:true,knowledge:{store:accountStore,accounts:true},
    inference:{port:upstreamPort,token:upstreamToken}});
@@ -224,11 +224,35 @@ try{
   const login=async name=>{
    await page.locator("#account-login input[name=name]").fill(name);
    await page.locator("#account-login input[name=password]").fill(password);
-   await page.locator("#account-login button").click();
+   await page.locator("#submit-login").click();
    await waitUntil(async()=> (await page.locator("#account-status").textContent()).startsWith("Signed in"),"managed login");
   };
   const nav=id=>page.locator('#nav [data-page="'+id+'"]').click();
-  await login("manager");
+  await page.locator("#account-login[data-ready]").waitFor();
+  await page.locator("#login-language").selectOption("it");
+  assert.equal(await page.locator("#login-title").textContent(),"Accedi a Studio");
+  assert.equal(await page.locator(".shell").isVisible(),false);
+  assert.equal(await page.locator("#privacy-link").getAttribute("href"),"policies.html#privacy-it");
+  await page.locator("#toggle-otp").click();
+  assert.equal(await page.locator("#login-otp").isEnabled(),true);
+  await page.locator("#toggle-otp").click();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator("#login-language").selectOption("en");
+  assert.equal(await page.locator("#login-title").textContent(),"Sign in to Studio");
+  assert.ok(await page.locator("#submit-login").isVisible());
+  await page.setViewportSize({width:1440,height:1000});
+  await login("admin");
+  assert.equal(await page.locator("#sign-in").isVisible(),false);
+  assert.equal(await page.locator("#account-name").textContent(),"admin");
+  await page.locator('[data-user="admin"] summary').click();
+  await page.locator("#edit-admin input[name=first_name]").fill("Alex");
+  await page.locator("#edit-admin input[name=last_name]").fill("Rossi");
+  await page.locator("#edit-admin button").click();
+  await waitUntil(async()=> (await page.locator("#account-name").textContent())==="Alex Rossi","profile saved");
+  await page.locator("#account-panel summary").filter({hasText:"Server audit"}).click();
+  await page.locator(".audit-list strong").filter({hasText:"account-edit"}).first().waitFor();
+  await page.getByRole("button",{name:"Verify integrity"}).click();
+  await waitUntil(async()=> (await page.locator("#account-status").textContent()).includes("verified"),"verify audit");
   await page.locator("#directory summary").first().click();
   await page.locator("#account-add input[name=name]").fill("reader");
   await page.locator("#account-add input[name=password]").fill(password);
@@ -253,7 +277,7 @@ try{
   await waitUntil(async()=> (await page.locator("#index-status").textContent())==="Visibility saved.","share");
   await nav("accounts");
   await page.getByRole("button",{name:"Sign out"}).click();
-  await page.locator("#account-login").waitFor();
+  await page.locator("#account-login[data-ready]").waitFor();
   await login("reader");
   assert.equal(await page.locator("#directory").count(),0);
   await nav("knowledge");

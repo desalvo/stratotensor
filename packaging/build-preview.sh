@@ -42,8 +42,13 @@ done
 # Migrate a disposable index with the packaged CLI and verify the initial session.
 test -s "$installed/tools/identity_ldap.py"
 test -s "$installed/apps/web/accounts.mjs"
-printf '%s\n' 'package-fixture-pass' | STRATO_KNOWLEDGE_STORE="$stage/index" node "$installed/apps/control/cli.mjs" account bootstrap manager
-printf '%s\n' '{"token":"","body":{"name":"manager","password":"package-fixture-pass"}}' |
+test -s "$installed/apps/web/login.css"
+test -s "$installed/apps/web/login.mjs"
+test -s "$installed/apps/web/policies.html"
+test -s "$installed/docs/manuals/assets/cover-lab.jpg"
+test -s "$installed/tools/account_audit.py"
+printf '%s\n' 'package-fixture-pass' | STRATO_KNOWLEDGE_STORE="$stage/index" node "$installed/apps/control/cli.mjs" account bootstrap
+printf '%s\n' '{"token":"","body":{"name":"admin","password":"package-fixture-pass"}}' |
   STRATO_ACCOUNTS=1 python3 -B "$installed/tools/knowledge_rpc.py" "$stage/index" login |
   python3 -c 'import json,sys
 result=json.load(sys.stdin)

@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+#sign-in,html[data-login] .shell,html[data-login] .skip{display:none}
+html[data-login] #sign-in{
+ display:flex;flex-direction:column;min-height:100vh;min-height:100svh;
+ background:linear-gradient(180deg,#020c1fc2,transparent 30%,transparent 54%,#030a19f5),
+ linear-gradient(90deg,#050f2114,#07102642 41%,#050e20f5 80%,#050c1b),
+ #060d1e url("assets/cover-lab.jpg") center top/cover no-repeat;
+ color:#f5f8ff;font:400 16px/1.45 Inter,system-ui,sans-serif;color-scheme:dark;
+}
+#sign-in svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.access-bar,.access-brand,.access-language,.access-links,.access-layout,.access-input{display:flex;align-items:center}
+.access-bar{justify-content:space-between;margin:clamp(24px,5.5vh,50px) 5.2vw 0 4.6vw}
+.access-brand{gap:8px;font-size:34px;font-weight:680;letter-spacing:-1.1px;color:white}
+.access-brand img{width:68px;height:68px}
+.access-language{gap:4px}
+#login-language{padding:5px 3px;width:auto;border:0;font-size:15px;font-weight:600;background:transparent;color:white}
+#login-language option{background:#0e1d34}
+.access-layout{flex:1;justify-content:space-between;gap:4vw;margin:34px 6.25vw 6vh 5.2vw}
+.access-intro{align-self:flex-end;padding-bottom:1.7vh;text-shadow:0 2px 18px #030b1c}
+.access-intro b{color:#72ede6;font-size:14px;letter-spacing:3.5px}
+.access-intro div{font-size:clamp(42px,4.2vw,60px);font-weight:680;letter-spacing:-2.5px}
+.access-intro p{font-size:clamp(16px,1.5vw,21px);color:#d2dfed;margin:4px 0}
+.access-column{width:min(49vw,510px);flex:none}
+.access-card{padding:34px 45px 44px;border:1px solid #38506b;border-radius:26px;background:linear-gradient(135deg,#12233bfa,#0a1224fc);box-shadow:0 20px 55px #03091748}
+.access-card h1{font-size:36px;letter-spacing:-1px;font-weight:680;line-height:1.22;margin:0}
+.access-card>p{margin:9px 0 35px;color:#b0c2d9}
+#account-login{display:block;margin:0;padding:0}
+#account-login label{display:block;font-size:15px;font-weight:540;color:#f5f8ff;margin:0 0 7px}
+.access-input{position:relative;margin-bottom:24px}
+.access-input>svg{position:absolute;left:17px;color:#90a8c2;pointer-events:none}
+#account-login input{background:#081425;border:1px solid #364b65;border-radius:11px;color:white;min-width:0;width:100%;font-size:16px;height:55px;padding:0 50px}
+#account-login input::placeholder{color:#90a6bd;font-size:15px}
+#sign-in :focus-visible{outline:2px solid #7be5df;outline-offset:3px}
+#sign-in button{font-weight:550;min-height:42px}
+#sign-in #reveal-password,#sign-in #toggle-otp{background:transparent;border:0}
+#sign-in #reveal-password{position:absolute;right:3px;padding:12px;color:#a7bed2}
+#sign-in #reveal-password[aria-pressed=true]{color:#70ecde}
+#sign-in #toggle-otp{display:flex;padding:0;font-size:14px;margin:-15px 0 14px;color:#7be5df}
+#account-login #login-otp{margin-bottom:18px;padding:0 16px}
+#sign-in #submit-login{width:100%;min-height:55px;background:linear-gradient(95deg,#70ecde,#53d3f8);font-size:17px;font-weight:700;color:#071e2b;border:0;gap:14px}
+#sign-in button:hover,.access-card summary:hover{filter:brightness(1.13)}
+.access-or{display:flex;align-items:center;gap:24px;margin:27px 0;color:#a9bdd1;font-size:14px}
+.access-or::before,.access-or::after{content:"";flex:1;height:1px;background:#33455c}
+#login-sso details{padding:0;margin:0;border:none}
+#login-sso summary,#login-providers button{display:flex;justify-content:center;align-items:center;gap:16px;position:relative;background:#16273e;border:1px solid #3e5876;border-radius:11px;min-height:54px;cursor:pointer;color:#f3f8ff;font-weight:550}
+#login-sso summary::-webkit-details-marker{display:none}
+#login-sso summary svg:last-child{position:absolute;right:16px}
+#login-sso details[open] summary svg:last-child{transform:rotate(180deg)}
+#login-providers button{margin-top:8px;width:100%;overflow-wrap:anywhere}
+#login-message:not(:empty){margin-top:20px;color:#ffcf98;font-size:15px}
+.access-links{justify-content:center;gap:12px;margin:30px 0 12px}
+.access-links a{font-size:14px;color:#c5d8ed;text-decoration:none}
+.access-links a:hover{text-decoration:underline}
+.access-version{display:none}
+@media(max-width:880px){
+ html[data-login] #sign-in{
+  background:linear-gradient(180deg,#020c1fc2,transparent 25%,#050e20 440px),
+  linear-gradient(180deg,#050f2114,#07102642 130px,#050e20f5 380px,#050c1b),
+  #050e20 url("assets/cover-lab.jpg") 15% top/max(655px,100%) auto no-repeat}
+ .access-bar{margin:26px 5vw 0}
+ .access-brand{font-size:clamp(20px,5.8vw,26px);gap:5px}
+ .access-brand img{width:48px;height:48px}
+ .access-intro{display:none}
+ .access-layout{align-items:flex-start;justify-content:center;margin:clamp(45px,13svh,125px) 14px 24px}
+ .access-column{width:min(100%,470px)}
+ .access-card{padding:34px clamp(16px,5.6vw,30px) 42px}
+ .access-card h1{font-size:clamp(25px,7.5vw,32px)}
+ .access-card>p{font-size:15px}
+ .access-links{gap:8px;flex-wrap:wrap}
+ .access-links a{font-size:13px}
+ .access-version{display:block;text-align:center;color:#93aac3;font-size:12px;margin-top:16px}
+}
+@media(max-width:480px){#account-login input{padding-left:43px;padding-right:42px}.access-input>svg{left:12px}#account-login input::placeholder{font-size:14px}}
+@media(max-height:730px){.access-bar{margin-top:15px}.access-layout{margin-top:16px;margin-bottom:18px}.access-card{padding-top:22px;padding-bottom:24px}.access-card>p{margin-bottom:22px}.access-or{margin:14px 0}.access-links{margin-top:18px}}
+.policies main{max-width:820px;margin:auto;padding:clamp(16px,4vw,44px)}
+.policies section{scroll-margin-top:10rem}
+.policies:has(section:target) section:not(:target){display:none}
+.policy-links{display:flex;flex-wrap:wrap;gap:1rem;margin:2rem 0}
+.policy-links a{color:var(--accent)}
+.operator{display:grid;margin-bottom:1rem;color:var(--muted)}
+.policies p{line-height:1.7;color:#d4deed}
+.operator strong:empty::before,.operator span:empty::before{content:"Da configurare / Not configured";color:#f7c486}
+.operator strong::before{content:"Gestore / Operator · "}
+.operator span::before{content:"Contatto / Contact · "}

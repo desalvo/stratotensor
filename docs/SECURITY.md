@@ -7,6 +7,9 @@ the database and backups to the service operator. MFA seeds and source content
 are unencrypted. Use a separate browser profile for each person. Do not expose
 the upstream model service, identity configuration or local device inventory.
 
+Before enabling account mode, review the [privacy settings and audit scope](accounts.md#privacy-and-acceptable-use).
+Set STRATO_GRAVATAR=0 for offline use. A profile lookup otherwise sends the normalized email digest to an external service. The local hash chain detects inconsistent audit entries and requires independent protected snapshots for resistance to privileged rewriting. Protect the fixed admin account with MFA and keep a separate recovery administrator.
+
 The legacy mode is single-operator.
 Its bearer credential must be separate from inference and grants source read
 and write access to one local store. Provision a private trusted directory and

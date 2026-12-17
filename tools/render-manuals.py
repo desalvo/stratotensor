@@ -14,7 +14,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Image, PageBreak, Preformatted, KeepTogether,
+    Table, SimpleDocTemplate, Paragraph, Spacer, Image, PageBreak, Preformatted, KeepTogether,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,15 +120,27 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
     if kind=='brochure':
         body=style('brochure-body',parent=body,fontSize=9.9,leading=13,spaceAfter=6)
         heading=style('brochure-heading',parent=heading,fontSize=12.5,leading=15,spaceBefore=6)
+    def login_images():
+        if not (screens/"login-desktop.png").is_file():
+            return
+        cap=("Accesso a Studio su desktop e smartphone con SSO configurato." if it else
+             "Studio sign-in on desktop and mobile with SSO configured.")
+        max_h=(65 if kind=="admin-guide" else 82)*mm
+        table=Table([[picture(screens/"login-desktop.png",124*mm,max_h),
+                      picture(screens/"login-mobile.png",38*mm,max_h)]],
+                    colWidths=[129*mm,43*mm],style=[("VALIGN",(0,0),(-1,-1),"MIDDLE")])
+        story.append(KeepTogether([Spacer(1,3*mm),table,Paragraph(cap,CAP)]))
     for tag,value in blocks(content):
         if tag=='h':
             # The administrator experiment is a self-contained lab procedure.
             if ((kind=='admin-guide' and value.startswith(('11. ', '13. ', '18. '))) or
                 (kind=='user-guide' and value.startswith('6. '))):
+                if kind=='user-guide':login_images()
                 story.append(PageBreak())
             story.append(Paragraph(esc(value),heading))
         elif tag=='p':story.append(Paragraph(inline(value,True),body))
         else:story.append(Preformatted(value,code,maxLineLength=96))
+    if kind=="admin-guide":login_images()
     # The figures are actual captures, independently of the cover artwork.
     if kind=='brochure':
         story.append(KeepTogether([Spacer(1,3*mm),picture(screens/'overview-desktop.png',172*mm,60*mm),
@@ -149,6 +161,12 @@ def render_html(out,lang,kind,content,cover,screens,commit):
         if tag=='h':parts.append(f'<h2>{esc(value)}</h2>')
         elif tag=='p':parts.append(f'<p>{inline(value)}</p>')
         else:parts.append(f'<pre><code>{esc(value)}</code></pre>')
+    if kind!="brochure" and (screens/"login-desktop.png").is_file():
+        for n in ("desktop","mobile"):
+            src=image_uri(screens/("login-"+n+".png"))
+            cap=("Accesso a Studio" if it else "Studio sign-in")+" · "+n
+            cls="narrow" if n=="mobile" else "desktop"
+            parts.append(f'<figure><img class="{cls}" src="{src}" alt="{cap}"><figcaption>{cap}</figcaption></figure>')
     for n in (['desktop'] if kind=='brochure' else ['desktop','narrow']):
         cap=('Schermata reale di Studio statico; nessun backend di inferenza.' if it else 'Actual static Studio screenshot; no inference backend.')
         parts.append(f'<figure><img class="shot {n}" src="{image_uri(screens/f"overview-{n}.png")}" alt="Studio Overview {n}"><figcaption>{cap} Commit {esc(commit[:12])}.</figcaption></figure>')

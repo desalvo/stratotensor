@@ -41,3 +41,13 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 #account-panel input[type=checkbox],#sharing input[type=checkbox],#rag-documents input{width:1.1rem;height:1.1rem;flex:none;accent-color:var(--accent)}
 #account-status{position:sticky;top:4rem;background:var(--panel);padding:.75rem 1rem;border-radius:10px;z-index:2}
 [hidden]{display:none!important}
+
+#account-badge{padding:.25rem .5rem;gap:.6rem;border-radius:24px}
+#account-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:#193955;color:#91efe7;overflow:hidden;font-size:13px}
+#account-icon img{width:100%;height:100%;object-fit:cover}
+#account-name{max-width:clamp(6rem,12vw,14rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.87rem}
+.audit-list{display:grid;max-height:55vh;overflow:auto}
+.audit-list>div{display:grid;gap:.5rem;grid-template-columns:1fr 1.6fr 1fr;border-top:1px solid var(--line);padding:.85rem 0}
+@media(max-width:1240px){header:has(#account-badge:not([hidden])) .header-metrics{display:none}}
+@media(max-width:760px){.audit-list>div{grid-template-columns:1fr}header:has(#account-badge:not([hidden])) .channel-control{display:none}}
+@media(max-width:520px){header:has(#account-badge:not([hidden]))>span:first-of-type{display:none}}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Fixed authenticated local index routes. No arbitrary paths, shells or queries.
 import {validateProviders,federation} from "./identity-providers.mjs";
+import {gravatar} from "./avatar.mjs";
 import {spawn} from "node:child_process";
 import {timingSafeEqual} from "node:crypto";
 import {isAbsolute} from "node:path";
@@ -9,7 +10,7 @@ const adapter=fileURLToPath(new URL("../../tools/knowledge_rpc.py",import.meta.u
 const sheetActions=["preview-sheet","ingest-sheet"];
 export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-url","refresh-url",...sheetActions].map(action=>["/api/v1/knowledge/"+action,action]));
 const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
- "directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
+ "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
  ...operations.map(op=>["/api/v1/account/"+op,op==="login"?op:"account-"+op]),
  ...["activate","share","sharing","rag-search"].map(op=>["/api/v1/knowledge/"+op,op])
@@ -20,9 +21,10 @@ const invalid={error:"Invalid or rejected knowledge request."};
 const secret=/^[0-9a-f]{64}$/;
 const host=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,accounts=false,providers={}}){
+export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,accounts=false,providers={},auditDays=365,avatars=true}){
  if(typeof sheets!=="boolean"||typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof accounts!=="boolean"||(accounts?token!==undefined:typeof token!=="string"||!secret.test(token)))throw Error("Invalid knowledge configuration");
  if(typeof webHosts!=="string"||webHosts.length>4096||(webHosts&&(webHosts.split(",").length>32||webHosts.split(",").some(x=>!host.test(x)))))throw Error("Invalid web host allowlist");
+ if(!Number.isInteger(auditDays)||auditDays<1||auditDays>3650||typeof avatars!=="boolean")throw Error("Invalid account policy");
  const plugins=validateProviders(providers);
  const sso=federation(providers);
  const publicProviders=Object.entries(plugins).map(([id,p])=>({id,type:p.type}));
@@ -53,7 +55,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
  }
  function invoke(action,body){
   return new Promise((resolve,reject)=>{
-   const child=spawn(python,["-B",adapter,store,action],{env:{STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
+   const child=spawn(python,["-B",adapter,store,action],{env:{STRATO_AUDIT_DAYS:String(auditDays),STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
    let size=0,failed=false;const chunks=[];
    const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},15000);
    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>MAX_REPLY){failed=true;child.kill("SIGKILL");}else chunks.push(chunk);});
@@ -77,7 +79,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   if((action==="ingest-url"||action==="refresh-url")&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
   if(sheetActions.includes(action)&&!sheets)return reply(403,{error:"Spreadsheet import disabled"});
   if(busy)return reply(429,{error:"Knowledge index busy"});
-  busy=true;
+  busy=true;let released=false;
   try{
    let body;
    try{body=await collect(req);}catch{return reply(400,invalid);}
@@ -95,22 +97,29 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
    }
    const result=await invoke(action,body);
    if(accounts&&result?.ok===false){
-    const status={unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"owns-documents":409,conflict:409,invalid:400}[result.error];
+    const status={unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
     if(status)return reply(status,{error:result.error});
    }
-   if(result?.ok===true&&result.data&&typeof result.data==="object")return reply(200,result.data);
+   if(result?.ok===true&&result.data&&typeof result.data==="object"){
+    if(accounts&&action==="account-me"&&req.headers["x-studio-avatar"]==="1"){
+     busy=false;released=true;
+     result.data.avatar=await gravatar(result.data.user,avatars);
+    }
+    return reply(200,result.data);
+   }
    if(result?.ok===false&&result.error==="conflict")return reply(409,{error:"Knowledge source changed."});
    if(result?.ok===false&&result.error==="invalid")return reply(400,invalid);
    return reply(503,unavailable);
   }catch{return reply(503,unavailable);}
-  finally{busy=false;}
+  finally{if(!released)busy=false;}
  }
  async function authenticate(req){
   const key=session(req);
   if(!key||!accounts)return "";
   if(busy)return null;
   busy=true;
-  try{return (await invoke("account-me",envelope(key,Buffer.from("{}")))).ok===true?key:"";}
+  const action=req.url.startsWith("/api/v1/inference/")?"inference-"+req.url.split("/").pop():"account-me";
+  try{return (await invoke(action,envelope(key,Buffer.from("{}")))).ok===true?key:"";}
   catch{return "";}
   finally{busy=false;}
  }

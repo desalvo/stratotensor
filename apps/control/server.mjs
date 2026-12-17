@@ -13,12 +13,12 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 const run=promisify(execFile);
 const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const staticFiles=new Map([
- ["/web/","web/index.html"],["/web/index.html","web/index.html"],
- ...["style.css","app.mjs","accounts.mjs","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
+ ["/web/assets/cover-lab.jpg","../docs/manuals/assets/cover-lab.jpg"],["/web/","web/index.html"],["/web/index.html","web/index.html"],
+ ...["style.css","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
  ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
-const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
-export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices",inference=null,knowledge=null}={}){
+const mime={jpg:"image/jpeg",html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
+export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices",inference=null,knowledge=null,operator="",contact="",httpAudit=false}={}){
  const managed=knowledge?.accounts===true;
  if(managed&&inference?.clientToken!==undefined)throw Error("Unset shared Studio token in accounts mode");
  const proxy=inference?createInferenceProxy(managed?{...inference,clientToken:randomBytes(32).toString("hex")}:inference):null;
@@ -46,6 +46,12 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
   res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("X-Frame-Options","DENY");res.setHeader("Referrer-Policy","no-referrer");
   const reply=(status,data)=>{if(res.destroyed||res.writableEnded)return;res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
+  if(httpAudit){
+   const started=Date.now(),route=knowledgeRoutes.get(req.url)||managedRoutes.get(req.url)||
+    (/^\/api\/v1\/inference\/(health|generate|stream|cancel)$/.test(req.url)?"inference-"+req.url.split("/").pop():
+    req.url.startsWith("/api/v1/account/")?"identity":req.url.startsWith("/api/")?"api":"web");
+   res.once("close",()=>console.error(JSON.stringify({at:new Date().toISOString(),route,status:res.writableFinished?res.statusCode:499,elapsed_ms:Date.now()-started})));
+  }
   const hosts=req.headersDistinct.host||[],origins=req.headersDistinct.origin||[];
   if(hosts.length!==1||!["127.0.0.1:"+port,"localhost:"+port].includes(hosts[0]))return reply(403,{error:"loopback only"});
   const knowledgeRoute=knowledgeRoutes.has(req.url)||(managed&&managedRoutes.has(req.url));
@@ -69,15 +75,26 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
    return await proxy.handle(req,res,reply,session);
   }
   if(req.method!=="GET")return reply(405,{error:"read-only"});
-  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:Boolean(knowledgeProxy),accountsConfigured:managed,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
-  if(req.url==="/api/v1/devices")return reply(200,await devices());
+  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:Boolean(knowledgeProxy),accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
+  if(req.url==="/api/v1/devices"){
+   if(managed&&!await knowledgeProxy.authenticate(req))return reply(401,{error:"Unauthorized"});
+   return reply(200,await devices());
+  }
   if(!studio||!staticFiles.has(req.url))return reply(404,{error:"not found"});
   try{
    const path=resolve(apps,staticFiles.get(req.url)),s=await stat(path);
    if(!s.isFile()||s.size>2*1024*1024)return reply(404,{error:"asset unavailable"});
    const type=mime[path.split(".").pop()];
    res.setHeader("Content-Type",type);
-   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://huggingface.co; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://huggingface.co; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+   if(managed&&path.endsWith("/web/index.html")){
+    return res.end((await readFile(path,"utf8")).replace("<html lang=", "<html data-login lang="));
+   }
+   if(path.endsWith("/web/policies.html")){
+    const escape=value=>String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    const meta={operator:escape(operator),contact:escape(contact),days:knowledge?.auditDays??365};
+    return res.end((await readFile(path,"utf8")).replace(/\{\{(operator|contact|days)\}\}/g,(_,k)=>meta[k]));
+   }
    res.end(await readFile(path));
   }catch{return reply(404,{error:"asset unavailable"});}
  });
@@ -95,9 +112,13 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const accounts=process.env.STRATO_ACCOUNTS==="1";
  if(process.env.STRATO_ACCOUNTS!==undefined&&!["0","1"].includes(process.env.STRATO_ACCOUNTS))throw Error("Invalid accounts flag");
  const providers=accounts?await loadProviders(process.env.STRATO_IDENTITY_PROVIDERS):{};
- const knowledge=accounts||process.env.STRATO_KNOWLEDGE==="1"?{accounts,providers,store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",webHosts:process.env.STRATO_KNOWLEDGE_WEB_HOSTS||"",sheets:process.env.STRATO_KNOWLEDGE_SHEETS==="1"}:null;
+ const knowledge=accounts||process.env.STRATO_KNOWLEDGE==="1"?{accounts,providers,
+  avatars:process.env.STRATO_GRAVATAR===undefined||process.env.STRATO_GRAVATAR==="1",
+  auditDays:Number(process.env.STRATO_AUDIT_DAYS??365),store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",webHosts:process.env.STRATO_KNOWLEDGE_WEB_HOSTS||"",sheets:process.env.STRATO_KNOWLEDGE_SHEETS==="1"}:null;
  delete process.env.STRATO_REFERENCE_TOKEN;delete process.env.STRATO_STUDIO_TOKEN;delete process.env.STRATO_KNOWLEDGE_TOKEN;
  const inference=enabled?{port:Number(process.env.STRATO_REFERENCE_PORT||8766),token,clientToken}:null;
- const server=createControlServer({port,studio,inference,knowledge,devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});
+ const server=createControlServer({port,studio,inference,knowledge,
+  operator:process.env.STRATO_OPERATOR_NAME,contact:process.env.STRATO_OPERATOR_CONTACT,
+  httpAudit:process.env.STRATO_HTTP_AUDIT==="1",devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});
  server.listen(port,"127.0.0.1",()=>console.error("StratoTensor control preview on loopback:"+port));
 }

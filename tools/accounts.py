@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
-"""Local accounts and source authorization. Only bootstrap is available offline."""
+"""Local accounts and source authorization. Bootstrap and migration run offline."""
 import argparse
+import account_audit as audit
 import base64
 import getpass
 import hashlib
@@ -14,7 +15,7 @@ import sqlite3
 import sys
 import time
 
-from knowledge_index import KnowledgeIndex, checked_id
+from knowledge_index import KnowledgeIndex, SourceChanged, checked_id
 
 SCHEMA = """
 CREATE TABLE accounts(
@@ -42,6 +43,59 @@ VISIBLE = """SELECT o.doc FROM owners o WHERE o.uid=:uid OR o.audience='all'
  OR (o.audience='selected' AND (
  EXISTS(SELECT 1 FROM recipients r WHERE r.doc=o.doc AND r.uid=:uid)
  OR EXISTS(SELECT 1 FROM team_access t JOIN members m USING(gid) WHERE m.uid=:uid AND t.doc=o.doc)))"""
+
+
+def install_v5(db):
+    for col in ("first_name", "last_name"):
+        db.execute("ALTER TABLE accounts ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''")
+    db.execute("ALTER TABLE accounts ADD COLUMN gravatar INTEGER NOT NULL DEFAULT 1 CHECK(gravatar IN (0,1))")
+    db.execute("""CREATE TRIGGER keep_admin BEFORE DELETE ON accounts WHEN OLD.name='admin'
+                  BEGIN SELECT RAISE(ABORT,'protected administrator'); END""")
+    db.execute("""CREATE TRIGGER keep_admin_identity BEFORE UPDATE ON accounts WHEN OLD.name='admin' AND
+        (NEW.name!='admin' OR NEW.role!='admin' OR NEW.provider!='local' OR NEW.status!='active'
+         OR NEW.uid!=OLD.uid OR NEW.subject!='admin')
+        BEGIN SELECT RAISE(ABORT,'protected administrator'); END""")
+    audit.install(db)
+    db.execute("PRAGMA user_version=5")
+
+
+def migrate(store, administrator, displaced=None):
+    """No privilege is granted by matching a pre-existing username."""
+    with KnowledgeIndex(store, upgrade=True) as index:
+        db = index.conn
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN IMMEDIATE")
+        account = one(db, """SELECT * FROM accounts WHERE name=? AND role='admin'
+                          AND status='active' AND provider='local'""", (name(administrator),))
+        occupied = db.execute("SELECT * FROM accounts WHERE name='admin' AND uid<>?", (account["uid"],)).fetchone()
+        if occupied:
+            if not displaced:
+                raise ValueError("admin already exists")
+            db.execute("""UPDATE accounts SET name=?,subject=CASE WHEN provider='local' THEN ? ELSE subject END
+                       WHERE uid=?""", (name(displaced), displaced, occupied["uid"]))
+        elif displaced is not None:
+            raise ValueError("no displaced user")
+        db.execute("UPDATE accounts SET name='admin',subject='admin' WHERE uid=?", (account["uid"],))
+        db.execute("DELETE FROM sessions")
+        install_v5(db)
+        audit.append(db, None, "migration", administrator, detail="admin" + (" displaced=" + displaced if displaced else ""))
+        db.commit()
+
+
+def profile(db, uid, data):
+    changes = {}
+    for key in ("first_name", "last_name", "email"):
+        if key in data:
+            value = string(data[key], 254 if key=="email" else 100, True).strip()
+            if key=="email" and value and not re.fullmatch(r"[^@\s]+@[^@\s]+", value):
+                raise ValueError("invalid email")
+            changes[key] = value
+    if "gravatar" in data:
+        if type(data["gravatar"]) is not bool:
+            raise ValueError("invalid avatar preference")
+        changes["gravatar"] = int(data["gravatar"])
+    for key, value in changes.items():
+        db.execute("UPDATE accounts SET " + key + "=? WHERE uid=?", (value, uid))
 
 
 class Denied(Exception):
@@ -130,7 +184,7 @@ def membership(db, uid, groups):
 
 
 def provision(db, data, providers, bootstrap=False):
-    fields(data, ("name","role"), ("email","password","provider","subject","groups"))
+    fields(data, ("name","role"), ("email","password","provider","subject","groups","first_name","last_name","gravatar"))
     login = name(data["name"])
     role = data["role"]
     if role not in ("user","admin"):
@@ -151,6 +205,8 @@ def provision(db, data, providers, bootstrap=False):
         raise ValueError("account quota")
     uid = db.execute("INSERT INTO accounts(name,email,role,status,provider,subject,password) VALUES(?,?,?,?,?,?,?)",
         (login,string(data.get("email",""),254,True),role,"active" if bootstrap else "pending",provider,subject,password)).lastrowid
+    if not bootstrap:
+        profile(db, uid, data)
     if "groups" in data:
         membership(db, uid, data["groups"])
     else:
@@ -160,6 +216,8 @@ def provision(db, data, providers, bootstrap=False):
 
 
 def bootstrap(store, login, password):
+    if login != "admin":
+        raise ValueError("bootstrap requires admin")
     with KnowledgeIndex(store) as index:
         db = index.conn
         db.execute("BEGIN IMMEDIATE")
@@ -171,12 +229,14 @@ def bootstrap(store, login, password):
                 db.execute(statement)
         uid = provision(db, dict(name=login,role="admin",password=password), {}, True)
         db.execute("INSERT INTO owners(doc,uid) SELECT id,? FROM sources",(uid,))
-        db.execute("PRAGMA user_version=4")
+        install_v5(db)
+        audit.append(db, None, "bootstrap", "admin")
         db.commit()
 
 
 def public_user(db, account):
-    user = {k:account[k] for k in ("name","email","role","status","provider","subject")}
+    user = {k:account[k] for k in ("name","email","role","status","provider","subject","first_name","last_name")}
+    user["gravatar"] = bool(account["gravatar"])
     user["mfa"] = bool(account["totp"])
     user["groups"] = [r[0] for r in db.execute("SELECT name FROM teams JOIN members USING(gid) WHERE uid=? ORDER BY name",(account["uid"],))]
     return user
@@ -194,8 +254,9 @@ def throttle(db, uid, now):
 
 def failed(db, uid, now):
     if uid:
-        db.execute("INSERT INTO attempts VALUES(?,?)",(uid,now))
-        db.commit()
+        error = Denied("unauthorized")
+        error.failed_uid = uid
+        raise error
     raise Denied("unauthorized")
 
 
@@ -303,6 +364,11 @@ def prune(db):
 def administer(db, actor, action, data, providers):
     if actor["role"]!="admin":
         raise Denied()
+    if action=="audit":
+        return audit.read(db, data)
+    if action=="audit-verify":
+        fields(data)
+        return audit.verify(db)
     if action=="directory":
         fields(data)
         return dict(users=[public_user(db,a) for a in db.execute("SELECT * FROM accounts ORDER BY name")],
@@ -332,26 +398,36 @@ def administer(db, actor, action, data, providers):
         return {}
     if action not in ("edit","approve","disable","remove","reset-password","reset-mfa"):
         raise Denied()
-    fields(data,("name",), ("role","email","groups") if action=="edit" else ("password",) if action=="reset-password" else ("delete_documents",) if action=="remove" else ())
+    fields(data,("name",), ("role","email","groups","first_name","last_name","gravatar") if action=="edit" else ("password",) if action=="reset-password" else ("transfer_to",) if action=="remove" else ())
     target=one(db,"SELECT * FROM accounts WHERE name=?",(name(data["name"]),))
     uid=target["uid"]
     role=data.get("role",target["role"])
     if role not in ("user","admin"):
         raise ValueError("invalid role")
+    if target["name"]=="admin" and (action in ("remove","disable") or role!="admin"):
+        raise Denied("protected-admin")
     if actor["uid"]==uid and (role!="admin" or action not in ("edit","approve")):
         raise Denied()
     if action=="remove":
-        # Never transfer private content to the administrator.
-        docs = db.execute("SELECT doc FROM owners WHERE uid=?",(uid,)).fetchall()
-        if docs and data.get("delete_documents") is not True:
-            raise Denied("owns-documents")
-        for doc, in docs:
-            db.execute("DELETE FROM chunks WHERE source_id=?", (doc,))
-        db.execute("DELETE FROM sources WHERE id IN (SELECT doc FROM owners WHERE uid=?)", (uid,))
+        count = db.execute("SELECT count(*) FROM owners WHERE uid=?", (uid,)).fetchone()[0]
+        if "transfer_to" in data:
+            # A failed explicit transfer must never fall back to a purge.
+            dest = one(db,"SELECT uid FROM accounts WHERE name=? AND status='active'",
+                       (name(data["transfer_to"]),))[0]
+            if dest == uid:
+                raise ValueError("cannot transfer to self")
+            for table in ("recipients", "team_access", "enabled"):
+                db.execute("DELETE FROM " + table + " WHERE doc IN (SELECT doc FROM owners WHERE uid=?)",(uid,))
+            db.execute("UPDATE owners SET uid=?,audience='private' WHERE uid=?", (dest,uid))
+        else:
+            db.execute("DELETE FROM chunks WHERE source_id IN (SELECT doc FROM owners WHERE uid=?)",(uid,))
+            db.execute("DELETE FROM sources WHERE id IN (SELECT doc FROM owners WHERE uid=?)",(uid,))
         db.execute("DELETE FROM accounts WHERE uid=?",(uid,))
+        prune(db)
+        return dict(documents=count, transferred_to=data.get("transfer_to"))
     elif action=="edit":
-        email=string(data.get("email",target["email"]),254,True)
-        db.execute("UPDATE accounts SET role=?,email=? WHERE uid=?",(role,email,uid))
+        profile(db, uid, data)
+        db.execute("UPDATE accounts SET role=? WHERE uid=?",(role,uid))
         if role!=target["role"]:
             revoke(db,uid)
             for doc, in db.execute("SELECT doc FROM owners WHERE uid=?",(uid,)).fetchall():
@@ -446,6 +522,26 @@ def knowledge(index, actor, action, data):
     return result
 
 
+def metadata(action, data, result):
+    """Return allowlisted, bounded metadata. No user text, codes, email or tokens."""
+    if action=="account-remove":
+        dest = result["transferred_to"]
+        return ("transfer=" + dest if dest else "delete") + " documents=" + str(result["documents"])
+    if action in ("account-add", "account-edit"):
+        fields_changed = sorted(set(data) & {"first_name","last_name","gravatar","groups","email"})
+        return " ".join(fields_changed + (["role="+data["role"]] if "role" in data else []))
+    if action=="share":
+        return data["audience"] + " users=%d groups=%d" % (len(data["users"]), len(data["groups"]))
+    if action=="activate":
+        return "documents=" + str(len(result["ids"]))
+    if action in ("account-group-edit","account-group-add"):
+        return ("rename="+data["new_name"] if "new_name" in data and action=="account-group-edit" else "") + (
+            " members="+str(len(data["members"])) if "members" in data else "")
+    if action=="account-audit-verify":
+        return "verified" if result["valid"] else "mismatch"
+    return ""
+
+
 def handle(store, action, envelope):
     fields(envelope,("token","body"))
     data=envelope["body"]
@@ -458,35 +554,78 @@ def handle(store, action, envelope):
         db.execute("BEGIN IMMEDIATE")
         now=int(time.time())
         db.execute("DELETE FROM sessions WHERE expires<=?",(now,))
-        if action in ("login","federated"):
-            result=login(db,data,providers,now,action=="federated")
-        else:
-            key=digest(string(envelope["token"],64,True))
-            actor=db.execute("SELECT a.* FROM accounts a JOIN sessions s USING(uid) WHERE s.digest=? AND a.status='active'",(key,)).fetchone()
-            if actor is None:
-                raise Denied("unauthorized")
-            if actor["provider"]!="local" and actor["provider"] not in providers:
-                raise Denied("unauthorized")
-            if action.startswith("account-"):
-                op=action[8:]
-                if op in ("me","logout","mfa-start","mfa-confirm","mfa-disable","change-password"):
-                    result=self_service(db,actor,key,op,data,providers,now)
-                else:
-                    result=administer(db,actor,op,data,providers)
+        db.execute("DELETE FROM attempts WHERE at<=?",(now-300,))
+        actor = target = None
+        outcome = "ok"
+        db.execute("SAVEPOINT operation")
+        try:
+            if action in ("login","federated"):
+                result=login(db,data,providers,now,action=="federated")
+                actor=one(db,"SELECT uid,name FROM accounts WHERE name=?", (result["user"]["name"],))
             else:
-                result=knowledge(index,actor,action,data)
+                key=digest(string(envelope["token"],64,True))
+                actor=db.execute("SELECT a.* FROM accounts a JOIN sessions s USING(uid) WHERE s.digest=? AND a.status='active'",(key,)).fetchone()
+                if actor is None:
+                    raise Denied("unauthorized")
+                if actor["provider"]!="local" and actor["provider"] not in providers:
+                    raise Denied("unauthorized")
+                if action in ("inference-health","inference-generate","inference-stream","inference-cancel"):
+                    fields(data)
+                    outcome="authorized"
+                    result={}
+                elif action.startswith("account-"):
+                    op=action[8:]
+                    if op in ("me","logout","mfa-start","mfa-confirm","mfa-disable","change-password"):
+                        result=self_service(db,actor,key,op,data,providers,now)
+                    elif op=="avatar-preference":
+                        fields(data,("gravatar",))
+                        profile(db,actor["uid"],data)
+                        result={}
+                    else:
+                        result=administer(db,actor,op,data,providers)
+                        target=data.get("name")
+                else:
+                    result=knowledge(index,actor,action,data)
+                    target=data.get("id") or data.get("source_id")
+            detail=metadata(action,data,result)
+        except (Denied, ValueError, sqlite3.IntegrityError, OSError, SourceChanged) as exc:
+            db.execute("ROLLBACK TO operation")
+            db.execute("RELEASE operation")
+            if isinstance(exc, Denied):
+                outcome="limited" if exc.code=="limited" else "denied"
+                uid=getattr(exc,"failed_uid",None)
+                if uid is not None:
+                    db.execute("INSERT INTO attempts VALUES(?,?)",(uid,now))
+                    target=one(db,"SELECT name FROM accounts WHERE uid=?",(uid,))[0]
+            elif isinstance(exc, (sqlite3.IntegrityError, SourceChanged)):
+                outcome="conflict"
+            else:
+                outcome="invalid" if isinstance(exc, ValueError) else "failure"
+            audit.append(db,actor,action,target,outcome)
+            db.commit()
+            raise
+        db.execute("RELEASE operation")
+        audit.append(db,actor,action,target,outcome,detail)
         db.commit()
         return result
 
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(description="Initialize local accounts once. Back up the store first.")
+    parser=argparse.ArgumentParser(description="Initialize admin or upgrade a stopped account store. Back up first.")
     parser.add_argument("--store", required=True)
-    parser.add_argument("name")
+    parser.add_argument("--migrate", metavar="LOCAL_ADMIN")
+    parser.add_argument("--displace", metavar="UNUSED_LOGIN")
+    parser.add_argument("name",nargs="?",choices=["admin"])
     args=parser.parse_args()
     try:
-        password=getpass.getpass("New administrator password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
-        bootstrap(args.store,args.name,password)
-        print("Admin created. Existing sources are private and inactive.")
+        if args.migrate:
+            migrate(args.store,args.migrate,args.displace)
+            print("Migration complete. Sign in as admin with the existing password and MFA.")
+        else:
+            if args.displace:
+                parser.error("--displace requires --migrate")
+            password=getpass.getpass("New admin password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+            bootstrap(args.store,"admin",password)
+            print("Admin created. Existing sources are private and inactive.")
     except (OSError, ValueError, sqlite3.Error, Denied):
-        sys.exit("Bootstrap rejected. Check the private store, account name and 12-character minimum password.")
+        sys.exit("Account setup rejected. Check schema, private store, active local administrator, name conflicts and password length.")

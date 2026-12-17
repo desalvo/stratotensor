@@ -14,11 +14,14 @@ async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size
 async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
 async function atomic(path,value){const tmp=path+"."+randomUUID()+".tmp";try{await writeFile(tmp,JSON.stringify(value),{flag:"wx",mode:0o600});await rename(tmp,path);}finally{await unlink(tmp).catch(()=>{});}}
 async function main(){
-  if(cmd==="account"&&sub==="bootstrap"){
+  if(cmd==="account"&&["bootstrap","migrate"].includes(sub)){
     const store=process.env.STRATO_KNOWLEDGE_STORE;
-    if(args.length!==3||!store?.startsWith("/"))throw Error("Set an absolute STRATO_KNOWLEDGE_STORE and use strato account bootstrap NAME");
+    const migrate=sub==="migrate";
+    if(!store?.startsWith("/")||(migrate?(!id||args.length>4):(args.length>3||id&&id!=="admin")))
+      throw Error("Set absolute STRATO_KNOWLEDGE_STORE and use strato account bootstrap or strato account migrate LOCAL_ADMIN [DISPLACED_LOGIN]");
+    const options=migrate?["--migrate",id,...(channel?["--displace",channel]:[])]:[];
     const tool=fileURLToPath(new URL("../../tools/accounts.py",import.meta.url));
-    const run=spawnSync(process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",["-B",tool,"--store",store,id],
+    const run=spawnSync(process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",["-B",tool,"--store",store,...options],
       {stdio:"inherit",env:{PATH:"/usr/bin:/bin",PYTHONUTF8:"1"}});
     process.exitCode=run.status??1;return;
   }
@@ -26,7 +29,7 @@ async function main(){
     const path="/api/v1/"+cmd+"/"+sub;
     if(args.length!==2||!managedRoutes.has(path)&&!knowledgeRoutes.has(path)){
       const ops=[...managedRoutes.keys(),...knowledgeRoutes.keys()].filter(x=>x.startsWith("/api/v1/"+cmd+"/")).map(x=>x.split("/").pop());
-      throw Error("Usage: strato "+cmd+" "+ops.join("|")+" < request.json"+(cmd==="account"?" or strato account bootstrap NAME":""));
+      throw Error("Usage: strato "+cmd+" "+ops.join("|")+" < request.json"+(cmd==="account"?" or strato account bootstrap | migrate LOCAL_ADMIN [DISPLACED_LOGIN]":""));
     }
     const port=Number(process.env.STRATO_PORT||8765),headers={"Content-Type":"application/json"};
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error("Invalid STRATO_PORT");

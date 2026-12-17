@@ -29,7 +29,7 @@ Review the URL, digests and Unicode offsets. An operator can also import reviewe
 In Chat, with local inference enabled, set the token budget. Only single-operator mode requires a separate Studio credential. For RAG, search for keywords and select up to three excerpts (6,000 bytes). Check any citations in the answer. Only the current turn receives the excerpts. The model also receives the tab’s conversation history. Stop generation discards incomplete replies. New conversation clears history and Disconnect also removes the credential. The persistent index is unencrypted.
 
 ## Your account and documents
-If Account appears, sign in with your approved username or use your provider button. Local and LDAP users can open Security, enter their password and choose Start setup. Add the private key to an authenticator app and confirm with the six-digit code. Sign out when finished.
+On the sign-in page select IT or EN and enter your username and password. Choose Add MFA code if needed or Sign in with SSO for external providers. Privacy and acceptable use are available before sign-in. Select your name beside the avatar to open Account and disable Gravatar. When enabled the server sends the email hash to Gravatar. Local and LDAP users can open Security, enter their password and choose Start setup. Add the private key to an authenticator app and confirm with the six-digit code. Sign out when finished.
 
 In Knowledge use Delete on a document you uploaded. Administrators can choose Share on their own documents. Private limits visibility to the owner, All includes everyone and Selected lets you choose users and groups. Confirm with Save visibility.
 

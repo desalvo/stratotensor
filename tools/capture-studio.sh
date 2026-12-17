@@ -51,6 +51,30 @@ assert struct.unpack(">II",b[16:24])==(int(sys.argv[2]),int(sys.argv[3]))
 assert len(b)>10000
 PY
 done
+# Exercise the managed login using a disposable account store and an inert SSO
+# provider. No real credentials, external requests or authenticated content.
+kill "$pid"; wait "$pid" || true; pid=""
+export STRATO_KNOWLEDGE_STORE="$work/accounts" STRATO_STUDIO=1 STRATO_ACCOUNTS=1 STRATO_GRAVATAR=0
+export STRATO_IDENTITY_PROVIDERS="$work/identity.json"
+printf '%s\n' '{"sample":{"type":"github","clientId":"fixture","clientSecret":"fixture"}}' > "$STRATO_IDENTITY_PROVIDERS"
+chmod 600 "$STRATO_IDENTITY_PROVIDERS"
+python3 -c 'import secrets;print(secrets.token_hex(32))' | node apps/control/cli.mjs account bootstrap
+node apps/control/server.mjs > "$work/server.log" 2>&1 &
+pid=$!
+for ((i=0;i<30;i++)); do
+  if curl -fsS --max-time 2 "$url" >/dev/null; then break; fi
+  sleep 1
+done
+"$chrome" --headless --disable-gpu --disable-background-networking --no-first-run \
+  --user-data-dir="$work/check" --virtual-time-budget=4000 --dump-dom "$url" > "$work/login.html"
+grep -q 'data-ready="true"' "$work/login.html"
+for spec in desktop:1440:900 mobile:430:932; do
+  IFS=: read -r name width height <<< "$spec"
+  "$chrome" --headless --disable-gpu --disable-background-networking --no-first-run \
+    --user-data-dir="$work/sign-$name" --force-device-scale-factor=1 --window-size="$width,$height" \
+    --virtual-time-budget=4000 --screenshot="$out/login-$name.png" "$url"
+  test "$(stat -c %s "$out/login-$name.png")" -gt 40000
+done
 git rev-parse HEAD > "$out/COMMIT"
 "$chrome" --version > "$out/BROWSER"
-printf '%s\n' 'Static Studio preview; no real backend or telemetry; narrow viewport is not a native mobile app.' > "$out/CONTEXT.txt"
+printf '%s\n' 'Static Studio overview and managed login with disposable identity configuration. Narrow view is a browser viewport.' > "$out/CONTEXT.txt"

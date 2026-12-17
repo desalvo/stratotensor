@@ -30,8 +30,8 @@ class AccountTests(unittest.TestCase):
         self.enterContext(patch.object(accounts, "derive", lambda p, s: accounts.hashlib.sha256(s+p.encode()).digest()))
         with KnowledgeIndex(self.store) as idx:
             idx.ingest("old", "Migrated", b"secret history")
-        accounts.bootstrap(self.store, "root", PW)
-        self.root = self.call("", "login", name="root", password=PW)["token"]
+        accounts.bootstrap(self.store, "admin", PW)
+        self.root = self.call("", "login", name="admin", password=PW)["token"]
 
     def call(self, token, op, **data):
         return accounts.handle(self.store, op, {"token": token, "body": data})
@@ -130,16 +130,116 @@ class AccountTests(unittest.TestCase):
         self.call(a,"activate",ids=["sheet","page","pdf"])
         self.assertEqual({h["source_id"] for h in self.call(a,"rag-search",query="Torino")["hits"]},{"sheet","page","pdf"})
 
-    def test_account_deletion_requires_explicit_document_purge(self):
+    def test_account_deletion_defaults_to_document_purge(self):
         a=self.add("alice")
         self.call(a,"ingest",id="mine",label="Mine",text="content")
-        self.denied(self.root,"account-remove",name="alice")
+        self.denied(self.root,"account-remove",name="alice",transfer_to="missing")
         self.assertTrue(self.call(a,"list")["sources"])
-        self.admin("remove",name="alice",delete_documents=True)
+        self.admin("remove",name="alice")
         self.denied(a,"list")
         with sqlite3.connect(self.store/"knowledge.sqlite3") as db:
             self.assertEqual(db.execute("SELECT count(*) FROM chunks WHERE source_id='mine'").fetchone()[0],0)
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(),[])
+
+    def test_admin_profile_and_reset_are_write_only(self):
+        other=self.add("other","admin")
+        for op,params in [("remove",{}),("remove",{"transfer_to":"other"}),("disable",{}),("edit",{"role":"user"})]:
+            self.denied(other,"account-"+op,name="admin",**params)
+        self.call(other,"account-edit",name="admin",first_name="Renée",last_name="De Rossi",
+                  email="r@example.test",groups=["user"])
+        profile=self.admin("me")["user"]
+        self.assertEqual(profile["first_name"],"Renée")
+        self.assertEqual(profile["role"],"admin")
+        self.assertNotIn("password",json.dumps(self.admin("directory")))
+        self.admin("avatar-preference",gravatar=False)
+        self.assertFalse(self.admin("me")["user"]["gravatar"])
+        self.call(other,"account-reset-password",name="admin",password=PW+"2")
+        self.denied(self.root,"account-me")
+        self.denied("","login",name="admin",password=PW)
+        self.assertIn("token",self.call("","login",name="admin",password=PW+"2"))
+
+    def test_transfer_clears_access_and_is_atomic(self):
+        a=self.add("owner","admin")
+        b=self.add("bob")
+        c=self.add("guest")
+        self.admin("add",name="pending",role="user",password=PW)
+        for doc in ("one","two"):
+            self.call(a,"ingest",id=doc,label=doc,text="Test document")
+            self.call(a,"share",id=doc,audience="selected",users=["bob"],groups=["user"])
+        self.call(b,"activate",ids=["one","two"])
+        self.call(c,"activate",ids=["one"])
+        for dest in ("pending","nobody"):
+            self.denied(self.root,"account-remove",name="owner",transfer_to=dest)
+        for dest in ("owner",None,""):
+            with self.assertRaises(ValueError):
+                self.admin("remove",name="owner",transfer_to=dest)
+        self.assertEqual(len(self.call(a,"list")["sources"]),2)
+        self.assertEqual(self.admin("remove",name="owner",transfer_to="bob"),
+                         {"documents":2,"transferred_to":"bob"})
+        self.denied(a,"list")
+        self.assertEqual(self.call(c,"list")["sources"],[])
+        rows=self.call(b,"list")["sources"]
+        self.assertEqual(len(rows),2)
+        self.assertTrue(all(s["owner"]=="bob" and not s["active"] and s["audience"]=="private" for s in rows))
+        self.assertFalse(self.call(b,"rag-search",query="Test")["hits"])
+        self.call(b,"delete",id="one")
+        event=self.admin("audit",action="account-remove",outcome="ok")["events"][0]
+        self.assertEqual(event["detail"],"transfer=bob documents=2")
+
+    def test_audit_filters_failure_rollback_and_tamper_detection(self):
+        a=self.add("alice")
+        self.denied(a,"account-audit")
+        self.denied(a,"account-audit-verify")
+        self.denied(a,"account-remove",name="admin")
+        self.call(a,"ingest",id="private",label="NEVERLOG",text="NEVERLOG")
+        self.call(a,"search",query="NEVERLOG")
+        self.call(a,"account-mfa-start",password=PW)
+        self.denied("","login",name="alice",password="NEVERLOG")
+        self.admin("edit",name="alice",email="NEVERLOG@example.org")
+        entries=self.admin("audit")["events"]
+        for value in (PW,"NEVERLOG",a,self.root):
+            self.assertNotIn(value,json.dumps(entries))
+        self.assertTrue(self.admin("audit",actor="alice",outcome="denied")["events"])
+        first=self.admin("audit",limit=2)
+        second=self.admin("audit",limit=2,before=first["before"])
+        self.assertLess(second["events"][0]["seq"],first["before"])
+        with self.assertRaises(ValueError):
+            self.admin("audit",limit=201)
+        self.assertTrue(self.admin("audit-verify")["valid"])
+        with sqlite3.connect(self.store/"knowledge.sqlite3") as db:
+            db.execute("UPDATE audit_events SET actor='nobody' WHERE seq=2")
+        self.assertFalse(self.admin("audit-verify")["valid"])
+
+    def test_migrate_account_store_collision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with KnowledgeIndex(tmp) as idx:
+                idx.ingest("note","Note",b"Example")
+                db=idx.conn
+                db.executescript(accounts.SCHEMA)
+                first=accounts.provision(db,dict(name="manager",role="admin",password=PW),{},True)
+                accounts.provision(db,dict(name="admin",role="user",password=PW+"3"),{},True)
+                db.execute("INSERT INTO owners(doc,uid) VALUES('note',?)",(first,))
+                db.execute("PRAGMA user_version=4")
+            with self.assertRaises(ValueError):
+                accounts.migrate(tmp,"manager")
+            with self.assertRaises(accounts.Denied):
+                accounts.migrate(tmp,"admin")
+            accounts.migrate(tmp,"manager","former")
+            token=accounts.handle(tmp,"login",dict(token="",body=dict(name="admin",password=PW)))["token"]
+            self.assertTrue(accounts.handle(tmp,"list",dict(token=token,body={}))["sources"][0]["owned"])
+            old=accounts.handle(tmp,"login",dict(token="",body=dict(name="former",password=PW+"3")))
+            self.assertEqual(old["user"]["role"],"user")
+
+    def test_audit_retention_keeps_chain(self):
+        with patch("account_audit.MAX_EVENTS",4):
+            for _ in range(8):
+                self.admin("me")
+            self.assertEqual(len(self.admin("audit")["events"]),4)
+            self.assertTrue(self.admin("audit-verify")["valid"])
+        with patch.dict(os.environ, STRATO_AUDIT_DAYS="1"), patch.object(accounts.time,"time",return_value=accounts.time.time()+86401):
+            token=self.call("","login",name="admin",password=PW)["token"]
+            self.assertEqual(len(self.call(token,"account-audit")["events"]),1)
+            self.assertTrue(self.call(token,"account-audit-verify")["valid"])
 
     def test_ldap_mfa_and_provider_isolation(self):
         self.admin("add",name="researcher",role="user",provider="lab",subject="rs")
@@ -159,7 +259,7 @@ class AccountTests(unittest.TestCase):
         self.admin("approve",name="faculty")
         self.denied("","federated",provider="community",subject="stable")
         ext=self.call("","federated",provider="institution",subject="stable")["token"]
-        self.denied(ext,"account-disable",name="root")
+        self.denied(ext,"account-disable",name="admin")
         self.assertEqual(self.admin("me")["user"]["status"],"active")
 
     def mfa(self, token, name):

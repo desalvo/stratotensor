@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Session and enrollment secrets live only in this tab.
+import {loginScreen} from "./login.mjs";
 const $=id=>document.getElementById(id);
 function node(tag,text,cls){
  const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;
@@ -34,17 +35,18 @@ function detail(parent,title){
 }
 
 export function accountPanel(connect){
- let token="",user=null,providers=[],popup,working=false;
+ let token="",user=null,providers=[],avatars=false,working=false;
  const panel=$("account-panel"),status=$("account-status");
  async function call(op,body={}){
   const headers={"Content-Type":"application/json"};
+  if(op==="me"&&avatars)headers["X-Studio-Avatar"]="1";
   if(token)headers.Authorization="Bearer "+token;
   const r=await fetch("/api/v1/account/"+op,{method:"POST",headers,body:JSON.stringify(body),
     redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
   const data=await r.json();
   if(!r.ok){
    const messages={"last-admin":"Keep at least one active local administrator.",
-    "owns-documents":"This account owns documents. Disable it to keep them.",
+    "protected-admin":"The initial administrator is protected.",
     missing:"Account or group no longer available.",conflict:"Name or identity already used.",
     invalid:"Check names, provider ID and password length.",limited:"Too many attempts. Try again in five minutes.",
     unauthorized:"Check approval, credentials, a fresh MFA code or session expiry.",forbidden:"Operation not allowed."};
@@ -65,37 +67,88 @@ export function accountPanel(connect){
   panel.replaceChildren();
   await render();
   await connect(token,user);
-  return "Signed in. Open Knowledge to manage documents or Chat to choose sources.";
+  status.textContent="Signed in. Open Knowledge to manage documents or Chat to choose sources.";
  }
- function start(config){
-  providers=config;
-  const f=form(panel,"account-login","Local or LDAP sign-in");
-  field(f,"Username","name").required=true;
-  field(f,"Password","password","password").required=true;
-  field(f,"MFA code if enabled","otp").inputMode="numeric";
-  submit(f,"Sign in",data=>{f.elements.password.value="";f.elements.otp.value="";run(()=>login("login",data));});
-  for(const p of providers.filter(p=>p.type!=="ldap")){
-   button(panel,"Continue with "+p.id,()=>{
-    popup=window.open("/api/v1/account/start/"+p.id,"_blank","popup,width=550,height=720");
-    if(!popup)status.textContent="Allow pop-ups to sign in.";
-   });
-  }
+ function start(config,enabled){
+  providers=config;avatars=enabled;
+  loginScreen(config,login);
  }
- window.addEventListener("message",e=>{
-  if(!token&&popup&&e.source===popup&&e.origin===location.origin&&/^[a-f0-9]{64}$/.test(e.data?.grant)){
-   popup=null;run(()=>login("sso-redeem",{grant:e.data.grant}));
-  }
- });
  function change(op,data){
   run(async()=>{
-   try{await call(op,data);}
-   catch(e){
-    if(e.code!=="owns-documents")throw e;
-    if(!confirm("Permanently delete "+data.name+" AND all their uploaded documents? Cancel to keep both."))return "Account retained.";
-    await call("remove",{name:data.name,delete_documents:true});
-   }
+   const result=await call(op,data);
    await render();
+   if(op==="remove"){
+    await connect(token,user);
+    return "Account removed. "+result.documents+" documents "+(result.transferred_to?"transferred to "+result.transferred_to+".":"deleted.");
+   }
   });
+ }
+ function displayName(a){
+  return [a.first_name,a.last_name].filter(Boolean).join(" ")||a.name;
+ }
+ function badge(avatar){
+  const icon=$("account-icon"),label=displayName(user);
+  const letters=label.split(/\s+/u).slice(0,2).map(x=>Array.from(x)[0]).join("").toUpperCase();
+  icon.textContent=letters;
+  if(avatar){
+   const img=new Image();img.alt="";img.onerror=()=>{icon.textContent=letters;};
+   img.src=avatar;icon.replaceChildren(img);
+  }
+  $("account-name").textContent=label;
+  $("account-badge").title=label+" · "+user.name;
+  $("account-badge").hidden=false;
+ }
+ function auditView(){
+  const section=detail(panel,"Server audit");
+  const filter=form(section,"audit-filter","Account and activity log");
+  const criteria=node("div",null,"fields");filter.append(criteria);
+  field(criteria,"Actor","actor");
+  field(criteria,"Action","action").placeholder="account-edit";
+  field(criteria,"Target","target");
+  field(criteria,"Outcome","outcome",["","ok","authorized","denied","invalid","limited","conflict","failure"]);
+  field(criteria,"From","since","datetime-local");
+  field(criteria,"Until","until","datetime-local");
+  const summary=node("p"),rows=node("div",null,"audit-list"),tools=node("div",null,"actions");
+  section.append(summary,rows,tools);
+  let cursor,params={},events=[];
+  function fetchPage(before){
+   run(async()=>{
+    const result=await call("audit",before?{...params,before}:params);
+    cursor=result.before;events=result.events;
+    summary.textContent=events.length+" events · UTC · up to "+result.days+" days or "+result.max_events+" events.";
+    rows.replaceChildren();
+    for(const e of events){
+     const line=node("div");
+     line.append(node("small","#"+e.seq+" · "+new Date(e.at*1000).toISOString().replace(".000Z","Z")),
+      node("strong",(e.actor||"—")+" · "+e.action+" · "+e.outcome),
+      node("span",[e.target,e.detail].filter(Boolean).join(" · ")));
+     rows.append(line);
+    }
+    older.disabled=!cursor;download.disabled=!events.length;
+    return "Audit refreshed.";
+   });
+  }
+  submit(filter,"Search events",data=>{
+   params=Object.fromEntries(Object.entries(data).filter(([,v])=>v));
+   for(const k of ["since","until"])if(params[k])params[k]=Math.floor(Date.parse(params[k])/1000);
+   fetchPage();
+  });
+  const older=button(tools,"Older events",()=>fetchPage(cursor));
+  const download=button(tools,"Export page (JSON)",()=>{
+   const a=node("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(events,null,2)],{type:"application/json"}));
+   a.download="stratotensor-audit-"+events[0].seq+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  });
+  older.disabled=download.disabled=true;
+  button(tools,"Verify integrity",()=>run(async()=>{
+   const result=await call("audit-verify");
+   return (result.valid?"Audit chain verified.":"Audit integrity check failed.")+" Checked "+result.checked+" entries.";
+  }));
+  section.ontoggle=()=>{if(section.open&&!events.length)fetchPage();};
+ }
+ function personalFields(f,a={}){
+  field(f,"First name","first_name","text",a.first_name);
+  field(f,"Last name","last_name","text",a.last_name);
+  field(f,"Email","email","email",a.email);
  }
  function security(){
   const local=user.provider==="local";
@@ -128,7 +181,7 @@ export function accountPanel(connect){
   admin.append(node("h2","Users and groups"),node("p","Roles grant administrator privileges. Groups control document access."));
   const create=detail(admin,"Add user"),add=form(create,"account-add","Approval required after creation");
   field(add,"Username (lowercase)","name").required=true;
-  field(add,"Email","email","email");
+  personalFields(add);
   field(add,"Role","role",["user","admin"],"user");
   const provider=field(add,"Provider","provider",["local",...providers.map(p=>p.id)],"local");
   const password=field(add,"Initial password (12+ characters)","password","password");
@@ -139,27 +192,39 @@ export function accountPanel(connect){
    password.required=local;subject.required=!local;password.value=subject.value="";
   };
   provider.onchange();submit(add,"Create pending user",data=>{password.value="";change("add",data);});
-  const filter=field(admin,"Find a user by name or email","filter","search");
+  const filter=field(admin,"Find by username, first name, last name or email","filter","search");
   const list=node("div");admin.append(list);
   filter.oninput=()=>{for(const d of list.children)d.hidden=!d.dataset.search.includes(filter.value.toLowerCase());};
   for(const a of users){
    const name=a.name,self=name===user.name;
-   const d=detail(list,[name,a.role,a.status,a.provider,a.mfa?"MFA on":"",a.groups.join(", ")].filter(Boolean).join(" · "));
-   d.dataset.search=(name+" "+a.email).toLowerCase();d.dataset.user=name;
+   const d=detail(list,[name,displayName(a)===name?"":displayName(a),a.role,a.status,a.provider,a.mfa?"MFA on":"",a.groups.join(", ")].filter(Boolean).join(" · "));
+   d.dataset.search=(name+" "+a.email+" "+displayName(a)).toLowerCase();d.dataset.user=name;
    // Build the editor on demand even for a large directory.
    d.ontoggle=()=>{
     if(!d.open||d.childElementCount>1)return;
     const edit=form(d,"edit-"+name,"Identity · "+a.provider+" / "+a.subject);
-    field(edit,"Email","email","email",a.email);
-    field(edit,"Role","role",["user","admin"],a.role).disabled=self;
+    personalFields(edit,a);
+    field(edit,"Role","role",["user","admin"],a.role).disabled=self||name==="admin";
     const membership=choices(edit,"Groups",groups,a.groups);
     submit(edit,"Save user",data=>change("edit",{name,...data,groups:membership()}));
     if(self)return;
     const actions=node("div",null,"actions");d.append(actions);
     if(a.status!=="active")button(actions,"Approve",()=>change("approve",{name}));
-    else button(actions,"Disable",()=>change("disable",{name}));
+    else if(name!=="admin")button(actions,"Disable",()=>change("disable",{name}));
     if(a.mfa)button(actions,"Reset MFA",()=>{if(confirm("Remove MFA and revoke sessions for "+name+"?"))change("reset-mfa",{name});});
-    button(actions,"Remove user",()=>{if(confirm("Remove account "+name+"?"))change("remove",{name});});
+    if(name!=="admin"){
+     const remove=detail(d,"Remove user");
+     const f=form(remove,"remove-"+name,"Remove "+name+" and revoke all sessions");
+     const dest=field(f,"Knowledge documents","transfer_to",["",...users.filter(b=>b.name!==name&&b.status==="active").map(b=>b.name)]);
+     dest.options[0].textContent="Delete all owned documents (default)";
+     for(const option of [...dest.options].slice(1))option.textContent="Transfer privately to "+option.value;
+     f.append(node("p","Transfers clear every share and chat selection. Disable the user instead to keep their account."));
+     submit(f,"Remove user",()=>{
+      const to=dest.value;
+      if(confirm("Remove "+name+" and "+(to?"transfer all owned documents to "+to:"permanently delete all owned documents")+"?"))
+       change("remove",to?{name,transfer_to:to}:{name});
+     });
+    }
     if(a.provider==="local"){
      const reset=form(d,"reset-"+name,"Reset password and revoke sessions");
      field(reset,"New password (12+ characters)","password","password").required=true;
@@ -189,11 +254,16 @@ export function accountPanel(connect){
    location.reload();
   }));
   button(panel,"Refresh account",()=>run(render));
-  user=(await call("me")).user;
-  panel.firstChild.textContent=user.name+" · "+user.role;
+  const current=await call("me");user=current.user;
+  badge(current.avatar);
+  panel.firstChild.textContent=displayName(user)+" · "+user.role;
+  if(avatars){
+   panel.append(node("p","Gravatar receives the hash of your email when Studio requests your photo."));
+   button(panel,user.gravatar?"Disable Gravatar":"Enable Gravatar",()=>change("avatar-preference",{gravatar:!user.gravatar}));
+  }
   panel.append(node("p","Groups · "+(user.groups.join(", ")||"none")));
   security();
-  if(user.role==="admin")directory(await call("directory"));
+  if(user.role==="admin"){directory(await call("directory"));auditView();}
  }
  async function sharing(parent,source,access,save){
   const {users,groups}=await call("directory");

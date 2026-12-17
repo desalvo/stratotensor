@@ -1,7 +1,40 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: EUPL-1.2 -->
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://huggingface.co; object-src 'none'; base-uri 'none'; form-action 'none'"><title>StratoTensor Studio</title><link rel="stylesheet" href="style.css"><script type="module" src="app.mjs"></script></head>
-<body><a class="skip" href="#main">Skip to content</a><div class="shell"><aside id="sidebar"><div class="brand"><img src="assets/mark.svg" alt="" width="44" height="44"><div><strong>StratoTensor</strong><small>AI COMPUTE STUDIO</small></div></div><nav id="nav" aria-label="Workspace"></nav><small class="version">EUPL-1.2 · 0.1.0 dev</small></aside><div class="workspace"><header><button id="nav-toggle" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="true">☰</button><span>Studio / <strong id="crumb">Overview</strong></span><span class="spacer"></span><div class="header-metrics"><span><small>Cluster</small><strong>Standalone</strong></span><span><small>Nodes</small><strong>—</strong></span><span><small>Jobs</small><strong id="header-jobs">0 drafts</strong></span><span><small>Updates</small><strong>Unknown</strong></span></div><label class="channel-control">Channel preference<select id="header-channel"><option value="stable">Stable</option><option value="early-release">Early-release</option></select></label><button id="theme" aria-label="Switch theme">◐</button></header>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://huggingface.co; object-src 'none'; base-uri 'none'; form-action 'none'"><title>StratoTensor Studio</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="login.css"><script type="module" src="app.mjs"></script></head>
+<body>
+<div id="sign-in">
+ <div class="access-bar">
+  <div class="access-brand"><img src="assets/mark.svg" alt="">StratoTensor</div>
+  <div class="access-language"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22"/></svg><select id="login-language" aria-label="Language / Lingua"><option value="it">IT</option><option value="en">EN</option></select></div>
+ </div>
+ <div class="access-layout">
+  <div class="access-intro"><b>AI COMPUTE STUDIO</b><div>StratoTensor</div><p data-copy="tagline"></p></div>
+  <div class="access-column">
+   <div class="access-card">
+    <h1 data-copy="title" id="login-title"></h1>
+    <p data-copy="subtitle"></p>
+    <form id="account-login" method="post" aria-labelledby="login-title">
+     <label for="login-name" data-copy="username"></label>
+     <div class="access-input"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg><input name="name" id="login-name" maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+     <label for="login-password" data-copy="password"></label>
+     <div class="access-input"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 1 1 10 0v3M12 15v2"/></svg><input name="password" id="login-password" type="password" autocomplete="current-password" required>
+     <button type="button" id="reveal-password" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+     <button type="button" id="toggle-otp" aria-expanded="false" aria-controls="login-otp"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15a7 7 0 1 0-6-6l-7 7v5h5v-3h3l3-3Z"/><circle cx="16" cy="7" r="1"/></svg><span data-copy="otp"></span></button>
+     <input type="text" id="login-otp" name="otp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" hidden disabled>
+     <button id="submit-login" type="submit"><span data-copy="submit"></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12H20M13 5l7 7-7 7"/></svg></button>
+    </form>
+    <div id="login-sso" hidden>
+     <div class="access-or" data-copy="or"></div>
+     <details><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8L12 2L22 8H2M5 11V18M10 11V18M14 11V18M19 11V18M2 21H22"/></svg><span data-copy="sso"></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8l6 6 6-6"/></svg></summary><div id="login-providers"></div></details>
+    </div>
+    <div id="login-message" role="status"></div>
+   </div>
+   <div class="access-links"><a id="privacy-link" data-copy="privacy" target="_blank" rel="noopener noreferrer"></a><span>·</span><a id="usage-link" data-copy="usage" target="_blank" rel="noopener noreferrer"></a></div>
+   <div class="access-version">StratoTensor Studio &nbsp; / &nbsp; 0.1.0</div>
+  </div>
+ </div>
+</div>
+<a class="skip" href="#main">Skip to content</a><div class="shell"><aside id="sidebar"><div class="brand"><img src="assets/mark.svg" alt="" width="44" height="44"><div><strong>StratoTensor</strong><small>AI COMPUTE STUDIO</small></div></div><nav id="nav" aria-label="Workspace"></nav><small class="version">EUPL-1.2 · 0.1.0 dev</small></aside><div class="workspace"><header><button id="nav-toggle" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="true">☰</button><span>Studio / <strong id="crumb">Overview</strong></span><span class="spacer"></span><div class="header-metrics"><span><small>Cluster</small><strong>Standalone</strong></span><span><small>Nodes</small><strong>—</strong></span><span><small>Jobs</small><strong id="header-jobs">0 drafts</strong></span><span><small>Updates</small><strong>Unknown</strong></span></div><label class="channel-control">Channel preference<select id="header-channel"><option value="stable">Stable</option><option value="early-release">Early-release</option></select></label><button id="account-badge" data-go="accounts" hidden><span id="account-icon"></span><span id="account-name"></span></button><button id="theme" aria-label="Switch theme">◐</button></header>
 <main id="main" tabindex="-1"><div id="notice" role="status" aria-live="polite"></div>
 <section id="overview" class="dashboard">
 <div class="dash-heading"><div><p class="kicker">GLOBAL COMPUTE WORKSPACE</p><h1>Overview</h1><p>Models, training, inference and cluster-scale AI.</p></div><div class="actions"><span class="pill">Development preview</span><button data-go="settings">Preferences</button></div></div>

@@ -164,10 +164,14 @@ python3 tools/knowledge_import.py --store ./knowledge --sheet Data \
 ```
 
 ## 18. Users, groups and RAG access
-To enable account mode, stop the service and back up the index. As the service OS user, set STRATO_KNOWLEDGE_STORE to a private absolute path and run strato account bootstrap manager once. Choose a password of at least 12 characters. Existing documents become private to the first administrator and remain inactive. Restore the backup to undo migration.
+To enable account mode, stop the service and back up the index. As the service OS user, set STRATO_KNOWLEDGE_STORE to a private absolute path and run strato account bootstrap once. Choose a password of at least 12 characters. Existing documents become private to the first administrator and remain inactive. Restore the backup to undo migration.
 
-Unset STRATO_STUDIO_TOKEN and STRATO_KNOWLEDGE_TOKEN. Start the loopback server with STRATO_ACCOUNTS=1 and STRATO_STUDIO=1. In Account choose Add user, verify the identity and select Approve. Disable revokes sessions. Remove user asks separately before deleting documents. Keep a second local administrator for recovery.
+Unset STRATO_STUDIO_TOKEN and STRATO_KNOWLEDGE_TOKEN. Start the loopback server with STRATO_ACCOUNTS=1 and STRATO_STUDIO=1. In Account choose Add user, verify the identity and select Approve. Disable revokes sessions. Remove user deletes owned documents by default. Optionally select an active recipient before confirming. Transferred documents become private and inactive. Keep a second local administrator for recovery.
 
 The admin role grants management privileges. The initial admin and user groups are editable and independent of roles. Users can belong to several groups. In Knowledge administrators can share their own documents with everyone or selected users and groups. Replacing content clears sharing and activation.
 
 The CLI uses strato account and strato knowledge with JSON on stdin and STRATO_SESSION. For LDAP and multiple SSO providers set STRATO_IDENTITY_PROVIDERS to the absolute path of the private JSON file (0600). LDAP requires ldapwhoami and TLS. Local and LDAP accounts support TOTP MFA. Protect disk and backups because MFA keys and documents are unencrypted. See [configuration, CLI examples and limits](../../accounts.md).
+
+The protected admin account cannot be removed, disabled or demoted. To upgrade a schema 4 account store, stop the service and run strato account migrate NAME with an active local administrator. Credentials and documents remain intact, the login becomes admin and all sessions end. Administrators may edit names and email, and reset other local users’ passwords.
+
+Configure STRATO_OPERATOR_NAME and STRATO_OPERATOR_CONTACT and adapt the privacy and acceptable use notices. STRATO_GRAVATAR=0 prevents email hash transmission. Account → Server audit provides filters, JSON export and SHA-256 chain verification. CLI commands are strato account audit and strato account audit-verify. Retention is capped at 50,000 events and defaults to 365 days, configurable with STRATO_AUDIT_DAYS. Keep independent protected exports.

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {generateKeyPairSync,sign} from "node:crypto";
+import {gravatar} from "./avatar.mjs";
+import {generateKeyPairSync,sign,createHash} from "node:crypto";
 import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -12,6 +13,26 @@ import {subjectOf,validateProviders} from "./identity-providers.mjs";
 
 test("account migration, authorization and MFA invariants",()=>{
  execFileSync("/usr/bin/python3",["-B","tests/test_accounts.py"]);
+});
+test("avatar lookup is fixed-host, normalized, bounded and optional",async()=>{
+ const user={email:"  EXample@Example.org  ",gravatar:true};
+ const bytes=Buffer.from("89504e470d0a1a0a","hex");
+ const hash=createHash("sha256").update("example@example.org").digest("hex");
+ let calls=0;
+ const request=async(url,options)=>{
+  calls++;
+  assert.equal(url,"https://gravatar.com/avatar/"+hash+"?s=96&r=g&d=404");
+  assert.equal(options.redirect,"error");
+  assert.equal(options.credentials,"omit");
+  return new Response(bytes,{headers:{"content-type":"image/png"}});
+ };
+ assert.equal(await gravatar(user,true,request),"data:image/png;base64,"+bytes.toString("base64"));
+ assert.equal(await gravatar(user,false,request),null);
+ assert.equal(await gravatar({...user,gravatar:false},true,request),null);
+ assert.equal(calls,1);
+ for(const response of [new Response("",{status:404}),new Response("<svg/>",{headers:{"content-type":"image/svg+xml"}}),
+   new Response(Buffer.alloc(140000),{headers:{"content-type":"image/png"}})])
+  assert.equal(await gravatar(user,true,async()=>response),null);
 });
 const config={type:"oidc",issuer:"https://login.example.org",authorization:"https://login.example.org/start",
  token:"https://login.example.org/token",jwks:"https://login.example.org/keys",clientId:"studio",clientSecret:"private-test"};
@@ -37,7 +58,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const store=await mkdtemp(join(tmpdir(),"strato-test-"));
  t.after(()=>rm(store,{recursive:true,force:true}));
  const cli="apps/control/cli.mjs",password="example-fixture-01";
- execFileSync(process.execPath,[cli,"account","bootstrap","root"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
+ execFileSync(process.execPath,[cli,"account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
  const probe=createServer(),port=await listen(probe);await close(probe);
  const base="http://127.0.0.1:"+port+"/api/v1/";
  const model=createServer((req,res)=>{
@@ -50,7 +71,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const inference={port:upstream,token:"a".repeat(64)};
  assert.throws(()=>createControlServer({knowledge:{...knowledge,token:"b".repeat(64)}}));
  assert.throws(()=>createControlServer({knowledge,inference:{...inference,clientToken:"b".repeat(64)}}));
- const control=createControlServer({port,knowledge,inference,studio:true});
+ const control=createControlServer({port,knowledge,inference,studio:true,operator:"Test <Org>"});
  await new Promise(r=>control.listen(port,"127.0.0.1",r));t.after(()=>close(control));
  const http=globalThis.fetch;
  const request=async(op,body={},token="",status=200)=>{
@@ -59,10 +80,18 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  };
  const info=await (await http(base+"status")).json();
  assert.equal(info.accountsConfigured,true);
+ const web="http://127.0.0.1:"+port+"/web/";
+ assert.match(await (await http(web)).text(),/<html data-login/);
+ for(const path of ["assets/cover-lab.jpg","login.css","login.mjs","assets/mark.svg"])
+  assert.equal((await http(web+path)).status,200);
+ const policy=await (await http(web+"policies.html")).text();
+ assert.match(policy,/Test &lt;Org&gt;/);
+ assert.doesNotMatch(policy,/\{\{/);
+ assert.equal((await http(base+"devices")).status,401);
  assert.deepEqual(info.providers,[{id:"uni",type:"oidc"},{id:"lab",type:"oidc"}]);
  await request("account/federated",{provider:"uni",subject:"1234"},"",405);
  await request("knowledge/list",{},"a".repeat(64),401);
- const {token}=await request("account/login",{name:"root",password});
+ const {token}=await request("account/login",{name:"admin",password});
  const health=async key=>(await http(base+"inference/health",{headers:{Authorization:"Bearer "+key}})).status;
  assert.equal(await health("a".repeat(64)),401);
  assert.equal(await health(token),200);
@@ -70,7 +99,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
   const child=execFile(process.execPath,[cli,"account","directory"],{env:{STRATO_SESSION:token,STRATO_PORT:String(port)}},
     (err,out)=>err?reject(err):resolve(JSON.parse(out)));child.stdin.end();
  });
- assert.equal(directory.users[0].name,"root");
+ assert.equal(directory.users[0].name,"admin");
  await request("account/add",{name:"faculty",role:"user",provider:"uni",subject:"1234"},token);
  await request("account/approve",{name:"faculty"},token);
  await request("knowledge/ingest",{id:"info",label:"Info",text:"turquoise"},token);
@@ -92,6 +121,11 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const {token:guest}=await request("account/sso-redeem",{grant});
  await request("account/sso-redeem",{grant},"",400);
  await request("account/directory",{},guest,403);
+ await request("account/audit",{},guest,403);
+ const log=await request("account/audit",{action:"inference-health",outcome:"authorized"},token);
+ assert.equal(log.events[0].actor,"admin");
+ assert.equal((await request("account/audit-verify",{},token)).valid,true);
+ assert.equal(JSON.stringify(log).includes(token),false);
  await request("knowledge/delete",{id:"info"},guest,404);
  const rag=()=>request("knowledge/rag-search",{query:"turquoise"},guest);
  assert.equal((await rag()).hits.length,0);

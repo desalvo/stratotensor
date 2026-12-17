@@ -6,6 +6,7 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/control" "${CMAKE_SOURCE_DIR}/apps/c
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/shared"
   DESTINATION share/stratotensor/apps COMPONENT server
   FILES_MATCHING PATTERN "*.mjs")
+install(FILES "${CMAKE_SOURCE_DIR}/docs/manuals/assets/cover-lab.jpg" DESTINATION share/stratotensor/docs/manuals/assets COMPONENT studio)
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/web/"
   DESTINATION share/stratotensor/apps/web COMPONENT studio
   FILES_MATCHING PATTERN "*.mjs" PATTERN "*.html" PATTERN "*.css" PATTERN "*.svg"
@@ -13,7 +14,7 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/web/"
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/mcp"
   DESTINATION share/stratotensor/apps COMPONENT mcp
   FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE)
-install(FILES "${CMAKE_SOURCE_DIR}/tools/accounts.py" "${CMAKE_SOURCE_DIR}/tools/identity_ldap.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_index.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_rpc.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_import.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_sheets.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_web.py"
+install(FILES "${CMAKE_SOURCE_DIR}/tools/accounts.py" "${CMAKE_SOURCE_DIR}/tools/account_audit.py" "${CMAKE_SOURCE_DIR}/tools/identity_ldap.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_index.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_rpc.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_import.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_sheets.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_web.py"
   DESTINATION share/stratotensor/tools COMPONENT server)
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/packaging/strato" DESTINATION bin COMPONENT server)
 install(FILES "${CMAKE_SOURCE_DIR}/packaging/systemd/stratotensor.service" DESTINATION lib/systemd/system COMPONENT server)

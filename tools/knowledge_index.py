@@ -101,7 +101,7 @@ def web_revision(source_id, label, sha, original, url):
 
 
 class KnowledgeIndex:
-    def __init__(self, directory, *, managed=False):
+    def __init__(self, directory, *, managed=False, upgrade=False):
         db = private_store(directory)
         self.conn = sqlite3.connect(db, timeout=5, isolation_level=None)
         try:
@@ -113,8 +113,8 @@ class KnowledgeIndex:
             self.conn.execute("BEGIN IMMEDIATE")
             application = self.conn.execute("PRAGMA application_id").fetchone()[0]
             version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-            if managed:
-                if application != APPLICATION_ID or version != 4:
+            if managed or upgrade:
+                if application != APPLICATION_ID or version != (4 if upgrade else 5):
                     raise ValueError("bootstrap accounts before starting the managed service")
             elif application == 0 and version == 0:
                 if self.conn.execute("SELECT COUNT(*) FROM sqlite_schema").fetchone()[0]:

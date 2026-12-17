@@ -25,6 +25,7 @@ const accounts=accountPanel(async(token,user)=>{
   $("native-status").textContent="Signed in as "+user.name+".";
  }
  await reloadPersonal();
+ await refreshDevices();
 });
 async function reloadPersonal(ids){
  await indexOperation(async call=>{
@@ -490,7 +491,7 @@ async function refreshDevices(){
       $(area+"-connect").hidden=$(area+"-disconnect").hidden=true;
       $(area+"-status").textContent="Sign in on the Account page.";
      }
-     accounts.start(s.providers);show("accounts");
+     accounts.start(s.providers,s.avatarsConfigured);show("accounts");
     }
     indexConfigured=s.knowledgeConfigured===true;indexWebConfigured=s.knowledgeWebConfigured===true;
     sheetsConfigured=s.knowledgeSheetsConfigured===true;
@@ -502,7 +503,8 @@ async function refreshDevices(){
 
     $("dash-service").textContent="Standalone";
     $("dash-service-detail").textContent=s.inferenceConfigured||s.knowledgeConfigured?"Local service configured; no cluster":"Read-only service online; no cluster";
-    const response=await fetch("/api/v1/devices",{...options,signal:AbortSignal.timeout(5000)});
+    if(managed&&!indexToken)return;
+    const response=await fetch("/api/v1/devices",{...options,headers:managed?{Authorization:"Bearer "+indexToken}:{},signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw Error("Inventory unavailable");
     const data=await response.json();
     if(!data.available||!Array.isArray(data.devices)||data.devices.length>256)throw Error("Inventory unavailable");
@@ -513,6 +515,7 @@ async function refreshDevices(){
       row.append(info,el("span",device.state==="ready"?"Reference ready":"Detected only","muted"));output.append(row);
     }
   }catch{
+    if(document.documentElement.hasAttribute("data-login")&&!managed)$("login-message").textContent="Studio unavailable. Reload to retry.";
     $("device-status").textContent="Inventory unavailable. Static GUI or native control service not connected.";
   }
 }
