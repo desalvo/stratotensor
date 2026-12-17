@@ -175,3 +175,18 @@ La CLI usa strato account e strato knowledge con JSON su stdin e STRATO_SESSION.
 L’account iniziale admin è protetto da cancellazione, disattivazione e cambio di ruolo. Per un indice multiutente schema 4, a servizio fermo, eseguire strato account migrate NOME indicando un amministratore locale attivo. Mantiene credenziali e documenti, assume il nome admin e tutte le sessioni scadono. Gli amministratori modificano nome, cognome ed email e possono reimpostare la password degli altri utenti locali.
 
 Configurare STRATO_OPERATOR_NAME e STRATO_OPERATOR_CONTACT e adattare informativa e regole d’uso. STRATO_GRAVATAR=0 evita l’invio dell’hash dell’email. Account → Server audit permette filtri, esportazione JSON e verifica della catena SHA-256. Da CLI usare strato account audit e strato account audit-verify. Limite di 50 000 eventi e 365 giorni di default, configurabile con STRATO_AUDIT_DAYS. Conservare copie protette esterne.
+
+## 19. Backup cifrato e ripristino
+Su Linux usare l’account di sistema proprietario dell’indice. Servono Node 22+, Python 3.11+ e SQLite con FTS5 e serializzazione. Impostare STRATO_KNOWLEDGE_STORE e assegnare a KEY, ARCHIVE e NEW percorsi assoluti per chiave, archivio e nuova directory. Le directory superiori devono essere private (0700). Creare la chiave una sola volta e custodirla separatamente.
+
+```sh
+strato recovery keygen "$KEY"
+strato recovery backup "$KEY" "$ARCHIVE"
+strato recovery verify "$KEY" "$ARCHIVE"
+strato recovery restore "$KEY" "$ARCHIVE" "$NEW"
+STRATO_KNOWLEDGE_STORE="$NEW" strato recovery compare "$KEY" "$ARCHIVE"
+```
+
+La copia AES-256-GCM conserva testo indicizzato, account, MFA, gruppi, permessi, selezioni RAG e audit. Le sessioni non vengono ripristinate. Salvare separatamente gli originali e la configurazione dei provider. Limite del database di 256 MiB. Il database operativo resta in chiaro.
+
+Il ripristino lascia intatto il server corrente. Prima del passaggio verificare accessi e documenti e riapplicare revoche e cancellazioni successive alla copia. Compare controlla la continuità dell’audit per lo schema 5. Il timer utente opzionale stratotensor-backup.timer crea e verifica una copia ogni giorno. Configurare conservazione e copia fuori sede. Vedere [procedura di recupero](../../recovery.md).

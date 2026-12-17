@@ -53,6 +53,26 @@ printf '%s\n' '{"token":"","body":{"name":"admin","password":"package-fixture-pa
   python3 -c 'import json,sys
 result=json.load(sys.stdin)
 assert result["ok"] and result["data"]["user"]["role"]=="admin"'
+# Prove a packaged backup can be authenticated, restored and queried.
+test -x "$stage/usr/libexec/stratotensor/backup"
+test -s "$stage/usr/lib/systemd/user/stratotensor-backup.timer"
+test -s "$stage/usr/lib/systemd/user/stratotensor-backup.service"
+(
+  export STRATO_KNOWLEDGE_STORE="$stage/index"
+  export STRATO_BACKUP_DIR="$stage" STRATO_RECOVERY_KEY="$stage/test-key"
+  mkdir "$stage/bin"
+  printf '%s\n' '#!/bin/sh' 'exec node "$RECOVERY_CLI" "$@"' > "$stage/bin/strato"
+  chmod 700 "$stage/bin/strato"
+  export PATH="$stage/bin:$PATH" RECOVERY_CLI="$installed/apps/control/cli.mjs"
+  strato recovery keygen "$STRATO_RECOVERY_KEY"
+  "$stage/usr/libexec/stratotensor/backup"
+  strato recovery restore "$STRATO_RECOVERY_KEY" "$stage"/*.stdb "$stage/recovered"
+  export STRATO_KNOWLEDGE_STORE="$stage/recovered"
+  strato recovery compare "$STRATO_RECOVERY_KEY" "$stage"/*.stdb |
+    python3 -c 'import json,sys
+report=json.load(sys.stdin)
+assert report["documents"]==2 and report["users"]==1 and report["continuity"]'
+)
 # Test the actual extracted package binaries and control service.
 smoke="$PWD/tests/native_server_smoke.py"
 (cd "$installed" && python3 -B "$smoke" "$stage/usr/bin/strato-native-server" "$stage/usr/bin/strato-decode" "$stage/usr/libexec/stratotensor")

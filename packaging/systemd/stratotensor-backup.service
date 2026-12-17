@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: EUPL-1.2
+[Unit]
+Description=Capture and check StratoTensor Knowledge and account state
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/stratotensor/recovery.env
+ExecStart=/usr/libexec/stratotensor/backup
+NoNewPrivileges=yes
+UMask=0077
+TimeoutStartSec=15min
+LimitCORE=0

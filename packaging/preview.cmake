@@ -14,8 +14,12 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/web/"
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/mcp"
   DESTINATION share/stratotensor/apps COMPONENT mcp
   FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE)
-install(FILES "${CMAKE_SOURCE_DIR}/tools/accounts.py" "${CMAKE_SOURCE_DIR}/tools/account_audit.py" "${CMAKE_SOURCE_DIR}/tools/identity_ldap.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_index.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_rpc.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_import.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_sheets.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_web.py"
+install(FILES "${CMAKE_SOURCE_DIR}/tools/knowledge_recovery.py" "${CMAKE_SOURCE_DIR}/tools/accounts.py" "${CMAKE_SOURCE_DIR}/tools/account_audit.py" "${CMAKE_SOURCE_DIR}/tools/identity_ldap.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_index.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_rpc.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_import.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_sheets.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_web.py"
   DESTINATION share/stratotensor/tools COMPONENT server)
+install(PROGRAMS "${CMAKE_SOURCE_DIR}/packaging/backup" DESTINATION libexec/stratotensor COMPONENT server)
+install(FILES "${CMAKE_SOURCE_DIR}/packaging/systemd/stratotensor-backup.service"
+              "${CMAKE_SOURCE_DIR}/packaging/systemd/stratotensor-backup.timer"
+  DESTINATION lib/systemd/user COMPONENT server)
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/packaging/strato" DESTINATION bin COMPONENT server)
 install(FILES "${CMAKE_SOURCE_DIR}/packaging/systemd/stratotensor.service" DESTINATION lib/systemd/system COMPONENT server)
 install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" DESTINATION share/doc/stratotensor COMPONENT core)

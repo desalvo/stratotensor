@@ -175,3 +175,18 @@ The CLI uses strato account and strato knowledge with JSON on stdin and STRATO_S
 The protected admin account cannot be removed, disabled or demoted. To upgrade a schema 4 account store, stop the service and run strato account migrate NAME with an active local administrator. Credentials and documents remain intact, the login becomes admin and all sessions end. Administrators may edit names and email, and reset other local users’ passwords.
 
 Configure STRATO_OPERATOR_NAME and STRATO_OPERATOR_CONTACT and adapt the privacy and acceptable use notices. STRATO_GRAVATAR=0 prevents email hash transmission. Account → Server audit provides filters, JSON export and SHA-256 chain verification. CLI commands are strato account audit and strato account audit-verify. Retention is capped at 50,000 events and defaults to 365 days, configurable with STRATO_AUDIT_DAYS. Keep independent protected exports.
+
+## 19. Encrypted backup and recovery
+On Linux run as the OS account that owns the index. Use Node 22+, Python 3.11+ and SQLite with FTS5 and serialization. Set STRATO_KNOWLEDGE_STORE and assign absolute paths to KEY, ARCHIVE and NEW for the key file, archive and new directory. Use private parent directories (0700). Generate the key once and keep it separately.
+
+```sh
+strato recovery keygen "$KEY"
+strato recovery backup "$KEY" "$ARCHIVE"
+strato recovery verify "$KEY" "$ARCHIVE"
+strato recovery restore "$KEY" "$ARCHIVE" "$NEW"
+STRATO_KNOWLEDGE_STORE="$NEW" strato recovery compare "$KEY" "$ARCHIVE"
+```
+
+The AES-256-GCM copy retains indexed text, accounts, MFA, groups, permissions, RAG selections and audit. Sessions are excluded. Save original files and provider configuration separately. Database size is limited to 256 MiB. The operational database remains plaintext.
+
+Restore leaves the running server untouched. Check access and documents and reapply later revocations and deletions before switching. Compare checks audit continuity on schema 5. The optional stratotensor-backup.timer user unit creates and verifies a daily archive. Configure retention and off-site copies. See the [recovery procedure](../../recovery.md).

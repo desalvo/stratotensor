@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 import base64
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -137,7 +138,7 @@ class AccountTests(unittest.TestCase):
         self.assertTrue(self.call(a,"list")["sources"])
         self.admin("remove",name="alice")
         self.denied(a,"list")
-        with sqlite3.connect(self.store/"knowledge.sqlite3") as db:
+        with closing(sqlite3.connect(self.store/"knowledge.sqlite3")) as db, db:
             self.assertEqual(db.execute("SELECT count(*) FROM chunks WHERE source_id='mine'").fetchone()[0],0)
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(),[])
 
@@ -206,7 +207,7 @@ class AccountTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.admin("audit",limit=201)
         self.assertTrue(self.admin("audit-verify")["valid"])
-        with sqlite3.connect(self.store/"knowledge.sqlite3") as db:
+        with closing(sqlite3.connect(self.store/"knowledge.sqlite3")) as db, db:
             db.execute("UPDATE audit_events SET actor='nobody' WHERE seq=2")
         self.assertFalse(self.admin("audit-verify")["valid"])
 

@@ -4,7 +4,7 @@ This opt-in Linux preview protects the persistent index, administrator operation
 
 ## First start
 
-Stop all processes using the store. Back up the directory on encrypted storage. Run the following under the same OS identity as the service. Use the packaged `strato` command or replace it with `node apps/control/cli.mjs` in a checkout.
+Stop all processes using the store. Back up the directory on encrypted storage. [Encrypted recovery](recovery.md) supports existing schema 3, 4 and 5 stores. Protect the live volume independently. Run the following under the same OS identity as the service. Use the packaged `strato` command or replace it with `node apps/control/cli.mjs` in a checkout.
 
 ```sh
 umask 077

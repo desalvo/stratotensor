@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: EUPL-1.2
+set -eu
+umask 077
+: "${STRATO_KNOWLEDGE_STORE:?Set store}" "${STRATO_RECOVERY_KEY:?Set key file}" "${STRATO_BACKUP_DIR:?Set backup directory}"
+archive="$STRATO_BACKUP_DIR/strato-$(date -u +%Y%m%dT%H%M%SZ).stdb"
+strato recovery backup "$STRATO_RECOVERY_KEY" "$archive"
+strato recovery verify "$STRATO_RECOVERY_KEY" "$archive"

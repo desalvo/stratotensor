@@ -14,6 +14,11 @@ async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size
 async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
 async function atomic(path,value){const tmp=path+"."+randomUUID()+".tmp";try{await writeFile(tmp,JSON.stringify(value),{flag:"wx",mode:0o600});await rename(tmp,path);}finally{await unlink(tmp).catch(()=>{});}}
 async function main(){
+  if(cmd==="recovery"){
+    const {recovery}=await import("./recovery.mjs");
+    console.log(JSON.stringify(await recovery(args.slice(1))));
+    return;
+  }
   if(cmd==="account"&&["bootstrap","migrate"].includes(sub)){
     const store=process.env.STRATO_KNOWLEDGE_STORE;
     const migrate=sub==="migrate";
@@ -92,7 +97,7 @@ async function main(){
     console.log(JSON.stringify(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks)))));return;
   }
   if(cmd==="info"){console.log(JSON.stringify({version:"0.1.0",mode:"headless-preview",channels,guiRequired:false,modelExecution:false}));return;}
-  if(cmd!=="plugin"||!["check","install","update","run"].includes(sub)||!id||!/^[a-z][a-z0-9-]{0,62}$/.test(id)||!channels.includes(channel)||!source||!keyfile)throw Error("Usage: strato info | server status|health|generate|stream|cancel | plugin check|install|update ID CHANNEL BUNDLE_OR_GITHUB_URL PUBLIC_KEY | plugin run ID CHANNEL CAPABILITY PUBLIC_KEY [JSON_INPUT]");
+  if(cmd!=="plugin"||!["check","install","update","run"].includes(sub)||!id||!/^[a-z][a-z0-9-]{0,62}$/.test(id)||!channels.includes(channel)||!source||!keyfile)throw Error("Usage: strato info | recovery | server status|health|generate|stream|cancel | plugin check|install|update ID CHANNEL BUNDLE_OR_GITHUB_URL PUBLIC_KEY | plugin run ID CHANNEL CAPABILITY PUBLIC_KEY [JSON_INPUT]");
   const pem=await bounded(keyfile,16384);
   // Private, administrator-owned directory only. Never run as root.
   await mkdir(root,{recursive:true,mode:0o700});

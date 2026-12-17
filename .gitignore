@@ -4,3 +4,8 @@
 .DS_Store
 
 /.stratotensor-state/
+
+# Operator secrets and snapshots
+*.stdb
+*.stkey
+knowledge.sqlite3*
