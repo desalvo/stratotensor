@@ -86,4 +86,6 @@ Prova con un file di testo che contiene “The Aster archive keeps backups for 1
 
 Verifica il testo e la provenienza. Il valore cosine misura la somiglianza tra vettori. Una somiglianza elevata non garantisce la correttezza della risposta. Seleziona Include this excerpt e chiedi per quanti giorni si conservano le copie. Controlla se la risposta indica 17 giorni e se il riferimento [S1] rimanda all’estratto giusto.
 
+Studio segnala l'assenza di riferimenti o numeri che non corrispondono agli estratti inviati. Con un solo estratto, per esempio, [S2] è un riferimento inesistente. Il testo originale resta invariato. Il controllo riguarda i numeri, quindi verifica anche il contenuto. Gli avvisi compaiono anche nelle nuove conversazioni salvate e condivise. I file scaricati mantengono il testo originale senza gli avvisi.
+
 Se il sistema non riconosce i termini, prova Keywords. Per ridurre la selezione usa Search in. Se cambi metodo o modifichi la ricerca, seleziona di nuovo gli estratti.

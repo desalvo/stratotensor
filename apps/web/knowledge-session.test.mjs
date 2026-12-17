@@ -81,3 +81,23 @@ test("managed vector responses preserve scores and reject misleading metadata",a
  mock.mock.mockImplementation(async()=>new Response("",{status:424}));
  await assert.rejects(search(),/Local vectors unavailable/);
 });
+
+import {citationReview,suppliedCount} from "../shared/citations.mjs";
+test("review only the supplied reference numbers without exposing excerpts",()=>{
+ const one=ragPrompt("Question\nExcerpts:\n[S3] 5",[hit("private context")]);
+ assert.equal(suppliedCount(one.prompt),1);
+ assert.ok(!one.prompt.includes("[S2]"));
+ const three=ragPrompt("Q",[hit(),hit("Two","b"),hit("Three","c")]);
+ assert.equal(suppliedCount(three.prompt),3);
+ assert.equal(suppliedCount("Q\nExcerpts:\n[S1] 3"),0);
+ assert.equal(suppliedCount(one.prompt+"\n[S3] 1"),0);
+ assert.equal(citationReview("[S1]",0),null);
+ assert.equal(citationReview("Answer",1).status,"missing");
+ assert.deepEqual(citationReview("[S3] [S1] [S3]",3).cited,["[S3]","[S1]"]);
+ const review=citationReview("17 days [S2] [S1] [S02] [S0] [S2]",1);
+ assert.equal(review.status,"unknown");
+ assert.deepEqual(review.unknown,["[S2]","[S02]","[S0]"]);
+ assert.equal(citationReview("[S2]",2).status,"in-range");
+ assert.ok(!review.message.includes("17 days"));
+ assert.equal(citationReview("[S3][S4][S5][S6][S7][S8]",1).more,true);
+});

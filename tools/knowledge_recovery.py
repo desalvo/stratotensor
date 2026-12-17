@@ -127,6 +127,9 @@ def files(db, result):
         require(not scalar(db, "SELECT EXISTS(SELECT 1 FROM chats c WHERE bytes!=(SELECT coalesce(sum(size),0) FROM outputs WHERE chat=c.id))"))
         require(not scalar(db,"SELECT count(*) FROM outputs WHERE share_hash IS NOT NULL"))
     result.update(sandbox_files=count, sandbox_bytes=size)
+    if table(db,"turn_context"):
+        require(not scalar(db, """SELECT EXISTS(SELECT 1 FROM turn_context
+            WHERE typeof(excerpts)!='integer' OR excerpts NOT BETWEEN 1 AND 3)"""), "Invalid excerpt count")
     if table(db,"document_exports"):
         require(not scalar(db, """SELECT EXISTS(SELECT 1 FROM document_exports e
             JOIN outputs o ON e.file=o.id JOIN turns first ON first.seq=e.first_turn

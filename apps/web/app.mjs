@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {citationReview} from "../shared/citations.mjs";
 import {workspace} from "./workspace.mjs";
 import {accountPanel} from "./accounts.mjs";
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
@@ -132,6 +133,11 @@ $("native-send").addEventListener("click",async()=>{
    return;
   }
   answerRow.lastChild.textContent=text||"(No text returned)";
+  const review=citationReview(text,rag.citations.length);
+  if(review){
+   const note=el("p",review.message,"citation-review "+review.status);
+   note.setAttribute("role","status");answerRow.append(note);
+  }
   if(managed)storage.complete(terminal,answerRow);
   nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:text});committed=true;
   $("native-prompt").value="";clearRag();

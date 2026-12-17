@@ -86,4 +86,6 @@ Try a text file containing “The Aster archive keeps backups for 17 days.” Ac
 
 Inspect the text and source. The cosine score measures vector similarity. A high score cannot guarantee a correct answer. Select Include this excerpt and ask how many days the backups are retained. Check whether the answer says 17 days and whether [S1] refers to the right passage.
 
+Studio flags missing references and numbers outside the supplied range. If there is only one excerpt, [S2] has no corresponding source. Check the content even when the numbers match. New saved and shared conversations also display the checks. Downloads preserve the original answer without the warnings.
+
 If the vocabulary misses your terms, try Keywords. Use Search in to narrow the selection. Changing the method or editing the query clears pending excerpts.

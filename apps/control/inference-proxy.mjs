@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Fixed, opt-in loopback bridge; never exposes the upstream credential or URL.
+import {citationReview,ragPrefix,suppliedCount} from "../shared/citations.mjs";
 import {request} from "node:http";
 import {timingSafeEqual} from "node:crypto";
 import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
@@ -53,13 +54,14 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
  const unavailable={error:"Inference unavailable; check the local reference service."};
  // The response body is never collected wholesale. Respect downstream
  // backpressure and terminate on a disconnect or absolute upstream deadline.
- function question(body){
+ function context(body){
   const payload=JSON.parse(body);
   const prompt=payload.messages?.at(-1)?.content??payload.prompt;
-  if(typeof prompt!=="string")return "";
+  if(typeof prompt!=="string")return {question:"",excerpts:0};
   const visible=prompt.split("\n\n[StratoTensor attachment]\n")[0];
-  return visible.startsWith("Answer the question using relevant quoted excerpts below.")?
+  const question=visible.startsWith(ragPrefix)?
     visible.split("\nQuestion: ").slice(1).join("\nQuestion: ").split("\nExcerpts:\n")[0]:prompt.split("\n\n[StratoTensor attachment]\n")[0];
+  return {question,excerpts:suppliedCount(prompt)};
  }
  async function streaming(body,requestId,maxTokens,res,reply,save){
   let call,timer;
@@ -92,8 +94,11 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     if(event.type==="token")answer=event.text;
     return write(event);
    }});
-   if(save&&terminal.type==="done"&&terminal.finish_reason!=="cancelled"&&answer){
-    try{terminal.file=await save(answer,question(body));}catch{terminal.storage_error=true;}
+   delete terminal.citation_review;
+   if(terminal.type==="done"&&terminal.finish_reason!=="cancelled"&&answer){
+    const {question,excerpts}=context(body);
+    if(excerpts)terminal.citation_review=citationReview(answer,excerpts);
+    if(save)try{terminal.file=await save(answer,question,excerpts);}catch{terminal.storage_error=true;}
    }
    res.end(JSON.stringify(terminal)+"\n");
   }catch{
@@ -141,9 +146,10 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    if(result.status!==200)return reply(503,unavailable);
    const d=result.data;
    if(!d||d.resident!==true||d.classification!=="unqualified-resident-reference"||!["smollm-chatml","raw-text"].includes(d.prompt_format)||typeof d.text!=="string"||!["eos","length"].includes(d.finish_reason)||!Array.isArray(d.tokens)||d.tokens.length<1||d.tokens.length>256||!d.tokens.every(n=>Number.isSafeInteger(n)&&n>=0)||!Number.isSafeInteger(d.prompt_tokens)||d.prompt_tokens<1||d.prompt_tokens>4096||!Number.isFinite(d.prefill_and_generate_seconds)||d.prefill_and_generate_seconds<0)throw Error("Invalid inference response");
-   let storage={};
+   const {question,excerpts}=context(body);
+   let storage=excerpts?{citation_review:citationReview(d.text,excerpts)}:{};
    if(save&&d.text){
-    try{storage.file=await save(d.text,question(body));}catch{storage.storage_error=true;}
+    try{storage.file=await save(d.text,question,excerpts);}catch{storage.storage_error=true;}
    }
    return reply(200,{...storage,text:d.text,finish_reason:d.finish_reason,generated_tokens:d.tokens.length,prompt_tokens:d.prompt_tokens,seconds:d.prefill_and_generate_seconds,prompt_format:d.prompt_format});
   }catch{

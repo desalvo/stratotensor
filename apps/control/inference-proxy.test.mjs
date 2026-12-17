@@ -136,3 +136,14 @@ test("incomplete upstream streaming response fails closed, no retry",async t=>{
  await assert.rejects(r.text());
  assert.equal((await generate()).status,503);assert.equal(requests,1);
 });
+
+test("mark an out-of-range model citation, keeping the generated text",async t=>{
+ const text="The Aster archive keeps backups for 17 days.\n\n[S2]";
+ const {generate}=await fixture(t,(_,res)=>json(res,{...reply,text}));
+ const prompt='Answer the question using relevant quoted excerpts below.\nQuestion: Q\nExcerpts:\n[S1] "Context"';
+ const output=await (await generate(JSON.stringify({prompt,max_new_tokens:2}))).json();
+ assert.equal(output.text,text);
+ assert.equal(output.citation_review.status,"unknown");
+ assert.deepEqual(output.citation_review.unknown,["[S2]"]);
+ assert.equal(output.citation_review.supplied,1);
+});

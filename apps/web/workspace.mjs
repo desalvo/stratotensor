@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {citationReview} from "../shared/citations.mjs";
 const $=id=>document.getElementById(id);
 function tag(name,text,cls){
  const n=document.createElement(name);if(text)n.textContent=text;if(cls)n.className=cls;return n;
@@ -138,6 +139,8 @@ export function workspace(show,changed){
   async function add(page){
    for(const turn of page.turns){
     const row=tag("article");row.append(tag("small",date(turn.created)),tag("h3","You"),tag("pre",turn.question),tag("h3","Assistant"),tag("pre",turn.answer));
+    const review=citationReview(turn.answer,turn.excerpts);
+    if(review)row.append(tag("p",review.message,"citation-review "+review.status));
     if(turn.file)row.append(button("Download "+turn.name,()=>getFile(turn.file,secret)));
     if(!secret&&chatId)row.append(exportButton(chatId,turn.seq));
     body.append(row);

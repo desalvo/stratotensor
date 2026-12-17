@@ -164,9 +164,9 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   }
   mcpServer.emit("request",req,res);
  }
- async function record(key,chat,name,content,question){
+ async function record(key,chat,name,content,question,excerpts){
   const data=Buffer.from(content).toString("base64");
-  return internal(key,"sandbox-record",{name,data,question,...(chat?{chat}:{})});
+  return internal(key,"sandbox-record",{name,data,question,...(excerpts?{excerpts}:{}),...(chat?{chat}:{})});
  }
  async function sweep(){
   const r=await invoke("sandbox-sweep",Buffer.from("{}"));

@@ -29,6 +29,8 @@ CREATE INDEX IF NOT EXISTS chat_cleanup ON chats(touched) WHERE bytes>0;
 CREATE TABLE IF NOT EXISTS turns(seq INTEGER PRIMARY KEY AUTOINCREMENT,chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
  question TEXT NOT NULL,answer TEXT NOT NULL,created INTEGER NOT NULL,file TEXT REFERENCES outputs ON DELETE SET NULL);
 CREATE INDEX IF NOT EXISTS turn_chat ON turns(chat,seq);
+CREATE TABLE IF NOT EXISTS turn_context(seq INTEGER PRIMARY KEY REFERENCES turns ON DELETE CASCADE,
+ excerpts INTEGER NOT NULL CHECK(excerpts BETWEEN 1 AND 3));
 CREATE TABLE IF NOT EXISTS document_exports(file TEXT PRIMARY KEY REFERENCES outputs ON DELETE CASCADE,
  first_turn INTEGER NOT NULL REFERENCES turns ON DELETE CASCADE,
  last_turn INTEGER NOT NULL REFERENCES turns ON DELETE CASCADE, scope TEXT NOT NULL);
@@ -265,7 +267,9 @@ def handle(db, actor, action, data, now):
             (uid, before, chat, chat)).fetchall()
         return dict(files=[dict(r) for r in rows[:50]], before=rows[49]["cursor"] if len(rows)>50 else None)
     if action == "record":
-        fields(data, ("name", "data"), ("chat","question"))
+        fields(data, ("name", "data"), ("chat","question","excerpts"))
+        if "excerpts" in data and (type(data["excerpts"]) is not int or not 1<=data["excerpts"]<=3):
+            raise ValueError("invalid excerpt count")
         name = data["name"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}\.(txt|md|json|html)", name):
             raise ValueError("invalid filename")
@@ -286,6 +290,8 @@ def handle(db, actor, action, data, now):
             raise ValueError("invalid prompt")
         cursor = db.execute("INSERT INTO turns(chat,question,answer,created,file) VALUES(?,?,?,?,?)",
                    (chat,question,raw.decode("utf-8"),now,ident))
+        if "excerpts" in data:
+            db.execute("INSERT INTO turn_context VALUES(?,?)",(cursor.lastrowid,data["excerpts"]))
         purge(db, now)
         return dict(**file_info(one(db, "SELECT * FROM outputs WHERE id=?", (ident,))), turn=cursor.lastrowid)
     fields(data, ("id","access","hours") if action=="share" else ("id",))
@@ -318,7 +324,12 @@ def history(db, chat, data, last=2**63-1):
         raise ValueError("invalid cursor")
     rows=db.execute("""SELECT t.seq,t.question,t.answer,t.created,t.file,o.name FROM turns t LEFT JOIN outputs o
         ON t.file=o.id WHERE t.chat=? AND t.seq>? AND t.seq<=? ORDER BY t.seq LIMIT 2""",(chat,after,last)).fetchall()
-    return dict(turns=[dict(rows[0])] if rows else [],after=rows[0][0] if len(rows)>1 else None)
+    turns=[dict(rows[0])] if rows else []
+    if turns:
+        meta=db.execute("SELECT excerpts FROM turn_context WHERE seq=?",(rows[0][0],)).fetchone()
+        if meta:
+            turns[0]["excerpts"]=meta[0]
+    return dict(turns=turns,after=rows[0][0] if len(rows)>1 else None)
 
 
 def sweep(store):

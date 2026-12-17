@@ -48,10 +48,13 @@ def exercise(directory, upstream, secret):
                                                    input=data,env=env,timeout=10))
         result=cli("server","generate",body=request)
         assert result["generated_tokens"]>0 and result["prompt_format"]=="smollm-chatml"
+        if hits:
+            assert result["citation_review"]["supplied"]==len(hits)
         if result["text"]:
             stored=cli("sandbox","history",body=dict(id=result["file"]["chat"]))
             assert stored["turns"][0]["question"]==QUESTION
-        return dict(text=result["text"],tokens=result["generated_tokens"],
+            assert stored["turns"][0].get("excerpts",0)==len(hits)
+        return dict(text=result["text"],citation_review=result.get("citation_review"),tokens=result["generated_tokens"],
                     prompt_tokens=result["prompt_tokens"],finish=result["finish_reason"])
 
     cli("account","bootstrap")

@@ -15,7 +15,7 @@ const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const staticFiles=new Map([
  ["/web/assets/cover-lab.jpg","../docs/manuals/assets/cover-lab.jpg"],["/web/","web/index.html"],["/web/index.html","web/index.html"],
  ...["style.css","workspace.mjs","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
- ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs"].map(x=>["/shared/"+x,"shared/"+x])
+ ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs","citations.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={jpg:"image/jpeg",html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
 export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices",inference=null,knowledge=null,operator="",contact="",httpAudit=false}={}){
@@ -77,7 +77,7 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
    if(managed&&!session)return reply(401,{error:"Unauthorized"});
    const chat=req.headers["x-strato-chat"];
    if(chat!==undefined&&(!managed||!(/^[a-f0-9]{32}$/).test(chat)))return reply(400,{error:"Invalid chat"});
-   const save=managed?async (text,question)=>knowledgeProxy.record(session,chat,"reply-"+Date.now()+".txt",text,question):null;
+   const save=managed?async (text,question,excerpts)=>knowledgeProxy.record(session,chat,"reply-"+Date.now()+".txt",text,question,excerpts):null;
    return await proxy.handle(req,res,reply,session,save);
   }
   if(req.method!=="GET")return reply(405,{error:"read-only"});

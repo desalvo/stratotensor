@@ -10,7 +10,9 @@ Install the matching stratotensor-rag package. An administrator can enable it in
 
 Try indexing the sentence “The Aster archive keeps backups for 17 days.” Activate the source and search for **salvataggi giorni** in Hybrid. The built-in glossary recognizes both ideas across English and Italian. For a literal code such as XS748 use Keywords or Hybrid. A cosine score measures overlap in the chosen representation. It is not a probability that the answer is correct.
 
-A change to the query, retrieval method or source clears the pending excerpts. Studio rechecks active visibility, source ID, label, content hash, original hash, format and URL before sending selected managed excerpts. Retrieved text stays untrusted. A generated citation can be wrong even when the passage is correct.
+A change to the query, retrieval method or source clears the pending excerpts. Studio rechecks active visibility, source ID, label, content hash, original hash, format and URL before sending selected managed excerpts. Retrieved text stays untrusted. The prompt lists only the supplied reference numbers. Studio checks literal [S1], [S2] and similar numeric markers after generation. It flags a missing reference or an out-of-range number without rewriting the answer. A valid number does not establish factual support. A citation in a quoted example can also trigger a message.
+
+The control service recognizes the standard quoted Studio envelope. Its generate response and final stream event include citation_review when applicable. It stores just the excerpt count in turn_context alongside the original turn. Managed history and shared conversations use that count to check the original reply, without disclosing the source text or names. A backup preserves this count. Deleting the chat removes it. Older turns have no count and are left unchecked. Raw downloads, exported transcripts and saved Library copies remain faithful to the model output and do not include the UI notice.
 
 ## Headless use
 

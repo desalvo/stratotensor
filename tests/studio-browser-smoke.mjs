@@ -29,7 +29,8 @@ const upstream=createServer(async(req,res)=>{
   await new Promise(r=>stop=r);active=null;
   res.end(JSON.stringify({type:"done",finish_reason:"cancelled",generated_tokens:1,native_generated_tokens:1,prompt_tokens:12,seconds:.25})+"\n");return;
  }
- emit({type:"token",token_id:9,generated_tokens:2,text:"<strong>synthetic reply</strong>"});
+ const badCitation=data.messages?.at(-1)?.content?.includes("Sirius is bright");
+ emit({type:"token",token_id:9,generated_tokens:2,text:"<strong>synthetic reply</strong>"+(badCitation?" [S2]":"")});
  active=null;res.end(JSON.stringify({type:"done",finish_reason:"eos",generated_tokens:2,native_generated_tokens:2,prompt_tokens:12,seconds:.25})+"\n");
 });
 const listen=server=>new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.address().port)));
@@ -333,6 +334,8 @@ try{
   await page.locator("#native-history small").filter({hasText:"Saved"}).waitFor();
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Rigel is blue."));
   assert.ok(turns.at(-1).messages.at(-1).content.includes("[S1] " + JSON.stringify("Sirius is bright")));
+  await page.locator("#native-history .citation-review.unknown").filter({hasText:"Unknown reference [S2]"}).waitFor();
+  assert.ok(!turns.at(-1).messages.at(-1).content.includes("[S2]"));
   console.log("Managed RAG smoke passed: semantic Italian query, hybrid match and explicit context with Library attachment.");
   await page.getByRole("button",{name:"Export reply",exact:true}).click();
   await page.locator("#export-title").fill("Test report");
@@ -386,6 +389,7 @@ try{
     assert.equal(new URL(viewer.url()).hash,"");
     assert.equal(await viewer.locator("#workspace-body .document-export").count(),0);
     assert.equal(await viewer.locator("#workspace-body button").filter({hasText:/docx|pdf/}).count(),0);
+    await viewer.locator("#workspace-body .citation-review.unknown").filter({hasText:"Unknown reference [S2]"}).waitFor();
     const sharedText=await viewer.locator("#workspace-body").textContent();
     assert.ok(sharedText.includes("Managed test")&&!sharedText.includes("Rigel is blue.")&&!sharedText.includes("Sirius is bright"));
     await actions.getByRole("button",{name:"Revoke "+mode+" link"}).click();
@@ -396,7 +400,7 @@ try{
     assert.equal(await viewer.locator("#workspace-body pre").count(),0);
    }finally{await viewer.close();}
   }
-  console.log("Mobile share smoke passed for authenticated and public chat links, revocation and attachment exclusion.");
+  console.log("Mobile share smoke passed for authenticated and public chat links, citation warnings, revocation and attachment exclusion.");
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
   console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
  }finally{await close(managed);}

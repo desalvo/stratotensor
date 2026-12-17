@@ -226,8 +226,10 @@ class Workspace(unittest.TestCase):
             r=self.call(self.b,"preview-sheet",**data)
             self.call(self.b,"ingest-sheet",id="survey",label="Survey",sha256=r["sha256"],
                       original_sha256=r["original_sha256"],**data)
-        one=self.reply(self.b)
+        one=self.call(self.b,"sandbox-record",name="answer.txt",question="Q",excerpts=1,
+                      data=base64.b64encode(b"example [S2]").decode())
         link=self.call(self.b,"sandbox-share-chat",id=one["chat"],access="public",hours=4)["secret"]
+        self.assertEqual(self.call("","sandbox-redeem",secret=link)["turns"][0]["excerpts"],1)
         self.call(self.a,"sandbox-plugin-set",name="documents",enabled=True)
         export=self.call(self.b,"sandbox-export",id=one["chat"],title="Backup test",format="pptx")
         self.call(self.b,"sandbox-lib-save",id=export["id"])
@@ -250,6 +252,8 @@ class Workspace(unittest.TestCase):
         run("restore",key,file,self.root/"new")
         self.path=self.root/"new"
         self.b=self.login("bob")
+        restored=self.call(self.b,"sandbox-history",id=one["chat"])["turns"][0]
+        self.assertEqual((restored["answer"],restored["excerpts"]),("example [S2]",1))
         self.fail("","sandbox-redeem",secret=link)
         self.assertTrue(self.call(self.b,"sandbox-download",id=one["id"]))
         self.assertEqual(self.call(self.b,"sandbox-download",id=export["id"])["sha"],export["sha"])

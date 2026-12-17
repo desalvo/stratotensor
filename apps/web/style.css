@@ -72,3 +72,6 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 #workspace-body>strong{overflow-wrap:anywhere;min-width:0}
 #workspace-body label,#workspace-body input,#workspace-body select,#workspace-body .actions{min-width:0;max-width:100%}
 #workspace-body .actions{display:flex;flex-wrap:wrap;gap:.6rem}
+
+.citation-review{font-size:.92em;line-height:1.5;border-inline-start:3px solid var(--line);padding:.5rem .75rem;overflow-wrap:anywhere}
+.citation-review.unknown,.citation-review.missing{border-color:#d9932f;background:rgba(222,152,42,.12);color:var(--ink)}
