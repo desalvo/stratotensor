@@ -158,10 +158,12 @@ def extract_zip(raw, kind, sheet=None):
 
 
 def pdf_limits():
-    resource.setrlimit(resource.RLIMIT_CPU, (10, 10))
-    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)
-    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_SOURCE + 1,) * 2)
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    # The Library worker and systemd can already impose stricter ceilings.
+    for key, maximum in ((resource.RLIMIT_CPU, 10), (resource.RLIMIT_AS, 512 * 1024**2),
+                         (resource.RLIMIT_FSIZE, MAX_SOURCE + 1), (resource.RLIMIT_CORE, 0)):
+        soft, hard = resource.getrlimit(key)
+        limit = min(v for v in (soft, hard, maximum) if v != resource.RLIM_INFINITY)
+        resource.setrlimit(key, (limit, limit))
 
 
 def extract_pdf(raw, binary="/usr/bin/pdftotext"):

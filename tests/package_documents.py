@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Verify seven exports on a temporary managed service using extracted package files."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+
+from native_server_smoke import native_process,port,gguf_fixture
+if len(sys.argv)!=2 or not Path(sys.argv[1]).is_absolute():
+    raise SystemExit("Pass the absolute path to the staged usr directory")
+binary=Path(sys.argv[1])
+app=binary/'share/stratotensor'
+sys.path.insert(0,str(app/'tools'))
+from knowledge_import import extract_zip,extract_pdf
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    model = d / "tiny.gguf"
+    gguf_fixture(model, quantized=True, chat=True)
+    secret = secrets.token_hex(32)
+    password = secrets.token_urlsafe(21)
+    with native_process(binary/"bin/strato-native-server", binary/"libexec/stratotensor",
+                        binary/"bin/strato-decode", model, hashlib.sha256(model.read_bytes()).hexdigest(),
+                        64, secret) as p:
+        cp=port()
+        env = dict(PATH=os.environ["PATH"], STRATO_GRAVATAR="0", STRATO_PORT=str(cp),
+                   STRATO_ACCOUNTS="1", STRATO_STUDIO="1", STRATO_INFERENCE="1",
+                   STRATO_REFERENCE_PORT=str(p), STRATO_REFERENCE_TOKEN=secret,
+                   STRATO_KNOWLEDGE_STORE=str(d/'db'))
+
+        def cli(*args,data=None,fail=None):
+            raw=(password+'\n' if 'bootstrap' in args else json.dumps(data) if data else '').encode()
+            proc=subprocess.run(['node','apps/control/cli.mjs',*args],cwd=app,env=env,input=raw,capture_output=True,timeout=25)
+            if fail:
+                assert proc.returncode and fail in proc.stderr.decode(),args
+                return
+            assert not proc.returncode, (args,proc.stderr.decode()[:250])
+            if 'bootstrap' not in args:
+                return json.loads(proc.stdout.decode().splitlines()[-1])
+
+        cli('account','bootstrap')
+        control=subprocess.Popen(['node','apps/control/server.mjs'],cwd=app,env=env,stdout=subprocess.DEVNULL)
+        try:
+            for _ in range(120):
+                try:
+                    if cli('server','status')['accountsConfigured']:break
+                except AssertionError:
+                    if control.poll() is not None:raise
+                time.sleep(.1)
+            else:raise RuntimeError('No control server')
+            env['STRATO_SESSION']=cli('account','login',data=dict(name='admin',password=password))['token']
+            assert not cli('plugin','list')['documents']
+            state=cli('plugin','enable','documents')
+            assert state['documents'] and not state['knowledge']
+            cli('knowledge','list',fail='403')
+            first=cli('server','generate',data=dict(prompt="A",max_new_tokens=3))['file']
+            chat=env['STRATO_CHAT']=first['chat']
+            second=cli('server','stream',data=dict(prompt="A",max_new_tokens=3))['file']
+            assert second['chat']==chat and second['turn']>first['turn']
+            print('PASS native generate + stream, documents enabled, Knowledge closed',flush=True)
+            hashes={}
+            poppler=Path("/usr/bin/pdftotext").is_file()
+            for fmt in ['pdf','docx','odt','pptx','odp','xlsx','ods']:
+                obj=cli('sandbox','export',data=dict(id=chat,title='Analisi qualità',format=fmt))
+                out=d/obj['name']
+                cli('sandbox','download',obj['id'],out)
+                data=out.read_bytes()
+                assert hashlib.sha256(data).hexdigest()==obj['sha']
+                hashes[obj['id']]=obj['sha']
+                if fmt!='pdf' or poppler:
+                    text=extract_pdf(data) if fmt=='pdf' else extract_zip(data,fmt)
+                    assert text.count(b'AAA')==2,(fmt,text[:600])
+                else:
+                    assert data.startswith(b'%PDF-')
+                saved=cli('library','save',data=dict(id=obj['id']))
+                if fmt=='pdf' and not poppler:
+                    cli('library','context',data=dict(id=saved['id']),fail='424')
+                else:
+                    assert 'AAA' in cli('library','context',data=dict(id=saved['id']))['text']
+                print('PASS export, download digest, Library handling',fmt,flush=True)
+            link=cli('sandbox','share-chat',data=dict(id=chat,access='public',hours=1))
+            cli('sandbox','redeem',data=dict(secret=link['secret'],id=obj['id']),fail='404')
+            cli('plugin','disable','documents')
+            cli('sandbox','export',data=dict(id=chat,title='No',format='pdf'),fail='403')
+            cli('recovery','keygen',d/'key')
+            for a in [cli('recovery','backup',d/'key',d/'arc'),cli('recovery','restore',d/'key',d/'arc',d/'restore')]:
+                assert [a[k] for k in ['chats','turns','sandbox_files','library_files','document_exports']]==[1,2,9,7,7]
+            with sqlite3.connect(d/'restore'/'knowledge.sqlite3') as db:
+                assert {i:hashlib.sha256(data).hexdigest() for i,data in db.execute('SELECT id,data FROM outputs JOIN document_exports ON id=file')}==hashes
+                assert not db.execute("SELECT COUNT(*) FROM chat_links").fetchone()[0]
+            print("PASS 7 exports, restored identical bytes in sandbox, 7 saved files, no sharing links")
+        finally:
+            control.terminate()
+            control.wait(timeout=10)

@@ -5,6 +5,10 @@ import hashlib
 import re
 import secrets
 import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
+import zlib
 
 GB = 1_000_000_000
 BLOCK = 512 * 1024
@@ -133,12 +137,18 @@ def handle(db, actor, action, data, now):
         raw=b"".join(r[0] for r in db.execute("SELECT data FROM parts WHERE file=? ORDER BY offset",(ident,)))
         extension=row["name"].rsplit(".",1)[-1].lower()
         from knowledge_import import extract_pdf,extract_zip
-        if extension=="pdf":
-            raw=extract_pdf(raw)
-        elif extension in ("docx","pptx","xlsx","odt","odp","ods"):
-            raw=extract_zip(raw,extension)
-        elif extension not in ("txt","md","log","json","csv","html"):
-            raise ValueError("unsupported format")
+        try:
+            if extension=="pdf":
+                raw=extract_pdf(raw)
+            elif extension in ("docx","pptx","xlsx","odt","odp","ods"):
+                raw=extract_zip(raw,extension)
+            elif extension not in ("txt","md","log","json","csv","html"):
+                raise ValueError("unsupported format")
+        except FileNotFoundError as exc:
+            raise Denied("parser-missing") from exc
+        except (zipfile.BadZipFile, ET.ParseError, subprocess.SubprocessError, zlib.error,
+                LookupError, RuntimeError, OverflowError) as exc:
+            raise ValueError("invalid or unsupported document") from exc
         return dict(text=raw.decode("utf-8-sig")[:50000])
     if action=="delete":
         db.execute("DELETE FROM library WHERE id=?",(ident,))

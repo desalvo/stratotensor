@@ -43,7 +43,7 @@ export function workspace(show,changed){
   const r=await fetch("/api/v1/"+area+"/"+op,{method:"POST",headers,body:JSON.stringify(data),credentials:"omit",
    cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(op==="finish"?310000:30000)});
   if(!r.ok){
-   const msg={400:"Check the values or file format.",401:"Sign in to open this link.",403:"Access denied.",404:"Item missing, expired or revoked.",413:"Library quota exceeded.",422:"Document exceeds a format limit. Try one reply, a shorter title or an editable text format.",429:"Server busy. Retry shortly."};
+   const msg={400:"Check the values or file format.",401:"Sign in to open this link.",403:"Access denied.",404:"Item missing, expired or revoked.",413:"Library quota exceeded.",422:"Unsupported text or document limit reached. Try one reply, a shorter title or an editable format.",424:"PDF text extraction requires Poppler on the server.",429:"Server busy. Retry shortly."};
    const e=Error(msg[r.status]||"Request failed.");e.status=r.status;throw e;
   }
   return r.json();

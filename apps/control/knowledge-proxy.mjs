@@ -105,7 +105,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
    const result=await invoke(action,body);
    if(result?.ok&&action==="sandbox-plugin-set"&&JSON.parse(body).body.name==="mcp")mcpServer=null;
    if(accounts&&result?.ok===false){
-    const status={"document-limit":422,capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
+    const status={"parser-missing":424,"document-limit":422,capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
     if(status)return reply(status,{error:result.error});
    }
    if(result?.ok===true&&result.data&&typeof result.data==="object"){

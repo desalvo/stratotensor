@@ -55,10 +55,25 @@ Browser preferences and draft metadata are stored locally without encryption; cl
 ## 10. Reading the dashboard screenshots
 The illustrated edition shows the running static Studio at 1440 × 1000 and 540 × 1100 pixels. The narrow view uses the menu button to reveal navigation. Offline indicators and zero draft counts are the actual empty-session state; they are not benchmark results.
 
-## Personal files and sharing
+## 11. Personal files and sharing
 
 Library starts with a 5 GB allowance. Choose Upload files for private storage. Use in chat opens a text preview. Review the content, trim it and choose Attach. Only the next turn receives that selection. The current model accepts text only. Knowledge becomes available when an administrator enables RAG or MCP.
 
 Artifacts lists conversations and temporary reply files. Save to Library keeps an independent copy after automatic cleanup. Temporary downloads expire after 7 days of inactivity by default or when server usage reaches the 20 GB limit. Removing a temporary file leaves the chat text available.
 
 Share creates a link to one file or to all existing turns of a conversation. Later turns remain private. Choose authenticated or public access and set the lifetime. Anyone who can reach the service and has a public link can open it. Revoke invalidates the link. Inspect answers for sensitive material before sharing.
+
+## 12. Working with a table
+
+Ask the model for a table with Site and Storage columns. Request a vertical bar at each end of every row and between columns. The reply should look like this.
+
+```text
+| Site   | Storage |
+| ------ | ------- |
+| Rome   | 5 GB    |
+| Turin  | 8 GB    |
+```
+
+Choose Export reply under the answer, enter Site quotas as the title and select XLSX or ODS. Choose Create document and Save to Library. Open Library, select Use in chat beside the file and review the cells. B3 should show 8 GB. Choose Attach and ask which site has more space.
+
+To keep the question and the next answer too, open Artifacts and choose Export chat beside the conversation. Select PDF and download it. If the server lacks Poppler, PDF creation and download still work. Choose DOCX or ODT to reuse the text immediately in chat.

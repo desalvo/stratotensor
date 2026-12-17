@@ -83,4 +83,5 @@ assert report["documents"]==report["originals"]==2 and report["users"]==1 and re
 # Test the actual extracted package binaries and control service.
 smoke="$PWD/tests/native_server_smoke.py"
 (cd "$installed" && python3 -B "$smoke" "$stage/usr/bin/strato-native-server" "$stage/usr/bin/strato-decode" "$stage/usr/libexec/stratotensor")
+python3 -B tests/package_documents.py "$stage/usr"
 (cd packages && sha256sum *."$(echo "$generator" | tr '[:upper:]' '[:lower:]')" > SHA256SUMS)

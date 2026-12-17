@@ -55,10 +55,25 @@ Preferenze e metadati delle bozze sono salvati localmente nel browser senza cifr
 ## 10. Leggere le schermate della dashboard
 L’edizione illustrata mostra Studio statico in esecuzione a 1440 × 1000 e 540 × 1100 pixel. Nella vista stretta il pulsante del menu mostra la navigazione. Gli indicatori offline e i contatori delle bozze a zero rappresentano lo stato reale della sessione vuota, non misure di benchmark.
 
-## File personali e condivisione
+## 11. File personali e condivisione
 
 Library offre 5 GB per utente come quota iniziale. Upload files carica i file privati. Con Use in chat esaminare il testo estratto, selezionare la parte utile e premere Attach. La selezione verrà inviata al modello al prossimo turno. Il modello attuale usa solo testo. Knowledge è disponibile quando un amministratore attiva RAG o MCP.
 
 In Artifacts si trovano le chat e i file temporanei delle risposte. Save to Library conserva una copia personale anche dopo la pulizia automatica. Per impostazione iniziale i download temporanei scadono dopo 7 giorni di inattività o al raggiungimento del limite globale di 20 GB. L’eliminazione del file conserva il testo della chat.
 
 Share crea un link a un file o a tutti i turni già presenti nella chat. I turni successivi restano privati. Scegliere accesso con autenticazione o pubblico e impostare la durata. Chiunque raggiunga il servizio e conosca il link pubblico può aprirlo. Revoke invalida il link. Controllare le risposte prima di condividerle perché possono includere dati riservati.
+
+## 12. Esempio pratico con una tabella
+
+Chiedere al modello di preparare una tabella con le colonne Sede e Spazio. Per ottenere celle separate, chiedere barre verticali all’inizio e alla fine di ogni riga e tra le colonne. Un esempio di risposta è il seguente.
+
+```text
+| Sede   | Spazio |
+| ------ | ------ |
+| Roma   | 5 GB   |
+| Torino | 8 GB   |
+```
+
+Sotto la risposta scegliere Export reply, indicare il titolo Quote per sede e scegliere XLSX oppure ODS. Premere Create document e Save to Library. Aprire Library, selezionare Use in chat accanto al file, controllare le celle e premere Attach. La cella B3 deve riportare 8 GB. Chiedere quindi quale sede abbia più spazio.
+
+Per conservare anche la domanda e la seconda risposta, aprire Artifacts e scegliere Export chat accanto alla conversazione. Selezionare PDF e scaricare il file. Se il server non dispone di Poppler, la creazione e il download del PDF funzionano comunque. Per riutilizzare subito il testo nella chat scegliere DOCX o ODT.

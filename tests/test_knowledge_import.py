@@ -163,6 +163,21 @@ class ImportTests(unittest.TestCase):
         self.assertIn(b"Galactic source", extract_pdf(pdf(), shutil.which("pdftotext")))
         with self.assertRaises(ValueError): extract_pdf(b"%PDF-invalid", shutil.which("pdftotext"))
 
+    @unittest.skipUnless(shutil.which("pdftotext"), "Poppler unavailable")
+    def test_pdf_inside_restricted_library_worker(self):
+        # Apply the same restrictions as knowledge_rpc without changing the test runner.
+        script = """
+import resource, sys
+sys.path.insert(0,sys.argv[1])
+from knowledge_import import extract_pdf
+resource.setrlimit(resource.RLIMIT_AS,(384*1024**2,)*2)
+resource.setrlimit(resource.RLIMIT_CPU,(8,8))
+sys.stdout.buffer.write(extract_pdf(sys.stdin.buffer.read(),sys.argv[2]))
+"""
+        result=subprocess.run([sys.executable,"-B","-c",script,str(Path(__file__).resolve().parents[1]/"tools"),
+                               shutil.which("pdftotext")],input=pdf(),capture_output=True,check=True)
+        self.assertIn(b"Galactic source",result.stdout)
+
     def test_provenance_persistence_and_idempotence(self):
         path = self.directory / "document.docx"
         path.write_bytes(docx("Galactic source"))

@@ -7,6 +7,7 @@ import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync,execFile} from "node:child_process";
+import {existsSync} from "node:fs";
 import {mkdtemp,rm} from "node:fs/promises";
 import {createControlServer} from "./server.mjs";
 import {subjectOf,validateProviders} from "./identity-providers.mjs";
@@ -168,6 +169,16 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const raw=Buffer.from((await request("sandbox/download",{id:doc.id},guest)).data,"base64");
  assert.equal(raw.subarray(0,5).toString(),"%PDF-");
  assert.equal(createHash("sha256").update(raw).digest("hex"),doc.sha);
+ const pdf=await request("library/save",{id:doc.id},guest);
+ if(existsSync("/usr/bin/pdftotext")){
+  const result=await request("library/context",{id:pdf.id},guest);
+  assert.match(result.text,/A new reply/);
+  assert.ok(!result.text.includes("private question"));
+ }else await request("library/context",{id:pdf.id},guest,424);
+ const broken=await request("library/begin",{name:"broken.docx",size:3},guest);
+ await request("library/append",{id:broken.id,offset:0,data:"QUJD"},guest);
+ await request("library/finish",{id:broken.id},guest);
+ await request("library/context",{id:broken.id},guest,400);
  await request("sandbox/export",{...selected,title:""},guest,422);
  const mcp=(msg,sid,key=token)=>http(new URL("/mcp",base),{method:"POST",headers:{
   Authorization:"Bearer "+key,"Content-Type":"application/json",Accept:"application/json, text/event-stream",

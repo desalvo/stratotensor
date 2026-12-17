@@ -134,8 +134,8 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
         if tag=='h':
             # The administrator experiment is a self-contained lab procedure.
             if ((kind=='admin-guide' and value.startswith(('11. ', '13. ', '18. '))) or
-                (kind=='user-guide' and value.startswith('6. '))):
-                if kind=='user-guide':login_images()
+                (kind=='user-guide' and value.startswith(('6. ', '11. ')))):
+                if kind=='user-guide' and value.startswith('6. '):login_images()
                 story.append(PageBreak())
             story.append(Paragraph(esc(value),heading))
         elif tag=='p':story.append(Paragraph(inline(value,True),body))
