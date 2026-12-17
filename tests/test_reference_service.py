@@ -80,6 +80,53 @@ class ServiceTests(unittest.TestCase):
             finally:
                 server.shutdown();thread.join()
 
+    def test_stream_cancel_and_reuse(self):
+        entered=threading.Event()
+        class StreamingFake(Fake):
+            def stream(self, operation, prompt, n, emit, cancelled):
+                emit({"type":"token","token_id":5,"generated_tokens":1,"text":"Caffè"})
+                entered.set()
+                if not cancelled.wait(4):
+                    raise AssertionError("missing cancellation")
+                return {"finish_reason":"cancelled","prompt_tokens":2,"native_generated_tokens":1,"seconds":.5}
+        with create_server(StreamingFake(),TOKEN,0) as server:
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            def call(path,body,auth=True,origin=None):
+                connection=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+                headers={"Content-Type":"application/json"}
+                if auth: headers["Authorization"]="Bearer "+TOKEN
+                if origin: headers["Origin"]=origin
+                connection.request("POST",path,json.dumps(body),headers)
+                return connection,connection.getresponse()
+            def status(path,body,**opts):
+                conn,res=call(path,body,**opts)
+                try:
+                    res.read()
+                    return res.status
+                finally: conn.close()
+            rid="1"*32
+            try:
+                self.assertEqual(status("/v1/stream",{"prompt":"x","max_new_tokens":2,"request_id":"bad"}),400)
+                conn,res=call("/v1/stream",{"prompt":"hi","max_new_tokens":3,"request_id":rid})
+                try:
+                    self.assertEqual(res.status,200)
+                    self.assertEqual(json.loads(res.readline()),{"type":"start","request_id":rid})
+                    self.assertTrue(entered.wait(2))
+                    self.assertEqual(json.loads(res.readline())["text"],"Caffè")
+                    self.assertEqual(status("/v1/generate",{"prompt":"test","max_new_tokens":2}),429)
+                    self.assertEqual(status("/v1/cancel",{"request_id":rid},auth=False),401)
+                    self.assertEqual(status("/v1/cancel",{"request_id":rid},origin="https://bad.example"),403)
+                    self.assertEqual(status("/v1/cancel",{"request_id":"2"*32}),409)
+                    self.assertEqual(status("/v1/cancel",{"request_id":rid}),202)
+                    end=json.loads(res.readline())
+                    self.assertEqual(end["finish_reason"],"cancelled")
+                    self.assertEqual(end["generated_tokens"],1)
+                    self.assertEqual(res.read(),b"")
+                finally: conn.close()
+                self.assertEqual(status("/v1/cancel",{"request_id":rid}),409)
+                self.assertEqual(status("/v1/generate",{"prompt":"test","max_new_tokens":2}),200)
+            finally: server.shutdown();thread.join()
+
     def test_worker_timeout(self):
         code=("import sys,time; print('{\"protocol\":\"STRWORK1\",\"ready\":true,\"context\":16,"
               "\"vocab\":8,\"kv_payload_bytes\":0,\"weight_payload_bytes\":0}',flush=True);"

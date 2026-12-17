@@ -4,7 +4,7 @@
 import argparse
 import hashlib
 import hmac
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
 import os
@@ -13,6 +13,7 @@ import queue
 import re
 import stat
 import signal
+import select
 import subprocess
 import tempfile
 import threading
@@ -23,6 +24,8 @@ from chat_messages import MAX_JSON, pack_messages, unique_object
 MAX_MODEL_BYTES = 1024 * 1024 * 1024
 MAX_REPLY = 256 * 1024
 MAX_NEW = 256
+MAX_STREAM = 8 * 1024 * 1024
+REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 
 
 class BadRequest(ValueError):
@@ -147,6 +150,45 @@ class Worker:
             self.close()
             raise Unavailable("worker unavailable") from error
 
+    def validate_result(self, obj, n):
+        if (obj.get("resident") is not True or obj.get("load_seconds") != 0
+                or not valid_ids(obj.get("tokens"), n, self.ready_info["vocab"])
+                or any(obj.get(k) != self.ready_info[k] for k in ("weight_payload_bytes", "kv_payload_bytes"))
+                or type(obj.get("prefill_and_generate_seconds")) not in (int, float)
+                or not math.isfinite(obj["prefill_and_generate_seconds"])
+                or obj["prefill_and_generate_seconds"] < 0):
+            raise Unavailable("invalid worker output")
+        return obj
+
+    def stream(self, ids, n, on_token, eos=None):
+        """Credit-based stream; cancel is acknowledged by the final native frame."""
+        if not self.alive or self.ready_info.get("streaming") is not True:
+            raise Unavailable("streaming worker unavailable")
+        deadline = time.monotonic() + self.timeout
+        def read(frame):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Unavailable("stream deadline")
+            return self.read(remaining, frame)
+        try:
+            frame = ("stream " + " ".join(map(str, [n, *ids])) + "\n").encode("ascii")
+            tokens = []
+            while True:
+                obj = read(frame)
+                if set(obj) != {"token"} or not valid_ids([obj["token"]], 1, self.ready_info["vocab"]):
+                    raise Unavailable("invalid token event")
+                tokens.append(obj["token"])
+                cancelled = not on_token(tokens.copy())
+                frame = b"cancel\n" if cancelled else b"next\n"
+                if cancelled or len(tokens) == n or tokens[-1] == eos:
+                    result = self.validate_result(read(frame), n)
+                    if result.get("cancelled") is not cancelled or result["tokens"] != tokens:
+                        raise Unavailable("inconsistent terminal event")
+                    return result
+        except BaseException:
+            self.close()
+            raise
+
     def generate(self, ids, n):
         if not self.alive:
             raise Unavailable("worker unavailable")
@@ -155,14 +197,9 @@ class Worker:
             obj = self.read(self.timeout, frame)
             if "error" in obj:
                 raise Unavailable("native generation failed")
-            if (obj.get("resident") is not True or obj.get("load_seconds") != 0
-                    or not valid_ids(obj.get("tokens"), n, self.ready_info["vocab"])
-                    or any(obj.get(k) != self.ready_info[k] for k in ("weight_payload_bytes", "kv_payload_bytes"))
-                    or type(obj.get("prefill_and_generate_seconds")) not in (int, float)
-                    or not math.isfinite(obj["prefill_and_generate_seconds"])
-                    or obj["prefill_and_generate_seconds"] < 0):
-                raise Unavailable("invalid worker output")
-            return obj
+            if obj.get("cancelled", False) is not False:
+                raise Unavailable("unexpected cancellation")
+            return self.validate_result(obj, n)
         except (OSError, Unavailable):
             self.close()
             raise Unavailable("worker unavailable") from None
@@ -216,7 +253,7 @@ class ResidentModel:
     def alive(self):
         return self.worker is not None and self.worker.alive
 
-    def generate(self, operation, prompt, n):
+    def prepare(self, operation, prompt, n):
         if not self.alive:
             raise Unavailable("worker unavailable")
         if not 1 <= n <= MAX_NEW or n >= self.context:
@@ -227,6 +264,10 @@ class ResidentModel:
             raise BadRequest("tokenizer refused prompt") from error
         if not valid_ids(ids, self.context - n, self.worker.ready_info["vocab"]):
             raise BadRequest("prompt exceeds context or vocabulary")
+        return ids
+
+    def generate(self, operation, prompt, n):
+        ids = self.prepare(operation, prompt, n)
         response = self.worker.generate(ids, n)
         tokens = response["tokens"]
         try:
@@ -238,6 +279,25 @@ class ResidentModel:
                     text=text.decode("utf-8", errors="replace"),
                     finish_reason="eos" if tokens[-1] == self.eos else "length",
                     classification="unqualified-resident-reference")
+
+    def stream(self, operation, prompt, n, emit, cancelled):
+        ids = self.prepare(operation, prompt, n)
+        def on_token(tokens):
+            if cancelled.is_set():
+                return False
+            text = self.tokenize("decode", " ".join(map(str, tokens)).encode("ascii"))
+            if len(text) > MAX_REPLY // 2:
+                raise Unavailable("decoded text exceeds stream limit")
+            emit({"type": "token", "token_id": tokens[-1], "generated_tokens": len(tokens),
+                  "text": text.decode("utf-8", errors="replace")})
+            return not cancelled.is_set()
+        response = self.worker.stream(ids, n, on_token, self.eos)
+        # A cancelled token might not have been emitted if cancellation preceded
+        # its callback; report emitted counts separately at the HTTP layer.
+        return {"finish_reason": "cancelled" if response["cancelled"] else
+                ("eos" if response["tokens"][-1] == self.eos else "length"),
+                "prompt_tokens": len(ids), "native_generated_tokens": len(response["tokens"]),
+                "seconds": response["prefill_and_generate_seconds"]}
 
     def close(self):
         if self.worker is not None:
@@ -257,6 +317,10 @@ def create_server(engine, token, port):
         raise ValueError("require a 32-byte token encoded as lowercase hex")
     if type(port) is not int or not 0 <= port <= 65535:
         raise ValueError("invalid port")
+
+    state_lock = threading.Lock()
+    generation_lock = threading.Lock()
+    active = {}
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
@@ -301,39 +365,134 @@ def create_server(engine, token, port):
             if self.path != "/health":
                 self.reply(404, {"error": "not found"})
                 return
-            self.reply(200 if engine.alive else 503, {"ready": engine.alive, "mode": "resident-reference"})
+            with state_lock:
+                busy = bool(active) or generation_lock.locked()
+            self.reply(429 if busy else (200 if engine.alive else 503),
+                       {"ready": engine.alive and not busy, "mode": "resident-reference"})
 
-        def do_POST(self):
-            if not self.authorized():
-                return
-            if self.path != "/v1/generate":
-                self.reply(404, {"error": "not found"})
-                return
+        def read_body(self):
             lengths = self.headers.get_all("Content-Length") or []
             if ("Transfer-Encoding" in self.headers or "Expect" in self.headers
                     or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,6}", lengths[0])
                     or not 1 <= int(lengths[0]) <= MAX_JSON
                     or len(self.headers.get_all("Content-Type") or []) != 1
                     or self.headers.get_content_type() != "application/json"):
-                self.reply(400, {"error": "invalid request framing"})
+                raise BadRequest("invalid framing")
+            remaining = int(lengths[0])
+            chunks = []
+            deadline = time.monotonic() + 10
+            while remaining:
+                duration = deadline - time.monotonic()
+                if duration <= 0:
+                    raise TimeoutError
+                self.connection.settimeout(duration)
+                chunk = self.rfile.read1(min(remaining, 8192))
+                if not chunk:
+                    raise BadRequest("truncated request")
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            self.connection.settimeout(10)
+            return b"".join(chunks)
+
+        def request_id(self, raw):
+            try:
+                data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+                if not isinstance(data, dict):
+                    raise ValueError
+                rid = data.pop("request_id", None)
+                if not isinstance(rid, str) or not REQUEST_ID.fullmatch(rid):
+                    raise ValueError
+                return rid, data
+            except (ValueError, RecursionError, TypeError) as error:
+                raise BadRequest("invalid request ID") from error
+
+        def stream_response(self, rid, args, cancelled):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            size = count = 0
+            disconnected = False
+            def emit(event):
+                nonlocal size, count, disconnected
+                if disconnected:
+                    return
+                try:
+                    # Any additional incoming bytes or closed peer are invalid:
+                    # this HTTP/1.0 connection has exactly one request.
+                    if select.select([self.connection], [], [], 0)[0]:
+                        raise OSError("stream peer closed or extra input")
+                    data = json.dumps(event, ensure_ascii=False, allow_nan=False).encode("utf-8") + b"\n"
+                    size += len(data)
+                    if len(data) > MAX_REPLY or size > MAX_STREAM:
+                        raise Unavailable("stream limit")
+                    self.wfile.write(data)
+                    self.wfile.flush()
+                    if event["type"] == "token":
+                        count = event["generated_tokens"]
+                except OSError:
+                    disconnected = True
+                    cancelled.set()
+            emit({"type": "start", "request_id": rid})
+            # A disconnect before the first token should not start work.
+            if disconnected:
                 return
             try:
-                remaining = int(lengths[0])
-                chunks = []
-                deadline = time.monotonic() + 10
-                while remaining:
-                    duration = deadline - time.monotonic()
-                    if duration <= 0:
-                        raise TimeoutError
-                    self.connection.settimeout(duration)
-                    chunk = self.rfile.read1(min(remaining, 8192))
-                    if not chunk:
-                        raise BadRequest("truncated request")
-                    chunks.append(chunk)
-                    remaining -= len(chunk)
-                self.connection.settimeout(10)
-                args = parse_request(b"".join(chunks))
-                self.reply(200, engine.generate(*args))
+                result = engine.stream(*args, emit, cancelled)
+                emit({"type": "done", **result, "generated_tokens": count})
+            except BadRequest:
+                emit({"type": "error", "error": "invalid or unsupported generation request"})
+            except (Unavailable, OSError, subprocess.SubprocessError, ValueError):
+                try:
+                    emit({"type": "error", "error": "inference unavailable"})
+                except Unavailable:
+                    pass  # closed/truncated stream is explicitly not successful
+
+        def do_POST(self):
+            if not self.authorized():
+                return
+            if self.path not in ("/v1/generate", "/v1/stream", "/v1/cancel"):
+                self.reply(404, {"error": "not found"})
+                return
+            try:
+                raw = self.read_body()
+                if self.path == "/v1/generate":
+                    args = parse_request(raw)
+                else:
+                    rid, data = self.request_id(raw)
+                    if self.path == "/v1/cancel":
+                        if data:
+                            raise BadRequest("unknown cancellation fields")
+                        with state_lock:
+                            event = active.get(rid)
+                            if event is not None:
+                                event.set()
+                        self.reply(202 if event is not None else 409,
+                                   {"accepted": event is not None})
+                        return
+                    args = parse_request(json.dumps(data, ensure_ascii=True).encode("ascii"))
+                if not generation_lock.acquire(blocking=False):
+                    self.reply(429, {"error": "inference busy"})
+                    return
+                try:
+                    if self.path == "/v1/generate":
+                        self.reply(200, engine.generate(*args))
+                    else:
+                        cancelled = threading.Event()
+                        with state_lock:
+                            active[rid] = cancelled
+                        try:
+                            self.stream_response(rid, args, cancelled)
+                        except (OSError, Unavailable):
+                            cancelled.set()
+                        finally:
+                            with state_lock:
+                                active.pop(rid, None)
+                finally:
+                    generation_lock.release()
             except BadRequest:
                 self.reply(400, {"error": "invalid or unsupported generation request"})
             except TimeoutError:
@@ -341,8 +500,29 @@ def create_server(engine, token, port):
             except (Unavailable, OSError, subprocess.SubprocessError):
                 self.reply(503, {"error": "inference unavailable"})
 
-    # HTTPServer is deliberately serial; no unbounded worker threads/queue.
-    return HTTPServer(("127.0.0.1", port), Handler)
+    class BoundedServer(ThreadingHTTPServer):
+        # A separate bounded control lane permits cancellation during generation.
+        # No unbounded handler threads/queue; excess connections are closed.
+        daemon_threads = False
+        slots = threading.BoundedSemaphore(4)
+
+        def process_request(self, request, client_address):
+            if not self.slots.acquire(blocking=False):
+                self.shutdown_request(request)
+                return
+            try:
+                super().process_request(request, client_address)
+            except BaseException:
+                self.slots.release()
+                raise
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                self.slots.release()
+
+    return BoundedServer(("127.0.0.1", port), Handler)
 
 
 def main():

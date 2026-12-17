@@ -26,7 +26,7 @@ test("optional Studio serves only explicitly registered browser assets",async()=
   const index=await fetch(url+"/web/");
   assert.equal(index.status,200);assert.ok((await index.text()).includes("StratoTensor"));
   assert.ok(index.headers.get("content-security-policy").includes("frame-ancestors 'none'"));
-  for(const path of ["/web/app.mjs","/web/inference-session.mjs","/shared/workflows.mjs","/web/assets/mark.svg"]){assert.equal((await fetch(url+path)).status,200);assert.equal((await fetch(url+path,{headers:{Origin:url}})).status,200);assert.equal((await fetch(url+path,{headers:{Origin:"https://bad.example"}})).status,403);}
+  for(const path of ["/web/app.mjs","/web/inference-session.mjs","/shared/workflows.mjs","/shared/inference-stream.mjs","/web/assets/mark.svg"]){assert.equal((await fetch(url+path)).status,200);assert.equal((await fetch(url+path,{headers:{Origin:url}})).status,200);assert.equal((await fetch(url+path,{headers:{Origin:"https://bad.example"}})).status,403);}
   for(const path of ["/control/cli.mjs","/cluster/snapshot.mjs","/web/%2e%2e/control/cli.mjs","/web/README.md"])assert.equal((await fetch(url+path)).status,404);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });

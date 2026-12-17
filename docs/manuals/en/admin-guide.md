@@ -109,7 +109,7 @@ export STRATO_REFERENCE_TOKEN="$(python3 -c   'import secrets; print(secrets.tok
 python3 tools/reference_service.py model.gguf   --sha256 "$MODEL_SHA256"   --rust-bin rust/strato-model/target/release   --decoder build/strato-decode --context 128 --port 8766
 ```
 
-GET /health checks the worker; POST /v1/generate accepts JSON with prompt or messages and max_new_tokens, with Bearer authorization. Do not log the token. Read the [complete procedure and limits](../../reference-service.md). The direct reference is serial, without streaming or browser access. Hosted run 49926973259 confirmed raw/ChatML/raw parity and zero per-request weight load on one model, not general speed. The separate Studio bridge is experimental.
+GET /health checks the worker; POST /v1/generate accepts JSON with prompt or messages and max_new_tokens, with Bearer authorization. Do not log the token. Read the [complete procedure and limits](../../reference-service.md). The direct reference serializes generation (no browser access). POST /v1/stream adds a unique request_id; POST /v1/cancel acknowledges stop. Wait for a cancelled terminal record. Stop occurs at a token boundary; prefill is not preempted. Hosted run 49926973259 confirmed raw/ChatML/raw parity and zero per-request weight load on one model, not general speed. The separate Studio bridge is experimental.
 
 Generate a different STRATO_STUDIO_TOKEN in the trusted shell, retain the original server credential, then run:
 
@@ -118,4 +118,4 @@ STRATO_STUDIO=1 STRATO_INFERENCE=1 STRATO_REFERENCE_PORT=8766 \
   node apps/control/server.mjs
 ```
 
-In the local browser enter only the Studio credential. Never expose the ports. The bridge rejects foreign origins and concurrent requests; native cancellation, TLS and multiuser authorization are not implemented. Restart both services after an uncertain generation transport failure. See the complete procedure.
+In the local browser enter only the Studio credential. Never expose the ports. The bridge rejects foreign origins and concurrent generations. Streaming and cooperative stop are experimental; TLS and multiuser authorization are not implemented. Restart both services after an uncertain generation transport failure. See the complete procedure.

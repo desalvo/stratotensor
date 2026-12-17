@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 const encoder=new TextEncoder();
 const marker=/<\|im_(?:start|end)\|>/;
 const validText=s=>typeof s==="string"&&s.trim().length>0&&!marker.test(s);
@@ -12,7 +13,7 @@ export function conversationRequest(history,prompt,n,system="You are a helpful a
 }
 export function localCredential(value){return typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);}
 export async function inferenceCall(path,credential,body){
- if(!localCredential(credential)||!["health","generate"].includes(path))throw Error("Enter the operator-provided 64-digit Studio credential.");
+ if(!localCredential(credential)||!["health","generate","cancel"].includes(path))throw Error("Enter the operator-provided 64-digit Studio credential.");
  const options={method:body?"POST":"GET",headers:{Authorization:"Bearer "+credential},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(255000)};
  if(body){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body);}
  const response=await fetch("/api/v1/inference/"+path,options);
@@ -24,4 +25,15 @@ export async function inferenceCall(path,credential,body){
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>262144)throw Error("Response too large");chunks.push(value);}}finally{await reader.cancel();}
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+}
+
+export async function inferenceStream(credential,body,requestId,onEvent){
+ if(!localCredential(credential)||!validRequestId(requestId))throw Error("Invalid stream credentials or request ID.");
+ const response=await fetch("/api/v1/inference/stream",{method:"POST",
+  headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
+  body:JSON.stringify({...body,request_id:requestId}),credentials:"omit",cache:"no-store",
+  redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(255000)});
+ if(!response.ok||!/^application\/x-ndjson(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error(response.status===429?"Inference is busy.":"Stream unavailable. Check the local services.");
+ try{return await readInferenceStream(response.body,{requestId,maxTokens:body.max_new_tokens,onEvent});}
+ catch{throw Error("Incomplete inference stream. Check the local services before retrying.");}
 }

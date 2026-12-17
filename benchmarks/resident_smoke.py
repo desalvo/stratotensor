@@ -101,6 +101,42 @@ def main():
                         and proxy_chat[0]==200 and proxy_chat[1].get("text")==chat[1]["text"]
                         and proxy_chat[1].get("generated_tokens")==len(chat[1]["tokens"])
                         and proxy_chat[1].get("prompt_tokens")==chat[1]["prompt_tokens"])
+                    # Full stream through the bridge, then acknowledged stop and
+                    # repeat on the same resident worker. Compare IDs and text.
+                    def proxy_stream(cancel=False):
+                        rid=secrets.token_hex(16)
+                        conn=http.client.HTTPConnection("127.0.0.1",control_port,timeout=255)
+                        headers={"Origin":f"http://127.0.0.1:{control_port}","Content-Type":"application/json",
+                                 "Authorization":"Bearer "+client_secret}
+                        conn.request("POST","/api/v1/inference/stream",
+                                     json.dumps(dict(prompt,request_id=rid)).encode(),headers)
+                        try:
+                            response=conn.getresponse()
+                            assert response.status==200,response.status
+                            assert response.getheader("Content-Type")=="application/x-ndjson"
+                            events=[];cancel_status=None
+                            for row in response:
+                                event=json.loads(row);events.append(event)
+                                if cancel and event["type"]=="token" and cancel_status is None:
+                                    cancel_status=proxy_call("POST","cancel",{"request_id":rid})[0]
+                            assert events[0]["type"]=="start" and events[-1]["type"]=="done"
+                            return {"tokens":[x["token_id"] for x in events if x["type"]=="token"],
+                                    "text":next((x["text"] for x in reversed(events) if x["type"]=="token"),""),
+                                    "terminal":events[-1],"cancel_status":cancel_status}
+                        finally: conn.close()
+                    streamed=proxy_stream()
+                    stopped=proxy_stream(cancel=True)
+                    after=proxy_call("POST","generate",prompt)
+                    report["streaming"]={"full":streamed,"cancelled":stopped,"after_cancel":after[1]}
+                    report["streaming"]["equal"]=(streamed["tokens"]==first[1]["tokens"]
+                        and streamed["text"]==first[1]["text"]
+                        and stopped["cancel_status"]==202 and stopped["terminal"]["finish_reason"]=="cancelled"
+                        and 1<=len(stopped["tokens"])<len(first[1]["tokens"])
+                        and stopped["tokens"]==first[1]["tokens"][:len(stopped["tokens"])]
+                        and after[0]==200 and after[1]["text"]==first[1]["text"]
+                        and after[1]["generated_tokens"]==len(first[1]["tokens"]))
+                    if not report["streaming"]["equal"]:
+                        raise SystemExit("stream/cancel parity failed")
                     print(json.dumps(report,indent=2))
                     if not report["control_proxy"]["equal"]:
                         raise SystemExit("control proxy parity failed")

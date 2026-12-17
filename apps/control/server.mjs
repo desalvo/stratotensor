@@ -12,7 +12,7 @@ const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const staticFiles=new Map([
  ["/web/","web/index.html"],["/web/index.html","web/index.html"],
  ...["style.css","app.mjs","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
- ...["workflows.mjs","artifact-export.mjs"].map(x=>["/shared/"+x,"shared/"+x])
+ ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
 export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices",inference=null}={}){
@@ -41,7 +41,7 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
   const reply=(status,data)=>{if(res.destroyed||res.writableEnded)return;res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
   const hosts=req.headersDistinct.host||[],origins=req.headersDistinct.origin||[];
   if(hosts.length!==1||!["127.0.0.1:"+port,"localhost:"+port].includes(hosts[0]))return reply(403,{error:"loopback only"});
-  const inferenceRoute=["/api/v1/inference/health","/api/v1/inference/generate"].includes(req.url);
+  const inferenceRoute=["/api/v1/inference/health","/api/v1/inference/generate","/api/v1/inference/stream","/api/v1/inference/cancel"].includes(req.url);
   // Module-script fetches use CORS mode and may include the exact same
   // Origin even on loopback. Permit that for explicitly allowlisted assets,
   // never for foreign origins or arbitrary file paths.
@@ -49,7 +49,7 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
   if(origins.length&&(origins.length!==1||!(inferenceRoute||staticRoute)||origins[0]!=="http://"+hosts[0]))return reply(403,{error:"loopback only"});
   if(inferenceRoute){
    if(!proxy)return reply(404,{error:"Inference bridge disabled"});
-   return await proxy.handle(req,reply);
+   return await proxy.handle(req,res,reply);
   }
   if(req.method!=="GET")return reply(405,{error:"read-only"});
   if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),clusterConnected:false,studioEnabled:studio,readOnly:!proxy});

@@ -150,6 +150,17 @@ def main():
             assert first["tokens"] == repeat["tokens"] == [65,65,65]
             assert other["tokens"] == [1,1,1]
             assert chat["prompt_token_ids"] == expected
+            import threading
+            events=[]
+            streamed=engine.stream("encode",b"A",3,events.append,threading.Event())
+            assert [x["token_id"] for x in events]==first["tokens"]
+            assert events[-1]["text"]==first["text"] and streamed["finish_reason"]==first["finish_reason"]
+            stop=threading.Event()
+            def cancel_after_first(event):
+                stop.set()
+            result=engine.stream("encode",b"\x01",3,cancel_after_first,stop)
+            assert result["finish_reason"]=="cancelled" and result["native_generated_tokens"]==1
+            assert engine.generate("encode",b"A",3)["tokens"]==first["tokens"]
             assert all(x["resident"] and x["load_seconds"] == 0 for x in (first,other,chat,repeat))
         assert not engine.alive
         print("GGUF to native decoder bridge: synthetic FP32, Q4_0, ChatML and resident reference passed")

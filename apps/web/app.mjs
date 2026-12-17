@@ -2,7 +2,7 @@
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
-import {conversationRequest,localCredential,inferenceCall} from "./inference-session.mjs";
+import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
@@ -12,19 +12,20 @@ let state=defaults();
 try {const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.catalog)&&Array.isArray(saved.jobs)&&saved.settings) state=saved;}catch{}
 if(!Array.isArray(state.mcp))state.mcp=[];
 let chatFiles=[],ragSources=[];
-let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0;
+let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0,nativeRequestId="",nativeStarted=false,nativeStopping=false;
 function nativeControls(){
  const connected=Boolean(nativeToken);
  for(const id of ["native-credential","native-connect"])$(id).disabled=connected||nativeBusy;
  for(const id of ["native-prompt","native-send"])$(id).disabled=!connected||nativeBusy||nativeBlocked;
  $("native-budget").disabled=nativeBusy;
  $("native-reset").disabled=!connected||nativeBusy;
- $("native-disconnect").disabled=!connected&&!nativeBusy;
+ $("native-disconnect").disabled=nativeBusy||!connected;
+ $("native-stop").disabled=!nativeStarted||nativeStopping||!nativeBusy;
  $("dash-inference").textContent=connected?"Local CPU conversation connected (experimental).":"Local text connection not authorized.";
 }
 function nativeReset(){nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
-function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared. A submitted generation may finish on the local server.";}
-function nativeTurn(role,text){const row=el("div",undefined,"native-turn");row.append(el("strong",role),el("p",text));$("native-history").append(row);$("native-history").scrollTop=$("native-history").scrollHeight;}
+function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared.";}
+function nativeTurn(role,text){const row=el("div",undefined,"native-turn");row.append(el("strong",role),el("p",text));$("native-history").append(row);$("native-history").scrollTop=$("native-history").scrollHeight;return row;}
 $("native-connect").addEventListener("click",async()=>{
  if(nativeBusy||nativeToken)return;
  const token=$("native-credential").value;$("native-credential").value="";
@@ -40,22 +41,50 @@ $("native-connect").addEventListener("click",async()=>{
 });
 $("native-disconnect").addEventListener("click",nativeDisconnect);
 $("native-reset").addEventListener("click",()=>{if(!nativeBusy){nativeReset();$("native-status").textContent="New conversation."; }});
+$("native-stop").addEventListener("click",async()=>{
+ if(!nativeStarted||nativeStopping||!nativeBusy)return;
+ const id=nativeRequestId;nativeStopping=true;nativeControls();
+ $("native-status").textContent="Stop requested; waiting for the native token boundary…";
+ try{
+  const result=await inferenceCall("cancel",nativeToken,{request_id:id});
+  if(nativeRequestId===id&&nativeBusy&&result?.accepted!==true)throw Error("Stop was not acknowledged.");
+ }catch{
+  if(nativeRequestId===id&&nativeBusy){nativeStopping=false;nativeControls();$("native-status").textContent="Stop not acknowledged; waiting for generation to finish or retry Stop.";}
+ }
+});
 $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked)return;
  const prompt=$("native-prompt").value;
  let body;try{body=conversationRequest(nativeHistory,prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
- const epoch=nativeEpoch;nativeBusy=true;nativeControls();$("native-status").textContent="Generating on the local CPU…";
+ const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
+ nativeRequestId=crypto.randomUUID().replaceAll("-","");nativeControls();
+ $("native-status").textContent="Starting local generation…";
+ const userRow=nativeTurn("You",prompt),answerRow=nativeTurn("Assistant","Waiting for first token…");
+ let text="",committed=false;
  try{
-  const result=await inferenceCall("generate",nativeToken,body);
+  const terminal=await inferenceStream(nativeToken,body,nativeRequestId,event=>{
+   if(epoch!==nativeEpoch)return;
+   if(event.type==="start"){nativeStarted=true;nativeControls();$("native-status").textContent="Prefilling on the local CPU…";return;}
+   text=event.text;answerRow.lastChild.textContent=text||"(Awaiting text)";
+   $("native-history").scrollTop=$("native-history").scrollHeight;
+   if(!nativeStopping)$("native-status").textContent=event.generated_tokens+" tokens generated…";
+  });
   if(epoch!==nativeEpoch)return;
-  if(result?.prompt_format!=="smollm-chatml"||typeof result.text!=="string"||!Number.isInteger(result.generated_tokens)||result.generated_tokens<1||result.generated_tokens>body.max_new_tokens||!Number.isFinite(result.seconds)||result.seconds<0||!["eos","length"].includes(result.finish_reason))throw Error("Invalid inference response.");
-  nativeTurn("You",prompt);nativeTurn("Assistant",result.text||"(No text returned)");
-  nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:result.text});
+  if(terminal.type==="error")throw Error(terminal.error==="invalid or unsupported generation request"?"Unsupported request or model context exceeded.":"Local inference unavailable.");
+  if(terminal.finish_reason==="cancelled"){
+   $("native-status").textContent="Generation stopped; incomplete reply discarded. You can resend or edit your message.";
+   return;
+  }
+  answerRow.lastChild.textContent=text||"(No text returned)";
+  nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:text});committed=true;
   $("native-prompt").value="";
-  nativeBlocked=!result.text.trim()||/<\|im_(?:start|end)\|>/.test(result.text)||nativeHistory.length>30;
-  $("native-status").textContent=result.generated_tokens+" generated tokens · "+result.seconds.toFixed(2)+" s prefill + generation · "+result.finish_reason+(nativeBlocked?". Start a new conversation.":"");
+  nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
+  $("native-status").textContent=terminal.generated_tokens+" generated tokens · "+terminal.seconds.toFixed(2)+" s streamed elapsed · "+terminal.finish_reason+(nativeBlocked?". Start a new conversation.":"");
  }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
- finally{if(epoch===nativeEpoch){nativeBusy=false;nativeControls();}}
+ finally{
+  if(!committed){userRow.remove();answerRow.remove();}
+  if(epoch===nativeEpoch){nativeBusy=false;nativeStarted=false;nativeStopping=false;nativeRequestId="";nativeControls();}
+ }
 });
 
 if(!state.deployment||typeof state.deployment!=="object")state.deployment={mode:"standalone",channel:"stable",plugins:{}};

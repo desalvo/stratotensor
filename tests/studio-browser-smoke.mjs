@@ -6,13 +6,27 @@ import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
 const upstreamToken="a".repeat(64),clientToken="b".repeat(64);
 const turns=[];
+let active=null,stop;
 const upstream=createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
- res.setHeader("Content-Type","application/json");
- if(req.url==="/health")return res.end(JSON.stringify({ready:true,mode:"resident-reference"}));
+ if(req.url==="/health"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({ready:true,mode:"resident-reference"}));}
  let body="";for await(const chunk of req)body+=chunk;
- turns.push(JSON.parse(body));
- res.end(JSON.stringify({resident:true,classification:"unqualified-resident-reference",text:"<strong>synthetic reply</strong>",finish_reason:"length",tokens:[5,9],prompt_tokens:12,prefill_and_generate_seconds:.25,prompt_format:"smollm-chatml"}));
+ const data=JSON.parse(body);
+ if(req.url==="/v1/cancel"){
+  assert.equal(data.request_id,active);res.writeHead(202,{"Content-Type":"application/json"});res.end('{"accepted":true}');stop();return;
+ }
+ assert.equal(req.url,"/v1/stream");
+ turns.push(data);active=data.request_id;
+ res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+ const emit=x=>res.write(JSON.stringify(x)+"\n");
+ emit({type:"start",request_id:active});
+ emit({type:"token",token_id:5,generated_tokens:1,text:"<strong>"});
+ if(turns.length===3){
+  await new Promise(r=>stop=r);active=null;
+  res.end(JSON.stringify({type:"done",finish_reason:"cancelled",generated_tokens:1,native_generated_tokens:1,prompt_tokens:12,seconds:.25})+"\n");return;
+ }
+ emit({type:"token",token_id:9,generated_tokens:2,text:"<strong>synthetic reply</strong>"});
+ active=null;res.end(JSON.stringify({type:"done",finish_reason:"eos",generated_tokens:2,native_generated_tokens:2,prompt_tokens:12,seconds:.25})+"\n");
 });
 const listen=server=>new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.address().port)));
 const close=server=>new Promise(r=>{server.closeAllConnections();server.close(r);});
@@ -35,15 +49,26 @@ try{
  await page.waitForFunction(()=>!document.getElementById("native-send").disabled);
  await page.locator("#native-prompt").fill("First question");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===2);
+ await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===2&&!document.getElementById("native-send").disabled);
  assert.equal(await page.locator("#native-history strong").count(),2);
  assert.equal(await page.locator("#native-history").textContent(),"YouFirst questionAssistant<strong>synthetic reply</strong>");
  await page.locator("#native-prompt").fill("Second question");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===4);
+ await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===4&&!document.getElementById("native-send").disabled);
  assert.equal(turns.length,2);
  assert.deepEqual(turns[1].messages.map(m=>m.role),["system","user","assistant","user"]);
  assert.equal(turns[1].messages[2].content,"<strong>synthetic reply</strong>");
+ await page.locator("#native-prompt").fill("Cancel this question");
+ await page.locator("#native-send").click();
+ await page.waitForFunction(()=>!document.getElementById("native-stop").disabled&&document.getElementById("native-history").textContent.endsWith("<strong>"));
+ await page.locator("#native-stop").click();
+ await page.waitForFunction(()=>document.getElementById("native-status").textContent.startsWith("Generation stopped"));
+ assert.equal(await page.locator(".native-turn").count(),4);
+ assert.equal(await page.locator("#native-prompt").inputValue(),"Cancel this question");
+ await page.locator("#native-prompt").fill("After stop");
+ await page.locator("#native-send").click();
+ await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===6&&!document.getElementById("native-send").disabled);
+ assert.ok(!JSON.stringify(turns[3]).includes("Cancel this question"));
  assert.equal(await page.locator("#native-credential").inputValue(),"");
  const storage=await page.evaluate(()=>JSON.stringify(localStorage));
  assert.ok(!storage.includes(clientToken)&&!storage.includes("First question"));
@@ -51,5 +76,5 @@ try{
  await page.locator("#native-reset").click();assert.equal(await page.locator(".native-turn").count(),0);
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);
  assert.deepEqual(errors,[]);
- console.log("Studio browser smoke passed: 2 synthetic turns, escaped rendering, session reset and no persisted credential/history.");
+ console.log("Studio browser smoke passed: synthetic streamed turns, cancellation and reuse, escaped rendering, session reset and no persisted credential/history.");
 }finally{if(browser)await browser.close();await close(control);await close(upstream);}

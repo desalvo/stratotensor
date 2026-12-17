@@ -2,6 +2,7 @@
 import {readFile,mkdir,writeFile,rename,unlink,stat} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {randomUUID} from "node:crypto";
+import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 import {verifyBundle,fetchBundle,invokePlugin,channels} from "./plugins.mjs";
 const args=process.argv.slice(2);
 const [cmd,sub,id,channel,source,keyfile]=args;
@@ -17,27 +18,44 @@ async function main(){
     if(!response.ok)throw Error("Control service unavailable");
     console.log(JSON.stringify(await response.json()));return;
   }
-  if(cmd==="server"&&["health","generate"].includes(sub)){
-    if(args.length!==2)throw Error("Usage: strato server health | strato server generate < request.json");
+  if(cmd==="server"&&["health","generate","stream","cancel"].includes(sub)){
+    if(args.length!==2)throw Error("Usage: strato server health | strato server generate|stream|cancel < request.json");
     const port=Number(process.env.STRATO_PORT||8765),token=process.env.STRATO_STUDIO_TOKEN||"";
     delete process.env.STRATO_STUDIO_TOKEN;
     if(!Number.isInteger(port)||port<1024||port>65535||!/^[0-9a-f]{64}$/.test(token))throw Error("Invalid control port or missing Studio credential");
     const headers={Authorization:"Bearer "+token};
     let body;
-    if(sub==="generate"){
+    if(sub!=="health"){
       const chunks=[];let size=0;
       for await(const chunk of process.stdin){size+=chunk.length;if(size>131072)throw Error("Request too large");chunks.push(chunk);}
       if(!size)throw Error("Missing JSON request on stdin");
       body=Buffer.concat(chunks);headers["Content-Type"]="application/json";
     }
+    let streamOptions;
+    if(sub==="stream"){
+      const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));
+      if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Invalid stream input");
+      data.request_id??=randomUUID().replaceAll("-","");
+      if(!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)throw Error("Invalid stream ID or budget");
+      streamOptions={requestId:data.request_id,maxTokens:data.max_new_tokens};
+      body=Buffer.from(JSON.stringify(data));
+    }
     const response=await fetch("http://127.0.0.1:"+port+"/api/v1/inference/"+sub,{headers,method:body?"POST":"GET",body,redirect:"error",signal:AbortSignal.timeout(255000)});
     if(!response.ok)throw Error("Inference request failed: HTTP "+response.status);
+    if(sub==="stream"){
+      if(!/^application\/x-ndjson(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error("Invalid stream content type");
+      const write=event=>new Promise((resolve,reject)=>process.stdout.write(JSON.stringify(event)+"\n",err=>err?reject(err):resolve()));
+      const terminal=await readInferenceStream(response.body,{...streamOptions,onEvent:write});
+      await write(terminal);
+      if(terminal.type==="error")process.exitCode=1;
+      return;
+    }
     const chunks=[];let size=0;
     for await(const chunk of response.body){size+=chunk.length;if(size>262144)throw Error("Response too large");chunks.push(chunk);}
     console.log(JSON.stringify(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks)))));return;
   }
   if(cmd==="info"){console.log(JSON.stringify({version:"0.1.0",mode:"headless-preview",channels,guiRequired:false,modelExecution:false}));return;}
-  if(cmd!=="plugin"||!["check","install","update","run"].includes(sub)||!id||!/^[a-z][a-z0-9-]{0,62}$/.test(id)||!channels.includes(channel)||!source||!keyfile)throw Error("Usage: strato info | server status|health|generate | plugin check|install|update ID CHANNEL BUNDLE_OR_GITHUB_URL PUBLIC_KEY | plugin run ID CHANNEL CAPABILITY PUBLIC_KEY [JSON_INPUT]");
+  if(cmd!=="plugin"||!["check","install","update","run"].includes(sub)||!id||!/^[a-z][a-z0-9-]{0,62}$/.test(id)||!channels.includes(channel)||!source||!keyfile)throw Error("Usage: strato info | server status|health|generate|stream|cancel | plugin check|install|update ID CHANNEL BUNDLE_OR_GITHUB_URL PUBLIC_KEY | plugin run ID CHANNEL CAPABILITY PUBLIC_KEY [JSON_INPUT]");
   const pem=await bounded(keyfile,16384);
   // Private, administrator-owned directory only. Never run as root.
   await mkdir(root,{recursive:true,mode:0o700});

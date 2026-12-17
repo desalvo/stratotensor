@@ -83,3 +83,56 @@ test("headless CLI forwards stdin using the Studio credential",async t=>{
  const status=await new Promise((resolve,reject)=>{child.on("error",reject);child.on("close",resolve);});
  assert.equal(status,0,err);assert.equal(JSON.parse(out).prompt_format,"raw-text");assert.ok(!out.includes(clientToken)&&!out.includes(upstreamToken));
 });
+
+test("stream events, scoped cancellation, reuse and credential separation",async t=>{
+ const id="1".repeat(32);let active=null,release;
+ const {base,call,generate}=await fixture(t,async(req,res)=>{
+  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
+  if(req.url==="/health")return json(res,{ready:true,mode:"resident-reference"});
+  let body="";for await(const chunk of req)body+=chunk;
+  const data=JSON.parse(body);
+  if(req.url==="/v1/cancel"){
+   assert.equal(data.request_id,id);assert.equal(active,id);
+   json(res,{accepted:true},202);release();return;
+  }
+  if(req.url==="/v1/generate")return json(res,reply);
+  assert.equal(req.url,"/v1/stream");
+  active=data.request_id;
+  res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+  res.write(JSON.stringify({type:"start",request_id:id})+"\n");
+  res.write(JSON.stringify({type:"token",token_id:5,generated_tokens:1,text:"Caffè"})+"\n");
+  await new Promise(r=>release=r);
+  active=null;
+  res.end(JSON.stringify({type:"done",finish_reason:"cancelled",generated_tokens:1,native_generated_tokens:1,prompt_tokens:12,seconds:.25})+"\n");
+ });
+ const post=(path,data,headers={})=>call(path,{method:"POST",body:JSON.stringify(data),headers:{"Content-Type":"application/json",Origin:base,...headers}});
+ const cancel=(request_id,headers)=>post("cancel",{request_id},headers);
+ const response=await post("stream",{request_id:id,prompt:"Test",max_new_tokens:2});
+ assert.equal(response.status,200);
+ const reader=response.body.getReader(),decoder=new TextDecoder();let output="";
+ while(!output.includes('"generated_tokens":1')){const {value,done}=await reader.read();assert.equal(done,false);output+=decoder.decode(value,{stream:true});}
+ assert.equal((await generate()).status,429);
+ assert.equal((await cancel(id,{Authorization:"Bearer "+upstreamToken})).status,401);
+ assert.equal((await cancel(id,{Origin:"https://bad.example"})).status,403);
+ assert.equal((await cancel("2".repeat(32))).status,409);
+ assert.equal((await cancel(id)).status,202);
+ while(true){const {value,done}=await reader.read();if(done)break;output+=decoder.decode(value,{stream:true});}
+ output+=decoder.decode();
+ const events=output.trim().split("\n").map(x=>JSON.parse(x));
+ assert.deepEqual(events.map(x=>x.type),["start","token","done"]);
+ assert.equal(events[1].text,"Caffè");assert.equal(events[2].finish_reason,"cancelled");
+ assert.equal((await cancel(id)).status,409);
+ assert.equal((await generate()).status,200);
+});
+
+test("incomplete upstream streaming response fails closed, no retry",async t=>{
+ let requests=0;
+ const {call,generate}=await fixture(t,(_req,res)=>{
+  requests++;res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+  res.end('{"type":"start","request_id":"'+"1".repeat(32)+'"}\n');
+ });
+ const r=await call("stream",{method:"POST",body:JSON.stringify({request_id:"1".repeat(32),prompt:"x",max_new_tokens:2}),headers:{"Content-Type":"application/json"}});
+ assert.equal(r.status,200);
+ await assert.rejects(r.text());
+ assert.equal((await generate()).status,503);assert.equal(requests,1);
+});

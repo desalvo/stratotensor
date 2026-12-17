@@ -14,3 +14,22 @@ test("bounded requests and reserved marker checks",()=>{
  assert.throws(()=>conversationRequest(Array.from({length:32},(_,i)=>({role:i%2?"assistant":"user",content:"x"})),"x",4));
  assert.equal(localCredential("b".repeat(64)),true);assert.equal(localCredential("B".repeat(64)),false);
 });
+
+import {readInferenceStream} from "../shared/inference-stream.mjs";
+const id="a".repeat(32),start={type:"start",request_id:id},token={type:"token",token_id:1,generated_tokens:1,text:"�"},token2={type:"token",token_id:2,generated_tokens:2,text:"è"},done={type:"done",finish_reason:"length",generated_tokens:2,native_generated_tokens:2,prompt_tokens:2,seconds:.1};
+async function* bytes(rows){
+ const b=new TextEncoder().encode(rows.map(x=>JSON.stringify(x)).join("\n")+"\n");
+ for(let i=0;i<b.length;i+=3)yield b.slice(i,i+3);
+}
+test("NDJSON fragmented UTF-8 snapshot correction and terminal validation",async()=>{
+ const events=[];
+ assert.deepEqual(await readInferenceStream(bytes([start,token,token2,done]),{requestId:id,maxTokens:2,onEvent:e=>events.push(e)}),done);
+ assert.deepEqual(events.map(e=>e.text),[undefined,"�","è"]);
+});
+test("reject missing terminal, duplicate events, invalid counts, foreign ID and trailing data",async()=>{
+ for(const rows of [[start,token],[start,token,token,done],[start,token,done],[{...start,request_id:"b".repeat(32)},token,token2,done],[start,token,token2,done,done],[start,{...token,token_id:-1},token2,done]]){
+  await assert.rejects(readInferenceStream(bytes(rows),{requestId:id,maxTokens:2}));
+ }
+ const cancelled={...done,finish_reason:"cancelled",generated_tokens:0,native_generated_tokens:1};
+ assert.deepEqual(await readInferenceStream(bytes([start,cancelled]),{requestId:id,maxTokens:2}),cancelled);
+});

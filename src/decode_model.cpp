@@ -50,14 +50,14 @@ std::size_t parse(std::string_view s){
     return n;
 }
 void emit_result(bool packed,strato::PackedKernel kernel,double load,double generate,
-                 std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident){
+                 std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident,bool cancelled=false){
     std::cout<<"{\"backend\":\""<<(packed?"cpu-ggml-packed-reference":"cpu-fp32-reference")
              <<"\",\"packed_kernel\":";
     if(packed)std::cout<<'"'<<strato::packed_kernel_name(kernel)<<'"';else std::cout<<"null";
     std::cout<<",\"load_and_generate_seconds\":"<<load+generate
              <<",\"load_seconds\":"<<load<<",\"prefill_and_generate_seconds\":"<<generate
              <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache
-             <<",\"resident\":"<<(resident?"true":"false")<<",\"tokens\":[";
+             <<",\"resident\":"<<(resident?"true":"false")<<",\"cancelled\":"<<(cancelled?"true":"false")<<",\"tokens\":[";
     for(std::size_t i=0;i<result.size();++i){if(i)std::cout<<',';std::cout<<result[i];}
     std::cout<<"]}\n"<<std::flush;
 }
@@ -68,16 +68,31 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,bool pac
              std::size_t eos,const std::vector<std::size_t>& prompt,std::size_t count,
              Clock::time_point begin){
     const auto load=std::chrono::duration<double>(Clock::now()-begin).count();
-    auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident){
+    auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident,bool streaming=false){
         const auto start=Clock::now();
-        auto result=decoder.generate(ids,n,eos);
+        bool cancelled=false;
+        std::function<bool(std::size_t)> on_token;
+        if(streaming)on_token=[&](std::size_t id){
+            std::cout<<"{\"token\":"<<id<<"}\n"<<std::flush;
+            // Each token consumes exactly one credit. Invalid/truncated credits are
+            // fatal, not recoverable request lines. Never compute ahead of the receiver.
+            std::string credit;char ch{};
+            while(std::cin.get(ch)&&ch!='\n'){
+                if(credit.size()>=6)throw std::runtime_error("invalid stream credit");
+                credit.push_back(ch);
+            }
+            if(!std::cin|| (credit!="next"&&credit!="cancel"))throw std::runtime_error("invalid stream credit");
+            cancelled=credit=="cancel";
+            return !cancelled;
+        };
+        auto result=decoder.generate(ids,n,eos,on_token);
         const auto seconds=std::chrono::duration<double>(Clock::now()-start).count();
         decoder.reset(); // No session/prefix cache survives a request.
-        emit_result(packed,kernel,resident?0.0:load,seconds,weights,cache,result,resident);
+        emit_result(packed,kernel,resident?0.0:load,seconds,weights,cache,result,resident,cancelled);
     };
     if(!worker){request(prompt,count,false);return;}
     std::cout<<"{\"protocol\":\"STRWORK1\",\"ready\":true,\"context\":"<<s.context
-             <<",\"vocab\":"<<s.vocab<<",\"load_seconds\":"<<load
+             <<",\"streaming\":true,\"vocab\":"<<s.vocab<<",\"load_seconds\":"<<load
              <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache<<"}\n"<<std::flush;
     // One bounded ASCII request per line: NEW_TOKENS PROMPT_ID ... .
     // Oversized/unterminated frames are fatal; semantic errors are isolated.
@@ -88,10 +103,13 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,bool pac
             if(line.size()>=65536)throw std::length_error("worker frame too large");
             line.push_back(c);continue;
         }
+        bool streaming=false;
         try{
             std::istringstream fields(line);
             std::string field;
             if(!(fields>>field))throw std::invalid_argument("empty request");
+            streaming=field=="stream";
+            if(streaming&&!(fields>>field))throw std::invalid_argument("missing stream budget");
             const auto n=parse(field);
             if(!n||n>256||n>=s.context)throw std::length_error("worker generation limit");
             std::vector<std::size_t> ids;
@@ -102,9 +120,10 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,bool pac
                 ids.push_back(id);
             }
             if(ids.empty())throw std::invalid_argument("empty prompt");
-            request(ids,n,true);
+            request(ids,n,true,streaming);
         }catch(const std::exception&){
             decoder.reset();
+            if(streaming)throw; // no uncertain stream framing can be reused
             std::cout<<"{\"error\":\"invalid or failed worker request\"}\n"<<std::flush;
         }
         line.clear();

@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: EUPL-1.2
+// Shared strict NDJSON reader. Text records are complete snapshots, not deltas:
+// a byte-fallback UTF-8 character may change when its next token arrives.
+export const MAX_STREAM=8*1024*1024,MAX_LINE=262144;
+export const validRequestId=id=>typeof id==="string"&&/^[0-9a-f]{32}$/.test(id);
+const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()=>{}}){
+ if(!validRequestId(requestId)||!int(maxTokens,1,256))throw Error("Invalid stream request");
+ const decoder=new TextDecoder("utf-8",{fatal:true}),encoder=new TextEncoder();let size=0,pending="",started=false,count=0,terminal=null;
+ async function line(raw){
+  if(!raw||encoder.encode(raw).byteLength>MAX_LINE||terminal)throw Error("Invalid stream framing");
+  const x=JSON.parse(raw);
+  if(!x||typeof x!=="object"||Array.isArray(x))throw Error("Invalid stream event");
+  if(x.type==="start"&&!started&&x.request_id===requestId){
+   started=true;await onEvent({type:"start",request_id:requestId});return;
+  }
+  if(!started)throw Error("Missing stream start");
+  if(x.type==="token"&&x.generated_tokens===count+1&&int(x.generated_tokens,1,maxTokens)&&int(x.token_id,0,999999)&&typeof x.text==="string"){
+   count++;await onEvent({type:"token",token_id:x.token_id,generated_tokens:count,text:x.text});return;
+  }
+  if(x.type==="error"&&["invalid or unsupported generation request","inference unavailable"].includes(x.error)){
+   terminal={type:"error",error:x.error};return;
+  }
+  if(x.type==="done"&&["length","eos","cancelled"].includes(x.finish_reason)&&x.generated_tokens===count&&
+     int(x.native_generated_tokens,1,maxTokens)&&int(x.prompt_tokens,1,4096)&&Number.isFinite(x.seconds)&&x.seconds>=0&&
+     (x.finish_reason==="cancelled"?x.native_generated_tokens>=count&&x.native_generated_tokens<=count+1:
+      count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens))){
+   terminal={type:"done",finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};return;
+  }
+  throw Error("Invalid or inconsistent inference stream event");
+ }
+ for await(const chunk of chunks){
+  size+=chunk.byteLength;if(size>MAX_STREAM)throw Error("Inference stream exceeds limit");
+  pending+=decoder.decode(chunk,{stream:true});
+  let nl;while((nl=pending.indexOf("\n"))>=0){const raw=pending.slice(0,nl);pending=pending.slice(nl+1);await line(raw);}
+  if(pending.length>MAX_LINE)throw Error("Oversize stream line");
+ }
+ pending+=decoder.decode();
+ if(pending||!terminal)throw Error("Incomplete inference stream");
+ return terminal;
+}

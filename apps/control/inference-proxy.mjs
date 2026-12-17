@@ -2,12 +2,13 @@
 // Fixed, opt-in loopback bridge; never exposes the upstream credential or URL.
 import {request} from "node:http";
 import {timingSafeEqual} from "node:crypto";
+import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 const secretPattern=/^[0-9a-f]{64}$/;
 export const MAX_BODY=131072, MAX_RESPONSE=262144;
 export function createInferenceProxy({port,token,clientToken,timeout=240000}){
  if(!Number.isInteger(port)||port<1024||port>65535||!secretPattern.test(token)||!secretPattern.test(clientToken)||token===clientToken||!Number.isInteger(timeout)||timeout<100||timeout>660000)throw Error("Invalid inference bridge configuration");
  const expected=Buffer.from("Bearer "+clientToken);
- let busy=false,uncertain=false;
+ let busy=false,uncertain=false,activeStream=null;
  function authorized(req){
   const values=req.headersDistinct.authorization||[];
   if(values.length!==1)return false;
@@ -50,16 +51,72 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   }finally{clearTimeout(timer);}
  }
  const unavailable={error:"Inference unavailable; check the local reference service."};
- async function handle(req,reply){
+ // The response body is never collected wholesale. Respect downstream
+ // backpressure and terminate on a disconnect or absolute upstream deadline.
+ async function streaming(body,requestId,maxTokens,res,reply){
+  let call,timer;
+  const disconnect=()=>{if(!res.writableEnded)call?.destroy(Error("Stream client disconnected"));};
+  res.on("close",disconnect);
+  try{
+   const incoming=await new Promise((resolve,reject)=>{
+    call=request({hostname:"127.0.0.1",port,path:"/v1/stream",method:"POST",agent:false,headers:{
+     Authorization:"Bearer "+token,Connection:"close","Content-Type":"application/json","Content-Length":body.length
+    }},resolve);
+    call.on("error",reject);
+    timer=setTimeout(()=>{call.destroy(Error("Stream deadline"));if(res.headersSent)res.destroy();},timeout);
+    call.end(body);
+   });
+   if(incoming.statusCode===400||incoming.statusCode===429){
+    incoming.destroy();
+    return reply(incoming.statusCode,{error:incoming.statusCode===429?"Inference busy":"Unsupported request"});
+   }
+   if(incoming.statusCode!==200||!/^application\/x-ndjson(?:;|$)/i.test(incoming.headers["content-type"]||""))throw Error("Invalid stream upstream");
+   res.statusCode=200;res.setHeader("Content-Type","application/x-ndjson");res.setHeader("Connection","close");
+   const write=event=>new Promise((resolve,reject)=>{
+    if(res.destroyed||res.writableEnded)return reject(Error("Stream closed"));
+    // The write callback acknowledges kernel/browser-facing backpressure.
+    const closed=()=>reject(Error("Stream closed"));
+    res.once("close",closed);
+    res.write(JSON.stringify(event)+"\n",err=>{res.off("close",closed);err?reject(err):resolve();});
+   });
+   const terminal=await readInferenceStream(incoming,{requestId,maxTokens,onEvent:write});
+   res.end(JSON.stringify(terminal)+"\n");
+  }catch{
+   uncertain=true;
+   if(!res.headersSent)reply(503,unavailable);else res.destroy();
+  }finally{clearTimeout(timer);res.off("close",disconnect);call?.destroy();}
+ }
+ async function handle(req,res,reply){
   if(!authorized(req))return reply(401,{error:"Unauthorized"});
-  const health=req.url==="/api/v1/inference/health",generate=req.url==="/api/v1/inference/generate";
-  if(!(health&&req.method==="GET"||generate&&req.method==="POST"))return reply(405,{error:"Method not allowed"});
+  const health=req.url==="/api/v1/inference/health",generate=req.url==="/api/v1/inference/generate",
+   stream=req.url==="/api/v1/inference/stream",cancel=req.url==="/api/v1/inference/cancel";
+  if(!(health&&req.method==="GET"||(generate||stream||cancel)&&req.method==="POST"))return reply(405,{error:"Method not allowed"});
   if(uncertain)return reply(503,{error:"Previous upstream state uncertain; restart both local services before retrying."});
+  if(cancel){
+   let body,data;
+   try{body=await collect(req);data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}
+   catch{return reply(400,{error:"Invalid cancellation request"});}
+   if(!data||Object.keys(data).length!==1||!validRequestId(data.request_id))return reply(400,{error:"Invalid cancellation request"});
+   if(activeStream!==data.request_id)return reply(409,{error:"No matching active stream"});
+   try{
+    const result=await upstream("POST","/v1/cancel",body);
+    if(result.status===202&&result.data?.accepted===true)return reply(202,{accepted:true});
+    if(result.status===400)return reply(400,{error:"Invalid cancellation request"});
+    if(result.status===409)return reply(409,{error:"Stream already finished or not active"});
+    return reply(503,unavailable);
+   }catch{return reply(503,unavailable);}
+  }
   if(busy)return reply(429,{error:"Inference busy; retry after the current request."});
   busy=true;
   try{
    let body;
-   if(generate){try{body=await collect(req);}catch{return reply(400,{error:"Invalid request framing"});}}
+   if(generate||stream){try{body=await collect(req);}catch{return reply(400,{error:"Invalid request framing"});}}
+   if(stream){
+    let data;try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
+    if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)return reply(400,{error:"Invalid stream request"});
+    activeStream=data.request_id;
+    return await streaming(body,data.request_id,data.max_new_tokens,res,reply);
+   }
    const result=await upstream(req.method,health?"/health":"/v1/generate",body);
    if(health){
     return result.status===200&&result.data?.ready===true&&result.data?.mode==="resident-reference"
@@ -75,7 +132,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    // or queue another generation until the operator restarts both services.
    if(generate)uncertain=true;
    return reply(503,unavailable);
-  }finally{busy=false;}
+  }finally{activeStream=null;busy=false;}
  }
  return {handle};
 }

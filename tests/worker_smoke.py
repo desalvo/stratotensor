@@ -48,10 +48,19 @@ def main():
             for bad in (b"3 1", b" " * 65537 + b"\n"):
                 failed=subprocess.run(command,input=bad,capture_output=True,timeout=10)
                 assert failed.returncode!=0
+            for bad_credit in (b"stream 3 1\nwrong\n",b"stream 3 1\n"):
+                failed=subprocess.run(command,input=bad_credit,capture_output=True,timeout=10)
+                assert failed.returncode!=0
             worker=Worker(command,16,10)
             try:
                 assert worker.generate([1],3)["tokens"]==[1,1,1]
                 assert worker.generate([3],3)["tokens"]==[3,3,3]
+                assert worker.generate([1],3)["tokens"]==[1,1,1]
+                seen=[]
+                streamed=worker.stream([1],3,lambda ids: seen.append(ids) or True)
+                assert seen==[[1],[1,1],[1,1,1]] and streamed["tokens"]==[1,1,1] and not streamed["cancelled"]
+                stopped=worker.stream([3],3,lambda ids: len(ids)<2)
+                assert stopped["cancelled"] and stopped["tokens"]==[3,3] and worker.alive
                 assert worker.generate([1],3)["tokens"]==[1,1,1]
                 try:
                     worker.generate([99],3)
@@ -60,7 +69,7 @@ def main():
                     assert not worker.alive
             finally:
                 worker.close()
-    print("Resident native worker: FP32/packed, parity, repeat isolation, framing and failure recovery passed")
+    print("Resident native worker: FP32/packed, parity, repeat isolation, framing, streaming credits, cancellation and failure recovery passed")
 
 
 if __name__=="__main__":

@@ -109,7 +109,7 @@ export STRATO_REFERENCE_TOKEN="$(python3 -c   'import secrets; print(secrets.tok
 python3 tools/reference_service.py model.gguf   --sha256 "$MODEL_SHA256"   --rust-bin rust/strato-model/target/release   --decoder build/strato-decode --context 128 --port 8766
 ```
 
-GET /health verifica il worker; POST /v1/generate accetta JSON con prompt oppure messages e max_new_tokens, con autorizzazione Bearer. Il token non va registrato nei log. Leggere la [procedura completa e i limiti](../../reference-service.md). Il riferimento diretto è seriale, senza streaming o accesso browser. La CI 49926973259 ha confermato la parità raw/ChatML/raw e caricamento nullo per richiesta su un modello, non una velocità generale. Il bridge separato verso Studio è sperimentale.
+GET /health verifica il worker; POST /v1/generate accetta JSON con prompt oppure messages e max_new_tokens, con autorizzazione Bearer. Il token non va registrato nei log. Leggere la [procedura completa e i limiti](../../reference-service.md). Il riferimento serializza le generazioni, senza accesso browser. POST /v1/stream aggiunge un request_id univoco; POST /v1/cancel accetta lo stop. Attendere il record terminale cancelled. Lo stop avviene al confine del token, senza interrompere il prefill. La CI 49926973259 ha confermato la parità raw/ChatML/raw e caricamento nullo per richiesta su un modello, non una velocità generale. Il bridge separato verso Studio è sperimentale.
 
 Generare un diverso STRATO_STUDIO_TOKEN nella shell fidata, mantenendo la credenziale originale del servizio, quindi lanciare:
 
@@ -118,4 +118,4 @@ STRATO_STUDIO=1 STRATO_INFERENCE=1 STRATO_REFERENCE_PORT=8766 \
   node apps/control/server.mjs
 ```
 
-Nel browser locale inserire soltanto la credenziale di Studio. Non esporre le porte. Il bridge rifiuta origini estranee e richieste concorrenti; mancano cancellazione nativa, TLS e autorizzazione multiutente. Dopo un errore di trasporto con stato incerto riavviare entrambi i servizi. Consultare la procedura completa.
+Nel browser locale inserire soltanto la credenziale di Studio. Non esporre le porte. Il bridge rifiuta origini estranee e generazioni concorrenti. Streaming e stop cooperativo sono sperimentali; mancano TLS e autorizzazione multiutente. Dopo un errore di trasporto con stato incerto riavviare entrambi i servizi. Consultare la procedura completa.

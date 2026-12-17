@@ -4,6 +4,7 @@
 #include "strato/kv_cache.hpp"
 #include "strato/transformer_ops.hpp"
 #include "strato/packed_matrix.hpp"
+#include <functional>
 #include <type_traits>
 #include <utility>
 namespace strato {
@@ -133,7 +134,8 @@ public:
     }
     // Prefill and greedy generation of token IDs; EOS is optional.
     std::vector<std::size_t> generate(std::span<const std::size_t> prompt,std::size_t count,
-        std::size_t eos=std::numeric_limits<std::size_t>::max()){
+        std::size_t eos=std::numeric_limits<std::size_t>::max(),
+        const std::function<bool(std::size_t)>& on_token={}){
         if(prompt.empty()||prompt.size()>shape_.context||count>shape_.context-prompt.size())
             throw std::length_error("generation exceeds context");
         for(auto t:prompt)if(t>=shape_.vocab)throw std::out_of_range("prompt token outside vocabulary");
@@ -142,7 +144,7 @@ public:
         std::vector<std::size_t> result;result.reserve(count);
         for(std::size_t i=0;i<count;++i){
             const auto next=greedy_token(logits);result.push_back(next);
-            if(next==eos)break;
+            if((on_token&&!on_token(next))||next==eos)break;
             if(i+1<count)logits=step(next);
         }
         return result;
