@@ -45,7 +45,8 @@ export function accountPanel(connect){
     redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
   const data=await r.json();
   if(!r.ok){
-   const messages={"last-admin":"Keep at least one active local administrator.",
+   const messages={capacity:"Insufficient Library capacity. Reduce the pending quota or expand storage.",
+    "last-admin":"Keep at least one active local administrator.",
     "protected-admin":"The initial administrator is protected.",
     missing:"Account or group no longer available.",conflict:"Name or identity already used.",
     invalid:"Check names, provider ID and password length.",limited:"Too many attempts. Try again in five minutes.",
@@ -176,9 +177,13 @@ export function accountPanel(connect){
    submit(f,"Update password",data=>{f.reset();change("change-password",data);});
   }
  }
- function directory({users,groups}){
+ function directory({users,groups,capacity}){
   const admin=node("article");admin.id="directory";panel.append(admin);
   admin.append(node("h2","Users and groups"),node("p","Roles grant administrator privileges. Groups control document access."));
+  const gb=bytes=>(Math.abs(bytes)/1e9).toFixed(2)+" GB";
+  const label=capacity.remaining<0?" shortfall":" available for new quotas";
+  admin.append(node("p","Library · "+gb(capacity.committed)+" committed · "+gb(capacity.written)+
+   " stored · "+gb(capacity.remaining)+label+". Pending users reserve space at approval."));
   const create=detail(admin,"Add user"),add=form(create,"account-add","Approval required after creation");
   field(add,"Username (lowercase)","name").required=true;
   personalFields(add);
@@ -212,6 +217,7 @@ export function accountPanel(connect){
     amount.min="1";amount.max="10000";amount.required=true;
     submit(quota,"Save quota",data=>run(async()=>{
      const r=await fetch("/api/v1/library/quota",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name,gb:Number(data.gb)})});
+     if(r.status===507)throw Error("Insufficient Library capacity. Expand storage or choose a smaller quota.");
      if(!r.ok)throw Error("Unable to change quota.");await render();return "Library quota saved.";
     }));
     if(self)return;

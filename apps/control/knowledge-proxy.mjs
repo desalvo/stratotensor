@@ -40,7 +40,10 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   return Buffer.concat([Buffer.from('{"token":"'+key+'","body":'),body,Buffer.from('}')]);
  }
  const expected=Buffer.from("Bearer "+token);
- let busy=false;
+ // SQLite serializes changes. Allow independent clients to upload and read
+ // concurrently without letting a slow request monopolize all accounts.
+ let busy=0;
+ const limit=accounts?4:1;
  function authorized(req){
   const values=req.headersDistinct.authorization||[];
   if(values.length!==1)return false;
@@ -82,8 +85,8 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   if(!action)return reply(404,{error:"Not found"});
   if((action==="ingest-url"||action==="refresh-url")&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
   if(sheetActions.includes(action)&&!sheets)return reply(403,{error:"Spreadsheet import disabled"});
-  if(busy)return reply(429,{error:"Knowledge index busy"});
-  busy=true;let released=false;
+  if(busy>=limit)return reply(429,{error:"Knowledge index busy"});
+  busy++;let released=false;
   try{
    let body;
    try{body=await collect(req);}catch{return reply(400,invalid);}
@@ -99,19 +102,15 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
      body=envelope(key,body);
     }catch{return reply(400,invalid);}
    }
-   if(action==="sandbox-plugin-set"){
-    const config=JSON.parse(body).body;
-    if(config?.name==="mcp"&&config.enabled===true&&mcpInstalled())await import("../mcp/http.mjs");
-   }
    const result=await invoke(action,body);
    if(result?.ok&&action==="sandbox-plugin-set")mcpServer=null;
    if(accounts&&result?.ok===false){
-    const status={quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
+    const status={capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
     if(status)return reply(status,{error:result.error});
    }
    if(result?.ok===true&&result.data&&typeof result.data==="object"){
     if(accounts&&action==="account-me"&&req.headers["x-studio-avatar"]==="1"){
-     busy=false;released=true;
+     busy--;released=true;
      result.data.avatar=await gravatar(result.data.user,avatars);
     }
     return reply(200,result.data);
@@ -120,17 +119,17 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
    if(result?.ok===false&&result.error==="invalid")return reply(400,invalid);
    return reply(503,unavailable);
   }catch{return reply(503,unavailable);}
-  finally{if(!released)busy=false;}
+  finally{if(!released)busy--;}
  }
  async function authenticate(req){
   const key=session(req);
   if(!key||!accounts)return "";
-  if(busy)return null;
-  busy=true;
+  if(busy>=limit)return null;
+  busy++;
   const action=req.url.startsWith("/api/v1/inference/")?"inference-"+req.url.split("/").pop():"account-me";
   try{return (await invoke(action,envelope(key,Buffer.from("{}")))).ok===true?key:"";}
   catch{return "";}
-  finally{busy=false;}
+  finally{busy--;}
  }
  async function runtime(){
   const off={knowledge:false,rag:false,mcp:false};

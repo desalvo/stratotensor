@@ -103,7 +103,12 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  });
  assert.equal(directory.users[0].name,"admin");
  await request("account/add",{name:"faculty",role:"user",provider:"uni",subject:"1234"},token);
+ assert.equal(directory.capacity.committed,5_000_000_000);
+ for(const name of ["admin","faculty"])await request("library/quota",{name,gb:1},token);
  await request("account/approve",{name:"faculty"},token);
+ const [afterApproval,owned]=await Promise.all([request("account/directory",{},token),request("library/list",{},token)]);
+ assert.equal(afterApproval.capacity.committed,2_000_000_000);
+ assert.equal(owned.gb,1);
  await request("knowledge/list",{},token,403);
  await request("sandbox/plugin-set",{name:"rag",enabled:true},token);
  await request("knowledge/ingest",{id:"info",label:"Info",text:"turquoise"},token);

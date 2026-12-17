@@ -27,6 +27,7 @@ class Workspace(unittest.TestCase):
         self.root=Path(temp.name)
         self.path=self.root/"store"
         self.enterContext(patch.object(accounts,"derive",lambda password,salt:hashlib.sha256(salt+password.encode()).digest()))
+        self.free=self.enterContext(patch("personal_library.headroom",return_value=50_000_000_000))
         self.pw="temporary password"
         accounts.bootstrap(self.path,"admin",self.pw)
         self.a=self.login("admin")
@@ -47,6 +48,31 @@ class Workspace(unittest.TestCase):
     def reply(self,user,chat=None,answer="example"):
         return self.call(user,"sandbox-record",name="test.txt",data=base64.b64encode(answer.encode()).decode(),
                          question="hello",**({"chat":chat} if chat else {}))
+
+    def test_capacity_admission(self):
+        def available():
+            return self.call(self.a,"account-directory")["capacity"]["remaining"]
+        self.free.return_value=12_000_000_000
+        self.call(self.a,"account-add",name="ana",role="user",password=self.pw)
+        self.assertEqual(available(),2_000_000_000)
+        with self.assertRaises(accounts.Denied) as err:
+            self.call(self.a,"account-approve",name="ana")
+        self.assertEqual(err.exception.code,"capacity")
+        self.fail("","login",name="ana",password=self.pw)
+        self.call(self.a,"sandbox-lib-quota",name="ana",gb=2)
+        self.call(self.a,"account-approve",name="ana")
+        self.assertEqual(available(),0)
+        self.call(self.a,"account-disable",name="ana")
+        self.fail(self.a,"sandbox-lib-quota",name="bob",gb=6)
+        self.assertEqual(self.call(self.b,"sandbox-lib-list")["gb"],5)
+        self.call(self.a,"account-remove",name="ana")
+        self.assertEqual(available(),2_000_000_000)
+        self.call(self.b,"sandbox-lib-begin",name="pending.bin",size=4_000_000_000)
+        self.call(self.a,"sandbox-lib-quota",name="bob",gb=1)
+        self.assertEqual(available(),3_000_000_000)
+        self.free.return_value=1
+        self.assertLess(available(),0)
+        self.call(self.a,"sandbox-lib-quota",name="admin",gb=1)
 
     def test_consumers(self):
         self.fail(self.a,"list")

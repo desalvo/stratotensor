@@ -49,6 +49,8 @@ class Recovery(unittest.TestCase):
         root = self.call("", "login", name="admin", password=self.password)["token"]
         self.call(root, "sandbox-plugin-set", name="rag", enabled=True)
         self.call(root, "account-add", name="anna", role="user", password=self.password)
+        for name in ("admin","anna"):
+            self.call(root,"sandbox-lib-quota",name=name,gb=1)
         self.call(root, "account-approve", name="anna")
         self.call(root, "account-group-add", name="physics", members=["anna"])
         reader = self.call("", "login", name="anna", password=self.password)["token"]

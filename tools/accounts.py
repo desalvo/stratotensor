@@ -4,6 +4,7 @@
 import argparse
 import account_audit as audit
 import workspace_store as workspace
+import personal_library
 import base64
 import getpass
 import hashlib
@@ -240,7 +241,6 @@ def public_user(db, account):
     user["gravatar"] = bool(account["gravatar"])
     user["mfa"] = bool(account["totp"])
     user["groups"] = [r[0] for r in db.execute("SELECT name FROM teams JOIN members USING(gid) WHERE uid=? ORDER BY name",(account["uid"],))]
-    import personal_library
     user["library"]=personal_library.usage(db,account["uid"])
     return user
 
@@ -374,7 +374,8 @@ def administer(db, actor, action, data, providers):
         return audit.verify(db)
     if action=="directory":
         fields(data)
-        return dict(users=[public_user(db,a) for a in db.execute("SELECT * FROM accounts ORDER BY name")],
+        return dict(capacity=personal_library.capacity(db),
+                    users=[public_user(db,a) for a in db.execute("SELECT * FROM accounts ORDER BY name")],
                     groups=[g[0] for g in db.execute("SELECT name FROM teams ORDER BY name")])
     if action=="add":
         provision(db,data,providers)
@@ -439,6 +440,8 @@ def administer(db, actor, action, data, providers):
             membership(db,uid,data["groups"])
     elif action=="approve":
         db.execute("UPDATE accounts SET status='active' WHERE uid=?",(uid,))
+        if target["status"]=="pending":
+            personal_library.ensure_capacity(db)
     else:
         if action=="disable":
             db.execute("DELETE FROM chat_links WHERE chat IN (SELECT id FROM chats WHERE uid=?)",(uid,))

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import re
 import secrets
+import shutil
 
 GB = 1_000_000_000
 BLOCK = 512 * 1024
@@ -22,6 +23,38 @@ def usage(db, uid):
     used, reserved = db.execute("""SELECT coalesce(sum(CASE WHEN sha IS NOT NULL THEN size ELSE 0 END),0),
         coalesce(sum(CASE WHEN sha IS NULL THEN size ELSE 0 END),0) FROM library WHERE uid=?""",(uid,)).fetchone()
     return dict(gb=row[0] if row else 5,used=used,reserved=reserved)
+
+
+def headroom(db):
+    # Reusable pages are already allocated on this volume. Leave 5% for
+    # SQLite bookkeeping and small writes, even on a dedicated volume.
+    path = db.execute("PRAGMA database_list").fetchone()[2]
+    free = shutil.disk_usage(path).free
+    pages = db.execute("PRAGMA freelist_count").fetchone()[0]
+    page_size = db.execute("PRAGMA page_size").fetchone()[0]
+    return (free + pages * page_size) * 95 // 100
+
+
+def capacity(db):
+    # Caller holds BEGIN IMMEDIATE. Count disabled owners until deletion.
+    # An upload is committed for its full declared size, but only bytes
+    # already written no longer need space on the volume.
+    committed, received = db.execute("""
+        SELECT coalesce(sum(max(coalesce(q.gb,5)*?,coalesce(f.allocated,0))),0),
+               coalesce(sum(f.written),0)
+          FROM accounts a LEFT JOIN quotas q USING(uid)
+          LEFT JOIN (SELECT uid,sum(size) allocated,sum(received) written
+                       FROM library GROUP BY uid) f USING(uid)
+         WHERE a.status!='pending'""", (GB,)).fetchone()
+    available = headroom(db)
+    return dict(committed=committed, written=received, available=available,
+                remaining=available+received-committed)
+
+
+def ensure_capacity(db):
+    from accounts import Denied
+    if capacity(db)["remaining"] < 0:
+        raise Denied("capacity")
 
 
 def digest(db, identifier, expected):
@@ -52,11 +85,14 @@ def handle(db, actor, action, data, now):
         if actor["role"]!="admin":
             raise Denied()
         fields(data,("name","gb"))
-        other=one(db,"SELECT uid FROM accounts WHERE name=?",(data["name"],))[0]
+        other,status=one(db,"SELECT uid,status FROM accounts WHERE name=?",(data["name"],))
         gb=data["gb"]
         if type(gb) is not int or not 1<=gb<=10000:
             raise ValueError("invalid quota")
+        previous = usage(db,other)["gb"]
         db.execute("INSERT OR REPLACE INTO quotas VALUES(?,?)",(other,gb))
+        if gb > previous and status != "pending":
+            ensure_capacity(db)
         return usage(db,other)
     if action=="list":
         fields(data,(),("before",))

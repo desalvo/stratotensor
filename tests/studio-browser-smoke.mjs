@@ -258,7 +258,13 @@ try{
   await page.locator("#account-add input[name=password]").fill(password);
   await page.locator("#account-add button").click();
   await page.locator('[data-user="reader"] summary').click();
+  assert.equal(await page.locator("#quota-reader input").inputValue(),"5");
+  await page.locator("#quota-reader input").fill("1");
+  await page.locator("#quota-reader button").click();
+  await page.locator("#account-status").filter({hasText:"Library quota saved"}).waitFor();
+  await page.locator('[data-user="reader"] summary').click();
   await page.getByRole("button",{name:"Approve",exact:true}).click();
+  await page.locator("#directory p").filter({hasText:"6.00 GB committed"}).waitFor();
   await page.locator('[data-user="reader"] summary').filter({hasText:"active"}).waitFor();
   await page.locator("#directory summary").filter({hasText:"Add group"}).click();
   await page.locator("#group-add input[name=name]").fill("team");
@@ -301,7 +307,7 @@ try{
   await nav("settings");
   assert.equal(await page.locator("#server-settings").isVisible(),false);
   await nav("library");
-  await page.locator("#library-usage").filter({hasText:"5 GB"}).waitFor();
+  await page.locator("#library-usage").filter({hasText:"1 GB"}).waitFor();
   await page.locator("#library-upload").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("Rigel is blue.")});
   await page.getByRole("button",{name:"Use in chat"}).click();
   await page.locator("#workspace-dialog button").filter({hasText:"Attach"}).click();
@@ -315,6 +321,36 @@ try{
   await page.locator("#workspace-body pre").filter({hasText:"synthetic reply"}).waitFor();
   assert.ok(!(await page.locator("#workspace-body").textContent()).includes("Rigel is blue."));
   await page.locator("#workspace-close").click();
+  for(const mode of ["authenticated","public"]){
+   const actions=page.locator("#saved-chats");
+   await actions.getByRole("button",{name:"Share",exact:true}).click();
+   await page.locator("#workspace-body select").selectOption(mode);
+   if(mode==="public")page.once("dialog",dialog=>dialog.accept());
+   await page.getByRole("button",{name:"Create link",exact:true}).click();
+   const url=await page.locator("#workspace-body input[readonly]").inputValue();
+   await page.locator("#workspace-close").click();
+   const viewer=await browser.newPage({viewport:{width:390,height:844}});
+   try{
+    await viewer.goto(url);
+    if(mode==="authenticated"){
+     await viewer.locator("#login-message").filter({hasText:"Sign in to open this link"}).waitFor();
+     assert.equal(await viewer.locator("#workspace-dialog").isVisible(),false);
+     await viewer.locator("#login-name").fill("admin");
+     await viewer.locator("#login-password").fill(password);
+     await viewer.locator("#submit-login").click();
+    }
+    await viewer.locator("#workspace-body pre").filter({hasText:"synthetic reply"}).waitFor();
+    assert.equal(new URL(viewer.url()).hash,"");
+    assert.ok(!(await viewer.locator("#workspace-body").textContent()).includes("Rigel is blue."));
+    await actions.getByRole("button",{name:"Revoke "+mode+" link"}).click();
+    await actions.getByRole("button",{name:"Revoke "+mode+" link"}).waitFor({state:"detached"});
+    await viewer.goto("about:blank");
+    await viewer.goto(url);
+    await viewer.locator("#workspace-body h2").filter({hasText:"Link unavailable"}).waitFor();
+    assert.equal(await viewer.locator("#workspace-body pre").count(),0);
+   }finally{await viewer.close();}
+  }
+  console.log("Mobile share smoke passed for authenticated and public chat links, revocation and attachment exclusion.");
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
   console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
  }finally{await close(managed);}

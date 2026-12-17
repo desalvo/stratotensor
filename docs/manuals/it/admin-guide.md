@@ -196,7 +196,7 @@ Il ripristino lascia intatto il server corrente. Prima del passaggio verificare 
 
 Installare stratotensor-rag e stratotensor-mcp secondo necessità. Entrambi sono disabilitati all’inizio. In Plugins → Server plugins un amministratore può attivarli o disattivarli senza riavvio. La knowledge base è gestibile se almeno un plugin attivo la utilizza. L’accesso MCP usa la sessione dell’utente sul percorso /mcp. RAG e MCP rispettano la stessa selezione personale.
 
-In Account aprire l’utente e modificare Personal Library. La quota iniziale è 5 GB. Una riduzione non cancella i file. Dimensionare i dischi per la somma delle quote e per le copie temporanee. In Settings configurare la pulizia delle sandbox, inizialmente dopo 7 giorni dall’ultimo output o al superamento di 20 GB sul server. L’applicazione rimuove prima i file delle chat meno recenti.
+In Account aprire l’utente e modificare Personal Library. La quota iniziale è 5 GB. Una riduzione non cancella i file. Controllare lo spazio impegnato in Account. Se lo spazio disponibile non basta, il server rifiuta nuove approvazioni e aumenti di quota. Le quote sono logiche. Prevedere spazio aggiuntivo per le copie temporanee. In Settings configurare la pulizia delle sandbox, inizialmente dopo 7 giorni dall’ultimo output o al superamento di 20 GB sul server. L’applicazione rimuove prima i file delle chat meno recenti.
 
 ```sh
 strato plugin list

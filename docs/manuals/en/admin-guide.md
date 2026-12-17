@@ -196,7 +196,7 @@ Restore leaves the running server untouched. Check access and documents and reap
 
 Install stratotensor-rag and stratotensor-mcp as needed. Both start disabled. In Plugins → Server plugins an administrator can enable or disable either without a restart. Knowledge management requires at least one active consumer. Managed MCP uses the account session on /mcp. Both tools respect the same personal document selection.
 
-In Account expand a user to edit Personal Library. The initial quota is 5 GB. A lower quota preserves existing files. Size storage for all quotas and temporary copies. In Settings configure sandbox cleanup. By default the server removes files after 7 days since the last output or above 20 GB in total, oldest conversation first.
+In Account expand a user to edit Personal Library. The initial quota is 5 GB. A lower quota preserves existing files. Check committed storage in Account. If capacity is insufficient, new approvals and quota increases are refused. Quotas are logical. Allow extra space for temporary copies. In Settings configure sandbox cleanup. By default the server removes files after 7 days since the last output or above 20 GB in total, oldest conversation first.
 
 ```sh
 strato plugin list

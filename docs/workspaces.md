@@ -52,7 +52,9 @@ The returned secret is a credential. Studio builds /web/#share=SECRET, removes t
 
 ## Personal Library
 
-Every account gets a private logical quota of 5 decimal GB. Each reservation counts immediately against its owner. Abandoned uploads expire after 24 hours. An administrator can change one quota in Account → Users → Personal Library. Reducing a limit below current usage blocks new writes and preserves existing files. Provision disk capacity for the sum of quotas, the index, histories, temporary downloads and recovery workspace. There is no physical preallocation or disk failure guarantee.
+Every account gets a private logical quota of 5 decimal GB. Each reservation counts immediately against its owner. Abandoned uploads expire after 24 hours. An administrator can change one quota in Account → Users → Personal Library. Reducing a limit below current usage blocks new writes and preserves existing files. Account → Users and groups and `strato account directory` show committed space, stored bytes and remaining capacity. During approval and quota increases the server checks all allocations in one SQLite write transaction. It rejects insufficient capacity with HTTP 507 and rolls the change back. Pending accounts reserve space at approval. Disabled users keep their assignments until removal. A quota reduction below the size of stored or pending uploads continues to count the larger amount. The initial administrator can always bootstrap to configure storage.
+
+The estimate counts free filesystem space plus reusable SQLite pages, with a 5% margin. Existing data, including received upload chunks, is counted only once. The reservation is logical. Other writers can consume disk space later. Monitor for shortfalls, particularly after migration or recovery. Provision a dedicated volume for all quotas, the index, histories and temporary downloads. Keep backup staging separate.
 
 ```sh
 echo '{"name":"alice","gb":12}' | strato library quota

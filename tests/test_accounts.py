@@ -26,6 +26,7 @@ class AccountTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.store = Path(temp.name)
+        self.enterContext(patch("personal_library.headroom",return_value=50_000_000_000))
         self.enterContext(patch.dict(os.environ, STRATO_AUTH_PLUGINS=json.dumps(PLUGINS)))
         # Run the production KDF separately in the HTTP test.
         self.enterContext(patch.object(accounts, "derive", lambda p, s: accounts.hashlib.sha256(s+p.encode()).digest()))
