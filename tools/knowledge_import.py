@@ -214,8 +214,16 @@ def main():
             print(json.dumps(dict(source_format=kind, original_sha256=digest,
                                   sha256=hashlib.sha256(text).hexdigest(), text=text.decode())))
             return 0
-        with KnowledgeIndex(args.store) as idx:
-            result = idx.ingest(args.id, args.label, text, source_format=kind, original_sha256=digest)
+        if os.environ.get("STRATO_SESSION"):
+            from accounts import handle, Denied
+            try:
+                result = handle(args.store, "operator-import", dict(token=os.environ["STRATO_SESSION"],
+                    body=dict(id=args.id, label=args.label, text=text, kind=kind, digest=digest)))
+            except Denied as exc:
+                raise ValueError("Access denied") from exc
+        else:
+            with KnowledgeIndex(args.store) as idx:
+                result = idx.ingest(args.id, args.label, text, source_format=kind, original_sha256=digest)
         print(json.dumps(result, ensure_ascii=True, allow_nan=False))
         return 0
     except (ValueError, OSError, sqlite3.Error, zipfile.BadZipFile, ET.ParseError,

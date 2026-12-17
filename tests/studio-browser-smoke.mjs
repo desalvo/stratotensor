@@ -212,6 +212,66 @@ try{
  if(process.env.STRATO_SMOKE_SCREENSHOT)await page.screenshot({path:process.env.STRATO_SMOKE_SCREENSHOT});
  await page.locator("#native-reset").click();assert.equal(await page.locator(".native-turn").count(),0);
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);
+ const accountStore=join(root,"accounts");
+ const password="studio-fixture-access";
+ execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","manager"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:accountStore}});
+ const probe2=createServer(),accountPort=await listen(probe2);await close(probe2);
+ const managed=createControlServer({port:accountPort,studio:true,knowledge:{store:accountStore,accounts:true},
+   inference:{port:upstreamPort,token:upstreamToken}});
+ await new Promise(r=>managed.listen(accountPort,"127.0.0.1",r));
+ try{
+  await page.goto("http://127.0.0.1:"+accountPort+"/web/");
+  const login=async name=>{
+   await page.locator("#account-login input[name=name]").fill(name);
+   await page.locator("#account-login input[name=password]").fill(password);
+   await page.locator("#account-login button").click();
+   await waitUntil(async()=> (await page.locator("#account-status").textContent()).startsWith("Signed in"),"managed login");
+  };
+  const nav=id=>page.locator('#nav [data-page="'+id+'"]').click();
+  await login("manager");
+  await page.locator("#directory summary").first().click();
+  await page.locator("#account-add input[name=name]").fill("reader");
+  await page.locator("#account-add input[name=password]").fill(password);
+  await page.locator("#account-add button").click();
+  await page.locator('[data-user="reader"] summary').click();
+  await page.getByRole("button",{name:"Approve",exact:true}).click();
+  await page.locator('[data-user="reader"] summary').filter({hasText:"active"}).waitFor();
+  await page.locator("#directory summary").filter({hasText:"Add group"}).click();
+  await page.locator("#group-add input[name=name]").fill("team");
+  await page.locator('#group-add input[value="reader"]').check();
+  await page.locator("#group-add button").click();
+  await page.locator('[data-group="team"]').waitFor();
+  await nav("knowledge");
+  await page.locator("#index-id").fill("managed-doc");
+  await page.locator("#index-label").fill("Shared article");
+  await page.locator("#index-text").fill("Sirius is bright");
+  await page.locator("#index-save").click();
+  await page.getByRole("button",{name:"Share",exact:true}).click();
+  await page.locator("#share-source select").selectOption("selected");
+  await page.locator('#share-source input[value="team"]').check();
+  await page.getByRole("button",{name:"Save visibility"}).click();
+  await waitUntil(async()=> (await page.locator("#index-status").textContent())==="Visibility saved.","share");
+  await nav("accounts");
+  await page.getByRole("button",{name:"Sign out"}).click();
+  await page.locator("#account-login").waitFor();
+  await login("reader");
+  assert.equal(await page.locator("#directory").count(),0);
+  await nav("knowledge");
+  assert.equal(await page.locator("#index-sources button").count(),0);
+  await nav("chat");
+  const source=page.locator('#rag-documents input[value="managed-doc"]');
+  assert.equal(await source.isChecked(),false);
+  await page.locator("#native-rag-query").fill("Sirius");
+  await page.locator("#native-rag-search").click();
+  await waitUntil(async()=> (await page.locator("#native-rag-status").textContent())==="No matching excerpts.","default off");
+  await source.check();await page.locator("#rag-apply").click();
+  await waitUntil(async()=> (await page.locator("#rag-feedback").textContent())==="Personal RAG selection saved.","activation");
+  await page.locator("#native-rag-search").click();
+  await page.locator("#native-rag-results input").waitFor();
+  assert.equal(await page.locator("#native-rag-results p").textContent(),"Sirius is bright");
+  assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
+  console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
+ }finally{await close(managed);}
  assert.deepEqual(errors,[]);
  console.log("Studio browser smoke passed: synthetic streamed turns, cancellation and reuse, persistent retrieval and explicit RAG source selection, escaped rendering, session reset and no persisted credential/history.");
 }finally{if(browser)await browser.close();await close(control);await close(fixture);await close(upstream);await rm(root,{recursive:true,force:true});}

@@ -162,3 +162,12 @@ python3 tools/knowledge_import.py --preview --sheet Dati esempio.xlsx
 python3 tools/knowledge_import.py --store ./knowledge --sheet Dati \
   dati "Dati 2026" esempio.xlsx
 ```
+
+## 18. Utenti, gruppi e accesso al RAG
+Per attivare la modalità multiutente, arrestare il servizio e salvare l’indice. Con l’identità di sistema del servizio, impostare STRATO_KNOWLEDGE_STORE su un percorso assoluto privato ed eseguire una volta strato account bootstrap manager. Impostare una password di almeno 12 caratteri. I documenti esistenti diventano privati del primo amministratore e restano disattivati. Per tornare indietro ripristinare la copia.
+
+Rimuovere STRATO_STUDIO_TOKEN e STRATO_KNOWLEDGE_TOKEN. Avviare il server su loopback con STRATO_ACCOUNTS=1 e STRATO_STUDIO=1. In Account scegliere Add user, verificare l’identità e premere Approve. Disable revoca le sessioni. Remove user richiede una seconda conferma per eliminare anche i documenti. Conservare un secondo amministratore locale per il recupero.
+
+Il ruolo admin abilita la gestione. I gruppi iniziali admin e user sono modificabili e indipendenti dai ruoli. Un utente può appartenere a più gruppi. In Knowledge l’amministratore può condividere i propri documenti con tutti o con singole persone e gruppi. Una sostituzione con contenuto diverso azzera condivisione e attivazioni.
+
+La CLI usa strato account e strato knowledge con JSON su stdin e STRATO_SESSION. Per LDAP e più provider SSO impostare STRATO_IDENTITY_PROVIDERS sul percorso assoluto del file JSON privato (0600). LDAP richiede ldapwhoami e TLS. Per account locali e LDAP è disponibile MFA con TOTP. Proteggere disco e backup perché le chiavi MFA e i documenti sono in chiaro. Vedere [configurazione, esempi CLI e limiti](../../accounts.md).

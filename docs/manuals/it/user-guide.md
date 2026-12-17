@@ -18,7 +18,7 @@ Overview riepiloga modelli, bozze di training e MCP e stato delle connessioni. A
 Aprire Models, scegliere una sorgente ed effettuare la ricerca. Sono disponibili la ricerca pubblica Hugging Face e i link di download riferiti a revisioni precise. ModelScope e Ollama aprono cataloghi esterni. L'ispezione dei file locali crea un riferimento ai metadati, non un modello installato. Verificare scheda, licenza, architettura, memoria e revisione del modello. Registri privati e installazione verificata con ripresa sono previsti.
 
 ## 5. Chat e conoscenza
-La bozza multimodale rimane nel browser. Per una conversazione testuale usare il modello CPU configurato dall’operatore. In Knowledge collegarsi all’indice persistente con la credenziale dedicata. Inserire ID ed etichetta, caricare un file .txt UTF-8 o incollare il testo, controllarlo e premere Add or replace source (massimo 256 KiB).
+La bozza multimodale rimane nel browser. Per una conversazione testuale usare il modello CPU configurato dall’operatore. In Knowledge la credenziale dedicata serve solo in modalità singolo operatore. Inserire ID ed etichetta, caricare un file .txt UTF-8 o incollare il testo, controllarlo e premere Add or replace source (massimo 256 KiB).
 
 Per una pagina pubblica autorizzata, inserire ID, etichetta e URL HTTP(S) e premere Fetch and index page. Refresh page rilegge l’URL finale dopo conferma. Reload source list aggiorna solo l’elenco locale. In Knowledge e Chat, Search in permette di cercare in una singola fonte. Cambiare fonte in Chat azzera la selezione degli estratti.
 
@@ -26,7 +26,14 @@ Per XLSX e ODS, in Spreadsheet source scegliere il file e indicare il nome esatt
 
 Verificare URL, digest e intervalli Unicode. L’operatore può importare anche PDF, DOCX, PPTX, ODT e ODP locali. Nella sessione statica del browser i link e i documenti binari restano riferimenti. Evitare dati sensibili su sistemi non fidati.
 
-In Chat, con il servizio locale attivo, inserire la credenziale separata di Studio e il limite di token. Per usare il RAG, cercare parole chiave e selezionare fino a tre estratti (6.000 byte). Controllare le citazioni nella risposta. Solo il turno corrente riceve gli estratti. Il modello riceve anche la cronologia della scheda. Stop generation scarta la risposta incompleta, New conversation cancella la cronologia e Disconnect rimuove anche la credenziale. L’indice persistente non è cifrato.
+In Chat, con il servizio locale attivo, impostare il limite di token e, solo in modalità singolo operatore, inserire la credenziale di Studio. Per usare il RAG, cercare parole chiave e selezionare fino a tre estratti (6.000 byte). Controllare le citazioni nella risposta. Solo il turno corrente riceve gli estratti. Il modello riceve anche la cronologia della scheda. Stop generation scarta la risposta incompleta, New conversation cancella la cronologia e Disconnect rimuove anche la credenziale. L’indice persistente non è cifrato.
+
+## Account e documenti personali
+Se appare Account, accedi con il nome approvato oppure usa il pulsante del tuo provider. Per utenti locali e LDAP, apri Security, inserisci la password e premi Start setup. Aggiungi la chiave privata nell’app di autenticazione e conferma con il codice a sei cifre. Usa Sign out a fine sessione.
+
+In Knowledge puoi eliminare con Delete i documenti che hai caricato. Se sei amministratore, scegli Share su un tuo documento. Private lo riserva a te, All lo rende visibile a tutti e Selected permette di indicare persone e gruppi. Conferma con Save visibility.
+
+In Chat apri My RAG documents, spunta le fonti e premi Save selection. Ogni nuovo documento è disattivato anche per chi lo carica. Reload documents aggiorna l’elenco. Cerca e seleziona gli estratti per ogni messaggio. La revoca toglie il documento dalla selezione, ma i messaggi precedenti possono contenerne parti. Usa New conversation per azzerare la cronologia.
 
 ## 6. Training e ottimizzazione
 Training crea bozze locali per LoRA, QLoRA, fine-tuning completo e pretraining fondazionale. Il training da zero specifica architettura, numero di parametri e budget di token, senza richiedere un modello base. Optimization stima la dimensione dei pesi a diverse precisioni. Le stime non includono cache KV e memoria di lavoro; meno bit non garantiscono maggiore velocità. Training e conversione completa dei checkpoint non vengono ancora eseguiti dalla GUI.

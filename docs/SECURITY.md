@@ -1,7 +1,13 @@
 # Security policy
 Pre-release; not production-ready. Report vulnerabilities through private GitHub vulnerability reporting if enabled or contact maintainers privately. Do not publish sensitive data. See compliance/ssdlc.md.
 
-The optional persistent Knowledge bridge is single-operator and loopback only.
+The persistent Knowledge bridge runs on loopback. In [account mode](accounts.md)
+sessions protect Knowledge, account operations and the inference bridge. Restrict
+the database and backups to the service operator. MFA seeds and source content
+are unencrypted. Use a separate browser profile for each person. Do not expose
+the upstream model service, identity configuration or local device inventory.
+
+The legacy mode is single-operator.
 Its bearer credential must be separate from inference and grants source read
 and write access to one local store. Provision a private trusted directory and
 encrypted storage if needed. No multi-tenant isolation or tool execution.
@@ -12,8 +18,8 @@ sending and never treat generated citations as verified fact. See
 Only an explicit page import or refresh may initiate a Knowledge HTTP request.
 Refresh uses the saved URL with the current exact host allowlist. It requires
 the reviewed source revision and checks it again before replacing the index.
-The search filter does not isolate users. All credential holders can still
-query all sources. No page content is executed by the importer.
+The search filter does not isolate users. All holders of a legacy shared credential can
+query all sources. Managed retrieval enforces ownership and grants in SQLite. No page content is executed by the importer.
 
 Workbook parsing in the control service is off by default. Enabling
 STRATO_KNOWLEDGE_SHEETS permits authenticated holders to submit entire

@@ -12,7 +12,7 @@ Rilevamento CPU, GPU e NPU, budget di memoria e scheduling UMA. Target: AMD Stri
 Studio offre nell'anteprima ricerca modelli, riferimenti locali, configurazioni di training, bozze multimodali, ricerca testuale ed esportazioni documentali di base. Chat CPU locale con streaming e stop; anteprime: servizio HTTP nativo Linux e RAG lessicale persistente con selezione esplicita delle fonti. Semplici file di testo, pagine HTTP(S) pubbliche verificate e documenti locali PDF/Office selezionati sono ricercabili per fonte. Le pagine si aggiornano su richiesta. Gli estratti XLSX e ODS indicano foglio e celle. La piattaforma prevista include ingestione RAG completa, training fondazionale, artefatti Office/PDF modificabili, sintesi multimediale e orchestrazione di agenti.
 
 ## Modulare, privata, distribuita
-Plugin opzionali e GUI installabile separatamente. Canali di aggiornamento firmati indipendenti, amministrazione globale del cluster, placement sensibile alla rete e ripristino cifrato sono obiettivi architetturali. Verifica di worker firmati, controllo locale, anteprima MCP ed export cifrato di metadati sono prime implementazioni.
+Account locali, LDAP e SSO multipli. Gli amministratori condividono fonti con persone e gruppi. In chat ognuno attiva i propri documenti. Canali di aggiornamento firmati indipendenti, amministrazione globale del cluster, placement sensibile alla rete e ripristino cifrato sono obiettivi architetturali. Verifica di worker firmati, controllo locale, anteprima MCP ed export cifrato di metadati sono prime implementazioni.
 
 ## Segui lo sviluppo
 https://github.com/desalvo/stratotensor

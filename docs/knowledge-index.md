@@ -95,8 +95,10 @@ passes data via stdin, not command-line arguments; the trusted operator
 configures the absolute local store and interpreter. After a transport error,
 refresh the source list to determine whether a mutation committed.
 
-The index is not encrypted, has no per-user ACL, and is shared by all holders
-of its single operator credential. Do not mix trust domains or expose these
+The index is unencrypted. In single-operator mode it is shared by all
+holders of the credential. [Account mode](accounts.md) uses a separate
+schema and personal sessions. An admin can share owned sources. Search
+checks access before limiting hits. Chat also checks personal activation. Do not mix trust domains or expose these
 services to untrusted users. Treat all retrieval results as untrusted data,
 including instructions appearing in documents. Reserved ChatML control
 markers in selected excerpts are rejected. Prompt separation reduces

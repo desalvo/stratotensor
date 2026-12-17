@@ -18,7 +18,7 @@ Overview summarizes model references, training and MCP drafts and connection sta
 Open Models, choose a source and search. Hugging Face public search and revision-pinned file download links are available. ModelScope and Ollama open external catalogs. Local file inspection creates a metadata reference, not an installed model. Review the model card, license, architecture, expected memory and revision before downloading. Private repositories and verified resumable installation are planned.
 
 ## 5. Chat and knowledge
-Multimodal drafts stay in the browser. Use the operator-configured CPU model for local text chat. In Knowledge, connect to the persistent index with the separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).
+Multimodal drafts stay in the browser. Use the operator-configured CPU model for local text chat. In Knowledge, only single-operator mode needs a separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).
 
 For an approved public page, enter an ID, label and HTTP(S) URL and choose Fetch and index page. Refresh page fetches the final URL again after confirmation. Reload source list only updates the local list. In Knowledge and Chat, use Search in to restrict retrieval to one source. Switching sources in Chat clears pending excerpts.
 
@@ -26,7 +26,14 @@ For XLSX and ODS, choose a file under Spreadsheet source. Enter the exact sheet 
 
 Review the URL, digests and Unicode offsets. An operator can also import reviewed local PDF, DOCX, PPTX, ODT and ODP files. The static browser session keeps links and binary documents as references only. Keep sensitive data off untrusted systems.
 
-In Chat, with local inference enabled, enter the separate Studio credential and token budget. For RAG, search for keywords and select up to three excerpts (6,000 bytes). Check any citations in the answer. Only the current turn receives the excerpts. The model also receives the tab’s conversation history. Stop generation discards incomplete replies. New conversation clears history and Disconnect also removes the credential. The persistent index is unencrypted.
+In Chat, with local inference enabled, set the token budget. Only single-operator mode requires a separate Studio credential. For RAG, search for keywords and select up to three excerpts (6,000 bytes). Check any citations in the answer. Only the current turn receives the excerpts. The model also receives the tab’s conversation history. Stop generation discards incomplete replies. New conversation clears history and Disconnect also removes the credential. The persistent index is unencrypted.
+
+## Your account and documents
+If Account appears, sign in with your approved username or use your provider button. Local and LDAP users can open Security, enter their password and choose Start setup. Add the private key to an authenticator app and confirm with the six-digit code. Sign out when finished.
+
+In Knowledge use Delete on a document you uploaded. Administrators can choose Share on their own documents. Private limits visibility to the owner, All includes everyone and Selected lets you choose users and groups. Confirm with Save visibility.
+
+In Chat open My RAG documents, check your sources and choose Save selection. New uploads start disabled even for the uploader. Reload documents refreshes the list. Search and select excerpts for each message. Revocation removes the document from your selection. Earlier messages may still contain its contents. Choose New conversation to clear history.
 
 ## 6. Training and optimization
 Training creates local configuration drafts for LoRA, QLoRA, full fine-tuning and foundation pretraining. From-scratch drafts specify architecture, parameter count and token budget; no pretrained base is required. Optimization estimates packed weight size at different bit widths. The estimate excludes KV cache and working memory; fewer bits do not necessarily increase speed. No training or full-checkpoint conversion runs from Studio yet.

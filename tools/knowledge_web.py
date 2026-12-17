@@ -202,6 +202,13 @@ def refresh_web(store, source_id, allowed, revision=None):
 
 def import_web(store, source_id, label, url, allowed, *, expected_revision=None):
     source_id, label = checked_id(source_id), checked_name(label)
+    raw, digest, final = download_page(url, allowed)
+    with KnowledgeIndex(store) as index:
+        return index.ingest(source_id, label, raw, source_format="web", original_sha256=digest,
+                            source_url=final, expected_revision=expected_revision)
+
+
+def download_page(url, allowed):
     # Both CLI and fixed RPC run in a dedicated POSIX main-thread process.
     old = signal.signal(signal.SIGALRM, _timeout)
     signal.alarm(12)
@@ -213,9 +220,7 @@ def import_web(store, source_id, label, url, allowed, *, expected_revision=None)
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, old)
-    with KnowledgeIndex(store) as index:
-        return index.ingest(source_id, label, raw, source_format="web", original_sha256=digest,
-                            source_url=final, expected_revision=expected_revision)
+    return raw, digest, final
 
 
 def main():

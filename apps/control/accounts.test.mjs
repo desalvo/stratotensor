@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: EUPL-1.2
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {generateKeyPairSync,sign} from "node:crypto";
+import {createServer} from "node:http";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {execFileSync,execFile} from "node:child_process";
+import {mkdtemp,rm} from "node:fs/promises";
+import {createControlServer} from "./server.mjs";
+import {subjectOf,validateProviders} from "./identity-providers.mjs";
+
+test("account migration, authorization and MFA invariants",()=>{
+ execFileSync("/usr/bin/python3",["-B","tests/test_accounts.py"]);
+});
+const config={type:"oidc",issuer:"https://login.example.org",authorization:"https://login.example.org/start",
+ token:"https://login.example.org/token",jwks:"https://login.example.org/keys",clientId:"studio",clientSecret:"private-test"};
+const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
+const keys=[{kid:"one",...publicKey.export({format:"jwk"})}];
+function jwt(nonce,extra={}){
+ const now=Math.floor(Date.now()/1000);
+ const text=[{alg:"RS256",kid:"one"},{nonce,iss:config.issuer,aud:config.clientId,sub:"1234",exp:now+30,iat:now,...extra}]
+  .map(x=>Buffer.from(JSON.stringify(x)).toString("base64url")).join(".");
+ return text+"."+sign("sha256",Buffer.from(text),privateKey).toString("base64url");
+}
+test("OIDC requires signature, issuer, audience, nonce and lifetime",()=>{
+ assert.equal(subjectOf(jwt("n"),keys,config,"n"),"1234");
+ for(const claims of [{nonce:"x"},{aud:"other"},{iss:"other"},{exp:1},{azp:"bad"},{aud:["a","studio"]}])
+  assert.throws(()=>subjectOf(jwt("n",claims),keys,config,"n"));
+ assert.throws(()=>subjectOf(jwt("n").slice(0,-5)+"00000",keys,config,"n"));
+ assert.throws(()=>validateProviders({x:{...config,jwks:"http://a.example"}}));
+ assert.throws(()=>validateProviders({l:{type:"ldap",url:"ldap://test",dn:"uid={uid}"}}));
+});
+const listen=s=>new Promise(r=>s.listen(0,"127.0.0.1",()=>r(s.address().port)));
+const close=s=>new Promise(r=>{s.closeAllConnections();s.close(r);});
+test("account CLI, session gates and browser SSO with simulated provider",async t=>{
+ const store=await mkdtemp(join(tmpdir(),"strato-test-"));
+ t.after(()=>rm(store,{recursive:true,force:true}));
+ const cli="apps/control/cli.mjs",password="example-fixture-01";
+ execFileSync(process.execPath,[cli,"account","bootstrap","root"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
+ const probe=createServer(),port=await listen(probe);await close(probe);
+ const base="http://127.0.0.1:"+port+"/api/v1/";
+ const model=createServer((req,res)=>{
+  assert.equal(req.headers.authorization,"Bearer "+"a".repeat(64));
+  res.setHeader("Content-Type","application/json");
+  res.end(JSON.stringify({ready:true,mode:"resident-reference"}));
+ });
+ const upstream=await listen(model);t.after(()=>close(model));
+ const knowledge={store,accounts:true,providers:{uni:config,lab:{...config,clientId:"other"}}};
+ const inference={port:upstream,token:"a".repeat(64)};
+ assert.throws(()=>createControlServer({knowledge:{...knowledge,token:"b".repeat(64)}}));
+ assert.throws(()=>createControlServer({knowledge,inference:{...inference,clientToken:"b".repeat(64)}}));
+ const control=createControlServer({port,knowledge,inference,studio:true});
+ await new Promise(r=>control.listen(port,"127.0.0.1",r));t.after(()=>close(control));
+ const http=globalThis.fetch;
+ const request=async(op,body={},token="",status=200)=>{
+  const r=await http(base+op,{method:"POST",headers:{"Content-Type":"application/json",...token&&{Authorization:"Bearer "+token}},body:JSON.stringify(body)});
+  const data=await r.json();assert.equal(r.status,status,op+" "+data.error);return data;
+ };
+ const info=await (await http(base+"status")).json();
+ assert.equal(info.accountsConfigured,true);
+ assert.deepEqual(info.providers,[{id:"uni",type:"oidc"},{id:"lab",type:"oidc"}]);
+ await request("account/federated",{provider:"uni",subject:"1234"},"",405);
+ await request("knowledge/list",{},"a".repeat(64),401);
+ const {token}=await request("account/login",{name:"root",password});
+ const health=async key=>(await http(base+"inference/health",{headers:{Authorization:"Bearer "+key}})).status;
+ assert.equal(await health("a".repeat(64)),401);
+ assert.equal(await health(token),200);
+ const directory=await new Promise((resolve,reject)=>{
+  const child=execFile(process.execPath,[cli,"account","directory"],{env:{STRATO_SESSION:token,STRATO_PORT:String(port)}},
+    (err,out)=>err?reject(err):resolve(JSON.parse(out)));child.stdin.end();
+ });
+ assert.equal(directory.users[0].name,"root");
+ await request("account/add",{name:"faculty",role:"user",provider:"uni",subject:"1234"},token);
+ await request("account/approve",{name:"faculty"},token);
+ await request("knowledge/ingest",{id:"info",label:"Info",text:"turquoise"},token);
+ await request("knowledge/share",{id:"info",audience:"all",users:[],groups:[]},token);
+ const start=await http(base+"account/start/uni",{redirect:"manual"});
+ const target=new URL(start.headers.get("location")),cookie=start.headers.get("set-cookie").split(";")[0];
+ assert.equal(target.searchParams.get("code_challenge_method"),"S256");
+ const callback=target.searchParams.get("redirect_uri")+"?code=valid&state="+target.searchParams.get("state");
+ t.mock.method(globalThis,"fetch",async(url,options)=>{
+  assert.equal(options.redirect,"error");
+  if(url===config.jwks)return Response.json({keys});
+  assert.equal(url,config.token);assert.equal(options.body.get("code"),"valid");
+  return Response.json({id_token:jwt(target.searchParams.get("nonce"))});
+ });
+ const page=await http(callback,{headers:{cookie}});
+ assert.equal(page.status,200);
+ const grant=(await page.text()).match(/<code>([a-f0-9]{64})<\/code>/)[1];
+ assert.equal((await http(callback,{headers:{cookie}})).status,401);
+ const {token:guest}=await request("account/sso-redeem",{grant});
+ await request("account/sso-redeem",{grant},"",400);
+ await request("account/directory",{},guest,403);
+ await request("knowledge/delete",{id:"info"},guest,404);
+ const rag=()=>request("knowledge/rag-search",{query:"turquoise"},guest);
+ assert.equal((await rag()).hits.length,0);
+ await request("knowledge/activate",{ids:["info"]},guest);
+ assert.equal((await rag()).hits.length,1);
+ await request("knowledge/share",{id:"info",audience:"private",users:[],groups:[]},token);
+ assert.equal((await rag()).hits.length,0);
+ await request("account/disable",{name:"faculty"},token);
+ assert.equal(await health(guest),401);
+ await request("knowledge/list",{},guest,401);
+});

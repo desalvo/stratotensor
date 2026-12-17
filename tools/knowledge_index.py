@@ -101,10 +101,11 @@ def web_revision(source_id, label, sha, original, url):
 
 
 class KnowledgeIndex:
-    def __init__(self, directory):
+    def __init__(self, directory, *, managed=False):
         db = private_store(directory)
         self.conn = sqlite3.connect(db, timeout=5, isolation_level=None)
         try:
+            self.conn.execute("PRAGMA foreign_keys=ON")
             self.conn.execute("PRAGMA trusted_schema=OFF")
             self.conn.execute("PRAGMA journal_mode=DELETE")
             self.conn.execute("PRAGMA synchronous=FULL")
@@ -112,7 +113,10 @@ class KnowledgeIndex:
             self.conn.execute("BEGIN IMMEDIATE")
             application = self.conn.execute("PRAGMA application_id").fetchone()[0]
             version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-            if application == 0 and version == 0:
+            if managed:
+                if application != APPLICATION_ID or version != 4:
+                    raise ValueError("bootstrap accounts before starting the managed service")
+            elif application == 0 and version == 0:
                 if self.conn.execute("SELECT COUNT(*) FROM sqlite_schema").fetchone()[0]:
                     raise ValueError("refusing unrelated SQLite database")
                 self.conn.execute("CREATE TABLE sources (id TEXT PRIMARY KEY, label TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL CHECK(size>0), source_format TEXT NOT NULL, original_sha TEXT NOT NULL, source_url TEXT NOT NULL) WITHOUT ROWID")
@@ -166,7 +170,7 @@ class KnowledgeIndex:
             raise ValueError("non-web source URL")
         provenance = dict(source_format=source_format, original_sha256=original_sha256, source_url=source_url)
         rows = list(spreadsheet_chunks(text) if source_format in ("xlsx", "ods") else chunks(text))
-        self.conn.execute("BEGIN IMMEDIATE")
+        self.conn.execute("SAVEPOINT source_change")
         try:
             old = self.conn.execute("SELECT sha,size,label,source_format,original_sha,source_url FROM sources WHERE id=?", (source_id,)).fetchone()
             if expected_revision is not None:
@@ -179,20 +183,21 @@ class KnowledgeIndex:
             if count + (old is None) > MAX_DOCUMENTS or size - (old[1] if old else 0) + len(raw) > MAX_TOTAL:
                 raise ValueError("index quota exceeded")
             if old and old[0] == digest and old[2:] == (label,source_format,original_sha256,source_url):
-                self.conn.execute("COMMIT")
+                self.conn.execute("RELEASE source_change")
                 return {"id":source_id, "sha256":digest, "changed":False,"chunks":len(rows),**provenance}
             self.conn.execute("DELETE FROM chunks WHERE source_id=?", (source_id,))
             self.conn.execute("INSERT INTO sources(id,label,sha,size,source_format,original_sha,source_url) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,sha=excluded.sha,size=excluded.size,source_format=excluded.source_format,original_sha=excluded.original_sha,source_url=excluded.source_url",
                               (source_id,label,digest,len(raw),source_format,original_sha256,source_url))
             self.conn.executemany("INSERT INTO chunks(source_id,ordinal,lo,hi,text) VALUES (?,?,?,?,?)",
                                   ((source_id,*row) for row in rows))
-            self.conn.execute("COMMIT")
+            self.conn.execute("RELEASE source_change")
             return {"id":source_id,"sha256":digest,"changed":True,"chunks":len(rows),**provenance}
         except BaseException:
-            self.conn.execute("ROLLBACK")
+            self.conn.execute("ROLLBACK TO source_change")
+            self.conn.execute("RELEASE source_change")
             raise
 
-    def search(self, query, limit=5, *, source_id=None):
+    def search(self, query, limit=5, *, source_id=None, permitted=None):
         if source_id is not None:
             checked_id(source_id)
         if type(limit) is not int or not 1 <= limit <= 20:
@@ -200,12 +205,18 @@ class KnowledgeIndex:
         expr = query_expression(query)
         if not expr:
             return []
+        args = [expr, source_id, source_id]
+        scope = ""
+        if permitted is not None:
+            if not permitted:
+                return []
+            scope = " AND s.id IN (" + ",".join("?" for _ in permitted) + ")"
+            args.extend(permitted)
         rows = self.conn.execute("""
             SELECT s.id,s.label,s.sha,c.ordinal,c.lo,c.hi,c.text,bm25(chunks),s.source_format,s.original_sha,s.source_url
             FROM chunks AS c JOIN sources AS s ON s.id=c.source_id
             WHERE chunks MATCH ? AND (? IS NULL OR s.id = ?)
-            ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?
-        """, (expr,source_id,source_id,limit)).fetchall()
+        """ + scope + " ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?", (*args,limit)).fetchall()
         return [dict(source_id=a,label=b,sha256=c,chunk=d,start=e,end=f,text=g,bm25=h,
                      offset_unit="unicode-code-points",source_format=i,original_sha256=j,source_url=k) for a,b,c,d,e,f,g,h,i,j,k in rows]
 
@@ -231,14 +242,15 @@ class KnowledgeIndex:
 
     def delete(self, source_id):
         source_id=checked_id(source_id)
-        self.conn.execute("BEGIN IMMEDIATE")
+        self.conn.execute("SAVEPOINT source_change")
         try:
             self.conn.execute("DELETE FROM chunks WHERE source_id=?", (source_id,))
             removed=self.conn.execute("DELETE FROM sources WHERE id=?", (source_id,)).rowcount==1
-            self.conn.execute("COMMIT")
+            self.conn.execute("RELEASE source_change")
             return removed
         except BaseException:
-            self.conn.execute("ROLLBACK")
+            self.conn.execute("ROLLBACK TO source_change")
+            self.conn.execute("RELEASE source_change")
             raise
 
 

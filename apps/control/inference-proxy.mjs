@@ -86,8 +86,8 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    if(!res.headersSent)reply(503,unavailable);else res.destroy();
   }finally{clearTimeout(timer);res.off("close",disconnect);call?.destroy();}
  }
- async function handle(req,res,reply){
-  if(!authorized(req))return reply(401,{error:"Unauthorized"});
+ async function handle(req,res,reply,session=""){
+  if(!session&&!authorized(req))return reply(401,{error:"Unauthorized"});
   const health=req.url==="/api/v1/inference/health",generate=req.url==="/api/v1/inference/generate",
    stream=req.url==="/api/v1/inference/stream",cancel=req.url==="/api/v1/inference/cancel";
   if(!(health&&req.method==="GET"||(generate||stream||cancel)&&req.method==="POST"))return reply(405,{error:"Method not allowed"});
@@ -97,7 +97,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    try{body=await collect(req);data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}
    catch{return reply(400,{error:"Invalid cancellation request"});}
    if(!data||Object.keys(data).length!==1||!validRequestId(data.request_id))return reply(400,{error:"Invalid cancellation request"});
-   if(activeStream!==data.request_id)return reply(409,{error:"No matching active stream"});
+   if(activeStream!==session+data.request_id)return reply(409,{error:"No matching active stream"});
    try{
     const result=await upstream("POST","/v1/cancel",body);
     if(result.status===202&&result.data?.accepted===true)return reply(202,{accepted:true});
@@ -114,7 +114,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    if(stream){
     let data;try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
     if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)return reply(400,{error:"Invalid stream request"});
-    activeStream=data.request_id;
+    activeStream=session+data.request_id;
     return await streaming(body,data.request_id,data.max_new_tokens,res,reply);
    }
    const result=await upstream(req.method,health?"/health":"/v1/generate",body);

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded stdin/stdout adapter for the trusted local control service."""
+from contextlib import nullcontext
 import base64
 import hashlib
 import json
@@ -33,7 +34,7 @@ SHEET_ACTIONS = {"preview-sheet", "ingest-sheet"}
 MAX_UPLOAD = 1024 * 1024
 
 
-def spreadsheet(store, action, body):
+def spreadsheet(store, action, body, managed=None):
     if os.environ.get("STRATO_KNOWLEDGE_SHEETS") != "1":
         raise ValueError("spreadsheet import disabled")
     from knowledge_import import extract_zip
@@ -60,12 +61,12 @@ def spreadsheet(store, action, body):
     # from the uploaded bytes and bind both hashes to the reviewed preview.
     if original != body["original_sha256"] or digest != body["sha256"]:
         raise ValueError("workbook or selection changed")
-    with KnowledgeIndex(store) as index:
+    with (nullcontext(managed) if managed else KnowledgeIndex(store)) as index:
         return index.ingest(body["id"], body["label"], text,
                             source_format=kind, original_sha256=original)
 
 
-def dispatch(store, action, body):
+def dispatch(store, action, body, managed=None):
     schemas = {"list": set(), "search": {"query"}, "ingest": {"id", "label", "text"}, "delete": {"id"}, "ingest-url": {"id","label","url"},
                "refresh-url": {"id","revision"},
                "preview-sheet": {"format", "sheet", "data"},
@@ -77,17 +78,27 @@ def dispatch(store, action, body):
     if any(type(value) is not str for value in body.values()):
         raise ValueError("expected string fields")
     if action in SHEET_ACTIONS:
-        return spreadsheet(store, action, body)
+        return spreadsheet(store, action, body, managed)
     if action in ("ingest-url", "refresh-url"):
         allowed = hosts(os.environ.get("STRATO_KNOWLEDGE_WEB_HOSTS", ""))
         if not allowed:
             raise ValueError("web import disabled")
+        if managed:
+            from knowledge_web import download_page
+            revision = None
+            if action == "refresh-url":
+                label, url, revision = managed.web_source(body["id"], body["revision"])
+            else:
+                label, url = body["label"], body["url"]
+            raw, digest, final = download_page(url, allowed)
+            return managed.ingest(body["id"], label, raw, source_format="web", original_sha256=digest,
+                                  source_url=final, expected_revision=revision)
         if action == "refresh-url":
             if not re.fullmatch(r"[a-f0-9]{64}", body["revision"]):
                 raise ValueError("invalid revision")
             return refresh_web(store, body["id"], allowed, body["revision"])
         return import_web(store, body["id"], body["label"], body["url"], allowed)
-    with KnowledgeIndex(store) as index:
+    with (nullcontext(managed) if managed else KnowledgeIndex(store)) as index:
         if action == "list":
             return {"sources": index.list()}
         if action == "search":
@@ -113,9 +124,17 @@ def main():
             raise ValueError("request size")
         body = json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=unique_object,
                           parse_constant=reject_constant)
-        result = dispatch(Path(sys.argv[1]), sys.argv[2], body)
+        if os.environ.get("STRATO_ACCOUNTS") == "1":
+            from accounts import handle, Denied
+            try:
+                result = handle(Path(sys.argv[1]), sys.argv[2], body)
+            except Denied as e:
+                print(json.dumps({"ok":False, "error":e.code}))
+                return 0
+        else:
+            result = dispatch(Path(sys.argv[1]), sys.argv[2], body)
         reply = {"ok": True, "data": result}
-    except SourceChanged:
+    except (SourceChanged, sqlite3.IntegrityError):
         reply = {"ok": False, "error": "conflict"}
     except (ValueError, RecursionError):
         reply = {"ok": False, "error": "invalid"}

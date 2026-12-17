@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {managedRoutes,knowledgeRoutes} from "./knowledge-proxy.mjs";
 import {readFile,mkdir,writeFile,rename,unlink,stat} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {randomUUID} from "node:crypto";
@@ -11,6 +14,37 @@ async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size
 async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
 async function atomic(path,value){const tmp=path+"."+randomUUID()+".tmp";try{await writeFile(tmp,JSON.stringify(value),{flag:"wx",mode:0o600});await rename(tmp,path);}finally{await unlink(tmp).catch(()=>{});}}
 async function main(){
+  if(cmd==="account"&&sub==="bootstrap"){
+    const store=process.env.STRATO_KNOWLEDGE_STORE;
+    if(args.length!==3||!store?.startsWith("/"))throw Error("Set an absolute STRATO_KNOWLEDGE_STORE and use strato account bootstrap NAME");
+    const tool=fileURLToPath(new URL("../../tools/accounts.py",import.meta.url));
+    const run=spawnSync(process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",["-B",tool,"--store",store,id],
+      {stdio:"inherit",env:{PATH:"/usr/bin:/bin",PYTHONUTF8:"1"}});
+    process.exitCode=run.status??1;return;
+  }
+  if(cmd==="account"||cmd==="knowledge"){
+    const path="/api/v1/"+cmd+"/"+sub;
+    if(args.length!==2||!managedRoutes.has(path)&&!knowledgeRoutes.has(path)){
+      const ops=[...managedRoutes.keys(),...knowledgeRoutes.keys()].filter(x=>x.startsWith("/api/v1/"+cmd+"/")).map(x=>x.split("/").pop());
+      throw Error("Usage: strato "+cmd+" "+ops.join("|")+" < request.json"+(cmd==="account"?" or strato account bootstrap NAME":""));
+    }
+    const port=Number(process.env.STRATO_PORT||8765),headers={"Content-Type":"application/json"};
+    if(!Number.isInteger(port)||port<1024||port>65535)throw Error("Invalid STRATO_PORT");
+    if(!["login","sso-redeem"].includes(sub)){
+      const token=process.env.STRATO_SESSION;
+      if(!/^[0-9a-f]{64}$/.test(token))throw Error("Set STRATO_SESSION");
+      headers.Authorization="Bearer "+token;
+    }
+    let size=0;const chunks=[];
+    if(!process.stdin.isTTY)for await(const chunk of process.stdin){
+      size+=chunk.length;if(size>1576960)throw Error("Request too large");chunks.push(chunk);
+    }
+    const response=await fetch("http://127.0.0.1:"+port+path,{method:"POST",headers,body:size?Buffer.concat(chunks):"{}",
+      redirect:"error",signal:AbortSignal.timeout(25000)});
+    const data=await response.json();
+    if(!response.ok)throw Error("HTTP "+response.status+" "+data.error);
+    console.log(JSON.stringify(data));return;
+  }
   if(cmd==="server"&&sub==="status"){
     const port=Number(process.env.STRATO_PORT||8765);
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error("Invalid STRATO_PORT");
@@ -20,7 +54,7 @@ async function main(){
   }
   if(cmd==="server"&&["health","generate","stream","cancel"].includes(sub)){
     if(args.length!==2)throw Error("Usage: strato server health | strato server generate|stream|cancel < request.json");
-    const port=Number(process.env.STRATO_PORT||8765),token=process.env.STRATO_STUDIO_TOKEN||"";
+    const port=Number(process.env.STRATO_PORT||8765),token=process.env.STRATO_SESSION||process.env.STRATO_STUDIO_TOKEN||"";
     delete process.env.STRATO_STUDIO_TOKEN;
     if(!Number.isInteger(port)||port<1024||port>65535||!/^[0-9a-f]{64}$/.test(token))throw Error("Invalid control port or missing Studio credential");
     const headers={Authorization:"Bearer "+token};

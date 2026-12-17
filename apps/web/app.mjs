@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {accountPanel} from "./accounts.mjs";
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
 import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
 import {knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
-const pages=[["overview","⌂","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
+const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
 const pluginCatalog=[["inference","LLM inference"],["hip","AMD HIP / ROCm"],["cuda","NVIDIA CUDA"],["vulkan","Vulkan"],["metal","Metal"],["npu","NPU backends"],["rag","RAG & knowledge"],["training","Foundation training"],["optimization","Model optimization"],["image","Image generation"],["video","Video generation"],["audio","Audio & music"],["artifacts","Document artifacts"],["mcp","MCP gateway"],["agents","Agent orchestration"],["cluster","Distributed compute"],["studio","Web Studio"]];
 const defaults=()=>({catalog:[],jobs:[],mcp:[],deployment:{mode:"standalone",channel:"stable",plugins:{}},settings:{appearance:"dark",backend:"auto",memory:8192,context:4096,source:"hf",responseProfile:"balanced"}});
@@ -16,6 +17,35 @@ let chatFiles=[],ragSources=[];
 let sheetsConfigured=false,reviewedSheet=null;
 let indexToken="",indexBusy=false,indexConfigured=false,indexWebConfigured=false,indexSources=[],indexEpoch=0,ragHits=[],ragSelection=new Set();
 let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0,nativeRequestId="",nativeStarted=false,nativeStopping=false;
+let managed=false,identity=null,inferenceEnabled=false;
+const accounts=accountPanel(async(token,user)=>{
+ identity=user;indexToken=token;indexEpoch++;
+ if(inferenceEnabled){
+  nativeToken=token;nativeControls();
+  $("native-status").textContent="Signed in as "+user.name+".";
+ }
+ await reloadPersonal();
+});
+async function reloadPersonal(ids){
+ await indexOperation(async call=>{
+  if(ids)await call("activate",{ids});
+  indexSources=await call("list");clearRag();$("index-results").replaceChildren();renderIndexSources();
+  return ids?"Personal RAG selection saved.":"Documents refreshed.";
+ });
+ $("rag-feedback").textContent=$("index-status").textContent;
+}
+$("rag-reload").onclick=()=>reloadPersonal();
+$("rag-apply").onclick=()=>reloadPersonal([...$("rag-documents").querySelectorAll("input:checked")].map(x=>x.value));
+function renderPersonal(){
+ const list=$("rag-documents");list.replaceChildren();
+ $("rag-feedback").textContent="";
+ if(!indexSources.length)list.append(el("p","No documents available. Add a source in Knowledge."));
+ for(const s of indexSources){
+  const label=el("label"),check=el("input");check.type="checkbox";check.value=s.id;check.checked=s.active===true;
+  label.append(check,el("span",s.label+" · "+s.id+" · "+s.owner));list.append(label);
+  check.onchange=()=>{clearRag();knowledgeControls();$("rag-feedback").textContent="Save to apply your changes.";};
+ }
+}
 function nativeControls(){
  const connected=Boolean(nativeToken);
  for(const id of ["native-credential","native-connect"])$(id).disabled=connected||nativeBusy;
@@ -72,6 +102,13 @@ $("native-send").addEventListener("click",async()=>{
  }
  let text="",committed=false;
  try{
+  if(managed&&rag.citations.length){
+   const current=await knowledgeCall("list",indexToken);
+   if(epoch!==nativeEpoch)return;
+   if(rag.citations.some(h=>!current.some(s=>s.active===true&&s.id===h.source_id&&s.sha256===h.sha256&&s.label===h.label&&s.original_sha256===h.original_sha256))){
+    indexSources=current;clearRag();renderIndexSources();throw Error("Access or source changed. Select excerpts again.");
+   }
+  }
   const terminal=await inferenceStream(nativeToken,body,nativeRequestId,event=>{
    if(epoch!==nativeEpoch)return;
    if(event.type==="start"){nativeStarted=true;nativeControls();$("native-status").textContent="Prefilling on the local model…";return;}
@@ -112,6 +149,9 @@ function knowledgeControls(){
  const connected=Boolean(indexToken),busy=indexBusy||nativeBusy;
  $("persistent-knowledge").hidden=!indexConfigured;
  $("persistent-rag").hidden=!indexConfigured;
+ $("personal-rag").hidden=!managed||!connected;
+ for(const control of $("personal-rag").querySelectorAll("button,input"))control.disabled=busy;
+ const pending=managed&&[...$("rag-documents").querySelectorAll("input")].some(x=>x.checked!==indexSources.find(s=>s.id===x.value)?.active);
  $("index-credential").disabled=connected||busy;
  $("index-connect").disabled=connected||busy;
  $("index-disconnect").disabled=!connected||busy;
@@ -127,7 +167,7 @@ function knowledgeControls(){
  for(const button of $("index-sources").querySelectorAll("button"))button.disabled=!connected||busy;
  $("native-rag-source").disabled=!connected||busy||!nativeToken;
  $("native-rag-query").disabled=!connected||busy||!nativeToken;
- $("native-rag-search").disabled=!connected||busy||!nativeToken;
+ $("native-rag-search").disabled=!connected||busy||!nativeToken||pending;
  $("native-rag-clear").disabled=busy||!ragHits.length;
  for(const check of $("native-rag-results").querySelectorAll("input"))check.disabled=!connected||busy||!nativeToken;
  $("native-send").disabled=!nativeToken||nativeBusy||nativeBlocked||indexBusy;
@@ -152,9 +192,11 @@ $("native-rag-source").addEventListener("change",()=>{clearRag();knowledgeContro
 function renderSourceFilters(){
  for(const id of ["index-source","native-rag-source"]){
   const select=$(id),previous=select.value;
-  select.replaceChildren(new Option("All sources",""));
-  for(const s of indexSources)select.add(new Option(s.label+" · "+s.id,s.id));
-  if(previous&&indexSources.some(s=>s.id===previous))select.value=previous;
+  const personal=managed&&id==="native-rag-source";
+  const choices=personal?indexSources.filter(s=>s.active===true):indexSources;
+  select.replaceChildren(new Option(personal?"All active documents":"All sources",""));
+  for(const s of choices)select.add(new Option(s.label+" · "+s.id,s.id));
+  if(previous&&choices.some(s=>s.id===previous))select.value=previous;
  }
 }
 function refreshPage(source){
@@ -169,6 +211,8 @@ function refreshPage(source){
  });
 }
 function renderIndexSources(){
+ $("sharing").replaceChildren();
+ if(managed)renderPersonal();
  renderSourceFilters();
  const output=$("index-sources");output.replaceChildren();
  if(!indexSources.length)output.append(el("p","No persistent sources."));
@@ -178,9 +222,19 @@ function renderIndexSources(){
   if(source.source_format&&source.source_format!=="text")info.append(el("small",source.source_format.toUpperCase()+" original SHA-256 "+source.original_sha256));
   if(source.source_format==="web")info.append(el("small",source.source_url));
   const buttons=el("div",undefined,"actions");
-  if(source.source_format==="web"&&indexWebConfigured)buttons.append(action("Refresh page",()=>refreshPage(source)));
+  if(managed){
+   info.append(el("small","Owner · "+source.owner+(source.owned?" · "+source.audience:" · shared with you")));
+   if(source.owned&&identity?.role==="admin")buttons.append(action("Share",()=>void indexOperation(async call=>{
+    const panel=$("sharing");panel.replaceChildren();
+    await accounts.sharing(panel,source,await call("sharing",{id:source.id}),data=>void indexOperation(async call=>{
+     await call("share",data);indexSources=await call("list");renderIndexSources();return "Visibility saved.";
+    }));
+    panel.scrollIntoView({block:"nearest"});return "Choose visibility and save.";
+   })));
+  }
+  if((!managed||source.owned)&&source.source_format==="web"&&indexWebConfigured)buttons.append(action("Refresh page",()=>refreshPage(source)));
   row.append(info,buttons);
-  buttons.append(action("Delete",()=>{if(!indexBusy&&!nativeBusy&&indexToken&&confirm("Delete persistent source "+source.id+"?"))void indexOperation(async call=>{const result=await call("delete",{id:source.id});clearRag();$("index-results").replaceChildren();indexSources=await call("list");renderIndexSources();return result.deleted?"Source deleted.":"Source already absent.";});}));
+  if(!managed||source.owned)buttons.append(action("Delete",()=>{if(!indexBusy&&!nativeBusy&&indexToken&&confirm("Delete persistent source "+source.id+"?"))void indexOperation(async call=>{const result=await call("delete",{id:source.id});clearRag();$("index-results").replaceChildren();indexSources=await call("list");renderIndexSources();return result.deleted?"Source deleted.":"Source already absent.";});}));
   output.append(row);
  }
 }
@@ -305,7 +359,7 @@ $("index-search").addEventListener("submit",e=>{
 $("native-rag-search").addEventListener("click",()=>{
  if(!indexToken||indexBusy||nativeBusy||!nativeToken)return;
  clearRag();void indexOperation(async call=>{
-  ragHits=await call("search",searchRequest("native-rag"));
+  ragHits=await call(managed?"rag-search":"search",searchRequest("native-rag"));
   for(const [i,hit] of ragHits.entries()){
    const row=excerptCard(hit),label=el("label"),check=el("input");check.type="checkbox";
    check.addEventListener("change",()=>{
@@ -323,7 +377,7 @@ $("native-rag-clear").addEventListener("click",()=>{clearRag();knowledgeControls
 
 function link(text,url){const a=el("a",text,"button");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";return a;}
 function show(page){if(!pages.some(p=>p[0]===page))return;for(const [id,,title] of pages){$(id).hidden=id!==page;const b=$("nav").querySelector('[data-page="'+id+'"]');if(id===page){b.setAttribute("aria-current","page");$("crumb").textContent=title;}else b.removeAttribute("aria-current");}notice("");if(innerWidth<=720)setCollapsed(true);$("main").focus({preventScroll:true});window.scrollTo(0,0);}
-for(const [id,icon,title] of pages){const b=action("",()=>show(id));b.dataset.page=id;b.setAttribute("aria-label",title);const g=el("span",icon,"glyph");g.setAttribute("aria-hidden","true");b.append(g,el("span",title,"nav-text"));$("nav").append(b);}
+for(const [id,icon,title] of pages){const b=action("",()=>show(id));b.dataset.page=id;b.hidden=id==="accounts";b.setAttribute("aria-label",title);const g=el("span",icon,"glyph");g.setAttribute("aria-hidden","true");b.append(g,el("span",title,"nav-text"));$("nav").append(b);}
 document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go)));
 function setCollapsed(value){document.documentElement.classList.toggle("collapsed",value);$("nav-toggle").setAttribute("aria-expanded",String(!value));}
 $("nav-toggle").addEventListener("click",()=>setCollapsed(!document.documentElement.classList.contains("collapsed")));
@@ -351,7 +405,7 @@ $("search-form").addEventListener("submit",async e=>{e.preventDefault();const n=
 $("train-form").addEventListener("submit",e=>{e.preventDefault();if(!$("train-form").reportValidity()||state.jobs.length>=100)return;const scratch=$("method").value==="Foundation pretraining from scratch";if(!scratch&&!$("train-model").value){notice("Select a base model.");return;}state.jobs.push({name:$("job-name").value,model:scratch?null:$("train-model").value,method:$("method").value,scratch:scratch?{architecture:$("scratch-architecture").value,parameterMillions:Number($("scratch-params").value),tokenMillions:Number($("scratch-tokens").value),initialization:"random"}:null,dataset:$("dataset").value,epochs:Number($("epochs").value),batch:Number($("batch").value),lr:Number($("lr").value),rank:Number($("rank").value)});save();render();notice("Training draft saved locally.");});
 $("reset-chat").addEventListener("click",()=>{$("prompt").value="";chatFiles=[];$("chat-plan").replaceChildren();renderWorkflows();notice("Draft cleared.");});
 $("settings-form").addEventListener("submit",e=>{e.preventDefault();state.settings={appearance:$("appearance").value,backend:$("backend").value,memory:Number($("memory").value),context:Number($("context").value),source:$("default-source").value,responseProfile:state.settings.responseProfile||"balanced"};theme(state.settings.appearance);$("source").value=state.settings.source;request++;sourceNote();save();notice("Preferences saved locally; not applied to runtime.");});
-$("clear").addEventListener("click",()=>{if(confirm("Remove all local model references, drafts and preferences?")){state=defaults();nativeDisconnect();indexDisconnect();chatFiles=[];ragSources=[];$("prompt").value="";$("chat-plan").replaceChildren();$("rag-results").replaceChildren();save();render();settings();request++;sourceNote();renderWorkflows();renderDeployment();notice("Local data cleared.");}});
+$("clear").addEventListener("click",()=>{if(confirm("Remove all local model references, drafts and preferences?")){state=defaults();if(managed){nativeReset();clearRag();}else{nativeDisconnect();indexDisconnect();}chatFiles=[];ragSources=[];$("prompt").value="";$("chat-plan").replaceChildren();$("rag-results").replaceChildren();save();render();settings();request++;sourceNote();renderWorkflows();renderDeployment();notice("Local data cleared.");}});
 function settings(){theme(state.settings.appearance);for(const id of ["backend","memory","context"])$(id).value=state.settings[id];const source=["hf","modelscope","ollama","local"].includes(state.settings.source)?state.settings.source:"hf";$("default-source").value=source;$("source").value=source;}
 $("cpu").textContent=(navigator.hardwareConcurrency||"Unknown")+" logical processors reported by browser; not runtime inventory.";
 function quantEstimate(){
@@ -427,6 +481,17 @@ async function refreshDevices(){
     if(!status.ok)throw Error("Control service unavailable");
     const s=await status.json();
     if(s.schema!==1||s.mode!=="standalone-preview"||typeof s.readOnly!=="boolean")throw Error("Unknown control protocol");
+    inferenceEnabled=s.inferenceConfigured===true;
+    if(s.accountsConfigured===true&&!managed){
+     managed=true;
+     document.querySelector('#nav [data-page="accounts"]').hidden=false;
+     for(const area of ["index","native"]){
+      $(area+"-credential").parentNode.hidden=true;
+      $(area+"-connect").hidden=$(area+"-disconnect").hidden=true;
+      $(area+"-status").textContent="Sign in on the Account page.";
+     }
+     accounts.start(s.providers);show("accounts");
+    }
     indexConfigured=s.knowledgeConfigured===true;indexWebConfigured=s.knowledgeWebConfigured===true;
     sheetsConfigured=s.knowledgeSheetsConfigured===true;
     if(!sheetsConfigured)clearWorkbook();

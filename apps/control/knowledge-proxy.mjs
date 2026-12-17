@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Fixed authenticated local index routes. No arbitrary paths, shells or queries.
+import {validateProviders,federation} from "./identity-providers.mjs";
 import {spawn} from "node:child_process";
 import {timingSafeEqual} from "node:crypto";
 import {isAbsolute} from "node:path";
@@ -7,15 +8,31 @@ import {fileURLToPath} from "node:url";
 const adapter=fileURLToPath(new URL("../../tools/knowledge_rpc.py",import.meta.url));
 const sheetActions=["preview-sheet","ingest-sheet"];
 export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-url","refresh-url",...sheetActions].map(action=>["/api/v1/knowledge/"+action,action]));
+const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
+ "directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
+export const managedRoutes=new Map([
+ ...operations.map(op=>["/api/v1/account/"+op,op==="login"?op:"account-"+op]),
+ ...["activate","share","sharing","rag-search"].map(op=>["/api/v1/knowledge/"+op,op])
+]);
 const MAX_BODY=6*256*1024+4096,MAX_REPLY=1024*1024;
 const unavailable={error:"Local knowledge index unavailable."};
 const invalid={error:"Invalid or rejected knowledge request."};
 const secret=/^[0-9a-f]{64}$/;
 const host=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false}){
- if(typeof sheets!=="boolean"||typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof token!=="string"||!secret.test(token))throw Error("Invalid knowledge configuration");
+export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,accounts=false,providers={}}){
+ if(typeof sheets!=="boolean"||typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof accounts!=="boolean"||(accounts?token!==undefined:typeof token!=="string"||!secret.test(token)))throw Error("Invalid knowledge configuration");
  if(typeof webHosts!=="string"||webHosts.length>4096||(webHosts&&(webHosts.split(",").length>32||webHosts.split(",").some(x=>!host.test(x)))))throw Error("Invalid web host allowlist");
+ const plugins=validateProviders(providers);
+ const sso=federation(providers);
+ const publicProviders=Object.entries(plugins).map(([id,p])=>({id,type:p.type}));
+ function session(req){
+  const values=req.headersDistinct.authorization||[];
+  return values.length===1&&/^Bearer [0-9a-f]{64}$/.test(values[0])?values[0].slice(7):"";
+ }
+ function envelope(key,body){
+  return Buffer.concat([Buffer.from('{"token":"'+key+'","body":'),body,Buffer.from('}')]);
+ }
  const expected=Buffer.from("Bearer "+token);
  let busy=false;
  function authorized(req){
@@ -36,7 +53,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
  }
  function invoke(action,body){
   return new Promise((resolve,reject)=>{
-   const child=spawn(python,["-B",adapter,store,action],{env:{PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
+   const child=spawn(python,["-B",adapter,store,action],{env:{STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
    let size=0,failed=false;const chunks=[];
    const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},15000);
    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>MAX_REPLY){failed=true;child.kill("SIGKILL");}else chunks.push(chunk);});
@@ -52,9 +69,10 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   });
  }
  async function handle(req,res,reply){
-  if(!authorized(req))return reply(401,{error:"Unauthorized"});
+  let action=knowledgeRoutes.get(req.url)||(accounts&&managedRoutes.get(req.url));
+  const key=session(req);
+  if(accounts?(!key&&!["login","account-sso-redeem"].includes(action)):!authorized(req))return reply(401,{error:"Unauthorized"});
   if(req.method!=="POST")return reply(405,{error:"Method not allowed"});
-  const action=knowledgeRoutes.get(req.url);
   if(!action)return reply(404,{error:"Not found"});
   if((action==="ingest-url"||action==="refresh-url")&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
   if(sheetActions.includes(action)&&!sheets)return reply(403,{error:"Spreadsheet import disabled"});
@@ -64,7 +82,22 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
    let body;
    try{body=await collect(req);}catch{return reply(400,invalid);}
    if(res.destroyed)return;
+   if(accounts){
+    try{
+     const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));
+     if(!data||Array.isArray(data)||typeof data!=="object")return reply(400,invalid);
+     if(action==="account-sso-redeem"){
+      if(typeof data.grant!=="string"||Object.keys(data).length!==1)return reply(400,invalid);
+      body=Buffer.from(JSON.stringify(sso.redeem(data.grant)));action="federated";
+     }
+     body=envelope(key,body);
+    }catch{return reply(400,invalid);}
+   }
    const result=await invoke(action,body);
+   if(accounts&&result?.ok===false){
+    const status={unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"owns-documents":409,conflict:409,invalid:400}[result.error];
+    if(status)return reply(status,{error:result.error});
+   }
    if(result?.ok===true&&result.data&&typeof result.data==="object")return reply(200,result.data);
    if(result?.ok===false&&result.error==="conflict")return reply(409,{error:"Knowledge source changed."});
    if(result?.ok===false&&result.error==="invalid")return reply(400,invalid);
@@ -72,5 +105,14 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   }catch{return reply(503,unavailable);}
   finally{busy=false;}
  }
- return {handle,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
+ async function authenticate(req){
+  const key=session(req);
+  if(!key||!accounts)return "";
+  if(busy)return null;
+  busy=true;
+  try{return (await invoke("account-me",envelope(key,Buffer.from("{}")))).ok===true?key:"";}
+  catch{return "";}
+  finally{busy=false;}
+ }
+ return {handle,authenticate,sso,publicProviders,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
 }

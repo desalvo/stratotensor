@@ -162,3 +162,12 @@ python3 tools/knowledge_import.py --preview --sheet Data example.xlsx
 python3 tools/knowledge_import.py --store ./knowledge --sheet Data \
   data "Data 2026" example.xlsx
 ```
+
+## 18. Users, groups and RAG access
+To enable account mode, stop the service and back up the index. As the service OS user, set STRATO_KNOWLEDGE_STORE to a private absolute path and run strato account bootstrap manager once. Choose a password of at least 12 characters. Existing documents become private to the first administrator and remain inactive. Restore the backup to undo migration.
+
+Unset STRATO_STUDIO_TOKEN and STRATO_KNOWLEDGE_TOKEN. Start the loopback server with STRATO_ACCOUNTS=1 and STRATO_STUDIO=1. In Account choose Add user, verify the identity and select Approve. Disable revokes sessions. Remove user asks separately before deleting documents. Keep a second local administrator for recovery.
+
+The admin role grants management privileges. The initial admin and user groups are editable and independent of roles. Users can belong to several groups. In Knowledge administrators can share their own documents with everyone or selected users and groups. Replacing content clears sharing and activation.
+
+The CLI uses strato account and strato knowledge with JSON on stdin and STRATO_SESSION. For LDAP and multiple SSO providers set STRATO_IDENTITY_PROVIDERS to the absolute path of the private JSON file (0600). LDAP requires ldapwhoami and TLS. Local and LDAP accounts support TOTP MFA. Protect disk and backups because MFA keys and documents are unencrypted. See [configuration, CLI examples and limits](../../accounts.md).

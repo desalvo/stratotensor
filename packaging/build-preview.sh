@@ -39,6 +39,15 @@ for format in xlsx ods; do
 hits=json.load(sys.stdin)
 assert hits and all("Torino" in h["text"] and "[cached]" in h["text"] and h["source_format"]==sys.argv[1] for h in hits)' "$format"
 done
+# Migrate a disposable index with the packaged CLI and verify the initial session.
+test -s "$installed/tools/identity_ldap.py"
+test -s "$installed/apps/web/accounts.mjs"
+printf '%s\n' 'package-fixture-pass' | STRATO_KNOWLEDGE_STORE="$stage/index" node "$installed/apps/control/cli.mjs" account bootstrap manager
+printf '%s\n' '{"token":"","body":{"name":"manager","password":"package-fixture-pass"}}' |
+  STRATO_ACCOUNTS=1 python3 -B "$installed/tools/knowledge_rpc.py" "$stage/index" login |
+  python3 -c 'import json,sys
+result=json.load(sys.stdin)
+assert result["ok"] and result["data"]["user"]["role"]=="admin"'
 # Test the actual extracted package binaries and control service.
 smoke="$PWD/tests/native_server_smoke.py"
 (cd "$installed" && python3 -B "$smoke" "$stage/usr/bin/strato-native-server" "$stage/usr/bin/strato-decode" "$stage/usr/libexec/stratotensor")
