@@ -84,3 +84,7 @@ Full hosted comparative run [49924705555](https://github.com/desalvo/stratotenso
 ## Resident worker candidate
 
 `strato-decode reference.bin --worker [--eos=ID] [--packed-kernel=scalar|avx2]` loads once, emits a STRWORK1 readiness JSON line, then accepts bounded lines `NEW_TOKENS PROMPT_ID ...`. Each result is one JSON line; resident=true and load_seconds=0 are per-request fields, not total startup cost. Readiness reports startup load and weight/KV payload. Context max 4096, new-token max 256, strict maximum line 65536 bytes. Semantic errors reset the decoder and emit a generic error; oversized or incomplete frames terminate the worker. Requests are serial, independent and reset logical KV state after use; no prefix caching, session reuse or physical memory zeroization claim. CLI one-shot output remains compatible (additional resident field). The separate [loopback reference service](reference-service.md) snapshots and verifies the local GGUF, exports once, starts the worker and tokenizes each request against that private snapshot. Actual HTTP resident parity is a new full-CI gate; local FP32/packed synthetic worker tests pass.
+
+## Hybrid HIP projection candidate
+
+See [HIP preview](hip-preview.md). The optional gfx1151 binary offloads packed matrix-vector projections, while the CPU retains attention and KV. Host numerical parity is not physical GPU qualification.

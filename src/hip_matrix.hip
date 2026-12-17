@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: EUPL-1.2
+#include <hip/hip_runtime.h>
+#include "strato/hip_matrix.hpp"
+#include "strato/hip_quant.hpp"
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+namespace strato {
+namespace {
+constexpr unsigned block_threads=128;
+void check(hipError_t code,const char* operation){
+    if(code!=hipSuccess)throw std::runtime_error(std::string(operation)+": "+hipGetErrorString(code));
+}
+__global__ void packed_gemv(const std::uint8_t* weights,const float* x,float* y,
+                           std::size_t rows,std::size_t cols,std::size_t width,std::size_t block_bytes,
+                           std::uint32_t type){
+    const auto row=static_cast<std::size_t>(blockIdx.x);
+    if(row>=rows)return;
+    const auto* data=weights+row*(cols/width)*block_bytes;
+    const auto lane=threadIdx.x;
+    double sum=0;
+    for(std::size_t c=lane;c<cols;c+=block_threads){
+        const auto w=hip_quant::value(type,data+(c/width)*block_bytes,c%width);
+        sum+=static_cast<double>(w)*static_cast<double>(x[c]);
+    }
+    __shared__ double reduction[block_threads];
+    reduction[lane]=sum;
+    __syncthreads();
+    for(unsigned stride=block_threads/2;stride;stride/=2){
+        if(lane<stride)reduction[lane]+=reduction[lane+stride];
+        __syncthreads();
+    }
+    if(!lane)y[row]=static_cast<float>(reduction[0]);
+}
+}
+HipDeviceInfo hip_device_info(int ordinal){
+    int count=0;check(hipGetDeviceCount(&count),"hipGetDeviceCount");
+    if(ordinal<0||ordinal>=count)throw std::invalid_argument("HIP device ordinal unavailable");
+    check(hipSetDevice(ordinal),"hipSetDevice");
+    hipDeviceProp_t prop{};check(hipGetDeviceProperties(&prop,ordinal),"hipGetDeviceProperties");
+    std::string architecture(prop.gcnArchName);
+    // Restrict this candidate to its actual compiled AMD architecture.
+    const auto suffix=architecture.find(':');
+    if(architecture.substr(0,suffix)!="gfx1151")throw std::invalid_argument("HIP preview requires gfx1151");
+    if(prop.maxThreadsPerBlock<static_cast<int>(block_threads)||prop.maxGridSize[0]<1000000)
+        throw std::invalid_argument("HIP device limits incompatible with preview");
+    HipDeviceInfo info{ordinal,0,0,std::move(architecture),0,0};
+    check(hipRuntimeGetVersion(&info.runtime_version),"hipRuntimeGetVersion");
+    check(hipDriverGetVersion(&info.driver_version),"hipDriverGetVersion");
+    check(hipMemGetInfo(&info.free_bytes,&info.total_bytes),"hipMemGetInfo");
+    return info;
+}
+struct HipProjectionContext::Impl {
+    HipDeviceInfo info;
+    std::size_t budget,weight_bytes=0,workspace=0,max_input,max_output;
+    float* input=nullptr;
+    float* output=nullptr;
+    bool poisoned=false;
+    Impl(int ordinal,std::size_t cap,std::size_t in_count,std::size_t out_count)
+        :info(hip_device_info(ordinal)),budget(cap),max_input(in_count),max_output(out_count){
+        if(!budget||budget>info.free_bytes||!in_count||!out_count||in_count>131072||out_count>1000000)
+            throw std::invalid_argument("invalid HIP device budget or workspace shape");
+        const auto ib=checked_product(in_count,sizeof(float)),ob=checked_product(out_count,sizeof(float));
+        if(ib>budget||ob>budget-ib)throw std::length_error("HIP workspace exceeds device budget");
+        workspace=ib+ob;
+        try{
+            check(hipMalloc(reinterpret_cast<void**>(&input),ib),"HIP input workspace");
+            check(hipMalloc(reinterpret_cast<void**>(&output),ob),"HIP output workspace");
+        }catch(...){release(input);release(output);throw;}
+    }
+    ~Impl(){release(input);release(output);}
+    void activate(){
+        if(poisoned)throw std::runtime_error("HIP context failed; restart the worker");
+        try{check(hipSetDevice(info.ordinal),"hipSetDevice");}
+        catch(...){poisoned=true;throw;}
+    }
+    void release(void* ptr)noexcept{
+        if(ptr&&hipSetDevice(info.ordinal)==hipSuccess)(void)hipFree(ptr);
+    }
+    void* upload(std::span<const std::uint8_t> data){
+        if(data.empty()||data.size()>budget-workspace-weight_bytes)
+            throw std::length_error("HIP packed matrices exceed device budget");
+        activate();void* ptr=nullptr;
+        try{
+            check(hipMalloc(&ptr,data.size()),"HIP packed weights");
+            check(hipMemcpy(ptr,data.data(),data.size(),hipMemcpyHostToDevice),"HIP weight upload");
+        }catch(...){poisoned=true;release(ptr);throw;}
+        weight_bytes+=data.size();
+        return ptr;
+    }
+};
+HipProjectionContext::HipProjectionContext(int ordinal,std::size_t budget,std::size_t max_input,std::size_t max_output)
+    :p_(std::make_unique<Impl>(ordinal,budget,max_input,max_output)){}
+HipProjectionContext::~HipProjectionContext()=default;
+const HipDeviceInfo& HipProjectionContext::device()const noexcept{return p_->info;}
+std::size_t HipProjectionContext::device_weight_bytes()const noexcept{return p_->weight_bytes;}
+std::size_t HipProjectionContext::workspace_bytes()const noexcept{return p_->workspace;}
+std::size_t HipProjectionContext::budget_bytes()const noexcept{return p_->budget;}
+struct HipPackedMatrix::Buffer {
+    std::shared_ptr<HipProjectionContext> context;
+    void* data;
+    std::size_t size;
+    Buffer(std::shared_ptr<HipProjectionContext> c,std::span<const std::uint8_t> payload)
+        :context(std::move(c)),data(context->p_->upload(payload)),size(payload.size()){}
+    ~Buffer(){context->p_->release(data);context->p_->weight_bytes-=size;}
+};
+HipPackedMatrix::HipPackedMatrix()=default;
+HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context)
+    :host_(std::move(host)),context_(std::move(context)){
+    if(!context_||host_.empty()||host_.cols()>context_->p_->max_input||host_.rows()>context_->p_->max_output)
+        throw std::invalid_argument("HIP packed matrix shape/workspace");
+    device_=std::make_unique<Buffer>(context_,host_.payload());
+}
+HipPackedMatrix::~HipPackedMatrix()=default;
+HipPackedMatrix::HipPackedMatrix(HipPackedMatrix&&)noexcept=default;
+HipPackedMatrix& HipPackedMatrix::operator=(HipPackedMatrix&&)noexcept=default;
+std::vector<float> HipPackedMatrix::matvec(std::span<const float> x)const{
+    if(!device_||x.size()!=cols())throw std::invalid_argument("HIP matvec shape");
+    for(float a:x)if(!std::isfinite(a))throw std::invalid_argument("nonfinite HIP input");
+    auto& p=*context_->p_;
+    std::vector<float> y(rows());
+    p.activate();
+    try{
+        const auto layout=ggml_layout(host_.ggml_type());
+        check(hipMemcpy(p.input,x.data(),x.size_bytes(),hipMemcpyHostToDevice),"HIP activation upload");
+        hipLaunchKernelGGL(packed_gemv,dim3(static_cast<unsigned>(rows())),dim3(block_threads),0,0,
+                          static_cast<const std::uint8_t*>(device_->data),p.input,p.output,rows(),cols(),
+                          layout.width,layout.bytes,host_.ggml_type());
+        check(hipGetLastError(),"HIP packed GEMV launch");
+        check(hipDeviceSynchronize(),"HIP packed GEMV completion");
+        check(hipMemcpy(y.data(),p.output,y.size()*sizeof(float),hipMemcpyDeviceToHost),"HIP result download");
+        for(float a:y)if(!std::isfinite(a))throw std::overflow_error("HIP projection overflow");
+    }catch(...){p.poisoned=true;throw;}
+    return y;
+}
+}

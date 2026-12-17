@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: EUPL-1.2
+#include "strato/hip_quant.hpp"
+#include "strato/packed_matrix.hpp"
+#include <iostream>
+#include <random>
+namespace {
+void require(bool ok){if(!ok)throw std::runtime_error("HIP shared element decoder mismatch");}
+}
+int main(){
+    try{
+        for(std::uint32_t h=0;h<65536;++h){
+            const std::uint8_t b[]={static_cast<std::uint8_t>(h),static_cast<std::uint8_t>(h>>8)};
+            const auto a=strato::ggml_half(b),v=strato::hip_quant::half(b);
+            require(std::isnan(a)?std::isnan(v):std::bit_cast<std::uint32_t>(a)==std::bit_cast<std::uint32_t>(v));
+        }
+        std::mt19937 rng(1151);
+        std::size_t count=0;
+        for(std::uint32_t type:{0u,1u,30u,2u,3u,6u,7u,8u,12u,13u,14u}){
+            const auto l=strato::ggml_layout(type);
+            for(unsigned rep=0;rep<256;++rep){
+                std::vector<std::uint8_t> b(l.bytes);
+                for(auto& x:b)x=static_cast<std::uint8_t>(rng());
+                const std::uint16_t finite[]={0,1,0x8000,0x3c00,0xbc00,0x2c00,0x5b21,0x9a23};
+                auto put=[&](std::size_t offset,std::uint16_t v){b[offset]=static_cast<std::uint8_t>(v);b[offset+1]=static_cast<std::uint8_t>(v>>8);};
+                if(type==0){
+                    const auto bits=std::bit_cast<std::uint32_t>(static_cast<float>(static_cast<int>(rng()%2001u)-1000)/127.0f);
+                    for(unsigned j=0;j<4;++j)b[j]=static_cast<std::uint8_t>(bits>>(8*j));
+                }else if(type==30)put(0,static_cast<std::uint16_t>(0x3f00u+(rng()%128u)));
+                else{
+                    put(type==14?208u:0u,finite[rep%std::size(finite)]);
+                    if(type==3||type==7||type==12||type==13)put(2,finite[(rep+3)%std::size(finite)]);
+                }
+                std::array<float,256> oracle{};
+                strato::ggml_expand(type,b.data(),oracle.data());
+                for(std::size_t i=0;i<l.width;++i){
+                    const auto v=strato::hip_quant::value(type,b.data(),i);
+                    require(std::bit_cast<std::uint32_t>(v)==std::bit_cast<std::uint32_t>(oracle[i]));
+                    ++count;
+                }
+            }
+        }
+        std::cout<<"HIP shared quant element parity: "<<count<<" values, 65536 binary16 conversions, 11 GGML formats (host only)\n";
+    }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+}

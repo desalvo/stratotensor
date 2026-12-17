@@ -1,6 +1,6 @@
 # Resident native inference reference
 
-This explicit experimental service is separate from the optional Node control bridge and Studio. It serves one reviewed local GGUF model, CPU only, one request at a time. No production networking, batching, scheduler integration, direct browser access, GPU execution, cross-user cache reuse, TLS, multi-user authentication, automatic restart or model management.
+This explicit experimental service is separate from the optional Node control bridge and Studio. It serves one reviewed local GGUF model, CPU by default, one request at a time. No production networking, batching, scheduler integration, direct browser access, GPU execution, cross-user cache reuse, TLS, multi-user authentication, automatic restart or model management.
 
 ## Build and configure
 
@@ -115,3 +115,7 @@ printf '{"prompt":"The capital of Italy is","max_new_tokens":8,"request_id":"%s"
 # In another terminal, with the same request ID:
 printf '{"request_id":"%s"}' "$REQUEST_ID" | node apps/control/cli.mjs server cancel
 ```
+
+## Optional HIP source candidate
+
+See [HIP preview](hip-preview.md) for the separate build, explicit device budget, backend attestation and physical qualification. No silent CPU fallback. Standard packages remain CPU-only.

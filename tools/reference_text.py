@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from chat_messages import MAX_JSON, load_frame
+from packed_options import packed_args, verify_hip_result
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -17,11 +18,17 @@ def main():
     parser.add_argument("--context", type=int, default=128)
     parser.add_argument("--new-tokens", type=int, default=16)
     parser.add_argument("--packed", action="store_true", help="retain GGML packed weight storage")
-    parser.add_argument("--packed-kernel", choices=["scalar", "avx2"], help="explicit packed CPU kernel; default scalar")
+    parser.add_argument("--packed-kernel", choices=["scalar", "avx2", "hip"], help="explicit packed kernel; default scalar")
+    parser.add_argument("--hip-device", type=int)
+    parser.add_argument("--hip-budget-mib", type=int)
     parser.add_argument("--chatml", action="store_true", help="explicit SmolLM ChatML; read JSON messages via stdin")
     a = parser.parse_args()
-    if a.packed_kernel and not a.packed:
-        parser.error("--packed-kernel requires --packed")
+    try:
+        if a.packed_kernel is not None and not a.packed:
+            raise ValueError("--packed-kernel requires --packed")
+        backend_args = packed_args(a.packed, a.packed_kernel or "scalar", a.hip_device, a.hip_budget_mib)
+    except ValueError as exc:
+        parser.error(str(exc))
     if not 1 <= a.context <= 4096 or not 1 <= a.new_tokens < a.context:
         parser.error("invalid reference context or generation budget")
     model = str(a.model.resolve(strict=True))
@@ -44,14 +51,14 @@ def main():
         parser.error("prompt and generation exceed context")
     meta = json.loads(subprocess.check_output([tokenizer, model, "info"], timeout=30))
     args = [] if meta["eos"] is None else ["--eos=" + str(meta["eos"])]
-    if a.packed_kernel:
-        args.append("--packed-kernel=" + a.packed_kernel)
+    args.extend(backend_args)
     with tempfile.TemporaryDirectory(prefix="strato-reference-") as tmp:
         ref = pathlib.Path(tmp) / "reference.bin"
         with ref.open("xb") as out:
             subprocess.run([exporter, model, str(a.context), *(["--packed"] if a.packed else [])], stdout=out, check=True, timeout=180)
         result = json.loads(subprocess.check_output(
             [decoder, str(ref), str(a.new_tokens), *args, *(x.decode("ascii") for x in ids)], timeout=600))
+    hip_info = verify_hip_result(result, a.hip_device, a.hip_budget_mib) if a.packed_kernel == "hip" else {}
     tokens = result["tokens"]
     if not isinstance(tokens, list) or not 1 <= len(tokens) <= a.new_tokens or any(type(t) is not int or t < 0 for t in tokens):
         raise RuntimeError("invalid native decoder response")
@@ -67,7 +74,7 @@ def main():
         "load_and_generate_seconds": result["load_and_generate_seconds"],
         "load_seconds": result["load_seconds"],
         "prefill_and_generate_seconds": result["prefill_and_generate_seconds"],
-        "classification": "unqualified-reference"}, ensure_ascii=True))
+        "classification": "unqualified-reference", **hip_info}, ensure_ascii=True))
 
 if __name__ == "__main__":
     main()

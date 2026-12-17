@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: EUPL-1.2
+#pragma once
+#include "strato/packed_matrix.hpp"
+#include <memory>
+#include <string>
+namespace strato {
+// Only the separate opt-in HIP target links this implementation. The
+// portable CPU library/ABI has no ROCm dependency. Single-owner execution:
+// each context belongs to one serial decoder, never shared across threads.
+struct HipDeviceInfo {
+    int ordinal, runtime_version, driver_version;
+    std::string architecture;
+    std::size_t free_bytes,total_bytes;
+};
+HipDeviceInfo hip_device_info(int ordinal);
+class HipProjectionContext {
+    struct Impl;
+    std::unique_ptr<Impl> p_;
+    friend class HipPackedMatrix;
+public:
+    HipProjectionContext(int ordinal,std::size_t budget,std::size_t max_input,std::size_t max_output);
+    ~HipProjectionContext();
+    HipProjectionContext(const HipProjectionContext&)=delete;
+    HipProjectionContext& operator=(const HipProjectionContext&)=delete;
+    const HipDeviceInfo& device()const noexcept;
+    std::size_t device_weight_bytes()const noexcept;
+    std::size_t workspace_bytes()const noexcept;
+    std::size_t budget_bytes()const noexcept;
+};
+class HipPackedMatrix {
+    struct Buffer;
+    PackedMatrix host_;
+    std::shared_ptr<HipProjectionContext> context_;
+    std::unique_ptr<Buffer> device_;
+public:
+    HipPackedMatrix();
+    HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context);
+    ~HipPackedMatrix();
+    HipPackedMatrix(HipPackedMatrix&&)noexcept;
+    HipPackedMatrix& operator=(HipPackedMatrix&&)noexcept;
+    HipPackedMatrix(const HipPackedMatrix&)=delete;
+    HipPackedMatrix& operator=(const HipPackedMatrix&)=delete;
+    bool empty()const noexcept{return host_.empty();}
+    std::size_t rows()const noexcept{return host_.rows();}
+    std::size_t cols()const noexcept{return host_.cols();}
+    std::size_t storage_bytes()const noexcept{return host_.storage_bytes();}
+    std::vector<float> row(std::size_t r)const{return host_.row(r);}
+    std::vector<float> matvec(std::span<const float> x)const;
+};
+}

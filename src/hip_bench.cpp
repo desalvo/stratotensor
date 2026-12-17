@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: EUPL-1.2
+#include "strato/hip_matrix.hpp"
+#include <charconv>
+#include <chrono>
+#include <iostream>
+#include <random>
+#include <string_view>
+namespace {
+std::size_t parse(std::string_view s){
+    std::size_t n=0;const auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),n);
+    if(ec!=std::errc{}||end!=s.data()+s.size())throw std::invalid_argument("invalid numeric argument");
+    return n;
+}
+using Clock=std::chrono::steady_clock;
+void require(bool ok){if(!ok)throw std::runtime_error("physical HIP candidate mismatch");}
+std::vector<std::uint8_t> weights(std::size_t rows,std::size_t cols,std::uint32_t type,std::mt19937& rng){
+    const auto l=strato::ggml_layout(type);
+    std::vector<std::uint8_t> b(strato::PackedMatrix::required_bytes(rows,cols,type));
+    for(auto& x:b)x=static_cast<std::uint8_t>(rng());
+    const std::uint16_t finite[]={0,1,0x8000,0x2c00,0x3c00,0xbc00,0x1800,0x9a23};
+    for(std::size_t j=0;j<b.size()/l.bytes;++j){
+        auto put=[&](std::size_t offset,std::uint16_t v){b[j*l.bytes+offset]=static_cast<std::uint8_t>(v);b[j*l.bytes+offset+1]=static_cast<std::uint8_t>(v>>8);};
+        if(type==0){
+            const auto v=std::bit_cast<std::uint32_t>(static_cast<float>(static_cast<int>(rng()%2001u)-1000)/127.0f);
+            for(unsigned k=0;k<4;++k)b[j*4+k]=static_cast<std::uint8_t>(v>>(8*k));
+        }else if(type==30)put(0,static_cast<std::uint16_t>(0x3f00u+(rng()%128u)));
+        else{
+            put(type==14?208u:0u,finite[j%std::size(finite)]);
+            if(type==3||type==7||type==12||type==13)put(2,finite[(j+3)%std::size(finite)]);
+        }
+    }
+    return b;
+}
+}
+int main(int argc,char** argv){
+    try{
+        if(argc!=3)throw std::invalid_argument("usage: strato-hip-bench DEVICE BUDGET_MIB");
+        const auto device=parse(argv[1]),mib=parse(argv[2]);
+        if(device>255||!mib||mib>4096)throw std::invalid_argument("device/budget outside preview limits");
+        constexpr std::size_t rows=97,cols=768;
+        auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,rows);
+        const auto& d=context->device();
+        std::mt19937 rng(1151);
+        std::cout<<"{\"classification\":\"physical-hip-projector-candidate\",\"architecture\":\"gfx1151\",\"device\":"<<d.ordinal
+                 <<",\"runtime_version\":"<<d.runtime_version<<",\"driver_version\":"<<d.driver_version
+                 <<",\"device_free_bytes_at_start\":"<<d.free_bytes<<",\"device_total_bytes\":"<<d.total_bytes
+                 <<",\"device_budget_bytes\":"<<context->budget_bytes()<<",\"workspace_bytes\":"<<context->workspace_bytes()<<"}\n";
+        // Allocation rejection occurs before upload, not after silently using CPU.
+        try{
+            auto tiny=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),
+                (rows+cols)*sizeof(float),cols,rows);
+            strato::HipPackedMatrix bad(strato::PackedMatrix(rows,cols,2,weights(rows,cols,2,rng)),tiny);
+            throw std::runtime_error("HIP budget rejection missing");
+        }catch(const std::length_error&){}
+        for(std::uint32_t type:{0u,1u,30u,2u,3u,6u,7u,8u,12u,13u,14u}){
+            const auto bytes=weights(rows,cols,type,rng);
+            const strato::PackedMatrix cpu(rows,cols,type,bytes);
+            const auto start=Clock::now();
+            {
+                strato::HipPackedMatrix hip(strato::PackedMatrix(rows,cols,type,bytes),context);
+                const auto load=std::chrono::duration<double>(Clock::now()-start).count();
+                require(context->device_weight_bytes()==bytes.size());
+                double max_error=0,checksum=0;
+                for(unsigned rep=0;rep<4;++rep){
+                    std::vector<float> x(cols);
+                    for(auto& v:x)v=static_cast<float>(static_cast<int>(rng()%2001u)-1000)/127.0f;
+                    const auto a=cpu.matvec(x),b=hip.matvec(x);
+                    for(std::size_t r=0;r<rows;++r){
+                        const auto w=cpu.row(r);double absolute=0;
+                        for(std::size_t c=0;c<cols;++c)absolute+=std::abs(static_cast<double>(w[c])*x[c]);
+                        const auto error=std::abs(static_cast<double>(a[r])-b[r]);
+                        max_error=std::max(max_error,error);
+                        require(error<=1e-6*std::max(1.0,absolute));
+                    }
+                }
+                std::vector<float> x(cols,0.25f);
+                constexpr unsigned repetitions=8;
+                auto time=[&](const auto& m){
+                    const auto begin=Clock::now();
+                    for(unsigned i=0;i<repetitions;++i)checksum+=m.matvec(x)[i];
+                    return std::chrono::duration<double>(Clock::now()-begin).count();
+                };
+                std::array<double,5> ct{},ht{};
+                for(std::size_t i=0;i<ct.size();++i){
+                    if(i%2){ht[i]=time(hip);ct[i]=time(cpu);}else{ct[i]=time(cpu);ht[i]=time(hip);}
+                }
+                std::sort(ct.begin(),ct.end());std::sort(ht.begin(),ht.end());
+                try{hip.matvec(std::vector<float>(cols,std::numeric_limits<float>::quiet_NaN()));throw std::runtime_error("HIP accepted invalid input");}
+                catch(const std::invalid_argument&){}
+                std::cout<<"{\"classification\":\"physical-hip-synthetic-projection\",\"ggml_type\":"<<type
+                         <<",\"rows\":"<<rows<<",\"cols\":"<<cols<<",\"upload_seconds\":"<<load
+                         <<",\"cpu_scalar_median_seconds\":"<<ct[2]<<",\"hip_transfer_inclusive_median_seconds\":"<<ht[2]
+                         <<",\"repetitions\":"<<repetitions<<",\"device_weight_payload_bytes\":"<<bytes.size()
+                         <<",\"max_abs_error\":"<<max_error<<",\"checksum\":"<<checksum<<",\"equal\":true}\n";
+            }
+            require(context->device_weight_bytes()==0);
+        }
+    }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+}

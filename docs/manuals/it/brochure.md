@@ -14,6 +14,8 @@ Studio offre nell'anteprima ricerca modelli, riferimenti locali, configurazioni 
 ## Modulare, privata, distribuita
 Plugin opzionali e GUI installabile separatamente. Canali di aggiornamento firmati indipendenti, amministrazione globale del cluster, placement sensibile alla rete e ripristino cifrato sono obiettivi architetturali. Verifica di worker firmati, controllo locale, anteprima MCP ed export cifrato di metadati sono prime implementazioni.
 
+In sviluppo un'anteprima sorgente ibrida HIP AMD gfx1151; la qualifica fisica e le misure prestazionali sono ancora da effettuare.
+
 ## Segui lo sviluppo
 https://github.com/desalvo/stratotensor
 Bozza di brochure pre-RC: le capacità previste non sono funzionalità di produzione. L’edizione di sviluppo illustrata include una schermata reale di Studio offline. Le misure prestazionali di produzione seguiranno la qualifica.

@@ -77,7 +77,7 @@ printf %s 'The capital of Italy is' | python3 tools/reference_text.py \
   --packed --packed-kernel avx2
 ```
 
-Il riferimento scalare resta predefinito. Q4_0, Q8_0, Q4_K, Q5_K e Q6_K utilizzano proiezioni AVX2 dirette; gli altri formati supportati ricadono sul percorso scalare. Non è prevista accelerazione GPU o NPU in questo percorso.
+Il riferimento scalare resta predefinito. Q4_0, Q8_0, Q4_K, Q5_K e Q6_K utilizzano proiezioni AVX2 dirette; gli altri formati supportati ricadono sul percorso scalare. Non è ancora qualificata l'accelerazione GPU o NPU in questo percorso.
 
 **Misure sintetiche.** Nella CI hosted 49919322925 sono state misurate matrici 768 × 1536 con cinque prove appaiate di otto prodotti matrice-vettore. Rapporto fra tempi mediani scalare e AVX2: Q4_0 7,3×, Q8_0 8,4×, Q4_K 9,0×, Q5_K 8,2× e Q6_K 14,2×, con errore assoluto massimo osservato nullo. Si tratta di proiezioni isolate, non del throughput del modello né di un confronto con altri motori AI.
 
@@ -119,3 +119,7 @@ STRATO_STUDIO=1 STRATO_INFERENCE=1 STRATO_REFERENCE_PORT=8766 \
 ```
 
 Nel browser locale inserire soltanto la credenziale di Studio. Non esporre le porte. Il bridge rifiuta origini estranee e generazioni concorrenti. Streaming e stop cooperativo sono sperimentali; mancano TLS e autorizzazione multiutente. Dopo un errore di trasporto con stato incerto riavviare entrambi i servizi. Consultare la procedura completa.
+
+## Anteprima sorgente AMD gfx1151
+
+Una build HIP Linux separata seleziona le proiezioni packed su gfx1151 con dispositivo e budget di memoria espliciti. Attenzione e cache KV rimangono sulla CPU; gli errori arrestano il worker senza fallback silenzioso. I pacchetti standard rimangono CPU-only. Seguire la [procedura di compilazione e qualifica fisica](../../hip-preview.md). Le prestazioni GPU non sono ancora qualificate.

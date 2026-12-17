@@ -20,6 +20,7 @@ import threading
 import time
 
 from chat_messages import MAX_JSON, pack_messages, unique_object
+from packed_options import HIP_FIELDS, packed_args, verify_hip_result
 
 MAX_MODEL_BYTES = 1024 * 1024 * 1024
 MAX_REPLY = 256 * 1024
@@ -158,6 +159,9 @@ class Worker:
                 or not math.isfinite(obj["prefill_and_generate_seconds"])
                 or obj["prefill_and_generate_seconds"] < 0):
             raise Unavailable("invalid worker output")
+        if self.ready_info.get("backend") == "hip-ggml-hybrid-reference":
+            if any(obj.get(k) != self.ready_info.get(k) for k in HIP_FIELDS):
+                raise Unavailable("HIP worker backend changed")
         return obj
 
     def stream(self, ids, n, on_token, eos=None):
@@ -208,9 +212,10 @@ class Worker:
 class ResidentModel:
     """Snapshot and verify a single operator-selected model; export/load once."""
     def __init__(self, model, expected_sha, rust_bin, decoder, context=128,
-                 packed=True, kernel="scalar", timeout=120):
-        if not 2 <= context <= 4096 or kernel not in ("scalar", "avx2") or (not packed and kernel != "scalar"):
+                 packed=True, kernel="scalar", timeout=120, hip_device=None, hip_budget_mib=None):
+        if not 2 <= context <= 4096:
             raise ValueError("invalid resident model options")
+        backend_args = packed_args(packed, kernel, hip_device, hip_budget_mib)
         if not 1 <= timeout <= 600:
             raise ValueError("invalid timeout")
         self.context, self.timeout = context, timeout
@@ -236,9 +241,10 @@ class ResidentModel:
             command = [decoder, str(reference), "--worker"]
             if eos is not None:
                 command.append("--eos=" + str(eos))
-            if packed:
-                command.append("--packed-kernel=" + kernel)
+            command.extend(backend_args)
             self.worker = Worker(command, context, timeout)
+            if kernel == "hip":
+                verify_hip_result(self.worker.ready_info, hip_device, hip_budget_mib)
             self.eos = eos
             reference.unlink()  # Native decoder has loaded and closed all file reads.
         except BaseException:
@@ -367,8 +373,12 @@ def create_server(engine, token, port):
                 return
             with state_lock:
                 busy = bool(active) or generation_lock.locked()
-            self.reply(429 if busy else (200 if engine.alive else 503),
-                       {"ready": engine.alive and not busy, "mode": "resident-reference"})
+            info = getattr(getattr(engine, "worker", None), "ready_info", {})
+            backend = info.get("backend")
+            status = {"ready": engine.alive and not busy, "mode": "resident-reference"}
+            if backend in ("cpu-ggml-packed-reference", "cpu-fp32-reference", "hip-ggml-hybrid-reference"):
+                status["backend"] = backend
+            self.reply(429 if busy else (200 if engine.alive else 503), status)
 
         def read_body(self):
             lengths = self.headers.get_all("Content-Length") or []
@@ -534,7 +544,9 @@ def main():
     parser.add_argument("--context", type=int, default=128)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--fp32", action="store_true", help="use expanded FP32 reference instead of packed")
-    parser.add_argument("--kernel", choices=["scalar", "avx2"], default="scalar")
+    parser.add_argument("--kernel", choices=["scalar", "avx2", "hip"], default="scalar")
+    parser.add_argument("--hip-device", type=int)
+    parser.add_argument("--hip-budget-mib", type=int)
     parser.add_argument("--timeout", type=int, default=120)
     a = parser.parse_args()
     # Do not place the secret on the command line or pass it to subprocesses.
@@ -546,7 +558,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     try:
         with ResidentModel(a.model, a.sha256, a.rust_bin, a.decoder, a.context,
-                           not a.fp32, a.kernel, a.timeout) as model:
+                           not a.fp32, a.kernel, a.timeout, a.hip_device, a.hip_budget_mib) as model:
             with create_server(model, token, a.port) as server:
                 print(f"StratoTensor resident reference on 127.0.0.1:{a.port}", flush=True)
                 server.serve_forever()

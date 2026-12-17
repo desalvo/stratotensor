@@ -21,7 +21,7 @@ function nativeControls(){
  $("native-reset").disabled=!connected||nativeBusy;
  $("native-disconnect").disabled=nativeBusy||!connected;
  $("native-stop").disabled=!nativeStarted||nativeStopping||!nativeBusy;
- $("dash-inference").textContent=connected?"Local CPU conversation connected (experimental).":"Local text connection not authorized.";
+ $("dash-inference").textContent=connected?"Local model conversation connected (experimental).":"Local text connection not authorized.";
 }
 function nativeReset(){nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
 function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared.";}
@@ -35,7 +35,7 @@ $("native-connect").addEventListener("click",async()=>{
   const result=await inferenceCall("health",token);
   if(epoch!==nativeEpoch)return;
   if(result?.ready!==true||result.mode!=="resident-reference")throw Error("Local inference unavailable.");
-  nativeToken=token;$("native-status").textContent="Connected to the operator-selected local CPU model.";
+  nativeToken=token;$("native-status").textContent=result.backend==="hip-ggml-hybrid-reference"?"Connected to the experimental HIP hybrid model (gfx1151).":"Connected to the operator-selected local model.";
  }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
  finally{if(epoch===nativeEpoch){nativeBusy=false;nativeControls();}}
 });
@@ -64,7 +64,7 @@ $("native-send").addEventListener("click",async()=>{
  try{
   const terminal=await inferenceStream(nativeToken,body,nativeRequestId,event=>{
    if(epoch!==nativeEpoch)return;
-   if(event.type==="start"){nativeStarted=true;nativeControls();$("native-status").textContent="Prefilling on the local CPU…";return;}
+   if(event.type==="start"){nativeStarted=true;nativeControls();$("native-status").textContent="Prefilling on the local model…";return;}
    text=event.text;answerRow.lastChild.textContent=text||"(Awaiting text)";
    $("native-history").scrollTop=$("native-history").scrollHeight;
    if(!nativeStopping)$("native-status").textContent=event.generated_tokens+" tokens generated…";

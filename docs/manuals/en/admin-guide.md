@@ -77,7 +77,7 @@ printf %s 'The capital of Italy is' | python3 tools/reference_text.py \
   --packed --packed-kernel avx2
 ```
 
-The scalar reference remains the default. Q4_0, Q8_0, Q4_K, Q5_K and Q6_K receive direct AVX2 projection kernels; other supported formats use scalar fallback. No GPU or NPU acceleration is implied.
+The scalar reference remains the default. Q4_0, Q8_0, Q4_K, Q5_K and Q6_K receive direct AVX2 projection kernels; other supported formats use scalar fallback. No production GPU or NPU acceleration is implied.
 
 **Synthetic benchmark evidence.** Hosted run 49919322925 measured 768 × 1536 matrices with five paired trials of eight matrix-vector products. Ratios of scalar to AVX2 median time: Q4_0 7.3×, Q8_0 8.4×, Q4_K 9.0×, Q5_K 8.2× and Q6_K 14.2×, with zero observed maximum absolute output error. These are isolated projection measurements, not model throughput or a comparison with another inference engine.
 
@@ -119,3 +119,7 @@ STRATO_STUDIO=1 STRATO_INFERENCE=1 STRATO_REFERENCE_PORT=8766 \
 ```
 
 In the local browser enter only the Studio credential. Never expose the ports. The bridge rejects foreign origins and concurrent generations. Streaming and cooperative stop are experimental; TLS and multiuser authorization are not implemented. Restart both services after an uncertain generation transport failure. See the complete procedure.
+
+## AMD gfx1151 source preview
+
+A separate Linux HIP build can select packed matrix projections on gfx1151 with an explicit device ordinal and memory budget. Attention and KV remain on CPU; errors stop the worker, with no silent fallback. Standard packages remain CPU-only. Follow the [build and physical qualification procedure](../../hip-preview.md). No GPU performance is qualified yet.

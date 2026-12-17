@@ -216,6 +216,8 @@ public:
     std::size_t rows()const noexcept{return rows_;}
     std::size_t cols()const noexcept{return cols_;}
     std::size_t storage_bytes()const noexcept{return data_.size();}
+    std::uint32_t ggml_type()const noexcept{return type_;}
+    std::span<const std::uint8_t> payload()const noexcept{return data_;}
     std::vector<float> row(std::size_t r)const{
         if(r>=rows_)throw std::out_of_range("packed row");
         std::vector<float> out(cols_);

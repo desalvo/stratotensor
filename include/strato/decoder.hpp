@@ -51,13 +51,13 @@ template<class Matrix> class BasicDecoder {
         return out;
     }
     static std::vector<float> project(const Matrix& w,std::span<const float> x,std::size_t rows) {
-        if constexpr(std::is_same_v<Matrix,PackedMatrix>){
+        if constexpr(!std::is_same_v<Matrix,std::vector<float>>){
             if(w.rows()!=rows)throw std::invalid_argument("packed projection shape");
             return w.matvec(x);
         }else return linear(w,x,rows);
     }
     static std::vector<float> embedding_row(const Matrix& w,std::size_t token,std::size_t hidden){
-        if constexpr(std::is_same_v<Matrix,PackedMatrix>)return w.row(token);
+        if constexpr(!std::is_same_v<Matrix,std::vector<float>>)return w.row(token);
         else{
             const auto offset=token*hidden;
             return {w.begin()+static_cast<std::ptrdiff_t>(offset),w.begin()+static_cast<std::ptrdiff_t>(offset+hidden)};
@@ -85,7 +85,7 @@ public:
             for(float x:w)if(!std::isfinite(x))throw std::invalid_argument("nonfinite decoder weight");
         };
         const auto matrix=[&](const Matrix& w,std::size_t rows,std::size_t cols){
-            if constexpr(std::is_same_v<Matrix,PackedMatrix>){
+            if constexpr(!std::is_same_v<Matrix,std::vector<float>>){
                 if(w.rows()!=rows||w.cols()!=cols)throw std::invalid_argument("invalid packed decoder tensor shape");
                 if(w.storage_bytes()>remaining)throw std::length_error("packed decoder budget exceeded");
                 remaining-=w.storage_bytes();

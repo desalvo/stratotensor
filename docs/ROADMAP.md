@@ -4,7 +4,7 @@ Status: source bootstrap; acceptance tests pending. No performance claims.
 - [ ] Headless server and CLI, optional independently versioned plugins for all capabilities, GUI separately packaged, dynamic registry, dependency and lifecycle management, isolation, signed updates for core and plugins with independent stable/early-release channels. Preview signed plugin CLI and opt-in update timer exist.
 - [ ] Hardware discovery, bandwidth probes, CPU/GPU/NPU memory accounting.
 - [ ] Native tensor runtime, UMA, AVX and NEON.
-- [ ] HIP gfx1151, Vulkan (including Raspberry Pi 5/CM5), CUDA, Metal, autotuning.
+- [ ] HIP gfx1151 (hybrid source candidate; hardware gate pending), Vulkan (including Raspberry Pi 5/CM5), CUDA, Metal, autotuning.
 - [ ] Model loaders, transformer, KV cache, prefill/decode, batching.
 - [ ] RAG, hybrid search, safe ingestion and persistent cache; document/text uploads, PDF/Office/OpenDocument parsing, OCR, URLs and versioned web snapshots with citations, refresh, ACL and injection-resistant ingestion. Session-only lexical text preview is implemented.
 - [ ] LoRA/QLoRA, full fine-tuning, continued pretraining, foundation model pretraining from random initialization, tokenizer and datasets, distributed training and evaluation.
@@ -14,7 +14,7 @@ Status: source bootstrap; acceptance tests pending. No performance claims.
 - [ ] Multimodal model capability registry and pipeline orchestration: vision and video analysis, text/image-to-image and video, TTS, ASR, audio/music, multimodal embeddings; task selection and attachment validation, media jobs, live previews and export.
 - [ ] Artifact engine: real PDF, DOCX, PPTX, XLSX, ODF, HTML, Markdown, CSV, JSON, TXT and media outputs, editable structured documents, secure rendering and downloadable versioned files.
 - [ ] Agents and MCP: client and server, stdio and Streamable HTTP, modern and legacy negotiation, tool/resource/prompt discovery, approval and permission gates, audit, sandbox and bounded agent workflows. Local read-only preview server and disabled endpoint drafts are available.
-- [ ] Studio: shared responsive desktop/mobile UX, collapsible navigation, accessible light/dark theme, original photographic and illustrated assets, bounded local chat streaming and cooperative stop (implemented preview; qualification pending), RAG, job monitor and training controls.
+- [ ] Studio: shared responsive desktop/mobile UX, collapsible navigation, accessible light/dark theme, original photographic and illustrated assets, bounded local chat streaming and cooperative stop (implemented preview; pinned real-model CPU parity verified), RAG, job monitor and training controls.
 - [ ] Multi-source model management: Hugging Face, ModelScope, Ollama import, local files/directories, configurable private OCI/PackSphere/S3/HTTPS registries; browse/search/filter and version selection, license review, digest verification, download queue with resume/cancel/progress, atomic install and uninstall, model compatibility, per-model settings. Preview supports HF public search and revision-pinned browser downloads, local references and external catalog links only.
 - [ ] Signed RPM/DNF and DEB/APT, OCI ARM64/x86_64, LXC, Helm.
 - [ ] Windows/macOS packages, native iOS and Android local/remote clients.

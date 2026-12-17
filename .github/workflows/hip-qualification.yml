@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Physical HIP qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: physical-hip-gfx1151
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, stratotensor-benchmark, strix-halo]
+    environment: hardware-benchmark
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build native HIP candidate on pre-provisioned ROCm SDK
+        run: |
+          cmake -S . -B build-hip -DSTRATO_ENABLE_HIP=ON -DCMAKE_HIP_ARCHITECTURES=gfx1151 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-hip --target strato-decode strato-decode-hip strato-hip-bench --parallel 2
+          cargo build --manifest-path rust/strato-model/Cargo.toml --release --locked --offline
+      - name: Qualify physical projections and reviewed local GGUF
+        env:
+          MODEL: ${{ vars.STRATO_HIP_MODEL }}
+          MODEL_SHA: ${{ vars.STRATO_HIP_MODEL_SHA256 }}
+          DEVICE: ${{ vars.STRATO_HIP_DEVICE || '0' }}
+          BUDGET: ${{ vars.STRATO_HIP_BUDGET_MIB || '512' }}
+        run: |
+          set -eu
+          : "${MODEL:?Configure a reviewed local GGUF}"
+          : "${MODEL_SHA:?Configure the expected GGUF SHA256}"
+          mkdir -p benchmark-results
+          build-hip/strato-hip-bench "$DEVICE" "$BUDGET" > benchmark-results/hip-projections.jsonl
+          python3 benchmarks/qualify_hip.py --model "$MODEL" --sha256 "$MODEL_SHA" --rust-bin rust/strato-model/target/release --cpu-decoder build-hip/strato-decode --hip-decoder build-hip/strato-decode-hip --device "$DEVICE" --budget-mib "$BUDGET" > benchmark-results/hip-real-model.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: physical-hip-gfx1151
+          path: benchmark-results/
+          retention-days: 10
