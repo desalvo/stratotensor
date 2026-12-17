@@ -26,6 +26,7 @@ test("persistent knowledge bridge fixed routes, independent authorization, sourc
   assert.equal((await call("list",{}, {headers:{Authorization:"Bearer "+other}})).status,401);
   assert.equal((await call("ingest-url",{id:"web",label:"Page",url:"https://example.org/"})).status,403);
   assert.equal((await call("ingest-url",{id:"web",label:"Page",url:"https://example.org/"},{headers:{Authorization:"Bearer "+other}})).status,401);
+  assert.equal((await call("refresh-url",{id:"web",revision:"a".repeat(64)})).status,403);
   assert.equal((await call("list",{}, {headers:{Origin:"https://bad.example"}})).status,403);
   assert.equal((await call("list",{path:"/etc/passwd"})).status,400);
   assert.equal((await call("list",{},{raw:'{"path":1,"path":2}'})).status,400);
@@ -40,6 +41,11 @@ test("persistent knowledge bridge fixed routes, independent authorization, sourc
   assert.equal(receipt.changed,true);
   assert.equal((await (await call("ingest",{id:"doc",label:"Notes",text:raw})).json()).changed,false);
   const data=await (await call("search",{query:"caffe OR galattica"})).json();
+  assert.equal((await (await call("search",{query:"caffe",source_id:"doc"})).json()).hits.length,1);
+  assert.deepEqual((await (await call("search",{query:"caffe",source_id:"other"})).json()).hits,[]);
+  for(const source_id of ["",null,["doc"],"../file"]){
+   assert.equal((await call("search",{query:"caffe",source_id})).status,400);
+  }
   assert.equal(data.hits.length,1);const hit=data.hits[0];
   assert.equal(hit.sha256,receipt.sha256);assert.equal(hit.text,[...raw].slice(hit.start,hit.end).join(""));
   await control.close();control=await start(config);
@@ -70,6 +76,8 @@ test("operator web allowlist is opt-in and rejects forbidden targets before tran
  const control=await start({store:join(root,"store"),token,python,webHosts:"example.org"});
  try{
   assert.equal((await (await fetch(control.url+"/api/v1/status")).json()).knowledgeWebConfigured,true);
+  const refresh=await fetch(control.url+"/api/v1/knowledge/refresh-url",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Origin:control.url},body:JSON.stringify({id:"gone",revision:"a".repeat(64)})});
+  assert.equal(refresh.status,409);
   for(const url of ["http://127.0.0.1/","https://other.example/","file:///etc/passwd","https://example.org:8080/"]){
    const r=await fetch(control.url+"/api/v1/knowledge/ingest-url",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Origin:control.url},body:JSON.stringify({id:"web",label:"Page",url})});
    assert.equal(r.status,400);

@@ -2,7 +2,7 @@
 // Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
 import {createServer} from "node:http";
 import assert from "node:assert/strict";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createControlServer} from "../apps/control/server.mjs";
@@ -35,7 +35,30 @@ const listen=server=>new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.add
 const close=server=>new Promise(r=>{server.closeAllConnections();server.close(r);});
 const upstreamPort=await listen(upstream),probe=createServer(),port=await listen(probe);await close(probe);
 const root=await mkdtemp(join(tmpdir(),"strato-browser-"));
-const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,webHosts:"example.org",python:process.env.STRATO_TEST_PYTHON||"/usr/bin/python3"}});
+// Only this temporary test process substitutes the HTTP connection. Keep
+// URL policy, response parsing, SQLite, authenticated bridge and UI real.
+let article="Original";
+const fixture=createServer((req,res)=>{
+ assert.equal(req.url,"/article");
+ res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+ res.end("<head><title>hidden</title><body><p>Galactica "+article+"</p><script>hidden</script></body>");
+});
+const fixturePort=await listen(fixture);
+const testPython=join(root,"python-fixture");
+await writeFile(testPython,`#!${process.env.STRATO_TEST_PYTHON||"/usr/bin/python3"}
+import http.client, os, sys
+sys.argv = sys.argv[2:]
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+import knowledge_web, knowledge_rpc
+def fixture(url):
+    if url != "http://example.org/article":
+        raise ValueError("unexpected test URL")
+    return http.client.HTTPConnection("127.0.0.1", ${fixturePort}, timeout=3)
+knowledge_web.pinned_connection = fixture
+sys.exit(knowledge_rpc.main())
+`,{mode:0o700});
+const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,webHosts:"example.org",python:testPython}});
 await new Promise(r=>control.listen(port,"127.0.0.1",r));
 let browser;
 try{
@@ -98,8 +121,29 @@ try{
  await page.locator("#index-web-url").fill("http://127.0.0.1/");
  await page.locator("#index-web-save").click();
  await waitUntil(async()=>(await page.locator("#index-status").textContent()).includes("Knowledge request rejected"),"forbidden web target rejected");
+
+ await page.locator("#index-web-id").fill("web-1");
+ await page.locator("#index-web-label").fill("Test page");
+ await page.locator("#index-web-url").fill("http://example.org/article");
+ await page.locator("#index-web-save").click();
+ await waitUntil(async()=>(await page.locator("#index-status").textContent()).startsWith("Web page indexed."),"web import");
+ article="Revised";
+ page.once("dialog",dialog=>dialog.accept());
+ await page.getByRole("button",{name:"Refresh page",exact:true}).click();
+ await waitUntil(async()=>(await page.locator("#index-status").textContent()).startsWith("Page updated."),"web refresh");
+ await page.locator("#index-source").selectOption("web-1");
+ await page.locator("#index-query").fill("Galactica");
+ await page.locator("#index-find").click();
+ await page.locator("#index-results p").waitFor();
+ assert.equal(await page.locator("#index-results p").textContent(),"Galactica Revised");
  await page.locator('#nav [data-page="chat"]').click();
  await page.locator("#native-rag-query").fill("Galactica");
+ await page.locator("#native-rag-source").selectOption("web-1");
+ await page.locator("#native-rag-search").click();
+ await page.locator("#native-rag-results input").check();
+ assert.equal(await page.locator("#native-rag-results p").textContent(),"Galactica Revised");
+ await page.locator("#native-rag-source").selectOption("doc-1");
+ assert.equal(await page.locator("#native-rag-results input").count(),0);
  await page.locator("#native-rag-search").click();
  await page.locator("#native-rag-results input").waitFor({state:"visible"});
  await waitUntil(()=>page.locator("#native-rag-results input").isEnabled(),"excerpt selectable");
@@ -109,15 +153,28 @@ try{
  await turnsReady(8);
  assert.ok(turns[4].messages.at(-1).content.includes("[S1]"));
  assert.ok(turns[4].messages.at(-1).content.includes("Galactica"));
+ assert.ok(!JSON.stringify(turns[4]).includes("Revised"));
+ assert.ok(turns[4].messages.at(-1).content.includes("literal excerpt"));
  assert.equal(await page.locator("#native-history details").count(),1);
  assert.equal(await page.locator("#native-history script").count(),0);
- await page.locator("#native-prompt").fill("Next question");
+ await page.locator("#native-rag-source").selectOption("web-1");
+ await page.locator("#native-rag-search").click();
+ await page.locator("#native-rag-results input").check();
+ await page.locator("#native-prompt").fill("Use my page");
  await page.locator("#native-send").click();
  await turnsReady(10);
- assert.ok(!JSON.stringify(turns[5]).includes("Galactica")); // no implicit reuse
- assert.ok(JSON.stringify(turns[5]).includes("Use my notes"));
+ assert.ok(turns[5].messages.at(-1).content.includes("Galactica Revised"));
+ assert.ok(!JSON.stringify(turns[5]).includes("literal excerpt"));
+ assert.match(await page.locator("#native-history details").last().textContent(),/example\.org\/article/);
+ await page.locator("#native-prompt").fill("Next question");
+ await page.locator("#native-send").click();
+ await turnsReady(12);
+ assert.ok(!JSON.stringify(turns[6]).includes("Galactica")); // no implicit reuse
+ assert.ok(JSON.stringify(turns[6]).includes("Use my notes"));
  await page.locator('#nav [data-page="knowledge"]').click();
  await page.locator("#index-disconnect").click();
+ assert.equal(await page.locator("#native-rag-source option").count(),1);
+ assert.equal(await page.locator("#index-source option").count(),1);
  assert.equal(await page.locator("#index-sources").textContent(),"");
  await page.locator('#nav [data-page="chat"]').click();
  const storage=JSON.stringify(await page.context().storageState());
@@ -127,4 +184,4 @@ try{
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);
  assert.deepEqual(errors,[]);
  console.log("Studio browser smoke passed: synthetic streamed turns, cancellation and reuse, persistent retrieval and explicit RAG source selection, escaped rendering, session reset and no persisted credential/history.");
-}finally{if(browser)await browser.close();await close(control);await close(upstream);await rm(root,{recursive:true,force:true});}
+}finally{if(browser)await browser.close();await close(control);await close(fixture);await close(upstream);await rm(root,{recursive:true,force:true});}

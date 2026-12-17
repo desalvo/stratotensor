@@ -5,7 +5,7 @@ import {timingSafeEqual} from "node:crypto";
 import {isAbsolute} from "node:path";
 import {fileURLToPath} from "node:url";
 const adapter=fileURLToPath(new URL("../../tools/knowledge_rpc.py",import.meta.url));
-export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-url"].map(action=>["/api/v1/knowledge/"+action,action]));
+export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-url","refresh-url"].map(action=>["/api/v1/knowledge/"+action,action]));
 const MAX_BODY=6*256*1024+4096,MAX_REPLY=1024*1024;
 const unavailable={error:"Local knowledge index unavailable."};
 const invalid={error:"Invalid or rejected knowledge request."};
@@ -55,7 +55,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   if(req.method!=="POST")return reply(405,{error:"Method not allowed"});
   const action=knowledgeRoutes.get(req.url);
   if(!action)return reply(404,{error:"Not found"});
-  if(action==="ingest-url"&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
+  if((action==="ingest-url"||action==="refresh-url")&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
   if(busy)return reply(429,{error:"Knowledge index busy"});
   busy=true;
   try{
@@ -64,6 +64,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
    if(res.destroyed)return;
    const result=await invoke(action,body);
    if(result?.ok===true&&result.data&&typeof result.data==="object")return reply(200,result.data);
+   if(result?.ok===false&&result.error==="conflict")return reply(409,{error:"Knowledge source changed."});
    if(result?.ok===false&&result.error==="invalid")return reply(400,invalid);
    return reply(503,unavailable);
   }catch{return reply(503,unavailable);}

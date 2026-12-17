@@ -82,7 +82,7 @@ def pinned_connection(url):
 
 
 class PlainHTML(HTMLParser):
-    SKIP = {"script", "style", "template", "noscript", "svg", "iframe", "object", "head"}
+    SKIP = {"title", "script", "style", "template", "noscript", "svg", "iframe", "object", "head"}
     BLOCK = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "pre", "td", "th"}
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -97,6 +97,10 @@ class PlainHTML(HTMLParser):
         self.parts.append(data)
 
     def handle_starttag(self, tag, attrs):
+        # HTML permits an omitted </head> before body content.
+        if self.hidden == ["head"] and tag not in {
+                "base", "link", "meta", "title", "noscript", "script", "style", "template", "head"}:
+            self.hidden.pop()
         if tag in self.SKIP:
             if len(self.hidden) >= 64:
                 raise ValueError("HTML nesting limit")
@@ -189,7 +193,14 @@ def _timeout(_signum, _frame):
     raise TimeoutError("web import deadline")
 
 
-def import_web(store, source_id, label, url, allowed):
+def refresh_web(store, source_id, allowed, revision=None):
+    # Read the stored final URL, then close SQLite before any network I/O.
+    with KnowledgeIndex(store) as index:
+        label, url, current = index.web_source(source_id, revision)
+    return import_web(store, source_id, label, url, allowed, expected_revision=current)
+
+
+def import_web(store, source_id, label, url, allowed, *, expected_revision=None):
     source_id, label = checked_id(source_id), checked_name(label)
     # Both CLI and fixed RPC run in a dedicated POSIX main-thread process.
     old = signal.signal(signal.SIGALRM, _timeout)
@@ -203,7 +214,8 @@ def import_web(store, source_id, label, url, allowed):
         signal.alarm(0)
         signal.signal(signal.SIGALRM, old)
     with KnowledgeIndex(store) as index:
-        return index.ingest(source_id, label, raw, source_format="web", original_sha256=digest, source_url=final)
+        return index.ingest(source_id, label, raw, source_format="web", original_sha256=digest,
+                            source_url=final, expected_revision=expected_revision)
 
 
 def main():
@@ -211,11 +223,17 @@ def main():
     parser.add_argument("--store", required=True)
     parser.add_argument("--allow-hosts", required=True)
     parser.add_argument("id")
-    parser.add_argument("label")
-    parser.add_argument("url")
+    parser.add_argument("--refresh", action="store_true", help="refresh the stored web source by ID")
+    parser.add_argument("label", nargs="?")
+    parser.add_argument("url", nargs="?")
     args = parser.parse_args()
+    if (args.refresh and args.label is not None) or (not args.refresh and args.url is None):
+        parser.error("use ID LABEL URL or --refresh ID")
     try:
-        print(json.dumps(import_web(args.store, args.id, args.label, args.url, hosts(args.allow_hosts)), ensure_ascii=True))
+        allowed = hosts(args.allow_hosts)
+        result = (refresh_web(args.store, args.id, allowed) if args.refresh else
+                  import_web(args.store, args.id, args.label, args.url, allowed))
+        print(json.dumps(result, ensure_ascii=True))
         return 0
     except (ValueError, OSError, sqlite3.Error):
         print("Web knowledge import rejected or unavailable.", file=sys.stderr)

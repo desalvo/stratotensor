@@ -119,8 +119,9 @@ function knowledgeControls(){
  $("index-search").hidden=!connected;
  $("index-web-ingest").hidden=!connected||!indexWebConfigured;
  for(const id of ["index-web-id","index-web-label","index-web-url","index-web-save"])$(id).disabled=!connected||busy||!indexWebConfigured;
- for(const id of ["index-id","index-label","index-file","index-text","index-save","index-query","index-find"])$(id).disabled=!connected||busy;
+ for(const id of ["index-id","index-label","index-file","index-text","index-save","index-query","index-source","index-find"])$(id).disabled=!connected||busy;
  for(const button of $("index-sources").querySelectorAll("button"))button.disabled=!connected||busy;
+ $("native-rag-source").disabled=!connected||busy||!nativeToken;
  $("native-rag-query").disabled=!connected||busy||!nativeToken;
  $("native-rag-search").disabled=!connected||busy||!nativeToken;
  $("native-rag-clear").disabled=busy||!ragHits.length;
@@ -134,7 +135,37 @@ function excerptCard(hit,ref){
  if(hit.source_format==="web")row.append(el("small",hit.source_url));
  return row;
 }
+function searchRequest(prefix){
+ const query=$(prefix+"-query").value,source_id=$(prefix+"-source").value;
+ return source_id?{query,source_id}:{query};
+}
+$("index-source").addEventListener("change",()=>{
+ $("index-results").replaceChildren();
+ $("index-status").textContent="Search again to see results for this selection.";
+});
+$("native-rag-source").addEventListener("change",()=>{clearRag();knowledgeControls();});
+
+function renderSourceFilters(){
+ for(const id of ["index-source","native-rag-source"]){
+  const select=$(id),previous=select.value;
+  select.replaceChildren(new Option("All sources",""));
+  for(const s of indexSources)select.add(new Option(s.label+" · "+s.id,s.id));
+  if(previous&&indexSources.some(s=>s.id===previous))select.value=previous;
+ }
+}
+function refreshPage(source){
+ if(!indexWebConfigured||!indexToken||indexBusy||nativeBusy)return;
+ if(!confirm("Fetch this page again and replace the indexed text if it changed?\n"+source.source_url))return;
+ void indexOperation(async call=>{
+  const result=await call("refresh-url",{id:source.id,revision:source.revision});
+  if(!result.changed)return "Page unchanged.";
+  clearRag();$("index-results").replaceChildren();
+  indexSources=await call("list");renderIndexSources();
+  return "Page updated. Review the new URL and excerpts before use.";
+ });
+}
 function renderIndexSources(){
+ renderSourceFilters();
  const output=$("index-sources");output.replaceChildren();
  if(!indexSources.length)output.append(el("p","No persistent sources."));
  for(const source of indexSources){
@@ -142,7 +173,10 @@ function renderIndexSources(){
   info.append(el("strong",source.label),el("small",source.id+" · "+source.size_bytes+" text bytes · SHA-256 "+source.sha256));
   if(source.source_format&&source.source_format!=="text")info.append(el("small",source.source_format.toUpperCase()+" original SHA-256 "+source.original_sha256));
   if(source.source_format==="web")info.append(el("small",source.source_url));
-  row.append(info,action("Delete",()=>{if(!indexBusy&&!nativeBusy&&indexToken&&confirm("Delete persistent source "+source.id+"?"))void indexOperation(async call=>{const result=await call("delete",{id:source.id});clearRag();$("index-results").replaceChildren();indexSources=await call("list");renderIndexSources();return result.deleted?"Source deleted.":"Source already absent.";});}));
+  const buttons=el("div",undefined,"actions");
+  if(source.source_format==="web"&&indexWebConfigured)buttons.append(action("Refresh page",()=>refreshPage(source)));
+  row.append(info,buttons);
+  buttons.append(action("Delete",()=>{if(!indexBusy&&!nativeBusy&&indexToken&&confirm("Delete persistent source "+source.id+"?"))void indexOperation(async call=>{const result=await call("delete",{id:source.id});clearRag();$("index-results").replaceChildren();indexSources=await call("list");renderIndexSources();return result.deleted?"Source deleted.":"Source already absent.";});}));
   output.append(row);
  }
 }
@@ -159,7 +193,7 @@ async function indexOperation(work){
  finally{if(epoch===indexEpoch){indexBusy=false;knowledgeControls();}}
 }
 function indexDisconnect(){
- indexEpoch++;indexToken="";indexBusy=false;indexSources=[];clearRag();
+ indexEpoch++;indexToken="";indexBusy=false;indexSources=[];renderSourceFilters();clearRag();
  $("index-credential").value="";$("index-ingest").reset();$("index-web-ingest").reset();$("index-search").reset();$("native-rag-query").value="";
  $("index-sources").replaceChildren();$("index-results").replaceChildren();
  $("index-status").textContent="Disconnected; visible index data cleared.";knowledgeControls();
@@ -174,7 +208,7 @@ $("index-connect").addEventListener("click",async()=>{
  finally{if(epoch===indexEpoch){indexBusy=false;knowledgeControls();}}
 });
 $("index-disconnect").addEventListener("click",indexDisconnect);
-$("index-refresh").addEventListener("click",()=>void indexOperation(async call=>{indexSources=await call("list");renderIndexSources();return "Source list refreshed.";}));
+$("index-refresh").addEventListener("click",()=>void indexOperation(async call=>{indexSources=await call("list");clearRag();$("index-results").replaceChildren();renderIndexSources();return "Source list refreshed.";}));
 $("index-file").addEventListener("change",async e=>{
  const file=e.target.files[0];e.target.value="";if(!file||!indexToken||indexBusy||nativeBusy)return;
  const epoch=indexEpoch;
@@ -205,7 +239,7 @@ $("index-web-ingest").addEventListener("submit",e=>{
 });
 $("index-search").addEventListener("submit",e=>{
  e.preventDefault();void indexOperation(async call=>{
-  const hits=await call("search",{query:$("index-query").value});
+  const hits=await call("search",searchRequest("index"));
   $("index-results").replaceChildren(...hits.map(h=>excerptCard(h)));
   return hits.length?hits.length+" matching excerpts.":"No matching excerpts.";
  });
@@ -213,7 +247,7 @@ $("index-search").addEventListener("submit",e=>{
 $("native-rag-search").addEventListener("click",()=>{
  if(!indexToken||indexBusy||nativeBusy||!nativeToken)return;
  clearRag();void indexOperation(async call=>{
-  ragHits=await call("search",{query:$("native-rag-query").value});
+  ragHits=await call("search",searchRequest("native-rag"));
   for(const [i,hit] of ragHits.entries()){
    const row=excerptCard(hit),label=el("label"),check=el("input");check.type="checkbox";
    check.addEventListener("change",()=>{
@@ -259,7 +293,7 @@ $("search-form").addEventListener("submit",async e=>{e.preventDefault();const n=
 $("train-form").addEventListener("submit",e=>{e.preventDefault();if(!$("train-form").reportValidity()||state.jobs.length>=100)return;const scratch=$("method").value==="Foundation pretraining from scratch";if(!scratch&&!$("train-model").value){notice("Select a base model.");return;}state.jobs.push({name:$("job-name").value,model:scratch?null:$("train-model").value,method:$("method").value,scratch:scratch?{architecture:$("scratch-architecture").value,parameterMillions:Number($("scratch-params").value),tokenMillions:Number($("scratch-tokens").value),initialization:"random"}:null,dataset:$("dataset").value,epochs:Number($("epochs").value),batch:Number($("batch").value),lr:Number($("lr").value),rank:Number($("rank").value)});save();render();notice("Training draft saved locally.");});
 $("reset-chat").addEventListener("click",()=>{$("prompt").value="";chatFiles=[];$("chat-plan").replaceChildren();renderWorkflows();notice("Draft cleared.");});
 $("settings-form").addEventListener("submit",e=>{e.preventDefault();state.settings={appearance:$("appearance").value,backend:$("backend").value,memory:Number($("memory").value),context:Number($("context").value),source:$("default-source").value,responseProfile:state.settings.responseProfile||"balanced"};theme(state.settings.appearance);$("source").value=state.settings.source;request++;sourceNote();save();notice("Preferences saved locally; not applied to runtime.");});
-$("clear").addEventListener("click",()=>{if(confirm("Remove all local model references, drafts and preferences?")){state=defaults();nativeDisconnect();chatFiles=[];ragSources=[];$("prompt").value="";$("chat-plan").replaceChildren();$("rag-results").replaceChildren();save();render();settings();request++;sourceNote();renderWorkflows();renderDeployment();notice("Local data cleared.");}});
+$("clear").addEventListener("click",()=>{if(confirm("Remove all local model references, drafts and preferences?")){state=defaults();nativeDisconnect();indexDisconnect();chatFiles=[];ragSources=[];$("prompt").value="";$("chat-plan").replaceChildren();$("rag-results").replaceChildren();save();render();settings();request++;sourceNote();renderWorkflows();renderDeployment();notice("Local data cleared.");}});
 function settings(){theme(state.settings.appearance);for(const id of ["backend","memory","context"])$(id).value=state.settings[id];const source=["hf","modelscope","ollama","local"].includes(state.settings.source)?state.settings.source:"hf";$("default-source").value=source;$("source").value=source;}
 $("cpu").textContent=(navigator.hardwareConcurrency||"Unknown")+" logical processors reported by browser; not runtime inventory.";
 function quantEstimate(){

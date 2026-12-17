@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import socket
 import sqlite3
+import subprocess
 import ssl
 import sys
 import tempfile
@@ -15,7 +16,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from knowledge_index import KnowledgeIndex, APPLICATION_ID
+from knowledge_index import KnowledgeIndex, APPLICATION_ID, SourceChanged
 from knowledge_web import checked_url, hosts, resolve_public, pinned_connection, extract, fetch_page, import_web, MAX_WIRE
 from knowledge_rpc import dispatch
 
@@ -79,6 +80,76 @@ class WebTests(unittest.TestCase):
         with self.assertRaises(ValueError):extract(b"\xff","text/plain","utf-8")
         with self.assertRaises(ValueError):extract(b"abc","text/plain","latin1")
         with self.assertRaises(ValueError):extract(b"<p>"+b"x"*262145+b"</p>","text/html","utf-8")
+
+    def test_https_with_ephemeral_certificate_and_pinned_test_socket(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cert, key = str(Path(tmp)/"test.pem"), str(Path(tmp)/"test.key")
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                            "-subj", "/CN=example.org", "-addext", "subjectAltName=DNS:example.org",
+                            "-out", cert, "-keyout", key], check=True, capture_output=True)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(cert, key)
+            server.socket = tls.wrap_socket(server.socket, server_side=True)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            client = ssl.create_default_context(cafile=cert)
+            connect = socket.socket.connect
+            def local_connect(sock, address):
+                self.assertEqual(address, ("93.184.216.34", 443))
+                return connect(sock, ("127.0.0.1", server.server_port))
+            with patch("knowledge_web.resolve_public", return_value="93.184.216.34"), \
+                 patch.object(socket.socket, "connect", local_connect), \
+                 patch("knowledge_web.ssl.create_default_context", return_value=client):
+                store = Path(tmp)/"store"
+                result = import_web(store, "page", "Web", "https://example.org/redirect", ALLOWED)
+                self.assertEqual(result["source_url"], "https://example.org/html")
+                with KnowledgeIndex(store) as k:
+                    self.assertEqual(k.search("Orion", source_id="page")[0]["text"], "Galactic & source\nOrion")
+                with self.assertRaises(ssl.SSLCertVerificationError):
+                    fetch_page("https://docs.example.org/html", ALLOWED)
+
+    def test_refresh_is_explicit_atomic_and_rechecks_policy(self):
+        self.assertEqual(extract(b"<head><title>hidden</title><body>Orion", "text/html", None), b"Orion")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"STRATO_KNOWLEDGE_WEB_HOSTS":"example.org"}):
+            store = Path(tmp)/"store"
+            url = "https://example.org/page"
+            with KnowledgeIndex(store) as k:
+                k.ingest("page", "Web", b"Orion", source_format="web", original_sha256="a"*64, source_url=url)
+                revision = k.list()[0]["revision"]
+            body = {"id":"page","revision":revision}
+            def refresh():
+                return dispatch(store, "refresh-url", body)
+            with patch("knowledge_web.pinned_connection") as connect:
+                with patch.dict(os.environ, {"STRATO_KNOWLEDGE_WEB_HOSTS":"docs.example.org"}), self.assertRaises(ValueError):
+                    refresh()
+                with self.assertRaises(ValueError):
+                    dispatch(store, "refresh-url", {**body,"url":url})
+                with self.assertRaisesRegex(ValueError, "invalid revision"):
+                    dispatch(store, "refresh-url", {"id":"page","revision":""})
+                connect.assert_not_called()
+            with patch("knowledge_web.fetch_page", return_value=(b"Nebula","b"*64,url)) as fetch:
+                self.assertTrue(refresh()["changed"])
+                fetch.assert_called_once_with(url, frozenset({"example.org"}))
+                with self.assertRaises(SourceChanged):
+                    refresh()
+                fetch.assert_called_once()
+                body["revision"] = dispatch(store, "list", {})["sources"][0]["revision"]
+                self.assertFalse(refresh()["changed"])
+            def concurrent_change(*args):
+                with KnowledgeIndex(store) as k:
+                    k.ingest("page", "New notes", b"saved")
+                return b"lost", "c"*64, url
+            with patch("knowledge_web.fetch_page", side_effect=concurrent_change), self.assertRaises(SourceChanged):
+                refresh()
+            with KnowledgeIndex(store) as k:
+                self.assertEqual(k.search("saved")[0]["source_format"], "text")
+                self.assertFalse(k.search("lost"))
+                k.delete("page")
+            with patch("knowledge_web.fetch_page") as fetch, self.assertRaises(SourceChanged):
+                refresh()
+            fetch.assert_not_called()
 
     def test_schema2_and_web_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:

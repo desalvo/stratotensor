@@ -62,6 +62,19 @@ class IndexTests(unittest.TestCase):
             with self.assertRaises(ValueError):k.search("alpha",0)
         self.assertEqual(query_expression("alpha OR beta"),'"alpha" OR "or" OR "beta"')
 
+    def test_source_filter_precedes_limit(self):
+        with KnowledgeIndex(self.path) as k:
+            for i in range(8):
+                k.ingest(str(i), "Same label", b"Galactica")
+            k.ingest("notes", "Same label", "Galactica 🌌 in un documento più lungo".encode())
+            self.assertNotIn("notes", [h["source_id"] for h in k.search("Galactica")])
+            hit, = k.search("Galactica", limit=1, source_id="notes")
+            self.assertEqual(hit["source_id"], "notes")
+            self.assertEqual(k.search("Galactica", source_id="missing"), [])
+            for invalid in ("", "a' OR 1", [], 1):
+                with self.assertRaises(ValueError):
+                    k.search("Galactica", source_id=invalid)
+
     def test_refuse_untrusted_store_and_input(self):
         self.path.mkdir(mode=0o755)
         with self.assertRaises(ValueError):KnowledgeIndex(self.path)

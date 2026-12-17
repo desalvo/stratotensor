@@ -12,6 +12,7 @@ inference service.
 ```sh
 python3 tools/knowledge_index.py --store ./knowledge ingest doc-1 "Local notes" notes.txt
 python3 tools/knowledge_index.py --store ./knowledge search "astronomia galattica" --limit 5
+python3 tools/knowledge_index.py --store ./knowledge search "astronomia" --source doc-1
 python3 tools/knowledge_index.py --store ./knowledge list
 python3 tools/knowledge_index.py --store ./knowledge delete doc-1
 ```
@@ -73,12 +74,21 @@ apply: shorten the selection or start with a larger reviewed model context.
 A stop discards the incomplete turn as before. After a successful turn the
 selection clears; there is no implicit retrieval on a later turn.
 
+### Search within one source
+
+**Search in** defaults to **All sources**. The selectors in Knowledge and
+Chat are independent. Changing the Chat selection discards pending excerpts.
+A single-source search restricts the matching rows before applying the
+five-result Studio limit. BM25 statistics still reflect the whole index.
+The filter is a retrieval choice and grants no permissions. A missing ID
+returns zero hits. The server never retries against all sources.
+
 ## Fixed local API and limits
 
 All four base operations are authenticated POST requests with strict JSON framing
-to /api/v1/knowledge/list ({}), /search (query), /ingest (id, label, text) and
+to /api/v1/knowledge/list ({}), /search (query and optional source_id), /ingest (id, label, text) and
 /delete (id). No caller-supplied paths, SQL, shell commands or arbitrary process arguments.
-The optional authenticated web route is described below. Same-origin/Host rules apply; the server starts at most one
+Optional authenticated web routes are described below. Same-origin/Host rules apply; the server starts at most one
 fixed adapter process, with bounded input/output and deadline. Duplicate JSON
 keys, malformed UTF-8 and inappropriate schemas are rejected. The adapter
 passes data via stdin, not command-line arguments; the trusted operator
@@ -151,8 +161,8 @@ The packaged script is /usr/share/stratotensor/tools/knowledge_web.py.
 In Studio, connect to Knowledge with its distinct credential; when enabled,
 the Public HTTP(S) page form accepts source ID, label and URL. Submit
 **Fetch and index page**, then inspect retrieved excerpts before selecting
-context for a conversation. Re-import the same ID explicitly to refresh;
-identical content and provenance are idempotent. A rejected fetch leaves the
+context for a conversation. Choose **Refresh page** on a saved page and confirm the displayed final URL.
+**Reload source list** only rereads the local database. A rejected fetch leaves the
 old source intact. The optional fixed POST /api/v1/knowledge/ingest-url route
 accepts exactly id, label and url, with the same credential, Origin and
 single-operation limits; disabled unless the operator sets the allowlist.
@@ -179,3 +189,21 @@ digests appear as inert text in source and excerpt cards; no automatic
 external links are followed. No snapshots of raw HTTP bodies, background
 refresh, HTML layout preservation, or guarantee of extraction completeness
 or content trust. This remains explicit retrieval, not autonomous browsing.
+
+### Refresh a saved page
+
+```sh
+python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org --refresh page
+```
+
+Studio sends authenticated POST `/api/v1/knowledge/refresh-url` with
+`{"id":"page","revision":"…"}`. Use the 64-character revision returned
+by `list`. This digest covers the ID, label, extracted and original hashes
+and final URL. The server reads the stored final URL and checks the current
+allowlist and redirect policy again. It checks the reviewed version before
+fetching and again inside the write transaction. A missing or changed source
+returns HTTP 409. Reload the list and review it before retrying.
+The CLI reads the current version at invocation. Unchanged pages keep
+their existing chunks. A successful update replaces the indexed snapshot.
+No previous versions are archived. To revisit an original redirect or change
+the address, explicitly import the desired URL under the same ID.

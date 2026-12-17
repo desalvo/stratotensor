@@ -50,24 +50,29 @@ export function validateWebSource(id,label,url){
  return {id,label,url};
 }
 export async function knowledgeCall(action,credential,body={}){
- if(!localCredential(credential)||!["list","search","ingest","delete","ingest-url"].includes(action))throw Error("Invalid knowledge credential or operation.");
+ if(!localCredential(credential)||!["list","search","ingest","delete","ingest-url","refresh-url"].includes(action))throw Error("Invalid knowledge credential or operation.");
  const response=await fetch("/api/v1/knowledge/"+action,{method:"POST",headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
   body:JSON.stringify(body),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
  if(!response.ok){
-  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",403:"Web import is disabled or not allowed.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
+  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",403:"Web import is disabled or not allowed.",409:"Source changed. Reload the source list and review it before refreshing.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
   throw Error(messages[response.status]||"Knowledge service unavailable.");
  }
  const reader=response.body.getReader(),chunks=[];let size=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1024*1024)throw Error("Knowledge response too large.");chunks.push(value);}}finally{await reader.cancel();}
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
  const result=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
- if(action==="search")return validateHits(result.hits);
+ if(action==="search"){
+  const hits=validateHits(result.hits);
+  if(body.source_id!==undefined&&hits.some(h=>h.source_id!==body.source_id))throw Error("Unexpected source in retrieval results.");
+  return hits;
+ }
  if(action==="list"){
-  if(!Array.isArray(result.sources)||result.sources.length>256||result.sources.some(s=>!s||typeof s.id!=="string"||!idPattern.test(s.id)||typeof s.label!=="string"||encoder.encode(s.label).length>256||typeof s.sha256!=="string"||!shaPattern.test(s.sha256)||!Number.isSafeInteger(s.size_bytes)||s.size_bytes<1||s.size_bytes>262144||!validProvenance(s)))throw Error("Invalid source list.");
+  if(!Array.isArray(result.sources)||result.sources.length>256||result.sources.some(s=>!s||typeof s.id!=="string"||!idPattern.test(s.id)||typeof s.label!=="string"||encoder.encode(s.label).length>256||typeof s.sha256!=="string"||!shaPattern.test(s.sha256)||!Number.isSafeInteger(s.size_bytes)||s.size_bytes<1||s.size_bytes>262144||!validProvenance(s)||(s.source_format==="web"&&(typeof s.revision!=="string"||!shaPattern.test(s.revision)))))throw Error("Invalid source list.");
   return result.sources;
  }
- if((action==="ingest"||action==="ingest-url")&&(!result||result.id!==body.id||typeof result.changed!=="boolean"||typeof result.sha256!=="string"||!shaPattern.test(result.sha256)))throw Error("Invalid ingestion result.");
- if(action==="ingest-url"&&(!validProvenance(result)||result.source_format!=="web"))throw Error("Invalid web ingestion result.");
+ const web=action==="ingest-url"||action==="refresh-url";
+ if((action==="ingest"||web)&&(!result||result.id!==body.id||typeof result.changed!=="boolean"||typeof result.sha256!=="string"||!shaPattern.test(result.sha256)))throw Error("Invalid ingestion result.");
+ if(web&&(!validProvenance(result)||result.source_format!=="web"))throw Error("Invalid web ingestion result.");
  if(action==="delete"&&typeof result?.deleted!=="boolean")throw Error("Invalid deletion result.");
  return result;
 }

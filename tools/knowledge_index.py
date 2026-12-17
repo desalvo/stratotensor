@@ -81,6 +81,15 @@ def query_expression(query):
     return " OR ".join('"' + term + '"' for term in terms)
 
 
+class SourceChanged(ValueError):
+    """The reviewed source is no longer the one stored under this ID."""
+
+
+def web_revision(source_id, label, sha, original, url):
+    fields = [source_id, label, sha, original, url]
+    return hashlib.sha256(json.dumps(fields, ensure_ascii=True).encode("ascii")).hexdigest()
+
+
 class KnowledgeIndex:
     def __init__(self, directory):
         db = private_store(directory)
@@ -123,7 +132,7 @@ class KnowledgeIndex:
     def __exit__(self, *_):
         self.close()
 
-    def ingest(self, source_id, label, raw, *, source_format="text", original_sha256=None, source_url=""):
+    def ingest(self, source_id, label, raw, *, source_format="text", original_sha256=None, source_url="", expected_revision=None):
         source_id, label = checked_id(source_id), checked_name(label)
         text = decode(raw)
         digest = hashlib.sha256(raw).hexdigest()
@@ -150,6 +159,12 @@ class KnowledgeIndex:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             old = self.conn.execute("SELECT sha,size,label,source_format,original_sha,source_url FROM sources WHERE id=?", (source_id,)).fetchone()
+            if expected_revision is not None:
+                # Match the entire reviewed version under the write lock, even
+                # on an idempotent update. Never recreate a deleted source.
+                if (not old or old[3] != "web" or source_format != "web" or
+                        web_revision(source_id, old[2], old[0], old[4], old[5]) != expected_revision):
+                    raise SourceChanged("web source changed")
             count, size = self.conn.execute("SELECT COUNT(*),COALESCE(SUM(size),0) FROM sources").fetchone()
             if count + (old is None) > MAX_DOCUMENTS or size - (old[1] if old else 0) + len(raw) > MAX_TOTAL:
                 raise ValueError("index quota exceeded")
@@ -167,7 +182,9 @@ class KnowledgeIndex:
             self.conn.execute("ROLLBACK")
             raise
 
-    def search(self, query, limit=5):
+    def search(self, query, limit=5, *, source_id=None):
+        if source_id is not None:
+            checked_id(source_id)
         if type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("result limit")
         expr = query_expression(query)
@@ -176,14 +193,31 @@ class KnowledgeIndex:
         rows = self.conn.execute("""
             SELECT s.id,s.label,s.sha,c.ordinal,c.lo,c.hi,c.text,bm25(chunks),s.source_format,s.original_sha,s.source_url
             FROM chunks AS c JOIN sources AS s ON s.id=c.source_id
-            WHERE chunks MATCH ? ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?
-        """, (expr,limit)).fetchall()
+            WHERE chunks MATCH ? AND (? IS NULL OR s.id = ?)
+            ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?
+        """, (expr,source_id,source_id,limit)).fetchall()
         return [dict(source_id=a,label=b,sha256=c,chunk=d,start=e,end=f,text=g,bm25=h,
                      offset_unit="unicode-code-points",source_format=i,original_sha256=j,source_url=k) for a,b,c,d,e,f,g,h,i,j,k in rows]
 
     def list(self):
-        return [dict(id=a,label=b,sha256=c,size_bytes=d,source_format=e,original_sha256=f,source_url=g)
-                for a,b,c,d,e,f,g in self.conn.execute("SELECT id,label,sha,size,source_format,original_sha,source_url FROM sources ORDER BY id")]
+        sources = []
+        for a,b,c,d,e,f,g in self.conn.execute("SELECT id,label,sha,size,source_format,original_sha,source_url FROM sources ORDER BY id"):
+            source = dict(id=a,label=b,sha256=c,size_bytes=d,source_format=e,original_sha256=f,source_url=g)
+            if e == "web":
+                source["revision"] = web_revision(a,b,c,f,g)
+            sources.append(source)
+        return sources
+
+    def web_source(self, source_id, revision=None):
+        row = self.conn.execute(
+            "SELECT label,sha,original_sha,source_url FROM sources WHERE id=? AND source_format='web'",
+            (checked_id(source_id),)).fetchone()
+        if row is None:
+            raise SourceChanged("web source missing")
+        current = web_revision(source_id, *row)
+        if revision is not None and revision != current:
+            raise SourceChanged("web source changed")
+        return row[0], row[3], current
 
     def delete(self, source_id):
         source_id=checked_id(source_id)
@@ -215,6 +249,7 @@ def main():
     p=parser.add_subparsers(dest="action",required=True)
     add=p.add_parser("ingest");add.add_argument("id");add.add_argument("label");add.add_argument("file")
     search=p.add_parser("search");search.add_argument("query");search.add_argument("--limit",type=int,default=5)
+    search.add_argument("--source", help="restrict results to one logical source ID")
     p.add_parser("list")
     delete=p.add_parser("delete");delete.add_argument("id")
     args=parser.parse_args()
@@ -223,7 +258,7 @@ def main():
             if args.action=="ingest":
                 result=idx.ingest(args.id,args.label,read_source(args.file))
             elif args.action=="search":
-                result=idx.search(args.query,args.limit)
+                result=idx.search(args.query,args.limit,source_id=args.source)
             elif args.action=="list":
                 result=idx.list()
             else:

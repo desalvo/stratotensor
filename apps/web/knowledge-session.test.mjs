@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateHits,ragPrompt,validateSource,validateWebSource} from "./knowledge-session.mjs";
+import {knowledgeCall,validateHits,ragPrompt,validateSource,validateWebSource} from "./knowledge-session.mjs";
 import {conversationRequest} from "./inference-session.mjs";
 const hit=(text="Caffè 🌌",id="doc")=>({source_id:id,label:"Notes",sha256:"a".repeat(64),chunk:0,start:10,end:10+[...text].length,text,bm25:-1,offset_unit:"unicode-code-points"});
 test("bounded explicit excerpts carry immutable source identifiers and Unicode offsets",()=>{
@@ -41,4 +41,13 @@ test("web source provenance is carried as inert metadata and invalid URL schemes
   assert.throws(()=>validateHits([{...h,source_url:url}]));
  }
  assert.throws(()=>validateHits([{...h,source_url:undefined}]));
+});
+
+test("scoped retrieval refuses mixed sources and refresh reports a version conflict",async t=>{
+ const token="a".repeat(64);
+ const request=t.mock.method(globalThis,"fetch",async()=>Response.json({hits:[hit()]}));
+ assert.equal((await knowledgeCall("search",token,{query:"caffe",source_id:"doc"})).length,1);
+ await assert.rejects(knowledgeCall("search",token,{query:"caffe",source_id:"web"}),/Unexpected source/);
+ request.mock.mockImplementation(async()=>new Response(null,{status:409}));
+ await assert.rejects(knowledgeCall("refresh-url",token,{id:"web",revision:"a".repeat(64)}),/Source changed/);
 });

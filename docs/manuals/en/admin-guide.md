@@ -12,7 +12,7 @@ ctest --test-dir build --output-on-failure
 bash packaging/build-preview.sh DEB
 # Or: bash packaging/build-preview.sh RPM
 ```
-Packages split core, server, Studio, MCP and native inference (new component pending package CI). Current RPM builds on Ubuntu are not qualified on Rocky Linux 10. Repository signing tests use disposable keys; production APT/DNF repositories, GHCR publication and Proxmox templates are not live. See [distribution](../../distribution.md).
+Packages split core, server, Studio, MCP and native inference (hosted RPM and DEB smoke tests passed on x86-64 and ARM64). Current RPM builds on Ubuntu are not qualified on Rocky Linux 10. Repository signing tests use disposable keys; production APT/DNF repositories, GHCR publication and Proxmox templates are not live. See [distribution](../../distribution.md).
 
 ## 3. Local server and optional GUI
 After installing matching preview packages and Node >=22, explicitly enable the supplied service:
@@ -135,3 +135,20 @@ The operator can import reviewed PDF (Poppler required), DOCX, PPTX, ODT and ODP
 ## 15. Public HTTP(S) knowledge sources
 
 Text files are indexed directly. Set STRATO_KNOWLEDGE_WEB_HOSTS to explicit comma-separated public DNS hostnames and restart the knowledge-enabled control service. Studio will expose the authenticated page import form; CLI: tools/knowledge_web.py --store ./knowledge --allow-hosts example.org ID LABEL URL. Only public IPv4 HTTP(S), standard ports, UTF-8/ASCII text/plain or text/html; limits 2 MiB response, 256 KiB text, three redirects and 12 seconds. No credentials, scripts, private addresses or autonomous crawling. Schema 3 preserves the final URL and both digests. Use HTTPS and reviewed sources, inspect excerpts. See [configuration and limits](../../knowledge-index.md).
+
+To fetch a page again, use --refresh ID in place of ID LABEL URL. A revision check prevents concurrent overwrites. On HTTP 409, reload the list and review the source. The --source ID search filter limits results and grants no permissions.
+
+## 16. Indexing from the terminal
+
+From the repository root, prepare notes.txt in UTF-8. Use a private store and replace example.org with the approved host in both the URL and the allowlist. Search returns offsets in the extracted text. Chat also requires the inference service.
+
+```sh
+python3 tools/knowledge_index.py --store ./knowledge ingest note Notes notes.txt
+python3 tools/knowledge_index.py --store ./knowledge search "Rome" --source note
+python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
+  page Example https://example.org/
+python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
+  --refresh page
+```
+
+Keep original files separately. If a refresh fails, confirm that the previous source is present before retrying. The index keeps only the current version. To revisit an original URL that redirected, import it again with the same ID.

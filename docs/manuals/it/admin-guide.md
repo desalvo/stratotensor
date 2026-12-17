@@ -12,7 +12,7 @@ ctest --test-dir build --output-on-failure
 bash packaging/build-preview.sh DEB
 # Oppure: bash packaging/build-preview.sh RPM
 ```
-I pacchetti separano core, server, Studio, MCP e inferenza nativa (nuovo componente in attesa di CI packaging). Gli RPM attuali compilati su Ubuntu non sono qualificati su Rocky Linux 10. I test di firma usano chiavi temporanee; repository APT/DNF di produzione, pubblicazione GHCR e template Proxmox non sono attivi. Consultare [distribuzione](../../distribution.md).
+I pacchetti separano core, server, Studio, MCP e inferenza nativa (test preliminari RPM e DEB superati su x86-64 e ARM64). Gli RPM attuali compilati su Ubuntu non sono qualificati su Rocky Linux 10. I test di firma usano chiavi temporanee; repository APT/DNF di produzione, pubblicazione GHCR e template Proxmox non sono attivi. Consultare [distribuzione](../../distribution.md).
 
 ## 3. Server locale e GUI opzionale
 Dopo l'installazione dei pacchetti di anteprima compatibili e Node >=22, abilitare esplicitamente il servizio:
@@ -135,3 +135,20 @@ L’operatore può importare PDF verificati (richiede Poppler), DOCX, PPTX, ODT 
 ## 15. Fonti di conoscenza HTTP(S) pubbliche
 
 I file di testo entrano direttamente nell’indice. Impostare STRATO_KNOWLEDGE_WEB_HOSTS con nomi DNS pubblici espliciti separati da virgola e riavviare il servizio Knowledge. Studio mostra il modulo di importazione autenticato; CLI: tools/knowledge_web.py --store ./knowledge --allow-hosts example.org ID ETICHETTA URL. Solo HTTP(S) pubblico IPv4, porte standard, UTF-8/ASCII text/plain o text/html; limiti 2 MiB risposta, 256 KiB testo, tre redirect e 12 secondi. Niente credenziali, script, indirizzi privati o crawling autonomo. Schema 3 conserva URL finale e due digest. Preferire HTTPS e fonti verificate, esaminare gli estratti. [Configurazione e limiti](../../knowledge-index.md).
+
+Per rileggere una pagina usare --refresh ID al posto di ID ETICHETTA URL. La verifica della revisione impedisce di sovrascrivere modifiche concorrenti. In caso di HTTP 409, ricaricare l’elenco e controllare la fonte. Il filtro --source ID limita la ricerca e non concede permessi.
+
+## 16. Esempio di indicizzazione da terminale
+
+Dalla radice del progetto, preparare appunti.txt in UTF-8. Usare una directory privata e sostituire example.org con il sito autorizzato anche nell’elenco dei domini. Il comando di ricerca restituisce gli intervalli del testo estratto. La chat richiede anche il servizio di inferenza.
+
+```sh
+python3 tools/knowledge_index.py --store ./knowledge ingest note Appunti appunti.txt
+python3 tools/knowledge_index.py --store ./knowledge search "Roma" --source note
+python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
+  pagina Esempio https://example.org/
+python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
+  --refresh pagina
+```
+
+Conservare separatamente gli originali. Se un aggiornamento fallisce, controllare che la fonte precedente sia presente prima di riprovare. L’indice conserva solo la versione corrente. Per rileggere un URL iniziale che aveva restituito un reindirizzamento, ripetere l’importazione con lo stesso ID.
