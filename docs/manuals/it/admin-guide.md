@@ -131,3 +131,7 @@ Il candidato Linux C++ usa gli strumenti Rust e il decoder residente senza Pytho
 ## 14. Importazione locale di documenti e pacchetto di inferenza
 
 L’operatore può importare PDF verificati (richiede Poppler), DOCX, PPTX, ODT e ODP con tools/knowledge_import.py --store ./knowledge ID ETICHETTA FILE. Limiti: 16 MiB per file, 256 KiB di testo; niente OCR, fogli di calcolo, upload binario via HTTP o sandbox del parser. Lo schema 2 migra l’indice esistente; eseguire prima un backup. Digest originale ed estratto sono distinti; gli offset si riferiscono al testo estratto. Il nuovo pacchetto di inferenza include server nativo e strumenti Rust, senza dipendenze Python o Node per l’inferenza. Procedure e limiti: [indice](../../knowledge-index.md) e [servizio nativo](../../native-server.md).
+
+## 15. Fonti di conoscenza HTTP(S) pubbliche
+
+I file di testo entrano direttamente nell’indice. Impostare STRATO_KNOWLEDGE_WEB_HOSTS con nomi DNS pubblici espliciti separati da virgola e riavviare il servizio Knowledge. Studio mostra il modulo di importazione autenticato; CLI: tools/knowledge_web.py --store ./knowledge --allow-hosts example.org ID ETICHETTA URL. Solo HTTP(S) pubblico IPv4, porte standard, UTF-8/ASCII text/plain o text/html; limiti 2 MiB risposta, 256 KiB testo, tre redirect e 12 secondi. Niente credenziali, script, indirizzi privati o crawling autonomo. Schema 3 conserva URL finale e due digest. Preferire HTTPS e fonti verificate, esaminare gli estratti. [Configurazione e limiti](../../knowledge-index.md).

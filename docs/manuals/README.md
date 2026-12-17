@@ -18,3 +18,18 @@ The refreshed desktop and narrow captures in [49873365528](https://github.com/de
 
 ## Illustrated editions
 Build A4 PDF and portable self-contained HTML from the source with `python3 tools/render-manuals.py documentation-preview/screenshots documentation-preview/publications` (ReportLab 4.4.10, DejaVu Sans fonts). The cover photograph-style illustration is adapted from the approved original StratoTensor concept artwork; it is not evidence of a real hardware installation. Each screenshot caption identifies the recorded source commit. The illustrated editions intentionally label preview/planned functionality; Editable two-page Word brochures are generated with `python3 tools/render-brochures-docx.py . documentation-preview/screenshots documentation-preview/publications` (python-docx 1.2.0) by the same documentation workflow. Word editions of the manuals are not required (user direction 2026-12-17); PowerPoint remains a future format.
+
+## Read individual PDFs on GitHub
+
+| Publication | English PDF | Italiano PDF |
+|---|---|---|
+| User manual | [User guide](pdf/StratoTensor-0.1.0-user-guide.en.pdf) | [Manuale utente](pdf/StratoTensor-0.1.0-user-guide.it.pdf) |
+| Administrator manual | [Administration](pdf/StratoTensor-0.1.0-admin-guide.en.pdf) | [Amministrazione](pdf/StratoTensor-0.1.0-admin-guide.it.pdf) |
+| Product brochure | [Brochure](pdf/StratoTensor-0.1.0-brochure.en.pdf) | [Brochure](pdf/StratoTensor-0.1.0-brochure.it.pdf) |
+
+The documentation workflow generates and verifies the six PDFs from the exact
+main source commit, stages them on a temporary docs-pdf branch, merges into
+main without force, then deletes the temporary branch. The [PDF directory](pdf/README.md)
+records the source commit and SHA-256 checksums. No ZIP or release download
+is required. A newer main commit supersedes an older publication. The
+workflow token's PDF-only merge does not trigger a new workflow cycle.

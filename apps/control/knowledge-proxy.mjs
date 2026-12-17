@@ -5,14 +5,16 @@ import {timingSafeEqual} from "node:crypto";
 import {isAbsolute} from "node:path";
 import {fileURLToPath} from "node:url";
 const adapter=fileURLToPath(new URL("../../tools/knowledge_rpc.py",import.meta.url));
-export const knowledgeRoutes=new Map(["list","search","ingest","delete"].map(action=>["/api/v1/knowledge/"+action,action]));
+export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-url"].map(action=>["/api/v1/knowledge/"+action,action]));
 const MAX_BODY=6*256*1024+4096,MAX_REPLY=1024*1024;
 const unavailable={error:"Local knowledge index unavailable."};
 const invalid={error:"Invalid or rejected knowledge request."};
 const secret=/^[0-9a-f]{64}$/;
+const host=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function createKnowledgeProxy({store,token,python="/usr/bin/python3"}){
+export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts=""}){
  if(typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof token!=="string"||!secret.test(token))throw Error("Invalid knowledge configuration");
+ if(typeof webHosts!=="string"||webHosts.length>4096||(webHosts&&(webHosts.split(",").length>32||webHosts.split(",").some(x=>!host.test(x)))))throw Error("Invalid web host allowlist");
  const expected=Buffer.from("Bearer "+token);
  let busy=false;
  function authorized(req){
@@ -33,7 +35,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3"}){
  }
  function invoke(action,body){
   return new Promise((resolve,reject)=>{
-   const child=spawn(python,["-B",adapter,store,action],{env:{PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1"},stdio:["pipe","pipe","ignore"],shell:false});
+   const child=spawn(python,["-B",adapter,store,action],{env:{PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts},stdio:["pipe","pipe","ignore"],shell:false});
    let size=0,failed=false;const chunks=[];
    const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},15000);
    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>MAX_REPLY){failed=true;child.kill("SIGKILL");}else chunks.push(chunk);});
@@ -53,6 +55,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3"}){
   if(req.method!=="POST")return reply(405,{error:"Method not allowed"});
   const action=knowledgeRoutes.get(req.url);
   if(!action)return reply(404,{error:"Not found"});
+  if(action==="ingest-url"&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
   if(busy)return reply(429,{error:"Knowledge index busy"});
   busy=true;
   try{
@@ -66,5 +69,5 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3"}){
   }catch{return reply(503,unavailable);}
   finally{busy=false;}
  }
- return {handle};
+ return {handle,webEnabled:Boolean(webHosts)};
 }

@@ -24,6 +24,8 @@ test("persistent knowledge bridge fixed routes, independent authorization, sourc
   assert.equal((await (await fetch(control.url+"/api/v1/status")).json()).knowledgeConfigured,true);
   assert.equal((await fetch(control.url+"/web/knowledge-session.mjs",{headers:{Origin:control.url}})).status,200);
   assert.equal((await call("list",{}, {headers:{Authorization:"Bearer "+other}})).status,401);
+  assert.equal((await call("ingest-url",{id:"web",label:"Page",url:"https://example.org/"})).status,403);
+  assert.equal((await call("ingest-url",{id:"web",label:"Page",url:"https://example.org/"},{headers:{Authorization:"Bearer "+other}})).status,401);
   assert.equal((await call("list",{}, {headers:{Origin:"https://bad.example"}})).status,403);
   assert.equal((await call("list",{path:"/etc/passwd"})).status,400);
   assert.equal((await call("list",{},{raw:'{"path":1,"path":2}'})).status,400);
@@ -61,4 +63,16 @@ test("knowledge disabled by default and credentials cannot overlap inference",as
  }finally{await control.close();}
  assert.throws(()=>createControlServer({inference:{port:8766,token:other,clientToken:token},knowledge:{store:"/tmp/index",token}}),/separate/);
  assert.throws(()=>createControlServer({knowledge:{store:"relative",token}}),/Invalid knowledge/);
+});
+
+test("operator web allowlist is opt-in and rejects forbidden targets before transport",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"strato-web-"));
+ const control=await start({store:join(root,"store"),token,python,webHosts:"example.org"});
+ try{
+  assert.equal((await (await fetch(control.url+"/api/v1/status")).json()).knowledgeWebConfigured,true);
+  for(const url of ["http://127.0.0.1/","https://other.example/","file:///etc/passwd","https://example.org:8080/"]){
+   const r=await fetch(control.url+"/api/v1/knowledge/ingest-url",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Origin:control.url},body:JSON.stringify({id:"web",label:"Page",url})});
+   assert.equal(r.status,400);
+  }
+ }finally{await control.close();await rm(root,{recursive:true,force:true});}
 });

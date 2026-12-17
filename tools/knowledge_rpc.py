@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded stdin/stdout adapter for the trusted local control service."""
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
 
 from knowledge_index import KnowledgeIndex
+from knowledge_web import import_web, hosts
 
 MAX_REQUEST = 6 * 256 * 1024 + 4096
 
@@ -25,11 +27,16 @@ def reject_constant(_):
 
 
 def dispatch(store, action, body):
-    schemas = {"list": set(), "search": {"query"}, "ingest": {"id", "label", "text"}, "delete": {"id"}}
+    schemas = {"list": set(), "search": {"query"}, "ingest": {"id", "label", "text"}, "delete": {"id"}, "ingest-url": {"id","label","url"}}
     if action not in schemas or type(body) is not dict or set(body) != schemas[action]:
         raise ValueError("invalid action or schema")
     if any(type(value) is not str for value in body.values()):
         raise ValueError("expected string fields")
+    if action == "ingest-url":
+        allowed = hosts(os.environ.get("STRATO_KNOWLEDGE_WEB_HOSTS", ""))
+        if not allowed:
+            raise ValueError("web import disabled")
+        return import_web(store, body["id"], body["label"], body["url"], allowed)
     with KnowledgeIndex(store) as index:
         if action == "list":
             return {"sources": index.list()}

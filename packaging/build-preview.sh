@@ -17,11 +17,13 @@ case "$generator" in
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_rpc.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_index.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_import.py'
+      dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_web.py'
       for component in core inference; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
  RPM) for f in packages/*.rpm; do rpm -qpl "$f"; done
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_rpc.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_index.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_import.py'
+      rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_web.py'
       for component in core inference; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
 esac
 # Test the actual extracted package binaries; no source-build executable fallback.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateHits,ragPrompt,validateSource} from "./knowledge-session.mjs";
+import {validateHits,ragPrompt,validateSource,validateWebSource} from "./knowledge-session.mjs";
 import {conversationRequest} from "./inference-session.mjs";
 const hit=(text="Caffè 🌌",id="doc")=>({source_id:id,label:"Notes",sha256:"a".repeat(64),chunk:0,start:10,end:10+[...text].length,text,bm25:-1,offset_unit:"unicode-code-points"});
 test("bounded explicit excerpts carry immutable source identifiers and Unicode offsets",()=>{
@@ -30,4 +30,15 @@ test("document source provenance survives RAG selection and rejects inconsistent
  assert.throws(()=>validateHits([{...h,source_format:"text"}]),/Invalid/);
  assert.throws(()=>validateHits([{...h,original_sha256:"bad"}]),/Invalid/);
  assert.throws(()=>validateHits([{...h,source_format:"unknown"}]),/Invalid/);
+});
+
+test("web source provenance is carried as inert metadata and invalid URL schemes are refused",()=>{
+ const h={...hit(),source_format:"web",original_sha256:"b".repeat(64),source_url:"https://example.org/page"};
+ assert.equal(ragPrompt("Q",[h]).citations[0].source_url,h.source_url);
+ assert.deepEqual(validateWebSource("id","Page",h.source_url),{id:"id",label:"Page",url:h.source_url});
+ for(const url of ["file:///etc/passwd","javascript:alert(1)","https://u:p@example.org/","https://example.org:8080/","https://example.org/#x"]){
+  assert.throws(()=>validateWebSource("id","Page",url));
+  assert.throws(()=>validateHits([{...h,source_url:url}]));
+ }
+ assert.throws(()=>validateHits([{...h,source_url:undefined}]));
 });

@@ -131,3 +131,7 @@ The Linux C++ candidate uses native Rust tools and the resident decoder without 
 ## 14. Local document import and inference package
 
 The operator can import reviewed PDF (Poppler required), DOCX, PPTX, ODT and ODP using tools/knowledge_import.py --store ./knowledge ID LABEL FILE. The 16 MiB file and 256 KiB text limits apply; no OCR, spreadsheet support, binary HTTP upload or parser sandbox. Schema 2 migrates the existing index; back up first. Original and extracted digests are shown separately; offsets refer to extracted text. The new inference preview package contains the native server and Rust tools, without Python or Node dependencies for inference. See [knowledge](../../knowledge-index.md) and [native service](../../native-server.md) for precise setup and limitations.
+
+## 15. Public HTTP(S) knowledge sources
+
+Text files are indexed directly. Set STRATO_KNOWLEDGE_WEB_HOSTS to explicit comma-separated public DNS hostnames and restart the knowledge-enabled control service. Studio will expose the authenticated page import form; CLI: tools/knowledge_web.py --store ./knowledge --allow-hosts example.org ID LABEL URL. Only public IPv4 HTTP(S), standard ports, UTF-8/ASCII text/plain or text/html; limits 2 MiB response, 256 KiB text, three redirects and 12 seconds. No credentials, scripts, private addresses or autonomous crawling. Schema 3 preserves the final URL and both digests. Use HTTPS and reviewed sources, inspect excerpts. See [configuration and limits](../../knowledge-index.md).

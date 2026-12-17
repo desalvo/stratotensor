@@ -60,7 +60,7 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
    return await proxy.handle(req,res,reply);
   }
   if(req.method!=="GET")return reply(405,{error:"read-only"});
-  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:Boolean(knowledgeProxy),clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
+  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:Boolean(knowledgeProxy),knowledgeWebConfigured:knowledgeProxy?.webEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
   if(req.url==="/api/v1/devices")return reply(200,await devices());
   if(!studio||!staticFiles.has(req.url))return reply(404,{error:"not found"});
   try{
@@ -83,7 +83,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const studio=process.env.STRATO_STUDIO==="1";
  const enabled=process.env.STRATO_INFERENCE==="1";
  const token=process.env.STRATO_REFERENCE_TOKEN,clientToken=process.env.STRATO_STUDIO_TOKEN;
- const knowledge=process.env.STRATO_KNOWLEDGE==="1"?{store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3"}:null;
+ const knowledge=process.env.STRATO_KNOWLEDGE==="1"?{store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",webHosts:process.env.STRATO_KNOWLEDGE_WEB_HOSTS||""}:null;
  delete process.env.STRATO_REFERENCE_TOKEN;delete process.env.STRATO_STUDIO_TOKEN;delete process.env.STRATO_KNOWLEDGE_TOKEN;
  const inference=enabled?{port:Number(process.env.STRATO_REFERENCE_PORT||8766),token,clientToken}:null;
  const server=createControlServer({port,studio,inference,knowledge,devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});

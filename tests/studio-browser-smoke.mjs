@@ -35,7 +35,7 @@ const listen=server=>new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.add
 const close=server=>new Promise(r=>{server.closeAllConnections();server.close(r);});
 const upstreamPort=await listen(upstream),probe=createServer(),port=await listen(probe);await close(probe);
 const root=await mkdtemp(join(tmpdir(),"strato-browser-"));
-const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,python:process.env.STRATO_TEST_PYTHON||"/usr/bin/python3"}});
+const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,webHosts:"example.org",python:process.env.STRATO_TEST_PYTHON||"/usr/bin/python3"}});
 await new Promise(r=>control.listen(port,"127.0.0.1",r));
 let browser;
 try{
@@ -88,9 +88,16 @@ try{
  await page.locator("#index-ingest").waitFor({state:"visible"});
  await page.locator("#index-id").fill("doc-1");
  await page.locator("#index-label").fill("Local notes");
- await page.locator("#index-text").fill("Galactica <script>literal excerpt</script> 🌌");
+ await page.locator("#index-file").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("Galactica <script>literal excerpt</script> 🌌")});
+ await waitUntil(async()=>(await page.locator("#index-text").inputValue()).includes("Galactica"),"local text file loaded");
  await page.locator("#index-save").click();
  await waitUntil(async()=>(await page.locator("#index-status").textContent())==="Source indexed.","source indexed");
+ await page.locator("#index-web-ingest").waitFor({state:"visible"});
+ await page.locator("#index-web-id").fill("blocked-url");
+ await page.locator("#index-web-label").fill("Blocked");
+ await page.locator("#index-web-url").fill("http://127.0.0.1/");
+ await page.locator("#index-web-save").click();
+ await waitUntil(async()=>(await page.locator("#index-status").textContent()).includes("Knowledge request rejected"),"forbidden web target rejected");
  await page.locator('#nav [data-page="chat"]').click();
  await page.locator("#native-rag-query").fill("Galactica");
  await page.locator("#native-rag-search").click();

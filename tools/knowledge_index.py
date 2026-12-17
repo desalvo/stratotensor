@@ -18,8 +18,8 @@ MAX_DOCUMENTS = 256
 CHUNK = 1200
 STEP = 1000
 APPLICATION_ID = 0x53544B31  # STK1
-SCHEMA = 2
-SOURCE_FORMATS = frozenset({"text", "pdf", "docx", "pptx", "odt", "odp"})
+SCHEMA = 3
+SOURCE_FORMATS = frozenset({"text", "pdf", "docx", "pptx", "odt", "odp", "web"})
 
 
 def private_store(path):
@@ -96,14 +96,16 @@ class KnowledgeIndex:
             if application == 0 and version == 0:
                 if self.conn.execute("SELECT COUNT(*) FROM sqlite_schema").fetchone()[0]:
                     raise ValueError("refusing unrelated SQLite database")
-                self.conn.execute("CREATE TABLE sources (id TEXT PRIMARY KEY, label TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL CHECK(size>0), source_format TEXT NOT NULL, original_sha TEXT NOT NULL) WITHOUT ROWID")
+                self.conn.execute("CREATE TABLE sources (id TEXT PRIMARY KEY, label TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL CHECK(size>0), source_format TEXT NOT NULL, original_sha TEXT NOT NULL, source_url TEXT NOT NULL) WITHOUT ROWID")
                 self.conn.execute("CREATE VIRTUAL TABLE chunks USING fts5(source_id UNINDEXED, ordinal UNINDEXED, lo UNINDEXED, hi UNINDEXED, text, tokenize='unicode61 remove_diacritics 2')")
                 self.conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
                 self.conn.execute(f"PRAGMA user_version={SCHEMA}")
-            elif application == APPLICATION_ID and version == 1:
-                self.conn.execute("ALTER TABLE sources ADD COLUMN source_format TEXT NOT NULL DEFAULT 'text'")
-                self.conn.execute("ALTER TABLE sources ADD COLUMN original_sha TEXT NOT NULL DEFAULT ''")
-                self.conn.execute("UPDATE sources SET original_sha=sha")
+            elif application == APPLICATION_ID and version in (1, 2):
+                if version == 1:
+                    self.conn.execute("ALTER TABLE sources ADD COLUMN source_format TEXT NOT NULL DEFAULT 'text'")
+                    self.conn.execute("ALTER TABLE sources ADD COLUMN original_sha TEXT NOT NULL DEFAULT ''")
+                    self.conn.execute("UPDATE sources SET original_sha=sha")
+                self.conn.execute("ALTER TABLE sources ADD COLUMN source_url TEXT NOT NULL DEFAULT ''")
                 self.conn.execute(f"PRAGMA user_version={SCHEMA}")
             elif application != APPLICATION_ID or version != SCHEMA:
                 raise ValueError("unknown index schema")
@@ -121,7 +123,7 @@ class KnowledgeIndex:
     def __exit__(self, *_):
         self.close()
 
-    def ingest(self, source_id, label, raw, *, source_format="text", original_sha256=None):
+    def ingest(self, source_id, label, raw, *, source_format="text", original_sha256=None, source_url=""):
         source_id, label = checked_id(source_id), checked_name(label)
         text = decode(raw)
         digest = hashlib.sha256(raw).hexdigest()
@@ -133,20 +135,30 @@ class KnowledgeIndex:
             original_sha256 = digest
         if not isinstance(original_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", original_sha256):
             raise ValueError("invalid original digest")
-        provenance = dict(source_format=source_format, original_sha256=original_sha256)
+        if source_format == "web":
+            if not isinstance(source_url, str) or not 1 <= len(source_url) <= 2048:
+                raise ValueError("invalid web source URL")
+            # The fetcher supplies canonical URLs; validate at the storage boundary too.
+            from urllib.parse import urlsplit
+            from knowledge_web import checked_url
+            if checked_url(source_url, {urlsplit(source_url).hostname}) != source_url:
+                raise ValueError("invalid web source URL")
+        elif source_url != "":
+            raise ValueError("non-web source URL")
+        provenance = dict(source_format=source_format, original_sha256=original_sha256, source_url=source_url)
         rows = list(chunks(text))
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            old = self.conn.execute("SELECT sha,size,label,source_format,original_sha FROM sources WHERE id=?", (source_id,)).fetchone()
+            old = self.conn.execute("SELECT sha,size,label,source_format,original_sha,source_url FROM sources WHERE id=?", (source_id,)).fetchone()
             count, size = self.conn.execute("SELECT COUNT(*),COALESCE(SUM(size),0) FROM sources").fetchone()
             if count + (old is None) > MAX_DOCUMENTS or size - (old[1] if old else 0) + len(raw) > MAX_TOTAL:
                 raise ValueError("index quota exceeded")
-            if old and old[0] == digest and old[2:] == (label,source_format,original_sha256):
+            if old and old[0] == digest and old[2:] == (label,source_format,original_sha256,source_url):
                 self.conn.execute("COMMIT")
                 return {"id":source_id, "sha256":digest, "changed":False,"chunks":len(rows),**provenance}
             self.conn.execute("DELETE FROM chunks WHERE source_id=?", (source_id,))
-            self.conn.execute("INSERT INTO sources(id,label,sha,size,source_format,original_sha) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,sha=excluded.sha,size=excluded.size,source_format=excluded.source_format,original_sha=excluded.original_sha",
-                              (source_id,label,digest,len(raw),source_format,original_sha256))
+            self.conn.execute("INSERT INTO sources(id,label,sha,size,source_format,original_sha,source_url) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,sha=excluded.sha,size=excluded.size,source_format=excluded.source_format,original_sha=excluded.original_sha,source_url=excluded.source_url",
+                              (source_id,label,digest,len(raw),source_format,original_sha256,source_url))
             self.conn.executemany("INSERT INTO chunks(source_id,ordinal,lo,hi,text) VALUES (?,?,?,?,?)",
                                   ((source_id,*row) for row in rows))
             self.conn.execute("COMMIT")
@@ -162,16 +174,16 @@ class KnowledgeIndex:
         if not expr:
             return []
         rows = self.conn.execute("""
-            SELECT s.id,s.label,s.sha,c.ordinal,c.lo,c.hi,c.text,bm25(chunks),s.source_format,s.original_sha
+            SELECT s.id,s.label,s.sha,c.ordinal,c.lo,c.hi,c.text,bm25(chunks),s.source_format,s.original_sha,s.source_url
             FROM chunks AS c JOIN sources AS s ON s.id=c.source_id
             WHERE chunks MATCH ? ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?
         """, (expr,limit)).fetchall()
         return [dict(source_id=a,label=b,sha256=c,chunk=d,start=e,end=f,text=g,bm25=h,
-                     offset_unit="unicode-code-points",source_format=i,original_sha256=j) for a,b,c,d,e,f,g,h,i,j in rows]
+                     offset_unit="unicode-code-points",source_format=i,original_sha256=j,source_url=k) for a,b,c,d,e,f,g,h,i,j,k in rows]
 
     def list(self):
-        return [dict(id=a,label=b,sha256=c,size_bytes=d,source_format=e,original_sha256=f)
-                for a,b,c,d,e,f in self.conn.execute("SELECT id,label,sha,size,source_format,original_sha FROM sources ORDER BY id")]
+        return [dict(id=a,label=b,sha256=c,size_bytes=d,source_format=e,original_sha256=f,source_url=g)
+                for a,b,c,d,e,f,g in self.conn.execute("SELECT id,label,sha,size,source_format,original_sha,source_url FROM sources ORDER BY id")]
 
     def delete(self, source_id):
         source_id=checked_id(source_id)

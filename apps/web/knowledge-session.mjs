@@ -4,11 +4,16 @@ const encoder=new TextEncoder();
 const marker=/<\|im_(?:start|end)\|>/;
 const idPattern=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const shaPattern=/^[a-f0-9]{64}$/;
-const formats=new Set(["text","pdf","docx","pptx","odt","odp"]);
+const formats=new Set(["text","pdf","docx","pptx","odt","odp","web"]);
+function validWebURL(url){
+ if(typeof url!=="string"||!url.length||url.length>2048||/[^\x21-\x7e]|\\/.test(url))return false;
+ try{const u=new URL(url);return /^(http|https):$/.test(u.protocol)&&!u.username&&!u.password&&!u.hash&&!u.port&&/^[a-z0-9.-]+$/.test(u.hostname)&&u.hostname.includes(".");}catch{return false;}
+}
 function validProvenance(h){
  if(h.source_format===undefined&&h.original_sha256===undefined)return true; // pre-v2 response
  return formats.has(h.source_format)&&typeof h.original_sha256==="string"&&shaPattern.test(h.original_sha256)&&
- (h.source_format!=="text"||h.original_sha256===h.sha256);
+ (h.source_format!=="text"||h.original_sha256===h.sha256)&&
+ (h.source_format==="web"?validWebURL(h.source_url):h.source_url===undefined||h.source_url==="");
 }
 export function validateHits(hits){
  if(!Array.isArray(hits)||hits.length>5)throw Error("Invalid retrieval result.");
@@ -39,12 +44,17 @@ export function validateSource(id,label,text){
     typeof text!=="string"||!text.trim()||text.includes("\0")||encoder.encode(text).length>262144)throw Error("Enter a valid ID, label and up to 256 KiB of UTF-8 text.");
  return {id,label,text};
 }
+export function validateWebSource(id,label,url){
+ validateSource(id,label,"placeholder");
+ if(!validWebURL(url))throw Error("Enter a public HTTP(S) page URL (no credentials or fragment).");
+ return {id,label,url};
+}
 export async function knowledgeCall(action,credential,body={}){
- if(!localCredential(credential)||!["list","search","ingest","delete"].includes(action))throw Error("Invalid knowledge credential or operation.");
+ if(!localCredential(credential)||!["list","search","ingest","delete","ingest-url"].includes(action))throw Error("Invalid knowledge credential or operation.");
  const response=await fetch("/api/v1/knowledge/"+action,{method:"POST",headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
   body:JSON.stringify(body),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
  if(!response.ok){
-  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
+  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",403:"Web import is disabled or not allowed.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
   throw Error(messages[response.status]||"Knowledge service unavailable.");
  }
  const reader=response.body.getReader(),chunks=[];let size=0;
@@ -56,7 +66,8 @@ export async function knowledgeCall(action,credential,body={}){
   if(!Array.isArray(result.sources)||result.sources.length>256||result.sources.some(s=>!s||typeof s.id!=="string"||!idPattern.test(s.id)||typeof s.label!=="string"||encoder.encode(s.label).length>256||typeof s.sha256!=="string"||!shaPattern.test(s.sha256)||!Number.isSafeInteger(s.size_bytes)||s.size_bytes<1||s.size_bytes>262144||!validProvenance(s)))throw Error("Invalid source list.");
   return result.sources;
  }
- if(action==="ingest"&&(!result||result.id!==body.id||typeof result.changed!=="boolean"||typeof result.sha256!=="string"||!shaPattern.test(result.sha256)))throw Error("Invalid ingestion result.");
+ if((action==="ingest"||action==="ingest-url")&&(!result||result.id!==body.id||typeof result.changed!=="boolean"||typeof result.sha256!=="string"||!shaPattern.test(result.sha256)))throw Error("Invalid ingestion result.");
+ if(action==="ingest-url"&&(!validProvenance(result)||result.source_format!=="web"))throw Error("Invalid web ingestion result.");
  if(action==="delete"&&typeof result?.deleted!=="boolean")throw Error("Invalid deletion result.");
  return result;
 }

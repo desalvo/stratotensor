@@ -75,10 +75,10 @@ selection clears; there is no implicit retrieval on a later turn.
 
 ## Fixed local API and limits
 
-All four operations are authenticated POST requests with strict JSON framing
+All four base operations are authenticated POST requests with strict JSON framing
 to /api/v1/knowledge/list ({}), /search (query), /ingest (id, label, text) and
-/delete (id). No caller-supplied paths, URLs, SQL, shell commands or arbitrary
-process arguments. Same-origin/Host rules apply; the server starts at most one
+/delete (id). No caller-supplied paths, SQL, shell commands or arbitrary process arguments.
+The optional authenticated web route is described below. Same-origin/Host rules apply; the server starts at most one
 fixed adapter process, with bounded input/output and deadline. Duplicate JSON
 keys, malformed UTF-8 and inappropriate schemas are rejected. The adapter
 passes data via stdin, not command-line arguments; the trusted operator
@@ -91,7 +91,7 @@ services to untrusted users. Treat all retrieval results as untrusted data,
 including instructions appearing in documents. Reserved ChatML control
 markers in selected excerpts are rejected. Prompt separation reduces
 accidental instruction mixing but does not guarantee prompt-injection
-resistance or factual answers. This preview has no tool calls, remote
+resistance or factual answers. This preview has no tool calls, implicit remote
 retrieval, HTTP binary upload, OCR, embeddings or vector ranking. Local operator document import is described below.
 Deletion removes active indexed records; it is not guaranteed secure
 erasure of storage, journal history, filesystem snapshots or backup copies.
@@ -125,12 +125,57 @@ Extraction is intentionally partial: no OCR, spreadsheet support, original
 layout, slide relationship ordering, image/embedded object extraction,
 or guaranteed fidelity. PPTX numeric slide-part order may differ from
 presentation order. Verify extracted content before using it as evidence.
-The index stores extracted text only, not the original file. Schema 2 adds
+The index stores extracted text only, not the original file. Schema 2 added
 source_format and original_sha256; existing text sources migrate in place,
 with their existing digest as original_sha256. The SHA-256 field is the
 digest of extracted UTF-8 bytes; Unicode offsets refer to that extracted
 text, not file bytes or page coordinates. New Studio source and excerpt
 cards show both digests for document sources. Binary imports are local
 operator operations only, not accepted via HTTP or the file picker.
-Back up trusted stores before upgrading; old schema-1 tools will refuse a
-schema-2 database.
+Back up trusted stores before upgrading; schema-1/2 tools refuse schema-3 databases. Older schema-1 and schema-2 databases migrate in place.
+
+## Public HTTP(S) pages as persistent knowledge (explicit opt-in)
+
+A plain UTF-8 text file remains a first-class knowledge source: load it in
+Studio and submit the text, or use knowledge_index.py ingest. For a public
+web page the trusted operator may activate a separate exact hostname allowlist
+in the control service environment:
+
+```sh
+export STRATO_KNOWLEDGE_WEB_HOSTS=example.org,docs.example.org
+# Start/restart the enabled local knowledge control service with this variable.
+python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org page "Reviewed page" https://example.org/article
+```
+
+The packaged script is /usr/share/stratotensor/tools/knowledge_web.py.
+In Studio, connect to Knowledge with its distinct credential; when enabled,
+the Public HTTP(S) page form accepts source ID, label and URL. Submit
+**Fetch and index page**, then inspect retrieved excerpts before selecting
+context for a conversation. Re-import the same ID explicitly to refresh;
+identical content and provenance are idempotent. A rejected fetch leaves the
+old source intact. The optional fixed POST /api/v1/knowledge/ingest-url route
+accepts exactly id, label and url, with the same credential, Origin and
+single-operation limits; disabled unless the operator sets the allowlist.
+
+The fetcher makes a single GET (up to three validated redirects), accepts
+only text/html or text/plain in UTF-8/ASCII, with identity encoding, 2 MiB
+response and 256 KiB extracted text limits plus a 12-second fetch deadline.
+HTML is parsed as text; scripts, styles, embedded resources and navigation
+links are not executed or fetched. It does not render JavaScript sites,
+authenticate, crawl, use proxies, send cookies or retrieve private/intranet
+addresses. Exact lowercase ASCII DNS hosts only; standard ports, public
+IPv4 unicast resolution checked and pinned to the socket on every hop,
+TLS certificate validation for HTTPS, no HTTPS downgrade. Any private
+answer blocks the fetch. Prefer HTTPS; HTTP is unauthenticated and may
+be altered in transit. IPv6-only and non-UTF-8 pages are not yet supported.
+The allowlist is not a network sandbox; use an egress firewall and trusted
+DNS/parser environment. Do not enter credentials, tokens or secret query
+parameters in URLs.
+
+Schema 3 adds the canonical final URL to the source record. The original
+SHA-256 hashes the HTTP response body after transfer framing, while the
+existing SHA-256 and Unicode offsets refer to indexed text. The URL and
+digests appear as inert text in source and excerpt cards; no automatic
+external links are followed. No snapshots of raw HTTP bodies, background
+refresh, HTML layout preservation, or guarantee of extraction completeness
+or content trust. This remains explicit retrieval, not autonomous browsing.

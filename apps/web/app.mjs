@@ -3,7 +3,7 @@ import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} f
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
 import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
-import {knowledgeCall,validateSource,ragPrompt} from "./knowledge-session.mjs";
+import {knowledgeCall,validateSource,validateWebSource,ragPrompt} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
@@ -13,7 +13,7 @@ let state=defaults();
 try {const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.catalog)&&Array.isArray(saved.jobs)&&saved.settings) state=saved;}catch{}
 if(!Array.isArray(state.mcp))state.mcp=[];
 let chatFiles=[],ragSources=[];
-let indexToken="",indexBusy=false,indexConfigured=false,indexSources=[],indexEpoch=0,ragHits=[],ragSelection=new Set();
+let indexToken="",indexBusy=false,indexConfigured=false,indexWebConfigured=false,indexSources=[],indexEpoch=0,ragHits=[],ragSelection=new Set();
 let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0,nativeRequestId="",nativeStarted=false,nativeStopping=false;
 function nativeControls(){
  const connected=Boolean(nativeToken);
@@ -117,6 +117,8 @@ function knowledgeControls(){
  $("index-refresh").disabled=!connected||busy;
  $("index-ingest").hidden=!connected;
  $("index-search").hidden=!connected;
+ $("index-web-ingest").hidden=!connected||!indexWebConfigured;
+ for(const id of ["index-web-id","index-web-label","index-web-url","index-web-save"])$(id).disabled=!connected||busy||!indexWebConfigured;
  for(const id of ["index-id","index-label","index-file","index-text","index-save","index-query","index-find"])$(id).disabled=!connected||busy;
  for(const button of $("index-sources").querySelectorAll("button"))button.disabled=!connected||busy;
  $("native-rag-query").disabled=!connected||busy||!nativeToken;
@@ -129,6 +131,7 @@ function excerptCard(hit,ref){
  const row=el("article",undefined,"rag-excerpt");
  row.append(el("strong",(ref?"["+ref+"] ":"")+hit.label+" · "+hit.source_id),el("small","Text SHA-256 "+hit.sha256+" · Unicode offsets "+hit.start+"–"+hit.end),el("p",hit.text));
  if(hit.source_format&&hit.source_format!=="text")row.append(el("small",hit.source_format.toUpperCase()+" original SHA-256 "+hit.original_sha256));
+ if(hit.source_format==="web")row.append(el("small",hit.source_url));
  return row;
 }
 function renderIndexSources(){
@@ -138,6 +141,7 @@ function renderIndexSources(){
   const row=el("div",undefined,"entry"),info=el("div");
   info.append(el("strong",source.label),el("small",source.id+" · "+source.size_bytes+" text bytes · SHA-256 "+source.sha256));
   if(source.source_format&&source.source_format!=="text")info.append(el("small",source.source_format.toUpperCase()+" original SHA-256 "+source.original_sha256));
+  if(source.source_format==="web")info.append(el("small",source.source_url));
   row.append(info,action("Delete",()=>{if(!indexBusy&&!nativeBusy&&indexToken&&confirm("Delete persistent source "+source.id+"?"))void indexOperation(async call=>{const result=await call("delete",{id:source.id});clearRag();$("index-results").replaceChildren();indexSources=await call("list");renderIndexSources();return result.deleted?"Source deleted.":"Source already absent.";});}));
   output.append(row);
  }
@@ -156,7 +160,7 @@ async function indexOperation(work){
 }
 function indexDisconnect(){
  indexEpoch++;indexToken="";indexBusy=false;indexSources=[];clearRag();
- $("index-credential").value="";$("index-ingest").reset();$("index-search").reset();$("native-rag-query").value="";
+ $("index-credential").value="";$("index-ingest").reset();$("index-web-ingest").reset();$("index-search").reset();$("native-rag-query").value="";
  $("index-sources").replaceChildren();$("index-results").replaceChildren();
  $("index-status").textContent="Disconnected; visible index data cleared.";knowledgeControls();
 }
@@ -188,6 +192,15 @@ $("index-ingest").addEventListener("submit",e=>{
  void indexOperation(async call=>{
   const result=await call("ingest",data);clearRag();$("index-results").replaceChildren();e.target.reset();
   indexSources=await call("list");renderIndexSources();return result.changed?"Source indexed.":"Source already identical.";
+ });
+});
+$("index-web-ingest").addEventListener("submit",e=>{
+ e.preventDefault();if(!indexWebConfigured)return;
+ let data;try{data=validateWebSource($("index-web-id").value,$("index-web-label").value,$("index-web-url").value);}catch(err){$("index-status").textContent=err.message;return;}
+ if(indexSources.some(s=>s.id===data.id)&&!confirm("Replace persistent source "+data.id+"?"))return;
+ void indexOperation(async call=>{
+  const result=await call("ingest-url",data);clearRag();$("index-results").replaceChildren();e.target.reset();
+  indexSources=await call("list");renderIndexSources();return result.changed?"Web page indexed. Inspect search excerpts before use.":"Web page already identical.";
  });
 });
 $("index-search").addEventListener("submit",e=>{
@@ -322,7 +335,7 @@ async function refreshDevices(){
     if(!status.ok)throw Error("Control service unavailable");
     const s=await status.json();
     if(s.schema!==1||s.mode!=="standalone-preview"||typeof s.readOnly!=="boolean")throw Error("Unknown control protocol");
-    indexConfigured=s.knowledgeConfigured===true;
+    indexConfigured=s.knowledgeConfigured===true;indexWebConfigured=s.knowledgeWebConfigured===true;
     if(!indexConfigured&&(indexToken||indexBusy))indexDisconnect();
     knowledgeControls();
     $("resident-chat").hidden=s.inferenceConfigured!==true;

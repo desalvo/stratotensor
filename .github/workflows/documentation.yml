@@ -3,7 +3,7 @@ name: Documentation preview
 on:
   push:
     branches: [main]
-    paths: ['apps/web/**','apps/shared/**','docs/**','tools/capture-studio.sh','tools/render-manuals.py','tools/render-brochures-docx.py','.github/workflows/documentation.yml']
+    paths: ['apps/web/**','apps/shared/**','docs/**','tools/capture-studio.sh','tools/render-manuals.py','tools/render-brochures-docx.py','tools/publish-pdf.sh','.github/workflows/documentation.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
       - run: bash tools/capture-studio.sh documentation-preview/screenshots
       - run: |
           cp -R docs/manuals documentation-preview/manuals
+          rm -rf documentation-preview/manuals/pdf
           test -s documentation-preview/manuals/en/user-guide.md
           test -s documentation-preview/manuals/it/user-guide.md
       - name: Render bilingual PDF, HTML and Word brochures
@@ -37,3 +38,22 @@ jobs:
           name: documentation-preview-${{ github.sha }}
           path: documentation-preview/
           retention-days: 10
+  publish-pdf:
+    needs: screenshots
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Download exact successful preview and merge individual PDFs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name "documentation-preview-$GITHUB_SHA" --dir "$RUNNER_TEMP/strato-docs"
+          bash tools/publish-pdf.sh "$RUNNER_TEMP/strato-docs/publications" "$GITHUB_SHA" "$GITHUB_RUN_ID"
