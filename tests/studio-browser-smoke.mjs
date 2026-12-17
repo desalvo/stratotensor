@@ -41,6 +41,13 @@ let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.STRATO_CHROME||"/usr/bin/chromium",headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ // Poll from Node using locator APIs; no page-world eval or CSP relaxation.
+ async function waitUntil(check,description){
+  const end=Date.now()+15000;
+  while(Date.now()<end){if(await check())return;await new Promise(r=>setTimeout(r,100));}
+  throw Error("Browser condition timed out: "+description+"; inference="+await page.locator("#native-status").textContent()+"; knowledge="+await page.locator("#index-status").textContent()+"; retrieval="+await page.locator("#native-rag-status").textContent());
+ }
+ const turnsReady=n=>waitUntil(async()=>await page.locator(".native-turn").count()===n&&await page.locator("#native-send").isEnabled(),"completed "+n+" turns");
  const errors=[];page.on("pageerror",error=>errors.push(error.message));
  page.on("console",message=>{if(message.type()==="error")console.error("Browser console:",message.text());});
  page.on("response",response=>{if(response.status()>=400)console.error("Browser HTTP:",response.status(),new URL(response.url()).pathname);});
@@ -50,28 +57,28 @@ try{
  assert.equal(await page.locator("#native-send").isDisabled(),true);
  await page.locator("#native-credential").fill(clientToken);
  await page.locator("#native-connect").click();
- await page.waitForFunction(()=>!document.getElementById("native-send").disabled);
+ await waitUntil(()=>page.locator("#native-send").isEnabled(),"connected");
  await page.locator("#native-prompt").fill("First question");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===2&&!document.getElementById("native-send").disabled);
+ await turnsReady(2);
  assert.equal(await page.locator("#native-history strong").count(),2);
  assert.equal(await page.locator("#native-history").textContent(),"YouFirst questionAssistant<strong>synthetic reply</strong>");
  await page.locator("#native-prompt").fill("Second question");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===4&&!document.getElementById("native-send").disabled);
+ await turnsReady(4);
  assert.equal(turns.length,2);
  assert.deepEqual(turns[1].messages.map(m=>m.role),["system","user","assistant","user"]);
  assert.equal(turns[1].messages[2].content,"<strong>synthetic reply</strong>");
  await page.locator("#native-prompt").fill("Cancel this question");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>!document.getElementById("native-stop").disabled&&document.getElementById("native-history").textContent.endsWith("<strong>"));
+ await waitUntil(async()=>await page.locator("#native-stop").isEnabled()&&(await page.locator("#native-history").textContent()).endsWith("<strong>"),"stream awaiting stop");
  await page.locator("#native-stop").click();
- await page.waitForFunction(()=>document.getElementById("native-status").textContent.startsWith("Generation stopped"));
+ await waitUntil(async()=>(await page.locator("#native-status").textContent()).startsWith("Generation stopped"),"cancel confirmed");
  assert.equal(await page.locator(".native-turn").count(),4);
  assert.equal(await page.locator("#native-prompt").inputValue(),"Cancel this question");
  await page.locator("#native-prompt").fill("After stop");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===6&&!document.getElementById("native-send").disabled);
+ await turnsReady(6);
  assert.ok(!JSON.stringify(turns[3]).includes("Cancel this question"));
  assert.equal(await page.locator("#native-credential").inputValue(),"");
  await page.locator('#nav [data-page="knowledge"]').click();
@@ -83,34 +90,34 @@ try{
  await page.locator("#index-label").fill("Local notes");
  await page.locator("#index-text").fill("Galactica <script>literal excerpt</script> 🌌");
  await page.locator("#index-save").click();
- await page.waitForFunction(()=>document.getElementById("index-status").textContent==="Source indexed.");
+ await waitUntil(async()=>(await page.locator("#index-status").textContent())==="Source indexed.","source indexed");
  await page.locator('#nav [data-page="chat"]').click();
  await page.locator("#native-rag-query").fill("Galactica");
  await page.locator("#native-rag-search").click();
  await page.locator("#native-rag-results input").waitFor({state:"visible"});
- await page.waitForFunction(()=>!document.querySelector("#native-rag-results input").disabled);
+ await waitUntil(()=>page.locator("#native-rag-results input").isEnabled(),"excerpt selectable");
  await page.locator("#native-rag-results input").check();
  await page.locator("#native-prompt").fill("Use my notes");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===8&&!document.getElementById("native-send").disabled);
+ await turnsReady(8);
  assert.ok(turns[4].messages.at(-1).content.includes("[S1]"));
  assert.ok(turns[4].messages.at(-1).content.includes("Galactica"));
  assert.equal(await page.locator("#native-history details").count(),1);
  assert.equal(await page.locator("#native-history script").count(),0);
  await page.locator("#native-prompt").fill("Next question");
  await page.locator("#native-send").click();
- await page.waitForFunction(()=>document.querySelectorAll(".native-turn").length===10&&!document.getElementById("native-send").disabled);
+ await turnsReady(10);
  assert.ok(!JSON.stringify(turns[5]).includes("Galactica")); // no implicit reuse
  assert.ok(JSON.stringify(turns[5]).includes("Use my notes"));
  await page.locator('#nav [data-page="knowledge"]').click();
  await page.locator("#index-disconnect").click();
  assert.equal(await page.locator("#index-sources").textContent(),"");
  await page.locator('#nav [data-page="chat"]').click();
- const storage=await page.evaluate(()=>JSON.stringify(localStorage));
+ const storage=JSON.stringify(await page.context().storageState());
  assert.ok(!storage.includes(clientToken)&&!storage.includes(knowledgeToken)&&!storage.includes("First question")&&!storage.includes("Galactica"));
  if(process.env.STRATO_SMOKE_SCREENSHOT)await page.screenshot({path:process.env.STRATO_SMOKE_SCREENSHOT});
  await page.locator("#native-reset").click();assert.equal(await page.locator(".native-turn").count(),0);
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);
  assert.deepEqual(errors,[]);
- console.log("Studio browser smoke passed: synthetic streamed turns, cancellation and reuse, escaped rendering, session reset and no persisted credential/history.");
+ console.log("Studio browser smoke passed: synthetic streamed turns, cancellation and reuse, persistent retrieval and explicit RAG source selection, escaped rendering, session reset and no persisted credential/history.");
 }finally{if(browser)await browser.close();await close(control);await close(upstream);await rm(root,{recursive:true,force:true});}
