@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded stdin/stdout adapter for the trusted local control service."""
+import base64
+import hashlib
 import json
 import os
 import re
@@ -27,15 +29,55 @@ def reject_constant(_):
     raise ValueError("nonfinite JSON")
 
 
+SHEET_ACTIONS = {"preview-sheet", "ingest-sheet"}
+MAX_UPLOAD = 1024 * 1024
+
+
+def spreadsheet(store, action, body):
+    if os.environ.get("STRATO_KNOWLEDGE_SHEETS") != "1":
+        raise ValueError("spreadsheet import disabled")
+    from knowledge_import import extract_zip
+    import zipfile
+    import zlib
+    import xml.etree.ElementTree as ET
+
+    kind = body["format"]
+    if kind not in ("xlsx", "ods") or len(body["sheet"].encode()) > 256:
+        raise ValueError("invalid workbook selection")
+    raw = base64.b64decode(body["data"], validate=True)
+    if not 0 < len(raw) <= MAX_UPLOAD or base64.b64encode(raw).decode("ascii") != body["data"]:
+        raise ValueError("invalid workbook encoding or size")
+    try:
+        text = extract_zip(raw, kind, body["sheet"] or None)
+    except (zipfile.BadZipFile, ET.ParseError, RuntimeError, zlib.error,
+            LookupError, OverflowError) as exc:
+        raise ValueError("invalid workbook") from exc
+    original = hashlib.sha256(raw).hexdigest()
+    digest = hashlib.sha256(text).hexdigest()
+    if action == "preview-sheet":
+        return dict(source_format=kind, original_sha256=original, sha256=digest, text=text.decode())
+    # Never trust the client to supply the cell text or provenance. Re-extract
+    # from the uploaded bytes and bind both hashes to the reviewed preview.
+    if original != body["original_sha256"] or digest != body["sha256"]:
+        raise ValueError("workbook or selection changed")
+    with KnowledgeIndex(store) as index:
+        return index.ingest(body["id"], body["label"], text,
+                            source_format=kind, original_sha256=original)
+
+
 def dispatch(store, action, body):
     schemas = {"list": set(), "search": {"query"}, "ingest": {"id", "label", "text"}, "delete": {"id"}, "ingest-url": {"id","label","url"},
-               "refresh-url": {"id","revision"}}
+               "refresh-url": {"id","revision"},
+               "preview-sheet": {"format", "sheet", "data"},
+               "ingest-sheet": {"format", "sheet", "data", "id", "label", "original_sha256", "sha256"}}
     if action == "search" and type(body) is dict and "source_id" in body:
         schemas["search"].add("source_id")
     if action not in schemas or type(body) is not dict or set(body) != schemas[action]:
         raise ValueError("invalid action or schema")
     if any(type(value) is not str for value in body.values()):
         raise ValueError("expected string fields")
+    if action in SHEET_ACTIONS:
+        return spreadsheet(store, action, body)
     if action in ("ingest-url", "refresh-url"):
         allowed = hosts(os.environ.get("STRATO_KNOWLEDGE_WEB_HOSTS", ""))
         if not allowed:
@@ -59,6 +101,13 @@ def main():
     if len(sys.argv) != 3 or not Path(sys.argv[1]).is_absolute():
         return 2
     try:
+        if sys.argv[2] in SHEET_ACTIONS:
+            import resource
+            for key, maximum in ((resource.RLIMIT_AS, 384 * 1024**2), (resource.RLIMIT_CPU, 8),
+                                 (resource.RLIMIT_CORE, 0)):
+                soft, hard = resource.getrlimit(key)
+                limit = min(v for v in (soft, hard, maximum) if v != resource.RLIM_INFINITY)
+                resource.setrlimit(key, (limit, limit))
         raw = sys.stdin.buffer.read(MAX_REQUEST + 1)
         if not raw or len(raw) > MAX_REQUEST:
             raise ValueError("request size")

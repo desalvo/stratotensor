@@ -130,7 +130,7 @@ Il candidato Linux C++ usa gli strumenti Rust e il decoder residente senza Pytho
 
 ## 14. Importazione locale di documenti e pacchetto di inferenza
 
-L’operatore può importare PDF verificati (richiede Poppler), DOCX, PPTX, ODT e ODP con tools/knowledge_import.py --store ./knowledge ID ETICHETTA FILE. Limiti: 16 MiB per file, 256 KiB di testo; niente OCR, fogli di calcolo, upload binario via HTTP o sandbox del parser. Lo schema 2 migra l’indice esistente; eseguire prima un backup. Digest originale ed estratto sono distinti; gli offset si riferiscono al testo estratto. Il nuovo pacchetto di inferenza include server nativo e strumenti Rust, senza dipendenze Python o Node per l’inferenza. Procedure e limiti: [indice](../../knowledge-index.md) e [servizio nativo](../../native-server.md).
+L’operatore può importare PDF verificati (richiede Poppler), DOCX, PPTX, ODT e ODP con tools/knowledge_import.py --store ./knowledge ID ETICHETTA FILE. Limiti: 16 MiB per file, 256 KiB di testo; niente OCR o sandbox del parser. Lo schema 2 migra l’indice esistente; eseguire prima un backup. Digest originale ed estratto sono distinti; gli offset si riferiscono al testo estratto. Il nuovo pacchetto di inferenza include server nativo e strumenti Rust, senza dipendenze Python o Node per l’inferenza. Procedure e limiti: [indice](../../knowledge-index.md) e [servizio nativo](../../native-server.md).
 
 ## 15. Fonti di conoscenza HTTP(S) pubbliche
 
@@ -152,3 +152,13 @@ python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
 ```
 
 Conservare separatamente gli originali. Se un aggiornamento fallisce, controllare che la fonte precedente sia presente prima di riprovare. L’indice conserva solo la versione corrente. Per rileggere un URL iniziale che aveva restituito un reindirizzamento, ripetere l’importazione con lo stesso ID.
+
+## 17. Fogli di calcolo XLSX e ODS
+
+Per abilitare Spreadsheet source impostare STRATO_KNOWLEDGE_SHEETS=1 sul servizio Knowledge e riavviarlo. Studio invia al server locale l’intero file fino a 1 MiB anche se si seleziona un solo foglio. Da terminale il limite è 16 MiB. Il testo estratto non può superare 256 KiB. Verificare anche eventuali dati nascosti. Le formule non vengono eseguite. I risultati memorizzati possono essere obsoleti. L’anteprima non modifica l’indice.
+
+```sh
+python3 tools/knowledge_import.py --preview --sheet Dati esempio.xlsx
+python3 tools/knowledge_import.py --store ./knowledge --sheet Dati \
+  dati "Dati 2026" esempio.xlsx
+```

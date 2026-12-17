@@ -4,7 +4,7 @@ const encoder=new TextEncoder();
 const marker=/<\|im_(?:start|end)\|>/;
 const idPattern=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const shaPattern=/^[a-f0-9]{64}$/;
-const formats=new Set(["text","pdf","docx","pptx","odt","odp","web"]);
+const formats=new Set(["text","pdf","docx","pptx","odt","odp","xlsx","ods","web"]);
 function validWebURL(url){
  if(typeof url!=="string"||!url.length||url.length>2048||/[^\x21-\x7e]|\\/.test(url))return false;
  try{const u=new URL(url);return /^(http|https):$/.test(u.protocol)&&!u.username&&!u.password&&!u.hash&&!u.port&&/^[a-z0-9.-]+$/.test(u.hostname)&&u.hostname.includes(".");}catch{return false;}
@@ -49,12 +49,21 @@ export function validateWebSource(id,label,url){
  if(!validWebURL(url))throw Error("Enter a public HTTP(S) page URL (no credentials or fragment).");
  return {id,label,url};
 }
+export async function workbookUpload(file,sheet){
+ const format=file?.name?.split(".").pop().toLowerCase();
+ if(!["xlsx","ods"].includes(format)||!file.name.includes(".")||!file.size||file.size>1048576||
+    typeof sheet!=="string"||encoder.encode(sheet).length>256)throw Error("Choose an XLSX or ODS file up to 1 MiB and check the sheet name.");
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ let data="";
+ for(let i=0;i<bytes.length;i+=16384)data+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return {format,sheet,data:btoa(data)};
+}
 export async function knowledgeCall(action,credential,body={}){
- if(!localCredential(credential)||!["list","search","ingest","delete","ingest-url","refresh-url"].includes(action))throw Error("Invalid knowledge credential or operation.");
+ if(!localCredential(credential)||!["list","search","ingest","delete","ingest-url","refresh-url","preview-sheet","ingest-sheet"].includes(action))throw Error("Invalid knowledge credential or operation.");
  const response=await fetch("/api/v1/knowledge/"+action,{method:"POST",headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
   body:JSON.stringify(body),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
  if(!response.ok){
-  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",403:"Web import is disabled or not allowed.",409:"Source changed. Reload the source list and review it before refreshing.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
+  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",403:"Import is disabled or not allowed.",409:"Source changed. Reload the source list and review it before refreshing.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
   throw Error(messages[response.status]||"Knowledge service unavailable.");
  }
  const reader=response.body.getReader(),chunks=[];let size=0;
@@ -70,8 +79,17 @@ export async function knowledgeCall(action,credential,body={}){
   if(!Array.isArray(result.sources)||result.sources.length>256||result.sources.some(s=>!s||typeof s.id!=="string"||!idPattern.test(s.id)||typeof s.label!=="string"||encoder.encode(s.label).length>256||typeof s.sha256!=="string"||!shaPattern.test(s.sha256)||!Number.isSafeInteger(s.size_bytes)||s.size_bytes<1||s.size_bytes>262144||!validProvenance(s)||(s.source_format==="web"&&(typeof s.revision!=="string"||!shaPattern.test(s.revision)))))throw Error("Invalid source list.");
   return result.sources;
  }
+ if(action==="preview-sheet"||action==="ingest-sheet"){
+  if(!result||!["ods","xlsx"].includes(result.source_format)||result.source_format!==body.format||
+    !validProvenance(result)||typeof result.sha256!=="string"||!shaPattern.test(result.sha256))throw Error("Invalid spreadsheet receipt.");
+  if(action==="preview-sheet"){
+   validateSource("preview","Preview",result.text);
+   return result;
+  }
+  if(result.sha256!==body.sha256||result.original_sha256!==body.original_sha256)throw Error("Spreadsheet preview changed.");
+ }
  const web=action==="ingest-url"||action==="refresh-url";
- if((action==="ingest"||web)&&(!result||result.id!==body.id||typeof result.changed!=="boolean"||typeof result.sha256!=="string"||!shaPattern.test(result.sha256)))throw Error("Invalid ingestion result.");
+ if((action==="ingest"||action==="ingest-sheet"||web)&&(!result||result.id!==body.id||typeof result.changed!=="boolean"||typeof result.sha256!=="string"||!shaPattern.test(result.sha256)))throw Error("Invalid ingestion result.");
  if(web&&(!validProvenance(result)||result.source_format!=="web"))throw Error("Invalid web ingestion result.");
  if(action==="delete"&&typeof result?.deleted!=="boolean")throw Error("Invalid deletion result.");
  return result;

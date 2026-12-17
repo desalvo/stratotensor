@@ -5,6 +5,8 @@ import {createServer} from "node:net";
 import {mkdtemp,rm,stat} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {createControlServer} from "./server.mjs";
 const token="c".repeat(64),other="b".repeat(64);
@@ -26,6 +28,7 @@ test("persistent knowledge bridge fixed routes, independent authorization, sourc
   assert.equal((await call("list",{}, {headers:{Authorization:"Bearer "+other}})).status,401);
   assert.equal((await call("ingest-url",{id:"web",label:"Page",url:"https://example.org/"})).status,403);
   assert.equal((await call("ingest-url",{id:"web",label:"Page",url:"https://example.org/"},{headers:{Authorization:"Bearer "+other}})).status,401);
+  for(const route of ["preview-sheet","ingest-sheet"])assert.equal((await call(route)).status,403);
   assert.equal((await call("refresh-url",{id:"web",revision:"a".repeat(64)})).status,403);
   assert.equal((await call("list",{}, {headers:{Origin:"https://bad.example"}})).status,403);
   assert.equal((await call("list",{path:"/etc/passwd"})).status,400);
@@ -81,6 +84,37 @@ test("operator web allowlist is opt-in and rejects forbidden targets before tran
   for(const url of ["http://127.0.0.1/","https://other.example/","file:///etc/passwd","https://example.org:8080/"]){
    const r=await fetch(control.url+"/api/v1/knowledge/ingest-url",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Origin:control.url},body:JSON.stringify({id:"web",label:"Page",url})});
    assert.equal(r.status,400);
+  }
+ }finally{await control.close();await rm(root,{recursive:true,force:true});}
+});
+
+test("spreadsheet bridge requires authentication, enforces preview binding and preserves sources",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"strato-sheets-"));
+ const control=await start({store:join(root,"store"),token,python,sheets:true});
+ const call=(action,body,key=token)=>fetch(control.url+"/api/v1/knowledge/"+action,{method:"POST",
+  headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",Origin:control.url},body:JSON.stringify(body)});
+ try{
+  assert.equal((await (await fetch(control.url+"/api/v1/status")).json()).knowledgeSheetsConfigured,true);
+  assert.equal((await call("preview-sheet",{},other)).status,401);
+  assert.equal((await call("preview-sheet",{format:"ods",data:"YWJj",sheet:""})).status,400);
+  assert.equal((await call("preview-sheet",{format:"xlsx",data:Buffer.alloc(1048577).toString("base64"),sheet:""})).status,400);
+  for(const format of ["xlsx","ods"]){
+   const file=execFileSync(python,["-B",fileURLToPath(new URL("../../tests/workbook_fixture.py",import.meta.url)),format]);
+   const upload={format,data:file.toString("base64"),sheet:"Survey"};
+   const preview=await call("preview-sheet",upload);
+   assert.equal(preview.status,200);
+   const {text,original_sha256,sha256}=await preview.json();
+   assert.match(text,/Torino/);assert.doesNotMatch(text,/Restricted/);
+   assert.equal(original_sha256,createHash("sha256").update(file).digest("hex"));
+   assert.equal(sha256,createHash("sha256").update(text).digest("hex"));
+   assert.deepEqual((await (await call("list",{})).json()).sources,[]);
+   const body={...upload,id:"sheet",label:"Survey",original_sha256,sha256};
+   assert.equal((await call("ingest-sheet",body)).status,200);
+   assert.equal((await call("ingest-sheet",{...body,sheet:"Internal"})).status,400);
+   const {hits}=await (await call("search",{query:"Torino",source_id:"sheet"})).json();
+   assert.equal(hits[0].source_format,format);
+   assert.match(hits[0].text,/AA[45] \[cached\]/);
+   assert.equal((await call("delete",{id:"sheet"})).status,200);
   }
  }finally{await control.close();await rm(root,{recursive:true,force:true});}
 });

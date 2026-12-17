@@ -16,6 +16,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 from knowledge_index import KnowledgeIndex, MAX_SOURCE, decode
 
@@ -107,10 +108,13 @@ def xml_part(archive, name):
     return root
 
 
-def extract_zip(raw, kind):
+def extract_zip(raw, kind, sheet=None):
     out = TextOutput()
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         names = check_members(archive)
+        if kind in ("xlsx", "ods"):
+            from knowledge_sheets import extract
+            return extract(archive, names, kind, xml_part, sheet)
         if kind == "docx":
             root = xml_part(archive, "word/document.xml")
             if root.tag != W + "document":
@@ -176,13 +180,15 @@ def extract_pdf(raw, binary="/usr/bin/pdftotext"):
     return extracted
 
 
-def extract_document(path, binary="/usr/bin/pdftotext"):
+def extract_document(path, binary="/usr/bin/pdftotext", *, sheet=None):
     kind = Path(path).suffix.lower().lstrip(".")
+    if sheet is not None and kind not in ("xlsx", "ods"):
+        raise ValueError("sheet filter requires a workbook")
     raw = read_original(path)
     if kind == "pdf":
         text = extract_pdf(raw, binary)
-    elif kind in ("docx", "pptx", "odt", "odp"):
-        text = extract_zip(raw, kind)
+    elif kind in ("docx", "pptx", "odt", "odp", "xlsx", "ods"):
+        text = extract_zip(raw, kind, sheet)
     else:
         raise ValueError("unsupported document format")
     return text, kind, hashlib.sha256(raw).hexdigest()
@@ -190,20 +196,30 @@ def extract_document(path, binary="/usr/bin/pdftotext"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--store", required=True, type=Path)
+    parser.add_argument("--store", type=Path)
+    parser.add_argument("--sheet", help="only this exact sheet name in XLSX or ODS")
+    parser.add_argument("--preview", action="store_true", help="show extracted JSON without opening the index")
     parser.add_argument("--pdftotext", default="/usr/bin/pdftotext")
-    parser.add_argument("id")
-    parser.add_argument("label")
+    parser.add_argument("id", nargs="?")
+    parser.add_argument("label", nargs="?")
     parser.add_argument("file", type=Path)
     args = parser.parse_args()
+    if args.preview and (args.id or args.label or args.store):
+        parser.error("use --preview [--sheet NAME] FILE")
+    if not args.preview and not (args.store and args.id and args.label):
+        parser.error("use --store DIRECTORY [--sheet NAME] ID LABEL FILE")
     try:
-        text, kind, digest = extract_document(args.file, args.pdftotext)
+        text, kind, digest = extract_document(args.file, args.pdftotext, sheet=args.sheet)
+        if args.preview:
+            print(json.dumps(dict(source_format=kind, original_sha256=digest,
+                                  sha256=hashlib.sha256(text).hexdigest(), text=text.decode())))
+            return 0
         with KnowledgeIndex(args.store) as idx:
             result = idx.ingest(args.id, args.label, text, source_format=kind, original_sha256=digest)
         print(json.dumps(result, ensure_ascii=True, allow_nan=False))
         return 0
     except (ValueError, OSError, sqlite3.Error, zipfile.BadZipFile, ET.ParseError,
-            KeyError, RuntimeError, subprocess.SubprocessError, NotImplementedError):
+            LookupError, RuntimeError, subprocess.SubprocessError, zlib.error, OverflowError):
         print("Document import rejected or unavailable.", file=sys.stderr)
         return 1
 

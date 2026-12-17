@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
+import {execFileSync} from "node:child_process";
 import {createServer} from "node:http";
 import assert from "node:assert/strict";
 import {mkdtemp,rm,writeFile} from "node:fs/promises";
@@ -58,7 +59,7 @@ def fixture(url):
 knowledge_web.pinned_connection = fixture
 sys.exit(knowledge_rpc.main())
 `,{mode:0o700});
-const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,webHosts:"example.org",python:testPython}});
+const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,webHosts:"example.org",sheets:true,python:testPython}});
 await new Promise(r=>control.listen(port,"127.0.0.1",r));
 let browser;
 try{
@@ -115,6 +116,23 @@ try{
  await waitUntil(async()=>(await page.locator("#index-text").inputValue()).includes("Galactica"),"local text file loaded");
  await page.locator("#index-save").click();
  await waitUntil(async()=>(await page.locator("#index-status").textContent())==="Source indexed.","source indexed");
+ const workbook=execFileSync(process.env.STRATO_TEST_PYTHON||"/usr/bin/python3",["-B","tests/workbook_fixture.py","xlsx"]);
+ await page.locator("#sheet-file").setInputFiles({name:"survey.xlsx",mimeType:"application/octet-stream",buffer:workbook});
+ await page.locator("#sheet-preview").click();
+ await page.locator("#sheet-review").waitFor({state:"visible"});
+ assert.match(await page.locator("#sheet-text").inputValue(),/Restricted/);
+ await page.locator("#sheet-name").fill("Survey");
+ assert.ok(await page.locator("#sheet-review").isHidden());
+ assert.equal(await page.locator("#sheet-text").inputValue(),"");
+ await page.locator("#sheet-preview").click();
+ await page.locator("#sheet-review").waitFor({state:"visible"});
+ assert.doesNotMatch(await page.locator("#sheet-text").inputValue(),/Restricted/);
+ assert.doesNotMatch(await page.locator("#index-sources").textContent(),/survey.xlsx/);
+ await page.locator("#sheet-id").fill("survey");
+ await page.locator("#sheet-save").click();
+ await waitUntil(async()=>(await page.locator("#sheet-status").textContent())==="Spreadsheet indexed.","spreadsheet indexing");
+ assert.equal(await page.locator("#sheet-text").inputValue(),"");
+ assert.match(await page.locator("#index-sources").textContent(),/XLSX original SHA-256/);
  await page.locator("#index-web-ingest").waitFor({state:"visible"});
  await page.locator("#index-web-id").fill("blocked-url");
  await page.locator("#index-web-label").fill("Blocked");
@@ -166,11 +184,23 @@ try{
  assert.ok(turns[5].messages.at(-1).content.includes("Galactica Revised"));
  assert.ok(!JSON.stringify(turns[5]).includes("literal excerpt"));
  assert.match(await page.locator("#native-history details").last().textContent(),/example\.org\/article/);
- await page.locator("#native-prompt").fill("Next question");
+ await page.locator("#native-rag-query").fill("Torino");
+ await page.locator("#native-rag-source").selectOption("survey");
+ await page.locator("#native-rag-search").click();
+ await page.locator("#native-rag-results input").check();
+ await page.locator("#native-prompt").fill("Use the selected row");
  await page.locator("#native-send").click();
  await turnsReady(12);
- assert.ok(!JSON.stringify(turns[6]).includes("Galactica")); // no implicit reuse
- assert.ok(JSON.stringify(turns[6]).includes("Use my notes"));
+ const last=turns[6].messages.at(-1).content;
+ assert.match(last,/Torino/);
+ assert.match(last,/AA4 \[cached\]/);
+ assert.doesNotMatch(last,/Restricted|Galactica/);
+ assert.match(await page.locator("#native-history details").last().textContent(),/XLSX original SHA-256/);
+ await page.locator("#native-prompt").fill("Next question");
+ await page.locator("#native-send").click();
+ await turnsReady(14);
+ assert.doesNotMatch(JSON.stringify(turns[7]),/Galactica|Torino|Restricted/); // no implicit reuse
+ assert.ok(JSON.stringify(turns[7]).includes("Use my notes"));
  await page.locator('#nav [data-page="knowledge"]').click();
  await page.locator("#index-disconnect").click();
  assert.equal(await page.locator("#native-rag-source option").count(),1);
@@ -178,7 +208,7 @@ try{
  assert.equal(await page.locator("#index-sources").textContent(),"");
  await page.locator('#nav [data-page="chat"]').click();
  const storage=JSON.stringify(await page.context().storageState());
- assert.ok(!storage.includes(clientToken)&&!storage.includes(knowledgeToken)&&!storage.includes("First question")&&!storage.includes("Galactica"));
+ assert.ok(!storage.includes(clientToken)&&!storage.includes(knowledgeToken)&&!storage.includes("First question")&&!storage.includes("Galactica")&&!storage.includes("Torino")&&!storage.includes("survey.xlsx"));
  if(process.env.STRATO_SMOKE_SCREENSHOT)await page.screenshot({path:process.env.STRATO_SMOKE_SCREENSHOT});
  await page.locator("#native-reset").click();assert.equal(await page.locator(".native-turn").count(),0);
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);

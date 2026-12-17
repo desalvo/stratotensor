@@ -3,7 +3,7 @@ import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} f
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
 import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
-import {knowledgeCall,validateSource,validateWebSource,ragPrompt} from "./knowledge-session.mjs";
+import {knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
@@ -13,6 +13,7 @@ let state=defaults();
 try {const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.catalog)&&Array.isArray(saved.jobs)&&saved.settings) state=saved;}catch{}
 if(!Array.isArray(state.mcp))state.mcp=[];
 let chatFiles=[],ragSources=[];
+let sheetsConfigured=false,reviewedSheet=null;
 let indexToken="",indexBusy=false,indexConfigured=false,indexWebConfigured=false,indexSources=[],indexEpoch=0,ragHits=[],ragSelection=new Set();
 let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0,nativeRequestId="",nativeStarted=false,nativeStopping=false;
 function nativeControls(){
@@ -117,6 +118,9 @@ function knowledgeControls(){
  $("index-refresh").disabled=!connected||busy;
  $("index-ingest").hidden=!connected;
  $("index-search").hidden=!connected;
+ $("sheet-form").hidden=!connected||!sheetsConfigured;
+ for(const id of ["sheet-file","sheet-name","sheet-preview","sheet-clear","sheet-id","sheet-label"])$(id).disabled=!connected||busy||!sheetsConfigured;
+ $("sheet-save").disabled=!connected||busy||!sheetsConfigured||!reviewedSheet;
  $("index-web-ingest").hidden=!connected||!indexWebConfigured;
  for(const id of ["index-web-id","index-web-label","index-web-url","index-web-save"])$(id).disabled=!connected||busy||!indexWebConfigured;
  for(const id of ["index-id","index-label","index-file","index-text","index-save","index-query","index-source","index-find"])$(id).disabled=!connected||busy;
@@ -193,7 +197,7 @@ async function indexOperation(work){
  finally{if(epoch===indexEpoch){indexBusy=false;knowledgeControls();}}
 }
 function indexDisconnect(){
- indexEpoch++;indexToken="";indexBusy=false;indexSources=[];renderSourceFilters();clearRag();
+ clearWorkbook();indexEpoch++;indexToken="";indexBusy=false;indexSources=[];renderSourceFilters();clearRag();
  $("index-credential").value="";$("index-ingest").reset();$("index-web-ingest").reset();$("index-search").reset();$("native-rag-query").value="";
  $("index-sources").replaceChildren();$("index-results").replaceChildren();
  $("index-status").textContent="Disconnected; visible index data cleared.";knowledgeControls();
@@ -235,6 +239,60 @@ $("index-web-ingest").addEventListener("submit",e=>{
  void indexOperation(async call=>{
   const result=await call("ingest-url",data);clearRag();$("index-results").replaceChildren();e.target.reset();
   indexSources=await call("list");renderIndexSources();return result.changed?"Web page indexed. Inspect search excerpts before use.":"Web page already identical.";
+ });
+});
+function forgetPreview(){
+ reviewedSheet=null;
+ $("sheet-review").hidden=true;
+ $("sheet-text").value="";
+ $("sheet-status").textContent="";
+ $("sheet-save").disabled=true;
+}
+function clearWorkbook(){
+ forgetPreview();
+ $("sheet-form").reset();
+}
+$("sheet-clear").addEventListener("click",clearWorkbook);
+$("sheet-file").addEventListener("change",()=>{
+ forgetPreview();
+ $("sheet-id").value="";
+ $("sheet-label").value=$("sheet-file").files[0]?.name||"";
+});
+$("sheet-name").addEventListener("input",forgetPreview);
+function sheetOperation(work){
+ if(!sheetsConfigured||indexBusy||nativeBusy||!indexToken)return;
+ $("sheet-status").textContent="Working…";
+ const epoch=indexEpoch;
+ void indexOperation(work).then(()=>{
+  if(indexEpoch===epoch)$("sheet-status").textContent=$("index-status").textContent;
+ });
+}
+$("sheet-preview").addEventListener("click",()=>{
+ if(indexBusy||nativeBusy)return;
+ forgetPreview();
+ sheetOperation(async call=>{
+  const epoch=indexEpoch;
+  const payload=await workbookUpload($("sheet-file").files[0],$("sheet-name").value);
+  if(indexEpoch!==epoch||!sheetsConfigured)throw Error("Session changed.");
+  const result=await call("preview-sheet",payload);
+  if(!sheetsConfigured)throw Error("Spreadsheet preview disabled.");
+  reviewedSheet={...payload,sha256:result.sha256,original_sha256:result.original_sha256};
+  $("sheet-text").value=result.text;
+  $("sheet-review").hidden=false;
+  return "Review all cells before indexing. No changes saved.";
+ });
+});
+$("sheet-form").addEventListener("submit",e=>{
+ e.preventDefault();
+ if(!reviewedSheet)return;
+ const id=$("sheet-id").value,label=$("sheet-label").value;
+ if(indexSources.some(s=>s.id===id)&&!confirm("Replace persistent source "+id+"?"))return;
+ sheetOperation(async call=>{
+  validateSource(id,label,$("sheet-text").value);
+  const result=await call("ingest-sheet",{...reviewedSheet,id,label});
+  clearWorkbook();clearRag();$("index-results").replaceChildren();
+  indexSources=await call("list");renderIndexSources();
+  return result.changed?"Spreadsheet indexed.":"Spreadsheet already identical.";
  });
 });
 $("index-search").addEventListener("submit",e=>{
@@ -370,6 +428,8 @@ async function refreshDevices(){
     const s=await status.json();
     if(s.schema!==1||s.mode!=="standalone-preview"||typeof s.readOnly!=="boolean")throw Error("Unknown control protocol");
     indexConfigured=s.knowledgeConfigured===true;indexWebConfigured=s.knowledgeWebConfigured===true;
+    sheetsConfigured=s.knowledgeSheetsConfigured===true;
+    if(!sheetsConfigured)clearWorkbook();
     if(!indexConfigured&&(indexToken||indexBusy))indexDisconnect();
     knowledgeControls();
     $("resident-chat").hidden=s.inferenceConfigured!==true;

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
+import base64
 import hashlib
+import json
+import subprocess
 import io
 import os
 from pathlib import Path
@@ -16,6 +19,8 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from knowledge_import import extract_document, extract_zip, extract_pdf, W, A, ODF, ODF_OFFICE
 from knowledge_index import KnowledgeIndex, APPLICATION_ID
+from knowledge_rpc import dispatch
+from workbook_fixture import packed, xlsx_parts, ods_parts
 
 def archive(parts):
     b = io.BytesIO()
@@ -48,6 +53,98 @@ class ImportTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
+
+    def test_spreadsheet_coordinates_and_stored_results(self):
+        for kind, parts in (("xlsx", xlsx_parts()), ("ods", ods_parts())):
+            raw = packed(parts)
+            path = self.directory / ("workbook." + kind)
+            path.write_bytes(raw)
+            text, fmt, original = extract_document(path, sheet="Survey")
+            self.assertEqual(original, hashlib.sha256(raw).hexdigest())
+            self.assertEqual(fmt, kind)
+            self.assertIn('"Survey"!AA4 [cached] = "70"', text.decode())
+            self.assertNotIn(b"Restricted", text)
+            self.assertNotIn(b"C4*2", text)
+            self.assertNotIn(b"Unsupported", text)
+            self.assertNotIn(b"ignore", text)
+            self.assertIn(b"Restricted", extract_zip(raw, kind))
+            with self.assertRaises(ValueError):
+                extract_zip(raw, kind, "missing")
+            if kind == "xlsx":
+                self.assertIn(b'AC4 = "true"', text)
+            else:
+                self.assertIn(b'AC5 = "2026-12-17"', text)
+                self.assertNotIn(b'AA3', text)
+            with KnowledgeIndex(self.directory/"store") as index:
+                index.ingest("sheet", "Survey", text, source_format=kind, original_sha256=original)
+                hits = index.search("Torino", source_id="sheet")
+                self.assertEqual(len(hits), 1 if kind == "xlsx" else 2)
+                for h in hits:
+                    self.assertEqual(h["text"], text.decode()[h["start"]:h["end"]])
+                    self.assertIn("🌌", h["text"])
+                    self.assertNotIn("Città", h["text"])
+                    self.assertEqual(h["original_sha256"], original)
+
+    def test_long_cell_preserves_address_and_offsets(self):
+        parts = xlsx_parts()
+        key = "xl/worksheets/sheet2.xml"
+        parts[key] = parts[key].replace("Città", "🌐"*2500+" FinalMarker")
+        text = extract_zip(packed(parts), "xlsx", "Survey")
+        with KnowledgeIndex(self.directory/"store") as index:
+            index.ingest("s", "S", text, source_format="xlsx", original_sha256="a"*64)
+            hit, = index.search("FinalMarker")
+            self.assertTrue(hit["text"].startswith('"Survey"!A1 += '))
+            self.assertEqual(hit["text"], text.decode()[hit["start"]:hit["end"]])
+            self.assertLessEqual(len(hit["text"]), 1200)
+
+    def test_bad_sheet_coordinates_relationships_and_expansion(self):
+        for factory, key, old, new in [
+                (xlsx_parts, "xl/worksheets/sheet2.xml", "C4", "C9"),
+                (xlsx_parts, "xl/worksheets/sheet2.xml", "AC4", "XFE4"),
+                (xlsx_parts, "xl/worksheets/sheet2.xml", "<v>0", "<v>90"),
+                (xlsx_parts, "xl/workbook.xml", "Internal", "SURVEY"),
+                (xlsx_parts, "xl/_rels/workbook.xml.rels", "/xl/worksheets/", "https://other.example/"),
+                (xlsx_parts, "xl/_rels/workbook.xml.rels", 'Id="rB"', 'Id="rB" TargetMode="External"'),
+                (ods_parts, "content.xml", 'columns-repeated="23"', 'columns-repeated="16385"'),
+                (ods_parts, "content.xml", 'rows-repeated="2"', 'rows-repeated="0"'),
+                (ods_parts, "content.xml", 'rows-repeated="2"', 'rows-repeated="500000"'),
+                (ods_parts, "mimetype", "spreadsheet", "text")]:
+            with self.subTest(key=key, new=new):
+                parts = factory()
+                parts[key] = parts[key].replace(old, new)
+                with self.assertRaises(ValueError):
+                    extract_zip(packed(parts), "ods" if factory == ods_parts else "xlsx")
+
+    def test_sheet_preview_no_mutation_and_ingest_binding(self):
+        store = self.directory / "store"
+        payload = dict(format="ods", sheet="Survey", data=base64.b64encode(packed(ods_parts())).decode())
+        with patch.dict(os.environ, {"STRATO_KNOWLEDGE_SHEETS":"0"}), self.assertRaises(ValueError):
+            dispatch(store, "preview-sheet", payload)
+        with patch.dict(os.environ, {"STRATO_KNOWLEDGE_SHEETS":"1"}):
+            receipt = dispatch(store, "preview-sheet", payload)
+            self.assertFalse(store.exists())
+            body = dict(payload, id="s", label="Survey", sha256=receipt["sha256"],
+                        original_sha256=receipt["original_sha256"])
+            self.assertTrue(dispatch(store, "ingest-sheet", body)["changed"])
+            self.assertFalse(dispatch(store, "ingest-sheet", body)["changed"])
+            for override in (dict(sheet=""), dict(sha256="f"*64), dict(original_sha256="e"*64),
+                             dict(path="/tmp/secret"), dict(data="%%%"), dict(format="pdf")):
+                with self.assertRaises(ValueError):
+                    dispatch(store, "ingest-sheet", dict(body, **override))
+            with KnowledgeIndex(store) as index:
+                self.assertFalse(index.search("Restricted"))
+                self.assertTrue(index.search("Torino"))
+
+    def test_workbook_cli(self):
+        path = self.directory / "data.xlsx"
+        store = self.directory / "store"
+        path.write_bytes(packed(xlsx_parts()))
+        cmd = [sys.executable, "-B", str(Path(__file__).resolve().parents[1]/"tools/knowledge_import.py"),
+               "--sheet", "Survey"]
+        preview = json.loads(subprocess.check_output(cmd+["--preview", str(path)]))
+        self.assertNotIn("Restricted", preview["text"])
+        result = json.loads(subprocess.check_output(cmd+["--store", str(store), "survey", "S", str(path)]))
+        self.assertEqual(result["sha256"], preview["sha256"])
 
     def test_formats(self):
         self.assertEqual(extract_zip(docx("Caffè e stelle"), "docx").decode(), "Caffè e stelle\n")

@@ -19,7 +19,7 @@ CHUNK = 1200
 STEP = 1000
 APPLICATION_ID = 0x53544B31  # STK1
 SCHEMA = 3
-SOURCE_FORMATS = frozenset({"text", "pdf", "docx", "pptx", "odt", "odp", "web"})
+SOURCE_FORMATS = frozenset({"text", "pdf", "docx", "pptx", "odt", "odp", "xlsx", "ods", "web"})
 
 
 def private_store(path):
@@ -68,6 +68,16 @@ def chunks(text):
             yield i, start, start + len(piece), piece
         if start + CHUNK >= len(text):
             break
+
+
+def spreadsheet_chunks(text):
+    start = 0
+    for ordinal, record in enumerate(text.split("\n")):
+        if record:
+            if len(record) >= CHUNK:
+                raise ValueError("oversized spreadsheet record")
+            yield ordinal, start, start + len(record), record
+        start += len(record) + 1
 
 
 def query_expression(query):
@@ -155,7 +165,7 @@ class KnowledgeIndex:
         elif source_url != "":
             raise ValueError("non-web source URL")
         provenance = dict(source_format=source_format, original_sha256=original_sha256, source_url=source_url)
-        rows = list(chunks(text))
+        rows = list(spreadsheet_chunks(text) if source_format in ("xlsx", "ods") else chunks(text))
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             old = self.conn.execute("SELECT sha,size,label,source_format,original_sha,source_url FROM sources WHERE id=?", (source_id,)).fetchone()

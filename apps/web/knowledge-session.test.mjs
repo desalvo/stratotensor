@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {knowledgeCall,validateHits,ragPrompt,validateSource,validateWebSource} from "./knowledge-session.mjs";
+import {knowledgeCall,workbookUpload,validateHits,ragPrompt,validateSource,validateWebSource} from "./knowledge-session.mjs";
 import {conversationRequest} from "./inference-session.mjs";
 const hit=(text="Caffè 🌌",id="doc")=>({source_id:id,label:"Notes",sha256:"a".repeat(64),chunk:0,start:10,end:10+[...text].length,text,bm25:-1,offset_unit:"unicode-code-points"});
 test("bounded explicit excerpts carry immutable source identifiers and Unicode offsets",()=>{
@@ -50,4 +50,18 @@ test("scoped retrieval refuses mixed sources and refresh reports a version confl
  await assert.rejects(knowledgeCall("search",token,{query:"caffe",source_id:"web"}),/Unexpected source/);
  request.mock.mockImplementation(async()=>new Response(null,{status:409}));
  await assert.rejects(knowledgeCall("refresh-url",token,{id:"web",revision:"a".repeat(64)}),/Source changed/);
+});
+
+test("workbook payload omits the local filename and keeps cell provenance",async()=>{
+ const bytes=new Uint8Array([0,255,1,200]);
+ const data=await workbookUpload(new File([bytes],"private.XLSX"),"Dati");
+ assert.deepEqual(data,{format:"xlsx",sheet:"Dati",data:Buffer.from(bytes).toString("base64")});
+ for(const file of [new File([bytes],"x.xlsm"),new File([],"x.ods"),new File([new Uint8Array(1048577)],"x.xlsx")]){
+  await assert.rejects(workbookUpload(file,""),/1 MiB/);
+ }
+ for(const source_format of ["xlsx","ods"]){
+  const line='"Survey"!AA4 [cached] = "70"';
+  const h={...hit(line),source_format,original_sha256:"b".repeat(64)};
+  assert.equal(ragPrompt("Q",[h]).citations[0].text,line);
+ }
 });

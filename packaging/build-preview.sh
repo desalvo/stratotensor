@@ -17,15 +17,29 @@ case "$generator" in
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_rpc.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_index.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_import.py'
+      dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_sheets.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
+      for component in core inference server studio; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
  RPM) for f in packages/*.rpm; do rpm -qpl "$f"; done
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_rpc.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_index.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_import.py'
+      rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_sheets.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
+      for component in core inference server studio; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
 esac
-# Test the actual extracted package binaries; no source-build executable fallback.
-python3 tests/native_server_smoke.py "$stage/usr/bin/strato-native-server" "$stage/usr/bin/strato-decode" "$stage/usr/libexec/stratotensor"
+# Exercise both spreadsheet formats using the extracted server and Studio modules.
+installed="$stage/usr/share/stratotensor"
+for format in xlsx ods; do
+  python3 -B tests/workbook_fixture.py "$format" > "$stage/survey.$format"
+  python3 -B "$installed/tools/knowledge_import.py" --store "$stage/index" --sheet Survey \
+    "$format" Survey "$stage/survey.$format"
+  python3 -B "$installed/tools/knowledge_index.py" --store "$stage/index" search Torino --source "$format" \
+    | python3 -c 'import json, sys
+hits=json.load(sys.stdin)
+assert hits and all("Torino" in h["text"] and "[cached]" in h["text"] and h["source_format"]==sys.argv[1] for h in hits)' "$format"
+done
+# Test the actual extracted package binaries and control service.
+smoke="$PWD/tests/native_server_smoke.py"
+(cd "$installed" && python3 -B "$smoke" "$stage/usr/bin/strato-native-server" "$stage/usr/bin/strato-decode" "$stage/usr/libexec/stratotensor")
 (cd packages && sha256sum *."$(echo "$generator" | tr '[:upper:]' '[:lower:]')" > SHA256SUMS)

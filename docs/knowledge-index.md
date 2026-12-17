@@ -102,7 +102,7 @@ including instructions appearing in documents. Reserved ChatML control
 markers in selected excerpts are rejected. Prompt separation reduces
 accidental instruction mixing but does not guarantee prompt-injection
 resistance or factual answers. This preview has no tool calls, implicit remote
-retrieval, HTTP binary upload, OCR, embeddings or vector ranking. Local operator document import is described below.
+retrieval, arbitrary file uploads, OCR, embeddings or vector ranking. Local operator document import is described below.
 Deletion removes active indexed records; it is not guaranteed secure
 erasure of storage, journal history, filesystem snapshots or backup copies.
 No external/shared database import. SQLite storage is for a trusted local
@@ -131,7 +131,7 @@ entity declarations and excessive XML complexity are rejected. The same
 256 KiB extracted-text limit applies; a rejected replacement leaves the
 previous source unchanged.
 
-Extraction is intentionally partial: no OCR, spreadsheet support, original
+Extraction is intentionally partial: no OCR, original
 layout, slide relationship ordering, image/embedded object extraction,
 or guaranteed fidelity. PPTX numeric slide-part order may differ from
 presentation order. Verify extracted content before using it as evidence.
@@ -140,9 +140,66 @@ source_format and original_sha256; existing text sources migrate in place,
 with their existing digest as original_sha256. The SHA-256 field is the
 digest of extracted UTF-8 bytes; Unicode offsets refer to that extracted
 text, not file bytes or page coordinates. New Studio source and excerpt
-cards show both digests for document sources. Binary imports are local
-operator operations only, not accepted via HTTP or the file picker.
+cards show both digests for document sources. PDF, word processing and slide imports remain local operator operations.
+Workbooks have an additional opt-in Studio path described below.
 Back up trusted stores before upgrading; schema-1/2 tools refuse schema-3 databases. Older schema-1 and schema-2 databases migrate in place.
+
+## Workbooks
+
+Use a reviewed XLSX or ODS file. Keep the original in your own archive.
+A preview prints JSON containing the extracted cells and both hashes without
+opening or modifying the index. Use an exact, case-sensitive sheet name.
+Omitting it includes all worksheets. Hidden sheets, filtered rows and hidden
+columns may contain confidential values. Check the preview carefully.
+
+```sh
+python3 tools/knowledge_import.py --preview --sheet "Survey" survey.xlsx
+python3 tools/knowledge_import.py --store ./knowledge --sheet "Survey" survey "Survey results" survey.xlsx
+python3 tools/knowledge_import.py --store ./knowledge costs "Costs" costs.ods
+python3 tools/knowledge_index.py --store ./knowledge search "Torino" --source survey
+```
+
+A hit such as `"Survey"!A4 = "Torino" | "Survey"!AA4 [cached] = "70"`
+identifies cells in the same row. Each excerpt is one row or part of a wide
+row. A long cell continues with its address and `+=`. Unicode offsets and
+the text digest refer to this normalized representation. A search in one
+source still uses lexical BM25 scoring. The index does no aggregation or
+spreadsheet arithmetic.
+
+Supported inputs include ordinary XLSX worksheet relations, shared and inline
+strings, and ODS table rows with repeated cells and rows. The importer limits
+each workbook to 128 sheets with at most 1,048,576 rows and 16,384 columns
+each. Whitespace is normalized. XLSX uses stored values, so dates may be
+numbers and formats may differ. ODS prefers paragraph text over raw values.
+Formula expressions are never evaluated. A saved result carries the marker
+`[cached]` and may be stale or a placeholder. Missing results may leave no
+searchable value. Check critical values in the original workbook. Charts,
+legacy XLS, external targets, macros and formatting are outside this preview.
+
+### Studio workbook preview
+
+Enable the local Knowledge service above and set
+`STRATO_KNOWLEDGE_SHEETS=1` before starting it. This switch is independent of
+web import. Only use reviewed files from a trusted operator. Under **Knowledge →
+Spreadsheet source**, select a file up to 1 MiB, optionally enter the exact
+sheet name and choose **Preview cells**. The whole workbook goes to the local
+service even with a sheet filter. To avoid sending other sheets, export the
+desired sheet to a separate workbook first. Inspect the text, enter the
+logical ID and label and choose **Index reviewed cells**. Changing the file
+or sheet clears the preview. Clear the form or disconnect to discard it.
+The operator CLI allows a 16 MiB file. Both paths cap output at 256 KiB.
+
+Authenticated POST operations under `/api/v1/knowledge/` are disabled by
+default. `preview-sheet` accepts exactly `format` (xlsx or ods), `sheet`
+(empty for all) and `data` (canonical Base64 of the workbook). It returns
+text, source_format, original_sha256 and sha256. `ingest-sheet` accepts
+the same input plus id, label and both digests. It re-extracts and verifies
+both digests before replacing the source. The hashes check consistency and
+do not prove human review. The per-request subprocess has a 384 MiB address
+space limit, eight CPU seconds and a 15-second wall deadline. There is no
+parser sandbox. No file paths, external resource fetch, macro execution or
+retention of workbook bytes. The existing schema 3 is unchanged. Update
+server and Studio together before importing the new source formats.
 
 ## Public HTTP(S) pages as persistent knowledge (explicit opt-in)
 

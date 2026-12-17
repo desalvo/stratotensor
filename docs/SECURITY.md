@@ -14,3 +14,11 @@ Refresh uses the saved URL with the current exact host allowlist. It requires
 the reviewed source revision and checks it again before replacing the index.
 The search filter does not isolate users. All credential holders can still
 query all sources. No page content is executed by the importer.
+
+Workbook parsing in the control service is off by default. Enabling
+STRATO_KNOWLEDGE_SHEETS permits authenticated holders to submit entire
+workbooks for bounded local parsing. Treat hidden and filtered data as
+readable. Review a sanitized copy before uploading. Sheet selection limits
+indexing only. No macros, external references or formula evaluation are
+needed. Resource limits do not isolate parser faults. Use the same trust
+boundary for the input files, host and operator.

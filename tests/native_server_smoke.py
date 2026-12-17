@@ -186,15 +186,20 @@ def main():
             control=subprocess.Popen(["node","apps/control/server.mjs"],env=env,
                                      stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             try:
-                for _ in range(80):
+                deadline = time.monotonic() + 15
+                last = "no response"
+                while time.monotonic() < deadline:
                     try:
                         h=call(cp,client_secret,"GET","/api/v1/inference/health",headers=origin)
                         if h[0]==200:break
-                    except (OSError,http.client.HTTPException):
-                        pass
-                    if control.poll() is not None:raise RuntimeError("control proxy exited")
+                        last = f"HTTP {h[0]}"
+                    except (OSError,http.client.HTTPException) as exc:
+                        last = type(exc).__name__
+                    if control.poll() is not None:
+                        raise RuntimeError(f"control proxy exited ({control.returncode}, {last})")
                     time.sleep(.05)
-                else:raise RuntimeError("control proxy not ready")
+                else:
+                    raise RuntimeError(f"control proxy not ready ({last}, native health HTTP {call(p,secret,'GET','/health')[0]})")
                 assert call(cp,secret,"GET","/api/v1/inference/health",headers=origin)[0]==401
                 status, bridged=call(cp,client_secret,"POST","/api/v1/inference/generate",prompt,origin)
                 assert status==200 and bridged["text"]==first["text"] and bridged["generated_tokens"]==3

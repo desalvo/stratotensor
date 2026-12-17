@@ -111,6 +111,8 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
         c.drawRightString(W-19*mm,12*mm,str(d.page));c.restoreState()
     story=[Spacer(1,1*mm),PageBreak(),Paragraph(label,LARGE)]
     body,heading,code=BODY,HEADING,CODE
+    if kind=='user-guide':
+        body=style('user-body',parent=BODY,leading=14.2,spaceAfter=7)
     if kind in ('admin-guide','brochure'):
         body=style('compact-body',parent=BODY,fontSize=10.1,leading=13.8,spaceAfter=7)
         heading=style('compact-heading',parent=HEADING,fontSize=13,leading=17,spaceBefore=8,spaceAfter=4)

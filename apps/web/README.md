@@ -10,3 +10,5 @@ The development static server must serve apps/ because Studio imports apps/share
 Optional browser smoke with a synthetic upstream: install Playwright separately in a test environment and set STRATO_CHROME to a trusted installed Chrome/Chromium executable; run `node tests/studio-browser-smoke.mjs` from the repository root with STRATO_PLAYWRIGHT_MODULE pointing to the installed Playwright module if needed. No runtime Playwright dependency.
 
 The optional authenticated persistent lexical index and per-turn RAG preview are documented in [Knowledge](../../docs/knowledge-index.md). Default static Studio has no persistent index or inference. Plain text sources are supported; operator-allowlisted public HTTP(S) text/HTML pages can be fetched explicitly into the persistent index when enabled, with original and extracted digests and URL provenance.
+
+The optional workbook panel is available when the loopback Knowledge service enables STRATO_KNOWLEDGE_SHEETS=1. Preview submits the complete XLSX or ODS to that service. Inspect cell values before choosing to index them. [Limits and examples](../../docs/knowledge-index.md#workbooks).

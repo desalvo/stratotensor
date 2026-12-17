@@ -130,7 +130,7 @@ The Linux C++ candidate uses native Rust tools and the resident decoder without 
 
 ## 14. Local document import and inference package
 
-The operator can import reviewed PDF (Poppler required), DOCX, PPTX, ODT and ODP using tools/knowledge_import.py --store ./knowledge ID LABEL FILE. The 16 MiB file and 256 KiB text limits apply; no OCR, spreadsheet support, binary HTTP upload or parser sandbox. Schema 2 migrates the existing index; back up first. Original and extracted digests are shown separately; offsets refer to extracted text. The new inference preview package contains the native server and Rust tools, without Python or Node dependencies for inference. See [knowledge](../../knowledge-index.md) and [native service](../../native-server.md) for precise setup and limitations.
+The operator can import reviewed PDF (Poppler required), DOCX, PPTX, ODT and ODP using tools/knowledge_import.py --store ./knowledge ID LABEL FILE. The 16 MiB file and 256 KiB text limits apply; no OCR or parser sandbox. Schema 2 migrates the existing index; back up first. Original and extracted digests are shown separately; offsets refer to extracted text. The new inference preview package contains the native server and Rust tools, without Python or Node dependencies for inference. See [knowledge](../../knowledge-index.md) and [native service](../../native-server.md) for precise setup and limitations.
 
 ## 15. Public HTTP(S) knowledge sources
 
@@ -152,3 +152,13 @@ python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
 ```
 
 Keep original files separately. If a refresh fails, confirm that the previous source is present before retrying. The index keeps only the current version. To revisit an original URL that redirected, import it again with the same ID.
+
+## 17. XLSX and ODS spreadsheets
+
+To enable Spreadsheet source, set STRATO_KNOWLEDGE_SHEETS=1 on the Knowledge service and restart it. Studio sends the full file up to 1 MiB to the local server even if only one sheet is selected. The CLI accepts up to 16 MiB. Extracted text is limited to 256 KiB. Review hidden data too. The importer never evaluates formulas. Stored results may be stale. Preview leaves the index unchanged.
+
+```sh
+python3 tools/knowledge_import.py --preview --sheet Data example.xlsx
+python3 tools/knowledge_import.py --store ./knowledge --sheet Data \
+  data "Data 2026" example.xlsx
+```
