@@ -39,10 +39,14 @@ In Chat apri My RAG documents, spunta le fonti e premi Save selection. Ogni nuov
 Training crea bozze locali per LoRA, QLoRA, fine-tuning completo e pretraining fondazionale. Il training da zero specifica architettura, numero di parametri e budget di token, senza richiedere un modello base. Optimization stima la dimensione dei pesi a diverse precisioni. Le stime non includono cache KV e memoria di lavoro; meno bit non garantiscono maggiore velocità. Training e conversione completa dei checkpoint non vengono ancora eseguiti dalla GUI.
 
 ## 7. Artefatti e agenti
-Artifacts esporta testi inseriti manualmente in TXT, Markdown, HTML e JSON. PDF, Office e media sintetici richiedono plugin futuri. Agents & MCP salva bozze di endpoint disabilitate; il server MCP locale separato offre strumenti limitati di ricerca testuale ed esportazione.
+Se il plugin Documents è attivo, premere Export reply sotto una risposta oppure aprire Artifacts e scegliere Export chat. Indicare il titolo e il formato, quindi premere Create document. Scegliere PDF per la stampa, DOCX o ODT per modificare il testo, PPTX o ODP per le diapositive, XLSX o ODS per il foglio di calcolo. Le tabelle delimitate da barre verticali o tabulazioni diventano celle di testo. Le formule restano testo.
+
+Download scarica il file. Save to Library ne conserva una copia. Share file crea un link separato. Chi ha il link alla chat non riceve automaticamente i documenti esportati. Ogni esportazione riavvia il periodo di conservazione dei file della chat. Per testi oltre 48 KiB esportare le singole risposte.
+
+Lo strumento locale esporta TXT, Markdown, HTML e JSON. Agents & MCP conserva bozze di configurazione.
 
 ## 8. Cluster e plugin
-Cluster, Plugins e Updates salvano al momento preferenze locali, senza unire nodi, installare componenti o applicare aggiornamenti. Il manuale amministratore descrive i comandi sperimentali per worker firmati. Hardware distingue i dispositivi rilevati da quelli eseguibili se il servizio locale è connesso.
+Le sezioni di pianificazione di Cluster, Plugins e Updates salvano preferenze locali, senza unire nodi, installare componenti o applicare aggiornamenti. Il manuale amministratore descrive i comandi sperimentali per worker firmati. Hardware distingue i dispositivi rilevati da quelli eseguibili se il servizio locale è connesso.
 
 ## 9. Privacy e risoluzione dei problemi
 Preferenze e metadati delle bozze sono salvati localmente nel browser senza cifratura; rimuoverli da Settings. Le ricerche Hugging Face comportano richieste di rete avviate dall'utente. Se l'inventario manca, verificare servizio e porta locale. Se la ricerca modelli fallisce, verificare rete e limitazioni del browser. Segnalare commit, sistema operativo ed errore senza includere chiavi o dati privati.

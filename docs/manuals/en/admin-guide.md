@@ -198,10 +198,13 @@ Install stratotensor-rag and stratotensor-mcp as needed. Both start disabled. In
 
 In Account expand a user to edit Personal Library. The initial quota is 5 GB. A lower quota preserves existing files. Check committed storage in Account. If capacity is insufficient, new approvals and quota increases are refused. Quotas are logical. Allow extra space for temporary copies. In Settings configure sandbox cleanup. By default the server removes files after 7 days since the last output or above 20 GB in total, oldest conversation first.
 
+Install the matching stratotensor-documents package and enable Documents in Plugins. This plugin starts disabled and leaves Knowledge access unchanged. Exported documents count towards sandbox limits and are included in backups. Each export restarts the conversation’s file retention interval. Greek and Cyrillic PDF text requires Pycairo and suitable system fonts.
+
 ```sh
 strato plugin list
 strato plugin enable rag
 strato plugin enable mcp
+strato plugin enable documents
 echo '{"name":"alice","gb":10}' | strato library quota
 echo '{"days":7,"gb":20}' | strato sandbox configure
 ```

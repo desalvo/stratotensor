@@ -9,10 +9,10 @@ StratoTensor is an open-source research project building a modular, self-hosted 
 CPU, GPU and NPU discovery, explicit memory budgets and UMA-aware scheduling. Targets: AMD Strix Halo, NVIDIA, Apple Silicon and Raspberry Pi. Offline CPU inference is verified on one small model, with AVX2, UTF-8 and ChatML parity in selected tests. AMD gfx1151 HIP source preview: physical qualification and GPU/NPU performance remain pending.
 
 ## Own the workflow
-The Studio preview provides model discovery, local references, training configuration, multimodal request drafts, text retrieval and basic document export. Local CPU chat provides streaming and stop; a native Linux HTTP service and opt-in persistent lexical RAG with explicit source selection are previews. Plain text files, reviewed public HTTP(S) pages and selected local PDF/Office documents can be searched by source. Refresh pages on demand. XLSX and ODS excerpts identify the sheet and cells. The intended platform adds full RAG ingestion, foundation training, editable Office/PDF artifacts, media synthesis and agent orchestration.
+Local chat streams responses. Search selected sources including plain text, approved HTTP(S) pages, Office files and PDFs. Spreadsheet excerpts identify the original cells. With Documents you can turn a reply or conversation into a PDF, editable document, spreadsheet or slide deck in Office or OpenDocument formats.
 
 ## Modular, private, distributed
-Local accounts, LDAP, multiple SSO providers, MFA and an audit log. Administrators share sources with people and groups. Each person chooses documents in chat. Independently signed update channels, clustered global administration, network-aware placement and encrypted recovery are architectural goals. Signed worker checks, local control, MCP preview and encrypted metadata export are initial implementations.
+Each user has a private 5 GB Library with an adjustable quota. Keep results, reuse them in chat and share files or conversations with revocable links. The server supports local accounts, LDAP, multiple SSO providers, MFA, audit and encrypted backups. Training and media generation are under development.
 
 ## Follow development
 https://github.com/desalvo/stratotensor

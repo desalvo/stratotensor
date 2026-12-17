@@ -26,7 +26,7 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
      (x.finish_reason==="cancelled"?x.native_generated_tokens>=count&&x.native_generated_tokens<=count+1:
       count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens))){
    terminal={type:"done",...(x.storage_error===true?{storage_error:true}:{}),
-    ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};return;
+    ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat,...(Number.isSafeInteger(x.file.turn)&&x.file.turn>0?{turn:x.file.turn}:{})}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};return;
   }
   throw Error("Invalid or inconsistent inference stream event");
  }

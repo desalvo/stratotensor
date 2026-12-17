@@ -17,13 +17,20 @@ function encode(data){
 }
 const size=n=>n<1000?n+" B":n<1e6?(n/1000).toFixed(1)+" KB":n<1e9?(n/1e6).toFixed(1)+" MB":(n/1e9).toFixed(2)+" GB";
 const date=n=>new Date(n*1000).toLocaleString();
+async function verifiedFile(item){
+ const raw=bytes(item.data);
+ const digest=await crypto.subtle.digest("SHA-256",raw);
+ const hex=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
+ if(hex!==item.sha)throw Error("Download failed verification.");
+ download(item.name,[raw]);
+}
 function download(name,parts){
  const a=tag("a");
  a.href=URL.createObjectURL(new Blob(parts,{type:"application/octet-stream"}));a.download=name;
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 export function workspace(show,changed){
- let token="",user=null,chat,attachment="";
+ let token="",user=null,chat,attachment="",documentsEnabled=false;
  const modal=$("workspace-dialog"),body=$("workspace-body");
  $("workspace-close").onclick=()=>modal.close();
  function open(title){
@@ -36,7 +43,7 @@ export function workspace(show,changed){
   const r=await fetch("/api/v1/"+area+"/"+op,{method:"POST",headers,body:JSON.stringify(data),credentials:"omit",
    cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(op==="finish"?310000:30000)});
   if(!r.ok){
-   const msg={400:"Check the values or file format.",401:"Sign in to open this link.",403:"Access denied.",404:"Item missing, expired or revoked.",413:"Library quota exceeded.",429:"Server busy. Retry shortly."};
+   const msg={400:"Check the values or file format.",401:"Sign in to open this link.",403:"Access denied.",404:"Item missing, expired or revoked.",413:"Library quota exceeded.",422:"Document exceeds a format limit. Try one reply, a shorter title or an editable text format.",429:"Server busy. Retry shortly."};
    const e=Error(msg[r.status]||"Request failed.");e.status=r.status;throw e;
   }
   return r.json();
@@ -72,14 +79,67 @@ export function workspace(show,changed){
  }
  async function getFile(id,secret){
   const item=await (secret?call("redeem",{id,secret}):call("download",{id}));
-  download(item.name,[bytes(item.data)]);
+  await verifiedFile(item);
  }
- async function view(data,request,secret){
+ function documents(enabled){
+  documentsEnabled=enabled;
+  for(const control of document.querySelectorAll(".document-export"))control.hidden=!enabled;
+ }
+ function exportButton(id,turn){
+  const control=button(turn?"Export reply":"Export chat",()=>exportDialog(id,turn));
+  control.className="document-export";control.hidden=!documentsEnabled;
+  return control;
+ }
+ function exportDialog(id,turn){
+  open(turn?"Export reply":"Export conversation");
+  const title=tag("input"),format=tag("select");
+  title.maxLength=80;title.required=true;title.value=turn?"Reply":"Conversation";
+  title.id="export-title";format.id="export-format";
+  const name=tag("label","Document title"),type=tag("label","Format");
+  name.append(title);type.append(format);
+  for(const [id,label] of [["pdf","PDF · Print"],["docx","DOCX · Word"],["odt","ODT · Writer"],
+    ["xlsx","XLSX · Excel"],["ods","ODS · Calc"],["pptx","PPTX · PowerPoint"],["odp","ODP · Impress"]]){
+   format.append(new Option(label,id));
+  }
+  const hint=tag("small"),feedback=tag("p");feedback.setAttribute("role","status");
+  format.onchange=()=>{
+   hint.textContent=["xlsx","ods"].includes(format.value)?
+    (turn?"Pipe tables and tab-separated rows become text cells. Other text is split by line.":"One row per message. All cells contain literal text."):
+    ["pptx","odp"].includes(format.value)?"Headings start new slides. Maximum 40 slides.":
+    format.value==="pdf"?"A4 · For unsupported characters choose DOCX or ODT.":"Editable paragraphs and headings.";
+  };
+  format.onchange();
+  const build=button("Create document",async()=>{
+   if(!title.value.trim()){feedback.textContent="Enter a document title.";return;}
+   feedback.textContent="Preparing document…";
+   let file;
+   try{file=await call("export",{id,...(turn?{turn}:{}),format:format.value,title:title.value.trim()});}
+   catch(e){feedback.textContent=e.message;return;}
+   if(modal.open&&build.isConnected){
+    open("Document ready");
+    const status=tag("p","Private temporary file · "+size(file.size));
+    status.setAttribute("role","status");
+    const buttons=tag("div",null,"actions");
+    const save=button("Save to Library",async()=>{
+     await lib("save",{id:file.id});status.textContent="Saved to your Library.";save.remove();
+    });
+    buttons.append(button("Download",()=>getFile(file.id)),save,
+     button("Share file",()=>sharing(file,false,()=>files())));
+    body.append(tag("strong",file.name),status,buttons);
+   }
+   if(!$("artifacts").hidden){await files();await chats();}
+  });
+  build.className="primary";
+  body.append(tag("p",turn?"Only this answer will be exported.":"Includes all saved questions and answers in this chat at creation time."),
+   name,type,hint,tag("small","Private sandbox · Up to 100 turns and 48 KiB of text. Creating a document restarts the cleanup period for this chat."),build,feedback);
+ }
+ async function view(data,request,secret,chatId){
   open(secret?"Shared conversation":"Conversation");
   async function add(page){
    for(const turn of page.turns){
     const row=tag("article");row.append(tag("small",date(turn.created)),tag("h3","You"),tag("pre",turn.question),tag("h3","Assistant"),tag("pre",turn.answer));
     if(turn.file)row.append(button("Download "+turn.name,()=>getFile(turn.file,secret)));
+    if(!secret&&chatId)row.append(exportButton(chatId,turn.seq));
     body.append(row);
    }
    if(page.after){
@@ -98,7 +158,7 @@ export function workspace(show,changed){
   try{
    const first=await call("redeem",{secret});pending="";
    if(first.turns)return view(first,request,secret);
-   open("Shared file");body.append(tag("p",first.name),button("Download",()=>download(first.name,[bytes(first.data)])));
+   open("Shared file");body.append(tag("p",first.name),button("Download",()=>verifiedFile(first)));
   }catch(e){
    if(e.status===401&&!token){$("login-message").textContent=e.message;return;}
    pending="";open("Link unavailable");body.append(tag("p",e.message));
@@ -110,7 +170,7 @@ export function workspace(show,changed){
   out.querySelector(".more")?.remove();
   if(!records.files.length&&!before)out.append(tag("p","No temporary files."));
   for(const entry of records.files){
-   const a=line(out,entry.name,date(entry.created)+" · "+size(entry.size)+" · Chat "+entry.chat.slice(0,8));
+   const a=line(out,entry.name,date(entry.created)+" · "+size(entry.size)+" · Chat "+entry.chat.slice(0,8)+(entry.scope?" · "+entry.scope+" export":""));
    a.append(button("Download",()=>getFile(entry.id)),button("Save to Library",async()=>{
     await lib("save",{id:entry.id});$("file-feedback").textContent=entry.name+" saved to your Library.";
    }));
@@ -129,7 +189,7 @@ export function workspace(show,changed){
   for(const entry of records.chats){
    const a=line(out,entry.title||"Conversation",date(entry.touched)+" · "+entry.id.slice(0,8));
    const request=after=>call("history",{id:entry.id,after});
-   a.append(button("Read",async()=>view(await request(0),request)));
+   a.append(button("Read",async()=>view(await request(0),request,null,entry.id)),exportButton(entry.id));
    links(a,entry,true,()=>chats());
    a.append(button("Delete",async()=>{
     if(confirm("Delete this conversation, its temporary files and all links?")){
@@ -212,15 +272,15 @@ export function workspace(show,changed){
  };
  async function plugins(){
   const r=await call("plugins"),out=$("runtime-plugins");out.replaceChildren(tag("h2","Server plugins"));
-  for(const id of ["rag","mcp"]){
-   const a=line(out,id.toUpperCase(),!r.installed[id]?"Package missing":r[id]?"Enabled":"Disabled");
+  for(const id of ["rag","mcp","documents"]){
+   const a=line(out,id==="documents"?"Documents · PDF, Office, OpenDocument":id.toUpperCase(),!r.installed[id]?"Package missing":r[id]?"Enabled":"Disabled");
    if(user.role==="admin"&&(r.installed[id]||r[id])){
     const b=button(r[id]?"Disable":"Enable",async()=>{
      await call("plugin-set",{name:id,enabled:!r[id]});await changed();await plugins();
     });b.id="enable-"+id;a.append(b);
    }
   }
-  out.append(tag("p","Knowledge is available while at least one consumer is enabled. Disabling a plugin preserves documents."));
+  out.append(tag("p","Knowledge requires RAG or MCP. Documents only exports your conversations. Disabling a plugin preserves documents."));
  }
  async function page(id){
   if(!token)return;
@@ -231,7 +291,7 @@ export function workspace(show,changed){
    if(id==="plugins")await plugins();
   }catch(e){$("notice").textContent=e.message;}
  }
- return {page,shared,reset(){chat=undefined;detach();},current:()=>chat,context:()=>attachment,
+ return {page,shared,documents,reset(){chat=undefined;detach();},current:()=>chat,context:()=>attachment,
   async original(source){
    const parts=[];
    for(let offset=0;;){
@@ -254,7 +314,8 @@ export function workspace(show,changed){
     chat=result.file.chat;const strip=tag("div",null,"actions");
     strip.append(button("Download",()=>getFile(result.file.id)),button("Save to Library",async()=>{
      await lib("save",{id:result.file.id});strip.append(tag("small","Saved"));
-    }),button("Share chat",()=>sharing({id:chat},true,()=>chats())));
+    }),button("Share chat",()=>sharing({id:result.file.chat},true,()=>chats())));
+    if(result.file.turn)strip.append(exportButton(result.file.chat,result.file.turn));
     row.append(strip);
    }else if(result.storage_error)row.append(tag("small","Server could not save this response. Start a new conversation."));
   }};

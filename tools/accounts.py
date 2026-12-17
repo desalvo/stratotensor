@@ -550,6 +550,8 @@ def knowledge(index, actor, action, data):
 
 def metadata(action, data, result):
     """Return allowlisted, bounded metadata. No user text, codes, email or tokens."""
+    if action=="sandbox-export":
+        return f'{result["scope"]} {data["format"]} bytes={result["size"]} file={result["id"]}'
     if action=="sandbox-lib-quota":
         return "quota_gb="+str(data["gb"])
     if action=="sandbox-plugin-set":

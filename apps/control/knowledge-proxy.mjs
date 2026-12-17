@@ -14,7 +14,7 @@ const operations=["login","sso-redeem","me","logout","change-password","mfa-star
  "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
  ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
- ...["chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),
+ ...["export","chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),
  ...operations.map(op=>["/api/v1/account/"+op,op==="login"?op:"account-"+op]),
  ...["original","activate","share","sharing","rag-search"].map(op=>["/api/v1/knowledge/"+op,op])
 ]);
@@ -103,9 +103,9 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
     }catch{return reply(400,invalid);}
    }
    const result=await invoke(action,body);
-   if(result?.ok&&action==="sandbox-plugin-set")mcpServer=null;
+   if(result?.ok&&action==="sandbox-plugin-set"&&JSON.parse(body).body.name==="mcp")mcpServer=null;
    if(accounts&&result?.ok===false){
-    const status={capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
+    const status={"document-limit":422,capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
     if(status)return reply(status,{error:result.error});
    }
    if(result?.ok===true&&result.data&&typeof result.data==="object"){

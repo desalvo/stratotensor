@@ -4,3 +4,7 @@ All first-party code EUPL-1.2. Review exact versions and transitive dependencies
 ## Optional directory authentication
 
 The LDAPS adapter invokes the system OpenLDAP ldapwhoami executable in a separate process. No OpenLDAP binary or source is embedded. Record the exact distribution package, license notices and dependencies in the deployment inventory before enabling it. External identity services have separate operator terms. OIDC and OAuth adapters use Node built-ins.
+
+## Optional document rendering
+
+The Documents plugin uses Python standard-library XML, ZIP and binary output. No office application, JavaScript document runtime or font file ships with the plugin. Western European PDF output references standard Helvetica faces. For additional characters the plugin can load the distribution Pycairo binding and use the system Cairo library and DejaVu Sans. Local verification used Pycairo 1.27.0. Its distribution notice offers LGPL-2.1-only or MPL-1.1. Review the installed library, font embedding terms, notices and transitive dependencies for each target distribution before deployment. No Cairo or font binaries are included in StratoTensor packages. LibreOffice and Poppler were used for independent local verification.

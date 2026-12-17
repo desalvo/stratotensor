@@ -11,7 +11,7 @@ const args=process.argv.slice(2);
 let [cmd,sub,id,channel,source,keyfile]=args;
 let preset=null;
 if(cmd==="plugin"&&["enable","disable","list"].includes(sub)){
- if(sub==="list"?args.length!==2:args.length!==3||!["rag","mcp"].includes(id))throw Error("Expected plugin list or enable|disable rag|mcp");
+ if(sub==="list"?args.length!==2:args.length!==3||!["rag","mcp","documents"].includes(id))throw Error("Expected plugin list or enable|disable rag|mcp|documents");
  preset=sub==="list"?{}:{name:id,enabled:sub==="enable"};
  cmd="sandbox";sub=sub==="list"?"plugins":"plugin-set";
 }

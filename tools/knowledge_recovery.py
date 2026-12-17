@@ -127,6 +127,13 @@ def files(db, result):
         require(not scalar(db, "SELECT EXISTS(SELECT 1 FROM chats c WHERE bytes!=(SELECT coalesce(sum(size),0) FROM outputs WHERE chat=c.id))"))
         require(not scalar(db,"SELECT count(*) FROM outputs WHERE share_hash IS NOT NULL"))
     result.update(sandbox_files=count, sandbox_bytes=size)
+    if table(db,"document_exports"):
+        require(not scalar(db, """SELECT EXISTS(SELECT 1 FROM document_exports e
+            JOIN outputs o ON e.file=o.id JOIN turns first ON first.seq=e.first_turn
+            JOIN turns last ON last.seq=e.last_turn WHERE first.chat!=o.chat OR last.chat!=o.chat
+            OR first.seq>last.seq OR e.scope NOT IN ('reply','conversation')
+            OR (e.scope='reply' AND first.seq!=last.seq))"""), "Invalid document lineage")
+        result["document_exports"]=scalar(db,"SELECT count(*) FROM document_exports")
     if table(db,"library"):
         from personal_library import digest
         require(not scalar(db,"SELECT count(*) FROM chat_links"))

@@ -19,14 +19,14 @@ case "$generator" in
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_import.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_sheets.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference server studio rag mcp; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
+      for component in core inference server studio rag mcp documents; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
  RPM) for f in packages/*.rpm; do rpm -qpl "$f"; done
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_rpc.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_index.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_import.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_sheets.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference server studio rag mcp; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
+      for component in core inference server studio rag mcp documents; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
 esac
 # Exercise both spreadsheet formats using the extracted server and Studio modules.
 installed="$stage/usr/share/stratotensor"
@@ -49,6 +49,8 @@ test -s "$installed/apps/web/policies.html"
 test -s "$installed/docs/manuals/assets/cover-lab.jpg"
 test -s "$installed/tools/account_audit.py"
 test -s "$installed/tools/rag_plugin.py"
+test -s "$installed/tools/document_plugin.py"
+python3 -B tests/test_documents.py "$installed/tools"
 test -s "$installed/apps/mcp/http.mjs"
 test -s "$installed/apps/web/workspace.mjs"
 test -s "$installed/apps/control/transfer.mjs"

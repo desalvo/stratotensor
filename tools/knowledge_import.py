@@ -148,6 +148,9 @@ def extract_zip(raw, kind, sheet=None):
             while stack:
                 node = stack.pop()
                 if node.tag in (ODF + "p", ODF + "h"):
+                    for inline in node.iter():
+                        if inline.tag in (ODF+"s", ODF+"tab", ODF+"line-break"):
+                            inline.text = " " + (inline.text or "")
                     out.add("".join(node.itertext()))
                 else:
                     stack.extend(reversed(list(node)))

@@ -63,3 +63,8 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 #server-files{display:grid;gap:18px}
 #server-files[hidden]{display:none}
 #workspace-body article{min-width:0}
+
+.document-export[hidden]{display:none}
+#workspace-body>strong{overflow-wrap:anywhere;min-width:0}
+#workspace-body label,#workspace-body input,#workspace-body select,#workspace-body .actions{min-width:0;max-width:100%}
+#workspace-body .actions{display:flex;flex-wrap:wrap;gap:.6rem}

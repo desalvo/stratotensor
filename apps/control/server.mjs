@@ -83,7 +83,7 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
   if(req.method!=="GET")return reply(405,{error:"read-only"});
   if(req.url==="/api/v1/status"){
    const runtime=knowledgeProxy?await knowledgeProxy.runtime():{};
-   return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:!!runtime.knowledge,ragConfigured:!!runtime.rag,mcpConfigured:!!runtime.mcp,accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:!!runtime.knowledge&&knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:!!runtime.knowledge&&knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
+   return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:!!runtime.knowledge,ragConfigured:!!runtime.rag,mcpConfigured:!!runtime.mcp,documentsConfigured:!!runtime.documents,accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:!!runtime.knowledge&&knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:!!runtime.knowledge&&knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
   }
   if(req.url==="/api/v1/devices"){
    if(managed&&!await knowledgeProxy.authenticate(req))return reply(401,{error:"Unauthorized"});

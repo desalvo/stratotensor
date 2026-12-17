@@ -477,7 +477,7 @@ function renderDeployment(){
   $("cluster-mode").value=state.deployment.mode==="clustered"?"clustered":"standalone";
   const list=$("plugin-plan");list.replaceChildren();
   for(const [id,title] of pluginCatalog){
-    if(id==="rag"||id==="mcp")continue;
+    if(id==="rag"||id==="mcp"||id==="artifacts")continue;
     const row=el("div",undefined,"plugin-row"),info=el("div"),status=el("small","Not verified · planning only","muted");
     info.append(el("strong",title),status);
     const select=el("select");select.setAttribute("aria-label",title+" release channel");
@@ -517,6 +517,7 @@ async function refreshDevices(){
     indexConfigured=s.knowledgeConfigured===true;indexWebConfigured=s.knowledgeWebConfigured===true;
     sheetsConfigured=s.knowledgeSheetsConfigured===true;
     if(!sheetsConfigured)clearWorkbook();
+    storage.documents(!!s.documentsConfigured);
     ragEnabled=!!s.ragConfigured;mcpEnabled=!!s.mcpConfigured;
     for(const [id,enabled] of [["knowledge",indexConfigured],["agents",mcpEnabled]]){
      for(const b of document.querySelectorAll('[data-page="'+id+'"],[data-go="'+id+'"]'))b.hidden=!enabled;
@@ -558,6 +559,7 @@ async function syncRuntime(){
  if(!identity||indexBusy||nativeBusy||document.hidden)return;
  try{
   const s=await (await fetch("/api/v1/status",{cache:"no-store"})).json();
+  storage.documents(!!s.documentsConfigured);
   if(s.ragConfigured!==ragEnabled||s.mcpConfigured!==mcpEnabled){
    clearRag();await refreshDevices();if(indexConfigured)await reloadPersonal();
   }

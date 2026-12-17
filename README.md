@@ -22,6 +22,10 @@ EUPL-1.2 open-source research engine for hardware-aware inference, RAG and train
 
 [Set up local users, LDAP and multiple SSO providers](docs/accounts.md) for the loopback Studio server. Administrators manage approvals and groups through Studio or the CLI. Local and LDAP users can enroll an authenticator. Uploads start private and inactive. Administrators can share their own sources with everyone or selected users and groups. Each person enables documents in Chat. The bilingual login page links to privacy and acceptable use. The protected initial user is `admin`. Administrators can transfer or purge owned sources during removal and review server audit events. Use [encrypted backup and recovery](docs/recovery.md) to preserve indexed sources, accounts, MFA, grants, personal selections and audit. Optional Linux user timer included. **Back up before [upgrading accounts from schema 4](docs/accounts.md#upgrade-from-the-first-account-preview).**
 
+## Documents from chat
+
+Install the matching **stratotensor-documents** package and enable it with `strato plugin enable documents` as a server administrator. Users can export their own saved replies or whole conversations to **PDF, DOCX, ODT, XLSX, ODS, PPTX and ODP** from Studio or the CLI. Exported files are private and can be copied to the personal Library. See [formats, limits and sharing](docs/workspaces.md#export-a-reply-or-conversation).
+
 ## Knowledge sources
 
 In connected Studio, open **Knowledge** to index a UTF-8 text file or paste text. For a public HTTP(S) page, the operator must first [allow its exact host](docs/knowledge-index.md#public-https-pages-as-persistent-knowledge-explicit-opt-in). **Refresh page** fetches a new copy on request. In **Chat**, use **Search in** to restrict retrieval to one source, then inspect and select excerpts for the current question. Static browser sessions keep URLs as references only.

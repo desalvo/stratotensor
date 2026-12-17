@@ -7,7 +7,7 @@ Use the Linux server package with Node 22+, Python 3.11+ and SQLite with FTS5. R
 | Included in a consistent SQLite snapshot | Keep separately |
 | --- | --- |
 | Indexed text, provenance, source URLs and retained originals, including web response bodies | Legacy originals never retained by prior imports |
-| Completed Library uploads, quotas, conversations and current sandbox files | Partial uploads and sharing links are excluded |
+| Completed Library uploads, quotas, conversations and current sandbox files including exported documents and their source turn numbers | Partial uploads and sharing links are excluded |
 | Accounts, password hashes, enrolled TOTP secrets, external identities | Provider configuration and client secrets |
 | Groups, ownership, permissions and personal RAG selections | Model weights, jobs, chat drafts, OS configuration |
 | Retained application audit on schema 5 | Older audit exports and HTTP logs |

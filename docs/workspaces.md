@@ -24,7 +24,7 @@ The separate legacy operator service needs STRATO_RAG=1 in addition to STRATO_KN
 
 With accounts enabled, completed resident generation and streaming responses create text downloads. The server records the question and reply, skips cancelled turns, assigns a random conversation ID on first output, and checks ownership on subsequent writes. Studio reuses the ID until New conversation. CLI clients can set STRATO_CHAT to the returned file.chat ID. A storage_error indicates that a reply was displayed but could not be saved. Artifacts lists previous chats and downloads. Read opens the transcript. Delete on a conversation removes its temporary files and all links. Deleting a download leaves the conversation text available to the owner.
 
-Settings → Server · inference sandboxes is admin-only. Defaults are 7 days since the most recent output and 20 GB total for the server. Choose 1–3650 days and 1–20 GB. Applying a lower threshold immediately purges excess files from the least recently updated conversations. Cleanup runs on startup, every 15 minutes, on access and after generation. Quotas measure payload bytes. SQLite can reuse freed pages. Transcript storage and personal Library space are separate.
+Settings → Server · inference sandboxes is admin-only. Defaults are 7 days since the most recent completed reply or document export and 20 GB total for the server. Choose 1–3650 days and 1–20 GB. Applying a lower threshold immediately purges excess files from the least recently updated conversations. Cleanup runs on startup, every 15 minutes, on access and after generation. Quotas measure payload bytes. SQLite can reuse freed pages. Transcript storage and personal Library space are separate.
 
 ```sh
 strato sandbox policy
@@ -35,9 +35,40 @@ strato sandbox list
 strato sandbox download FILE_ID /private/new-reply.txt
 ```
 
+## Export a reply or conversation
+
+The optional **stratotensor-documents** package starts disabled. An administrator can enable Documents in Plugins → Server plugins or run `strato plugin enable documents`. The plugin is independent of Knowledge. Disabling it blocks new exports and leaves existing files under their current retention rules.
+
+1. Choose **Export reply** under a completed response. For older conversations use Artifacts → Read, then choose the reply. **Export chat** includes all saved questions and answers in that conversation at the time of export.
+2. Enter a title of 1–80 characters and a format. Select **Create document**.
+3. Choose **Download**, **Save to Library** or **Share file**. The private temporary file remains listed in Artifacts. The filename uses a simplified title and a random suffix. An export restarts the sandbox cleanup period for the conversation and counts against its byte limit.
+4. To reuse an exported document, open the saved copy in Library and choose **Use in chat**. Check the extracted text. A PDF needs Poppler for this step.
+
+| Format | Contents |
+| --- | --- |
+| PDF | A4 pages with selectable text and page numbers. Western European text works with the bundled renderer. Additional Latin, Greek, Cyrillic and some symbols require system Pycairo and suitable fonts. Choose an editable format for unsupported scripts. |
+| DOCX, ODT | Editable paragraphs and headings. |
+| XLSX, ODS | Conversation messages become rows. A single reply containing a pipe table with outer bars or tab-separated rows becomes a grid. Ordinary replies use line numbers. All cells are text, including formulas, codes and dates. |
+| PPTX, ODP | Editable text frames. One to four leading hash marks followed by a space introduce a section. Longer sections continue on further slides. |
+
+The server renders stored text locally using fixed templates. It does not execute output, evaluate formulas, import remote images or embed the original attachments. This is a text renderer, with no chart or image generation. Exports accept up to 100 turns, 48 KiB of input text, 1,500 lines and 1 MiB per file. Additional maxima are 40 slides, 48 PDF pages, 1,000 spreadsheet rows, 26 columns and 4,096 populated or empty cells. If a format limit is exceeded the request fails with HTTP 422. No partial file is stored.
+
+With STRATO_SESSION set, use the chat identifier from `strato sandbox chats`. The optional turn number is the seq in history or the turn in a completed inference file. Omitting it exports the entire conversation.
+
+```sh
+echo '{"id":"CHAT_ID"}' | strato sandbox history
+echo '{"id":"CHAT_ID","turn":1,"title":"Report","format":"docx"}' | strato sandbox export
+echo '{"id":"CHAT_ID","title":"Meeting","format":"pdf"}' | strato sandbox export
+strato sandbox download OUTPUT_ID /private/meeting.pdf
+echo '{"id":"OUTPUT_ID"}' | strato library save
+strato plugin disable documents
+```
+
+Each response includes a new file identifier, SHA-256, size and first and last turn numbers. A new export never adds a turn. Chat links only include the original reply downloads. Exported documents require a separate file link, even when the chat itself is already shared. Only the owner can request an export.
+
 ## Explicit sharing
 
-In Artifacts select Share beside a file or chat. A chat link grants read-only access to all turns present at creation and their still-available reply files. Later replies, original Library attachments, knowledge documents and other chats stay private. Review answers for confidential content. The model may repeat text from attached material.
+In Artifacts select Share beside a file or chat. A chat link grants read-only access to all turns present at creation and their still-available reply files. Later replies, document exports, original Library attachments, knowledge documents and other chats stay private. Review answers for confidential content. The model may repeat text from attached material.
 
 Authenticated links require any active signed-in account on this instance. Public links work for anyone with the secret who can reach the server. Neither mode publishes a public website. Use an approved connection to the same loopback service. The default lifetime is 24 hours, adjustable from 1 to 8760 hours. A file expires with its sandbox at the latest. A new link replaces the prior one. Revoke, user suspension, deletion and recovery invalidate access. Previously obtained copies cannot be recalled.
 

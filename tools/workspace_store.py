@@ -29,6 +29,9 @@ CREATE INDEX IF NOT EXISTS chat_cleanup ON chats(touched) WHERE bytes>0;
 CREATE TABLE IF NOT EXISTS turns(seq INTEGER PRIMARY KEY AUTOINCREMENT,chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
  question TEXT NOT NULL,answer TEXT NOT NULL,created INTEGER NOT NULL,file TEXT REFERENCES outputs ON DELETE SET NULL);
 CREATE INDEX IF NOT EXISTS turn_chat ON turns(chat,seq);
+CREATE TABLE IF NOT EXISTS document_exports(file TEXT PRIMARY KEY REFERENCES outputs ON DELETE CASCADE,
+ first_turn INTEGER NOT NULL REFERENCES turns ON DELETE CASCADE,
+ last_turn INTEGER NOT NULL REFERENCES turns ON DELETE CASCADE, scope TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS chat_links(chat TEXT PRIMARY KEY REFERENCES chats ON DELETE CASCADE,
  share_hash TEXT UNIQUE,access TEXT,expires INTEGER,last INTEGER);
 
@@ -48,8 +51,17 @@ def rag():
     return module
 
 
+def documents():
+    module = importlib.import_module("document_plugin")
+    if module.API != 1:
+        raise ValueError("invalid document extension")
+    return module
+
+
 def available():
     return dict(rag=importlib.util.find_spec("rag_plugin") is not None,
+                documents=all(importlib.util.find_spec("document_"+x) is not None
+                              for x in ("plugin","office","odf","pdf")),
                 mcp=os.environ.get("STRATO_MCP_AVAILABLE","1") == "1" and
                 Path(__file__).resolve().parents[1].joinpath("apps/mcp/http.mjs").is_file())
 
@@ -57,7 +69,8 @@ def available():
 def plugins(db):
     installed = available()
     active = {r[0] for r in db.execute("SELECT name FROM workloads WHERE enabled=1") if installed.get(r[0])}
-    return dict(installed=installed, rag="rag" in active, mcp="mcp" in active, knowledge=bool(active))
+    return dict(installed=installed, rag="rag" in active, mcp="mcp" in active,
+                documents="documents" in active, knowledge=bool(active & {"rag", "mcp"}))
 
 
 def policy(db):
@@ -102,6 +115,55 @@ def download(row):
     return dict(name=row["name"], sha=row["sha"], data=base64.b64encode(row["data"]).decode("ascii"))
 
 
+def store_file(db, chat, name, raw, now):
+    ident = secrets.token_hex(16)
+    digest = hashlib.sha256(raw).hexdigest()
+    db.execute("INSERT INTO outputs(id,chat,name,created,size,sha,data) VALUES(?,?,?,?,?,?,?)",
+               (ident, chat, name, now, len(raw), digest, raw))
+    db.execute("UPDATE chats SET touched=?,bytes=bytes+? WHERE id=?", (now,len(raw),chat))
+    return ident
+
+
+def export_document(db, uid, data, now):
+    from accounts import Denied, fields, one
+    fields(data, ("id", "format", "title"), ("turn",))
+    if not plugins(db)["documents"]:
+        raise Denied("disabled")
+    chat = identifier(data["id"])
+    one(db, "SELECT id FROM chats WHERE id=? AND uid=?", (chat, uid))
+    module = documents()
+    single = "turn" in data
+    if single:
+        seq = data["turn"]
+        if type(seq) is not int or not 1 <= seq < 2**63:
+            raise ValueError("invalid selection")
+        turns = [one(db, "SELECT seq,answer FROM turns WHERE chat=? AND seq=?", (chat, seq))]
+    else:
+        turns = []
+        size = 0
+        for row in db.execute("SELECT seq,question,answer FROM turns WHERE chat=? ORDER BY seq LIMIT ?",
+                              (chat, module.MAX_TURNS+1)):
+            size += len(row["question"].encode()) + len(row["answer"].encode())
+            if size > module.MAX_INPUT or len(turns) >= module.MAX_TURNS:
+                raise Denied("document-limit")
+            turns.append(row)
+    kind = data["format"]
+    if kind not in module.FORMATS:
+        raise ValueError("invalid format")
+    try:
+        raw = module.render(kind, data["title"], turns, single)
+    except ValueError as exc:
+        raise Denied("document-limit") from exc
+    slug = re.sub("[^a-zA-Z0-9_-]+", "-", data["title"]).strip("-_")[:64] or "document"
+    name = slug+"-"+secrets.token_hex(4)+"."+kind
+    ident = store_file(db, chat, name, raw, now)
+    scope = "reply" if single else "conversation"
+    db.execute("INSERT INTO document_exports VALUES(?,?,?,?)", (ident, turns[0]["seq"], turns[-1]["seq"], scope))
+    purge(db, now)
+    return dict(**file_info(one(db, "SELECT * FROM outputs WHERE id=?", (ident,))), scope=scope,
+                first_turn=turns[0]["seq"], last_turn=turns[-1]["seq"])
+
+
 def handle(db, actor, action, data, now):
     from accounts import Denied, fields, one
     uid = actor["uid"] if actor else None
@@ -116,11 +178,13 @@ def handle(db, actor, action, data, now):
         if action == "plugin-set":
             fields(data, ("name", "enabled"))
             name, enabled = data["name"], data["enabled"]
-            if name not in ("rag", "mcp") or type(enabled) is not bool:
+            if name not in ("rag", "mcp", "documents") or type(enabled) is not bool:
                 raise ValueError("invalid plugin")
             if enabled:
                 if not available()[name]:
                     raise Denied("missing")
+                if name == "documents":
+                    documents()
                 if name == "rag":
                     rag()
             db.execute("INSERT OR REPLACE INTO workloads VALUES(?,?)", (name, int(enabled)))
@@ -156,6 +220,8 @@ def handle(db, actor, action, data, now):
         return download(row)
     if uid is None:
         raise Denied("unauthorized")
+    if action == "export":
+        return export_document(db, uid, data, now)
     if action == "chats":
         fields(data,(),("before",))
         before=data.get("before",2**63-1)
@@ -192,11 +258,12 @@ def handle(db, actor, action, data, now):
         if type(before) is not int or not 1 <= before < 2**63:
             raise ValueError("cursor")
         chat = identifier(data["chat"]) if "chat" in data else None
-        rows = db.execute("""SELECT f.rowid AS cursor,f.id,f.chat,f.name,f.created,f.size,f.sha,f.access,f.expires
-            FROM outputs f JOIN chats c ON f.chat=c.id
+        rows = db.execute("""SELECT f.rowid AS cursor,f.id,f.chat,f.name,f.created,f.size,f.sha,f.access,f.expires,
+            e.scope,e.first_turn,e.last_turn FROM outputs f JOIN chats c ON f.chat=c.id
+            LEFT JOIN document_exports e ON e.file=f.id
             WHERE c.uid=? AND f.rowid<? AND (? IS NULL OR c.id=?) ORDER BY f.rowid DESC LIMIT 51""",
             (uid, before, chat, chat)).fetchall()
-        return dict(files=[file_info(r) for r in rows[:50]], before=rows[49]["cursor"] if len(rows)>50 else None)
+        return dict(files=[dict(r) for r in rows[:50]], before=rows[49]["cursor"] if len(rows)>50 else None)
     if action == "record":
         fields(data, ("name", "data"), ("chat","question"))
         name = data["name"]
@@ -213,18 +280,14 @@ def handle(db, actor, action, data, now):
         else:
             chat = secrets.token_hex(16)
             db.execute("INSERT INTO chats(id,uid,touched) VALUES(?,?,?)", (chat, uid, now))
-        ident = secrets.token_hex(16)
-        digest = hashlib.sha256(raw).hexdigest()
-        db.execute("INSERT INTO outputs(id,chat,name,created,size,sha,data) VALUES(?,?,?,?,?,?,?)",
-                   (ident, chat, name, now, len(raw), digest, raw))
-        db.execute("UPDATE chats SET touched=?,bytes=bytes+? WHERE id=?", (now,len(raw),chat))
+        ident = store_file(db, chat, name, raw, now)
         question=data.get("question","")
         if not isinstance(question,str) or len(question.encode())>65536:
             raise ValueError("invalid prompt")
-        db.execute("INSERT INTO turns(chat,question,answer,created,file) VALUES(?,?,?,?,?)",
+        cursor = db.execute("INSERT INTO turns(chat,question,answer,created,file) VALUES(?,?,?,?,?)",
                    (chat,question,raw.decode("utf-8"),now,ident))
         purge(db, now)
-        return file_info(one(db, "SELECT * FROM outputs WHERE id=?", (ident,)))
+        return dict(**file_info(one(db, "SELECT * FROM outputs WHERE id=?", (ident,))), turn=cursor.lastrowid)
     fields(data, ("id","access","hours") if action=="share" else ("id",))
     ident = identifier(data["id"])
     row = one(db, "SELECT f.* FROM outputs f JOIN chats c ON c.id=f.chat WHERE f.id=? AND c.uid=?", (ident,uid))

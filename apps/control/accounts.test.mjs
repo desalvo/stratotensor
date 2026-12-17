@@ -157,6 +157,18 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  await request("library/read",{id:saved.id,offset:0},token,404);
  await request("sandbox/plugin-set",{name:"rag",enabled:false},token);
  await request("knowledge/list",{},token,403);
+ const selected={id:file.chat,turn:file.turn,title:"Résumé",format:"pdf"};
+ await request("sandbox/export",selected,guest,403);
+ await request("sandbox/plugin-set",{name:"documents",enabled:true},token);
+ await request("knowledge/list",{},guest,403);
+ await request("sandbox/export",selected,token,404);
+ await request("sandbox/export",{...selected,format:"exe"},guest,400);
+ const doc=await request("sandbox/export",selected,guest);
+ assert.equal(doc.scope,"reply");
+ const raw=Buffer.from((await request("sandbox/download",{id:doc.id},guest)).data,"base64");
+ assert.equal(raw.subarray(0,5).toString(),"%PDF-");
+ assert.equal(createHash("sha256").update(raw).digest("hex"),doc.sha);
+ await request("sandbox/export",{...selected,title:""},guest,422);
  const mcp=(msg,sid,key=token)=>http(new URL("/mcp",base),{method:"POST",headers:{
   Authorization:"Bearer "+key,"Content-Type":"application/json",Accept:"application/json, text/event-stream",
   ...(sid?{"Mcp-Session-Id":sid,"Mcp-Protocol-Version":"2025-11-25"}:{})},body:JSON.stringify({jsonrpc:"2.0",...msg})});

@@ -198,10 +198,13 @@ Installare stratotensor-rag e stratotensor-mcp secondo necessità. Entrambi sono
 
 In Account aprire l’utente e modificare Personal Library. La quota iniziale è 5 GB. Una riduzione non cancella i file. Controllare lo spazio impegnato in Account. Se lo spazio disponibile non basta, il server rifiuta nuove approvazioni e aumenti di quota. Le quote sono logiche. Prevedere spazio aggiuntivo per le copie temporanee. In Settings configurare la pulizia delle sandbox, inizialmente dopo 7 giorni dall’ultimo output o al superamento di 20 GB sul server. L’applicazione rimuove prima i file delle chat meno recenti.
 
+Installare stratotensor-documents della stessa versione e attivare Documents in Plugins. Il plugin parte disattivato e lascia invariato l’accesso a Knowledge. I file esportati rientrano nella pulizia delle sandbox e nel backup. Ogni esportazione riavvia il periodo di conservazione della chat. Per testo greco e cirillico nei PDF servono Pycairo e font di sistema adatti.
+
 ```sh
 strato plugin list
 strato plugin enable rag
 strato plugin enable mcp
+strato plugin enable documents
 echo '{"name":"alice","gb":10}' | strato library quota
 echo '{"days":7,"gb":20}' | strato sandbox configure
 ```

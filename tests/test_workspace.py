@@ -163,6 +163,60 @@ class Workspace(unittest.TestCase):
             for table in ("library","parts","quotas","turns","chats","outputs"):
                 self.assertEqual(db.execute("SELECT count(*) FROM "+table).fetchone()[0],0)
 
+    def test_export_isolation_and_expiry(self):
+        one=self.reply(self.b, answer="first confidential reply")
+        chat=one["chat"]
+        args=dict(id=chat,title="Private title",format="docx")
+        self.fail(self.b,"sandbox-export",**args)
+        self.fail(self.b,"sandbox-plugin-set",name="documents",enabled=True)
+        status=self.call(self.a,"sandbox-plugin-set",name="documents",enabled=True)
+        self.assertTrue(status["documents"])
+        self.assertFalse(status["knowledge"])
+        self.fail(self.b,"list")
+        self.fail(self.a,"sandbox-export",**args)
+        two=self.reply(self.b,chat,"second answer")
+        stranger=self.reply(self.a)
+        self.fail(self.b,"sandbox-export",turn=stranger["turn"],**args)
+        out=self.call(self.b,"sandbox-export",turn=two["turn"],**args)
+        self.assertEqual(out["scope"],"reply")
+        self.fail(self.a,"sandbox-download",id=out["id"])
+        self.fail(self.a,"sandbox-lib-save",id=out["id"])
+        transcript=self.call(self.b,"sandbox-export",**args)
+        self.assertEqual((transcript["first_turn"],transcript["last_turn"]),(one["turn"],two["turn"]))
+        self.assertEqual(self.call(self.b,"sandbox-list")["files"][0]["scope"],"conversation")
+        self.assertEqual(len(self.call(self.b,"sandbox-list")["files"]),4)
+        link=self.call(self.b,"sandbox-share-chat",id=chat,access="public",hours=24)["secret"]
+        self.fail("","sandbox-redeem",secret=link,id=out["id"])
+        self.fail("","sandbox-redeem",secret=link,id=transcript["id"])
+        shared=self.call(self.b,"sandbox-share",id=out["id"],access="public",hours=24)["secret"]
+        public=self.call("","sandbox-redeem",secret=shared)
+        self.assertEqual(hashlib.sha256(base64.b64decode(public["data"])).hexdigest(),out["sha"])
+        saved=self.call(self.b,"sandbox-lib-save",id=out["id"])["id"]
+        text=self.call(self.b,"sandbox-lib-context",id=saved)["text"]
+        self.assertIn("second answer",text)
+        self.assertNotIn("confidential",text)
+        self.assertNotIn("hello",text)
+        whole=self.call(self.b,"sandbox-lib-save",id=transcript["id"])["id"]
+        text=self.call(self.b,"sandbox-lib-context",id=whole)["text"]
+        self.assertIn("first confidential reply",text)
+        self.assertIn("hello",text)
+        logs=json.dumps(self.call(self.a,"account-audit",limit=200))
+        self.assertNotIn("Private title",logs)
+        self.assertIn("sandbox-export",logs)
+        self.call(self.a,"sandbox-plugin-set",name="documents",enabled=False)
+        self.fail(self.b,"sandbox-export",**args)
+        self.assertEqual(self.call(self.b,"sandbox-download",id=out["id"])["sha"],out["sha"])
+        with patch.object(accounts.time,"time",return_value=time.time()+8*86400):
+            workspace_store.sweep(self.path)
+        self.fail(self.b,"sandbox-download",id=out["id"])
+        self.assertTrue(self.call(self.b,"sandbox-lib-context",id=saved)["text"])
+        self.call(self.a,"sandbox-plugin-set",name="documents",enabled=True)
+        fresh=self.call(self.b,"sandbox-export",**args)
+        self.call(self.b,"sandbox-delete-chat",id=chat)
+        self.fail(self.b,"sandbox-download",id=fresh["id"])
+        with closing(sqlite3.connect(self.path/"knowledge.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM document_exports").fetchone()[0],0)
+
     def test_full_recovery(self):
         self.call(self.a,"sandbox-plugin-set",name="rag",enabled=True)
         self.call(self.b,"ingest",id="doc",label="Doc",text="sample")
@@ -174,6 +228,9 @@ class Workspace(unittest.TestCase):
                       original_sha256=r["original_sha256"],**data)
         one=self.reply(self.b)
         link=self.call(self.b,"sandbox-share-chat",id=one["chat"],access="public",hours=4)["secret"]
+        self.call(self.a,"sandbox-plugin-set",name="documents",enabled=True)
+        export=self.call(self.b,"sandbox-export",id=one["chat"],title="Backup test",format="pptx")
+        self.call(self.b,"sandbox-lib-save",id=export["id"])
         binary=os.urandom(5*1024**2+13)
         upload=self.call(self.b,"sandbox-lib-begin",name="data.bin",size=len(binary))
         for offset in range(0,len(binary),upload["block"]):
@@ -187,13 +244,16 @@ class Workspace(unittest.TestCase):
                 env=dict(os.environ,STRATO_KNOWLEDGE_STORE=str(self.path))))
         run("keygen",key)
         receipt=run("backup",key,file)
-        self.assertEqual((receipt["originals"],receipt["sandbox_files"],receipt["library_files"]),(2,1,1))
+        self.assertEqual((receipt["originals"],receipt["sandbox_files"],receipt["library_files"]),(2,2,2))
+        self.assertEqual(receipt["document_exports"],1)
         self.assertEqual(receipt["version"],2)
         run("restore",key,file,self.root/"new")
         self.path=self.root/"new"
         self.b=self.login("bob")
         self.fail("","sandbox-redeem",secret=link)
         self.assertTrue(self.call(self.b,"sandbox-download",id=one["id"]))
+        self.assertEqual(self.call(self.b,"sandbox-download",id=export["id"])["sha"],export["sha"])
+        self.assertEqual(self.call(self.b,"sandbox-lib-list")["files"][1]["sha"],export["sha"])
         self.assertEqual(self.call(self.b,"sandbox-lib-list")["files"][0]["sha"],hashlib.sha256(binary).hexdigest())
         with closing(sqlite3.connect(self.path/"knowledge.sqlite3")) as db:
             self.assertEqual(dict(db.execute("SELECT doc,data FROM originals")),dict(doc=b"sample",survey=sheet))

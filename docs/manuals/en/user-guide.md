@@ -39,10 +39,14 @@ In Chat open My RAG documents, check your sources and choose Save selection. New
 Training creates local configuration drafts for LoRA, QLoRA, full fine-tuning and foundation pretraining. From-scratch drafts specify architecture, parameter count and token budget; no pretrained base is required. Optimization estimates packed weight size at different bit widths. The estimate excludes KV cache and working memory; fewer bits do not necessarily increase speed. No training or full-checkpoint conversion runs from Studio yet.
 
 ## 7. Artifacts and agents
-Artifacts exports manually entered text as TXT, Markdown, HTML or JSON. PDF, Office and generated media require future rendering or model plugins. Agents & MCP stores disabled endpoint drafts; the separate local MCP preview exposes bounded text-search and text-export tools.
+With Documents enabled, choose Export reply under an answer or open Artifacts and select Export chat. Enter a title and format, then choose Create document. Choose PDF for printing, DOCX or ODT for text, PPTX or ODP for slides, XLSX or ODS for spreadsheets. Pipe tables or tab-separated rows in a reply become text cells. Formulas remain literal text.
+
+Choose Download to get the file or Save to Library to keep a copy. Share file creates a separate link. A chat link does not grant access to exported documents. Each export restarts the retention period for the conversation’s temporary files. Export individual replies for conversations larger than 48 KiB.
+
+Local text export supports TXT, Markdown, HTML and JSON. Agents & MCP stores endpoint drafts.
 
 ## 8. Cluster and plugins
-Cluster, Plugins and Updates currently store local planning preferences. They do not join a cluster, install packages or apply updates. Use the administrator guide for experimental signed worker commands. The Hardware page displays detected versus executable devices only when the local control service is connected.
+Planning sections in Cluster, Plugins and Updates store local preferences. They do not join a cluster, install packages or apply updates. Use the administrator guide for experimental signed worker commands. The Hardware page displays detected versus executable devices only when the local control service is connected.
 
 ## 9. Privacy and troubleshooting
 Browser preferences and draft metadata are stored locally without encryption; clear them using Settings. Search requests to Hugging Face are user-initiated network requests. If inventory is unavailable, verify the control service and loopback port. If model search fails, check network access and browser restrictions. Report the exact commit, OS and error without including keys or private data.
