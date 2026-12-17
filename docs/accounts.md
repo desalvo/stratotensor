@@ -31,6 +31,10 @@ The role admin controls administration. The role user has no administrative auth
 
 Under Security, local and LDAP users can enroll an authenticator with the displayed private key and confirm within five minutes. Use TOTP with SHA-1, six digits and a 30-second period. Wait for a fresh code after confirmation. Password recovery and MFA reset require a different administrator and revoke sessions. Federated users configure MFA at their identity provider. Sessions last eight hours, with at most eight per account. Studio keeps the bearer in tab memory. Sign out before leaving. Use separate browser profiles for separate people because offline drafts and preferences are browser-local.
 
+## Workload access
+
+RAG and MCP start disabled. Install the desired components, then use Plugins or strato plugin enable rag as admin. See [server plugins, chat sharing and personal storage](workspaces.md). Account deletion removes personal files, conversations and links even if Knowledge documents are transferred.
+
 ## Document workflow
 
 In Knowledge upload text, a permitted page or a reviewed workbook. An admin can choose Share on a document they own. Private limits access to its owner. All includes every approved account, including future users. Selected takes the union of named people and group members. To withdraw access choose Private or revise the recipients. Other admins cannot read private documents through their role. Only the uploader can replace, refresh or delete an individual document. A changed replacement is private again and disabled for everyone. Identical re-import preserves settings. Deletion removes indexed text, permissions and selections. It does not erase original files, backups or previously delivered text.
@@ -52,6 +56,7 @@ echo '{"name":"lab","members":["admin"]}' | strato account group-add
 echo '{"name":"alice","provider":"campus","subject":"alice","role":"user"}' | strato account add
 echo '{"name":"alice"}' | strato account approve
 echo '{"name":"alice","groups":["user","lab"]}' | strato account edit
+strato plugin enable rag
 echo '{"id":"faq","label":"FAQ","text":"Archive opens at 9."}' | strato knowledge ingest
 echo '{"id":"faq","audience":"selected","groups":["lab"],"users":[]}' | strato knowledge share
 echo '{"ids":["faq"]}' | strato knowledge activate

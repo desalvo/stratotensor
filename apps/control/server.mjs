@@ -14,7 +14,7 @@ const run=promisify(execFile);
 const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const staticFiles=new Map([
  ["/web/assets/cover-lab.jpg","../docs/manuals/assets/cover-lab.jpg"],["/web/","web/index.html"],["/web/index.html","web/index.html"],
- ...["style.css","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
+ ...["style.css","workspace.mjs","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
  ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={jpg:"image/jpeg",html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
@@ -62,6 +62,9 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
   // never for foreign origins or arbitrary file paths.
   const staticRoute=studio&&req.method==="GET"&&staticFiles.has(req.url);
   if(origins.length&&(origins.length!==1||!(inferenceRoute||knowledgeRoute||ssoRoute||staticRoute)||origins[0]!=="http://"+hosts[0]))return reply(403,{error:"loopback only"});
+  if(req.url==="/mcp"&&managed){
+   try{return await knowledgeProxy.mcp(req,res,reply,port);}catch{return reply(503,{error:"MCP unavailable"});}
+  }
   if(ssoRoute)return knowledgeProxy.sso.handle(req,res,reply);
   if(knowledgeRoute){
    if(!knowledgeProxy)return reply(404,{error:"Knowledge bridge disabled"});
@@ -72,10 +75,16 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
    const session=managed?await knowledgeProxy.authenticate(req):"";
    if(session===null)return reply(429,{error:"Account store busy"});
    if(managed&&!session)return reply(401,{error:"Unauthorized"});
-   return await proxy.handle(req,res,reply,session);
+   const chat=req.headers["x-strato-chat"];
+   if(chat!==undefined&&(!managed||!(/^[a-f0-9]{32}$/).test(chat)))return reply(400,{error:"Invalid chat"});
+   const save=managed?async (text,question)=>knowledgeProxy.record(session,chat,"reply-"+Date.now()+".txt",text,question):null;
+   return await proxy.handle(req,res,reply,session,save);
   }
   if(req.method!=="GET")return reply(405,{error:"read-only"});
-  if(req.url==="/api/v1/status")return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:Boolean(knowledgeProxy),accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
+  if(req.url==="/api/v1/status"){
+   const runtime=knowledgeProxy?await knowledgeProxy.runtime():{};
+   return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:!!runtime.knowledge,ragConfigured:!!runtime.rag,mcpConfigured:!!runtime.mcp,accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:!!runtime.knowledge&&knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:!!runtime.knowledge&&knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
+  }
   if(req.url==="/api/v1/devices"){
    if(managed&&!await knowledgeProxy.authenticate(req))return reply(401,{error:"Unauthorized"});
    return reply(200,await devices());
@@ -100,6 +109,13 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
  });
  // No automatic 100 Continue for an unauthenticated or unsupported body.
  server.on("checkContinue",(_req,res)=>{res.writeHead(417,{"Connection":"close","Cache-Control":"no-store"});res.end();});
+ if(managed){
+  const clean=()=>knowledgeProxy.sweep().catch(()=>console.error("Sandbox cleanup unavailable"));
+  const timer=setInterval(clean,15*60*1000);
+  timer.unref();
+  server.once("listening",clean);
+  server.once("close",()=>clearInterval(timer));
+ }
  server.maxConnections=32;
  return server;
 }
@@ -112,7 +128,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const accounts=process.env.STRATO_ACCOUNTS==="1";
  if(process.env.STRATO_ACCOUNTS!==undefined&&!["0","1"].includes(process.env.STRATO_ACCOUNTS))throw Error("Invalid accounts flag");
  const providers=accounts?await loadProviders(process.env.STRATO_IDENTITY_PROVIDERS):{};
- const knowledge=accounts||process.env.STRATO_KNOWLEDGE==="1"?{accounts,providers,
+ const knowledge=accounts||process.env.STRATO_KNOWLEDGE==="1"?{accounts,providers,rag:!accounts&&process.env.STRATO_RAG==="1",
   avatars:process.env.STRATO_GRAVATAR===undefined||process.env.STRATO_GRAVATAR==="1",
   auditDays:Number(process.env.STRATO_AUDIT_DAYS??365),store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",webHosts:process.env.STRATO_KNOWLEDGE_WEB_HOSTS||"",sheets:process.env.STRATO_KNOWLEDGE_SHEETS==="1"}:null;
  delete process.env.STRATO_REFERENCE_TOKEN;delete process.env.STRATO_STUDIO_TOKEN;delete process.env.STRATO_KNOWLEDGE_TOKEN;

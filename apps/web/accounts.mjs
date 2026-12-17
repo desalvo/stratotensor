@@ -67,7 +67,7 @@ export function accountPanel(connect){
   panel.replaceChildren();
   await render();
   await connect(token,user);
-  status.textContent="Signed in. Open Knowledge to manage documents or Chat to choose sources.";
+  status.textContent="Signed in. Open Library to manage your files or Plugins to check available services.";
  }
  function start(config,enabled){
   providers=config;avatars=enabled;
@@ -207,6 +207,13 @@ export function accountPanel(connect){
     field(edit,"Role","role",["user","admin"],a.role).disabled=self||name==="admin";
     const membership=choices(edit,"Groups",groups,a.groups);
     submit(edit,"Save user",data=>change("edit",{name,...data,groups:membership()}));
+    const quota=form(d,"quota-"+name,"Personal Library");
+    const amount=field(quota,"Quota in GB · "+(a.library.used/1e9).toFixed(3)+" GB used","gb","number",a.library.gb);
+    amount.min="1";amount.max="10000";amount.required=true;
+    submit(quota,"Save quota",data=>run(async()=>{
+     const r=await fetch("/api/v1/library/quota",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name,gb:Number(data.gb)})});
+     if(!r.ok)throw Error("Unable to change quota.");await render();return "Library quota saved.";
+    }));
     if(self)return;
     const actions=node("div",null,"actions");d.append(actions);
     if(a.status!=="active")button(actions,"Approve",()=>change("approve",{name}));

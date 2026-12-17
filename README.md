@@ -18,6 +18,8 @@ EUPL-1.2 open-source research engine for hardware-aware inference, RAG and train
 
 ## Accounts and personal RAG
 
+[Optional RAG and MCP workloads](docs/workspaces.md) start disabled. Activate installed components from Plugins or the CLI. Knowledge requires at least one active consumer. Account mode adds private conversations, expiring read-only links, temporary downloads and a 5 GB personal Library per user. Use [recovery v2](docs/recovery.md) to include retained originals and the current files.
+
 [Set up local users, LDAP and multiple SSO providers](docs/accounts.md) for the loopback Studio server. Administrators manage approvals and groups through Studio or the CLI. Local and LDAP users can enroll an authenticator. Uploads start private and inactive. Administrators can share their own sources with everyone or selected users and groups. Each person enables documents in Chat. The bilingual login page links to privacy and acceptable use. The protected initial user is `admin`. Administrators can transfer or purge owned sources during removal and review server audit events. Use [encrypted backup and recovery](docs/recovery.md) to preserve indexed sources, accounts, MFA, grants, personal selections and audit. Optional Linux user timer included. **Back up before [upgrading accounts from schema 4](docs/accounts.md#upgrade-from-the-first-account-preview).**
 
 ## Knowledge sources

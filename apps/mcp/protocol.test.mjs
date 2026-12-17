@@ -25,7 +25,7 @@ test("bounded search and export",()=>{
   assert.equal(call("strato_search_text",{query:"q",sources:[{name:"bad",text:"a".repeat(262145)}]}).isError,true);
 });
 test("actual stdio JSON-RPC framing",()=>{
-  const p=spawnSync(process.execPath,[new URL("./server.mjs",import.meta.url).pathname],{input:[init,notification,req("tools/list",{},2)].map(x=>JSON.stringify(x)).join("\n")+"\n",encoding:"utf8",timeout:5000});
+  const p=spawnSync(process.execPath,[new URL("./server.mjs",import.meta.url).pathname],{env:{...process.env,STRATO_MCP:"1"},input:[init,notification,req("tools/list",{},2)].map(x=>JSON.stringify(x)).join("\n")+"\n",encoding:"utf8",timeout:5000});
   assert.equal(p.status,0,p.stderr);
   const messages=p.stdout.trim().split("\n").map(JSON.parse);
   assert.equal(messages.length,2);assert.equal(messages[1].id,2);assert.equal(messages[1].result.tools.length,3);

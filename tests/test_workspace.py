@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: EUPL-1.2
+from contextlib import closing
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
+import accounts
+import workspace_store
+from workbook_fixture import packed, xlsx_parts
+
+
+class Workspace(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
+        self.path=self.root/"store"
+        self.enterContext(patch.object(accounts,"derive",lambda password,salt:hashlib.sha256(salt+password.encode()).digest()))
+        self.pw="temporary password"
+        accounts.bootstrap(self.path,"admin",self.pw)
+        self.a=self.login("admin")
+        self.call(self.a,"account-add",name="bob",role="user",password=self.pw)
+        self.call(self.a,"account-approve",name="bob")
+        self.b=self.login("bob")
+
+    def login(self,name):
+        return self.call("","login",name=name,password=self.pw)["token"]
+
+    def call(self,token,op,**kw):
+        return accounts.handle(self.path,op,dict(token=token,body=kw))
+
+    def fail(self,*args,**kw):
+        with self.assertRaises(accounts.Denied):
+            self.call(*args,**kw)
+
+    def reply(self,user,chat=None,answer="example"):
+        return self.call(user,"sandbox-record",name="test.txt",data=base64.b64encode(answer.encode()).decode(),
+                         question="hello",**({"chat":chat} if chat else {}))
+
+    def test_consumers(self):
+        self.fail(self.a,"list")
+        self.fail(self.b,"sandbox-plugin-set",name="rag",enabled=True)
+        self.call(self.a,"sandbox-plugin-set",name="mcp",enabled=True)
+        self.call(self.b,"ingest",id="doc",label="Doc",text="sample")
+        self.fail(self.b,"rag-search",query="sample")
+        self.assertFalse(self.call(self.b,"mcp-search",query="sample")["hits"])
+        self.call(self.b,"activate",ids=["doc"])
+        self.assertTrue(self.call(self.b,"mcp-search",query="sample")["hits"])
+        self.assertFalse(self.call(self.a,"mcp-search",query="sample")["hits"])
+        self.call(self.a,"sandbox-plugin-set",name="rag",enabled=True)
+        self.call(self.a,"sandbox-plugin-set",name="mcp",enabled=False)
+        self.fail(self.b,"mcp-search",query="sample")
+        self.assertTrue(self.call(self.b,"rag-search",query="sample")["hits"])
+        self.call(self.a,"sandbox-plugin-set",name="rag",enabled=False)
+        self.fail(self.b,"delete",id="doc")
+        self.fail(self.b,"operator-import",id="new")
+        self.assertEqual(self.call(self.b,"account-me")["user"]["name"],"bob")
+
+    def test_file_and_conversation_sharing(self):
+        one=self.reply(self.b)
+        chat=one["chat"]
+        self.assertFalse(self.call(self.a,"sandbox-list")["files"])
+        self.fail(self.a,"sandbox-history",id=chat)
+        self.fail(self.a,"sandbox-download",id=one["id"])
+        self.fail(self.a,"sandbox-lib-save",id=one["id"])
+        self.fail(self.a,"sandbox-share-chat",id=chat,access="public",hours=2)
+        with self.assertRaises(accounts.Denied):
+            self.reply(self.a,chat)
+        private=self.call(self.b,"sandbox-share",id=one["id"],access="authenticated",hours=1)["secret"]
+        self.fail("","sandbox-redeem",secret=private)
+        self.assertTrue(self.call(self.a,"sandbox-redeem",secret=private)["data"])
+        public=self.call(self.b,"sandbox-share",id=one["id"],access="public",hours=1)["secret"]
+        self.fail(self.a,"sandbox-redeem",secret=private)
+        self.assertTrue(self.call("","sandbox-redeem",secret=public)["data"])
+        with patch.object(accounts.time,"time",return_value=time.time()+3700):
+            self.fail("","sandbox-redeem",secret=public)
+        self.reply(self.b,chat,"second")
+        link=self.call(self.b,"sandbox-share-chat",id=chat,access="public",hours=1)["secret"]
+        later=self.reply(self.b,chat,"later")
+        first=self.call("","sandbox-redeem",secret=link)
+        self.assertEqual(first["turns"][0]["answer"],"example")
+        second=self.call("","sandbox-redeem",secret=link,after=first["after"])
+        self.assertEqual(second["turns"][0]["answer"],"second")
+        self.assertIsNone(second["after"])
+        self.fail("","sandbox-redeem",secret=link,id=later["id"])
+        self.assertTrue(self.call("","sandbox-redeem",secret=link,id=one["id"])["data"])
+        self.call(self.b,"sandbox-revoke-chat",id=chat)
+        self.fail("","sandbox-redeem",secret=link)
+        authed=self.call(self.b,"sandbox-share-chat",id=chat,access="authenticated",hours=1)["secret"]
+        self.fail("","sandbox-redeem",secret=authed)
+        self.assertTrue(self.call(self.a,"sandbox-redeem",secret=authed)["turns"])
+        self.call(self.a,"account-disable",name="bob")
+        self.fail(self.a,"sandbox-redeem",secret=authed)
+        log=json.dumps(self.call(self.a,"account-audit",limit=200))
+        for value in (authed,link,private,public,"hello"):
+            self.assertNotIn(value,log)
+
+    def test_policy_and_library(self):
+        current=self.call(self.a,"sandbox-policy")
+        self.assertEqual((current["days"],current["gb"]),(7,20))
+        self.fail(self.b,"sandbox-configure",days=1,gb=1)
+        self.fail(self.b,"sandbox-lib-quota",name="bob",gb=10)
+        self.assertEqual(self.call(self.b,"sandbox-lib-list")["gb"],5)
+        self.call(self.a,"sandbox-lib-quota",name="bob",gb=8)
+        self.assertEqual(self.call(self.b,"sandbox-lib-list")["gb"],8)
+        one=self.reply(self.b)
+        doc=self.call(self.b,"sandbox-lib-save",id=one["id"])["id"]
+        self.fail(self.a,"sandbox-lib-read",id=doc,offset=0)
+        self.fail(self.a,"sandbox-lib-context",id=doc)
+        self.call(self.a,"sandbox-configure",days=1,gb=1)
+        with patch.object(workspace_store,"GB",10):
+            two=self.reply(self.b)
+            self.fail(self.b,"sandbox-download",id=one["id"])
+            self.assertTrue(self.call(self.b,"sandbox-download",id=two["id"]))
+        with patch.object(accounts.time,"time",return_value=time.time()+86401):
+            workspace_store.sweep(self.path)
+        self.assertFalse(self.call(self.b,"sandbox-list")["files"])
+        self.assertEqual(self.call(self.b,"sandbox-lib-context",id=doc)["text"],"example")
+        self.assertTrue(self.call(self.b,"sandbox-history",id=one["chat"])["turns"])
+        self.fail(self.b,"sandbox-lib-begin",name="big",size=8_000_000_000)
+        ident=self.call(self.b,"sandbox-lib-begin",name="big",size=7_000_000_000)["id"]
+        self.fail(self.b,"sandbox-lib-begin",name="more",size=1_000_000_000)
+        self.call(self.b,"sandbox-lib-delete",id=ident)
+        self.call(self.a,"account-remove",name="bob")
+        with closing(sqlite3.connect(self.path/"knowledge.sqlite3")) as db:
+            for table in ("library","parts","quotas","turns","chats","outputs"):
+                self.assertEqual(db.execute("SELECT count(*) FROM "+table).fetchone()[0],0)
+
+    def test_full_recovery(self):
+        self.call(self.a,"sandbox-plugin-set",name="rag",enabled=True)
+        self.call(self.b,"ingest",id="doc",label="Doc",text="sample")
+        sheet=packed(xlsx_parts())
+        data=dict(format="xlsx",data=base64.b64encode(sheet).decode(),sheet="Survey")
+        with patch.dict(os.environ,STRATO_KNOWLEDGE_SHEETS="1"):
+            r=self.call(self.b,"preview-sheet",**data)
+            self.call(self.b,"ingest-sheet",id="survey",label="Survey",sha256=r["sha256"],
+                      original_sha256=r["original_sha256"],**data)
+        one=self.reply(self.b)
+        link=self.call(self.b,"sandbox-share-chat",id=one["chat"],access="public",hours=4)["secret"]
+        binary=os.urandom(5*1024**2+13)
+        upload=self.call(self.b,"sandbox-lib-begin",name="data.bin",size=len(binary))
+        for offset in range(0,len(binary),upload["block"]):
+            raw=binary[offset:offset+upload["block"]]
+            self.call(self.b,"sandbox-lib-append",id=upload["id"],offset=offset,data=base64.b64encode(raw).decode())
+        self.call(self.b,"sandbox-lib-finish",id=upload["id"])
+        key=self.root/"key"
+        file=self.root/"out.stdb"
+        def run(*args):
+            return json.loads(subprocess.check_output(["node",ROOT/"apps/control/cli.mjs","recovery",*args],
+                env=dict(os.environ,STRATO_KNOWLEDGE_STORE=str(self.path))))
+        run("keygen",key)
+        receipt=run("backup",key,file)
+        self.assertEqual((receipt["originals"],receipt["sandbox_files"],receipt["library_files"]),(2,1,1))
+        self.assertEqual(receipt["version"],2)
+        run("restore",key,file,self.root/"new")
+        self.path=self.root/"new"
+        self.b=self.login("bob")
+        self.fail("","sandbox-redeem",secret=link)
+        self.assertTrue(self.call(self.b,"sandbox-download",id=one["id"]))
+        self.assertEqual(self.call(self.b,"sandbox-lib-list")["files"][0]["sha"],hashlib.sha256(binary).hexdigest())
+        with closing(sqlite3.connect(self.path/"knowledge.sqlite3")) as db:
+            self.assertEqual(dict(db.execute("SELECT doc,data FROM originals")),dict(doc=b"sample",survey=sheet))
+
+
+if __name__=="__main__":
+    unittest.main()

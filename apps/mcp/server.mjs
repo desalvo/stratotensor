@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Experimental local stdio transport, classic 2025-11-25 lifecycle only.
+if(process.env.STRATO_MCP!=="1")throw Error("MCP disabled. Set STRATO_MCP=1 to opt in.");
 import {createSession} from "./protocol.mjs";
 const dispatch=createSession();
 const MAX=4*1024*1024;

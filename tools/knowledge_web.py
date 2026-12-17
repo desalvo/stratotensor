@@ -145,6 +145,10 @@ def extract(raw, content_type, charset):
     return result
 
 
+class PageText(bytes):
+    """Keep the original response body bound to the exact extraction."""
+
+
 def fetch_page(value, allowed):
     url = checked_url(value, allowed)
     for hop in range(MAX_REDIRECTS + 1):
@@ -183,7 +187,9 @@ def fetch_page(value, allowed):
                 raw = r.read(MAX_WIRE+1)
                 if not raw or len(raw)>MAX_WIRE or (lengths and len(raw)!=int(lengths[0])):
                     raise ValueError("web response size")
-                return extract(raw, media, r.headers.get_content_charset()), hashlib.sha256(raw).hexdigest(), url
+                text = PageText(extract(raw, media, r.headers.get_content_charset()))
+                text.original = raw
+                return text, hashlib.sha256(raw).hexdigest(), url
         finally:
             conn.close()
     raise ValueError("redirect limit")
@@ -205,7 +211,7 @@ def import_web(store, source_id, label, url, allowed, *, expected_revision=None)
     raw, digest, final = download_page(url, allowed)
     with KnowledgeIndex(store) as index:
         return index.ingest(source_id, label, raw, source_format="web", original_sha256=digest,
-                            source_url=final, expected_revision=expected_revision)
+                            source_url=final, expected_revision=expected_revision, original=getattr(raw,"original",None))
 
 
 def download_page(url, allowed):
@@ -235,6 +241,8 @@ def main():
     if (args.refresh and args.label is not None) or (not args.refresh and args.url is None):
         parser.error("use ID LABEL URL or --refresh ID")
     try:
+        from knowledge_index import require_operator_plugin
+        require_operator_plugin()
         allowed = hosts(args.allow_hosts)
         result = (refresh_web(args.store, args.id, allowed) if args.refresh else
                   import_web(args.store, args.id, args.label, args.url, allowed))

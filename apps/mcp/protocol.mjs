@@ -15,9 +15,13 @@ const result=(id,value)=>({jsonrpc:"2.0",id,result:value});
 const error=(id,code,message)=>({jsonrpc:"2.0",id,error:{code,message}});
 const toolResult=value=>({content:[{type:"text",text:JSON.stringify(value)}]});
 const toolError=message=>({isError:true,content:[{type:"text",text:message}]});
-export function createSession(){
+export function createSession(searchKnowledge=null){
+  const catalog=searchKnowledge?[...tools,{name:"strato_search_knowledge",
+   description:"Search documents explicitly enabled by the current account.",
+   inputSchema:schema({query:{type:"string",maxLength:1000}},["query"]),
+   annotations:{readOnlyHint:true,openWorldHint:false}}]:tools;
   let phase="new";
-  return function dispatch(req){
+  return function dispatch(req,credential){
     if(!object(req)||req.jsonrpc!=="2.0"||typeof req.method!=="string")return error(null,-32600,"Invalid request");
     const hasId=Object.hasOwn(req,"id"),id=req.id;
     if(hasId&&typeof id!=="string"&&!(typeof id==="number"&&Number.isSafeInteger(id)))return error(null,-32600,"Invalid request id");
@@ -35,13 +39,17 @@ export function createSession(){
     if(phase!=="ready")return error(id,-32000,"Initialize first");
     if(req.method==="tools/list"){
       if(p.cursor!==undefined)return error(id,-32602,"No pagination cursor");
-      return result(id,{tools});
+      return result(id,{tools:catalog});
     }
     if(req.method!=="tools/call")return error(id,-32601,"Method not found");
-    if(typeof p.name!=="string"||!tools.some(t=>t.name===p.name))return error(id,-32602,"Unknown tool");
+    if(typeof p.name!=="string"||!catalog.some(t=>t.name===p.name))return error(id,-32602,"Unknown tool");
     const a=p.arguments??{};
     try{
       switch(p.name){
+        case "strato_search_knowledge":
+          if(!exact(a,["query"])||!text(a.query,1000))throw Error("Invalid search");
+          return searchKnowledge(credential,a.query).then(value=>result(id,toolResult(value)),
+            ()=>result(id,toolError("Knowledge access unavailable")));
         case "strato_capabilities":
           if(!exact(a,[]))throw Error("Invalid arguments");
           return result(id,toolResult({modelExecution:false,available:["lexical-search","text-export"],plannedTasks:tasks}));

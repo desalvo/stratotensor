@@ -143,7 +143,8 @@ class ImportTests(unittest.TestCase):
                "--sheet", "Survey"]
         preview = json.loads(subprocess.check_output(cmd+["--preview", str(path)]))
         self.assertNotIn("Restricted", preview["text"])
-        result = json.loads(subprocess.check_output(cmd+["--store", str(store), "survey", "S", str(path)]))
+        result = json.loads(subprocess.check_output(cmd+["--store", str(store), "survey", "S", str(path)],
+                            env=dict(os.environ, STRATO_RAG="1")))
         self.assertEqual(result["sha256"], preview["sha256"])
 
     def test_formats(self):

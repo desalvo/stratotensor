@@ -1,0 +1,269 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Persistent workload switches and per-chat file ownership. Caller owns transaction."""
+import base64
+import hashlib
+import importlib.util
+import os
+from pathlib import Path
+import re
+import secrets
+import time
+
+import personal_library
+import account_audit as audit
+
+GB = 1_000_000_000
+MAX_FILE = 1024 * 1024
+DDL = """
+CREATE TABLE IF NOT EXISTS workloads(name TEXT PRIMARY KEY, enabled INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sandbox_policy(singleton INTEGER PRIMARY KEY CHECK(singleton=1),days INTEGER,gb INTEGER);
+CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+ touched INTEGER NOT NULL,bytes INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS chat_owner ON chats(uid,touched);
+CREATE TABLE IF NOT EXISTS outputs(id TEXT PRIMARY KEY,chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+ name TEXT NOT NULL,created INTEGER NOT NULL,size INTEGER NOT NULL,sha TEXT NOT NULL,data BLOB NOT NULL,
+ share_hash TEXT UNIQUE,access TEXT,expires INTEGER);
+CREATE INDEX IF NOT EXISTS output_chat ON outputs(chat);
+CREATE INDEX IF NOT EXISTS output_expiry ON outputs(expires) WHERE expires IS NOT NULL;
+CREATE INDEX IF NOT EXISTS chat_cleanup ON chats(touched) WHERE bytes>0;
+CREATE TABLE IF NOT EXISTS turns(seq INTEGER PRIMARY KEY AUTOINCREMENT,chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+ question TEXT NOT NULL,answer TEXT NOT NULL,created INTEGER NOT NULL,file TEXT REFERENCES outputs ON DELETE SET NULL);
+CREATE INDEX IF NOT EXISTS turn_chat ON turns(chat,seq);
+CREATE TABLE IF NOT EXISTS chat_links(chat TEXT PRIMARY KEY REFERENCES chats ON DELETE CASCADE,
+ share_hash TEXT UNIQUE,access TEXT,expires INTEGER,last INTEGER);
+
+"""
+
+
+def install(db):
+    for statement in (DDL+personal_library.DDL).split(";"):
+        if statement.strip():
+            db.execute(statement)
+
+
+def rag():
+    module = importlib.import_module("rag_plugin")
+    if module.API != 1 or module.USES_KNOWLEDGE is not True:
+        raise ValueError("invalid extension")
+    return module
+
+
+def available():
+    return dict(rag=importlib.util.find_spec("rag_plugin") is not None,
+                mcp=os.environ.get("STRATO_MCP_AVAILABLE","1") == "1" and
+                Path(__file__).resolve().parents[1].joinpath("apps/mcp/http.mjs").is_file())
+
+
+def plugins(db):
+    installed = available()
+    active = {r[0] for r in db.execute("SELECT name FROM workloads WHERE enabled=1") if installed.get(r[0])}
+    return dict(installed=installed, rag="rag" in active, mcp="mcp" in active, knowledge=bool(active))
+
+
+def policy(db):
+    row = db.execute("SELECT days,gb FROM sandbox_policy WHERE singleton=1").fetchone()
+    return tuple(row) if row else (7, 20)
+
+
+def purge(db, now):
+    days, gb = policy(db)
+    cutoff = now - days * 86400
+    total = db.execute("SELECT coalesce(sum(bytes),0) FROM chats").fetchone()[0]
+    count = removed = 0
+    for chat, touched, size in db.execute("SELECT id,touched,bytes FROM chats WHERE bytes>0 ORDER BY touched,rowid").fetchall():
+        if touched > cutoff and total <= GB * gb:
+            break
+        db.execute("DELETE FROM outputs WHERE chat=?", (chat,))
+        db.execute("UPDATE chats SET bytes=0 WHERE id=?", (chat,))
+        total -= size
+        removed += size
+        count += 1
+    db.execute("UPDATE outputs SET access=NULL,share_hash=NULL,expires=NULL WHERE expires<=?", (now,))
+    db.execute("DELETE FROM chat_links WHERE expires<=?",(now,))
+    db.execute("DELETE FROM library WHERE sha IS NULL AND created<=?",(now-86400,))
+    if count:
+        audit.append(db, None, "sandbox-purge", detail=f"chats={count} bytes={removed}")
+    return dict(removed=count, freed=removed, used=total, days=days, gb=gb)
+
+
+def identifier(value, size=32):
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{%d}" % size, value):
+        raise ValueError("invalid identifier")
+    return value
+
+
+def file_info(row):
+    return {k: row[k] for k in ("id", "chat", "name", "created", "size", "sha", "access", "expires")}
+
+
+def download(row):
+    if hashlib.sha256(row["data"]).hexdigest() != row["sha"]:
+        raise ValueError("file damaged")
+    return dict(name=row["name"], sha=row["sha"], data=base64.b64encode(row["data"]).decode("ascii"))
+
+
+def handle(db, actor, action, data, now):
+    from accounts import Denied, fields, one
+    uid = actor["uid"] if actor else None
+    if action.startswith("lib-"):
+        return personal_library.handle(db,actor,action[4:],data,now)
+    if action == "plugins":
+        fields(data)
+        return plugins(db)
+    if action in ("plugin-set", "policy", "configure", "purge"):
+        if not actor or actor["role"] != "admin":
+            raise Denied()
+        if action == "plugin-set":
+            fields(data, ("name", "enabled"))
+            name, enabled = data["name"], data["enabled"]
+            if name not in ("rag", "mcp") or type(enabled) is not bool:
+                raise ValueError("invalid plugin")
+            if enabled:
+                if not available()[name]:
+                    raise Denied("missing")
+                if name == "rag":
+                    rag()
+            db.execute("INSERT OR REPLACE INTO workloads VALUES(?,?)", (name, int(enabled)))
+            return plugins(db)
+        if action == "configure":
+            fields(data, ("days", "gb"))
+            days, gb = data["days"], data["gb"]
+            if type(days) is not int or type(gb) is not int or not (1 <= days <= 3650 and 1 <= gb <= 20):
+                raise ValueError("invalid policy")
+            db.execute("INSERT OR REPLACE INTO sandbox_policy VALUES(1,?,?)", (days, gb))
+        else:
+            fields(data)
+        return purge(db, now)
+    if action == "redeem":
+        fields(data, ("secret",), ("after","id"))
+        digest = hashlib.sha256(identifier(data["secret"], 64).encode()).hexdigest()
+        link=db.execute("""SELECT l.* FROM chat_links l JOIN chats c ON c.id=l.chat
+            JOIN accounts a ON c.uid=a.uid WHERE share_hash=? AND expires>? AND a.status='active'""",
+            (digest, now)).fetchone()
+        if link:
+            if link["access"]!="public" and not actor:
+                raise Denied("unauthorized")
+            if "id" in data:
+                return download(one(db,"""SELECT o.* FROM outputs o JOIN turns t ON t.file=o.id
+                    WHERE o.id=? AND t.chat=? AND t.seq<=?""",(identifier(data["id"]),link["chat"],link["last"])))
+            return history(db,link["chat"],data,link["last"])
+        fields(data,("secret",))
+        row = one(db, """SELECT o.* FROM outputs o JOIN chats c ON c.id=o.chat
+                    JOIN accounts a ON c.uid=a.uid WHERE share_hash=? AND expires>? AND a.status='active'""",
+                  (digest, now))
+        if row["access"] != "public" and (row["access"] != "authenticated" or not actor):
+            raise Denied("unauthorized")
+        return download(row)
+    if uid is None:
+        raise Denied("unauthorized")
+    if action == "chats":
+        fields(data,(),("before",))
+        before=data.get("before",2**63-1)
+        if type(before) is not int or not 1<=before<2**63:
+            raise ValueError("cursor")
+        rows=db.execute("""SELECT c.rowid AS cursor,c.id,c.touched,c.bytes,l.access,l.expires,
+            (SELECT substr(question,1,80) FROM turns t WHERE t.chat=c.id ORDER BY seq LIMIT 1) AS title
+            FROM chats c LEFT JOIN chat_links l ON l.chat=c.id WHERE uid=? AND c.rowid<?
+            ORDER BY c.rowid DESC LIMIT 51""",(uid,before)).fetchall()
+        return dict(chats=[dict(r) for r in rows[:50]],before=rows[49][0] if len(rows)>50 else None)
+    if action in ("history","share-chat","revoke-chat","delete-chat"):
+        fields(data,("id","access","hours") if action=="share-chat" else ("id",),("after",) if action=="history" else ())
+        chat=identifier(data["id"])
+        one(db,"SELECT id FROM chats WHERE id=? AND uid=?",(chat,uid))
+        if action=="history":
+            return history(db,chat,data)
+        if action=="delete-chat":
+            db.execute("DELETE FROM chats WHERE id=?",(chat,))
+            return {}
+        db.execute("DELETE FROM chat_links WHERE chat=?",(chat,))
+        if action=="revoke-chat":
+            return {}
+        mode,hours=data["access"],data["hours"]
+        if mode not in ("public","authenticated") or type(hours) is not int or not 1<=hours<=8760:
+            raise ValueError("invalid link")
+        last=one(db,"SELECT seq FROM turns WHERE chat=? ORDER BY seq DESC LIMIT 1",(chat,))[0]
+        secret=secrets.token_hex(32)
+        expiry=now+3600*hours
+        db.execute("INSERT INTO chat_links VALUES(?,?,?,?,?)",(chat,hashlib.sha256(secret.encode()).hexdigest(),mode,expiry,last))
+        return dict(secret=secret,expires=expiry)
+    if action == "list":
+        fields(data, (), ("before", "chat"))
+        before = data.get("before", 2**63 - 1)
+        if type(before) is not int or not 1 <= before < 2**63:
+            raise ValueError("cursor")
+        chat = identifier(data["chat"]) if "chat" in data else None
+        rows = db.execute("""SELECT f.rowid AS cursor,f.id,f.chat,f.name,f.created,f.size,f.sha,f.access,f.expires
+            FROM outputs f JOIN chats c ON f.chat=c.id
+            WHERE c.uid=? AND f.rowid<? AND (? IS NULL OR c.id=?) ORDER BY f.rowid DESC LIMIT 51""",
+            (uid, before, chat, chat)).fetchall()
+        return dict(files=[file_info(r) for r in rows[:50]], before=rows[49]["cursor"] if len(rows)>50 else None)
+    if action == "record":
+        fields(data, ("name", "data"), ("chat","question"))
+        name = data["name"]
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}\.(txt|md|json|html)", name):
+            raise ValueError("invalid filename")
+        if not isinstance(data["data"], str):
+            raise ValueError("invalid content")
+        raw = base64.b64decode(data["data"], validate=True)
+        if not 0 < len(raw) <= MAX_FILE:
+            raise ValueError("file too large")
+        if "chat" in data:
+            chat = identifier(data["chat"])
+            one(db, "SELECT id FROM chats WHERE id=? AND uid=?", (chat, uid))
+        else:
+            chat = secrets.token_hex(16)
+            db.execute("INSERT INTO chats(id,uid,touched) VALUES(?,?,?)", (chat, uid, now))
+        ident = secrets.token_hex(16)
+        digest = hashlib.sha256(raw).hexdigest()
+        db.execute("INSERT INTO outputs(id,chat,name,created,size,sha,data) VALUES(?,?,?,?,?,?,?)",
+                   (ident, chat, name, now, len(raw), digest, raw))
+        db.execute("UPDATE chats SET touched=?,bytes=bytes+? WHERE id=?", (now,len(raw),chat))
+        question=data.get("question","")
+        if not isinstance(question,str) or len(question.encode())>65536:
+            raise ValueError("invalid prompt")
+        db.execute("INSERT INTO turns(chat,question,answer,created,file) VALUES(?,?,?,?,?)",
+                   (chat,question,raw.decode("utf-8"),now,ident))
+        purge(db, now)
+        return file_info(one(db, "SELECT * FROM outputs WHERE id=?", (ident,)))
+    fields(data, ("id","access","hours") if action=="share" else ("id",))
+    ident = identifier(data["id"])
+    row = one(db, "SELECT f.* FROM outputs f JOIN chats c ON c.id=f.chat WHERE f.id=? AND c.uid=?", (ident,uid))
+    if action == "download":
+        return download(row)
+    if action == "share":
+        mode, hours = data["access"], data["hours"]
+        if mode not in ("public","authenticated") or type(hours) is not int or not 1 <= hours <= 8760:
+            raise ValueError("invalid link")
+        secret = secrets.token_hex(32)
+        expiry = min(now + 3600*hours, one(db,"SELECT touched FROM chats WHERE id=?", (row["chat"],))[0]+policy(db)[0]*86400)
+        db.execute("UPDATE outputs SET share_hash=?,access=?,expires=? WHERE id=?",
+                   (hashlib.sha256(secret.encode()).hexdigest(),mode,expiry,ident))
+        return dict(secret=secret, expires=expiry)
+    if action == "revoke":
+        db.execute("UPDATE outputs SET share_hash=NULL,access=NULL,expires=NULL WHERE id=?", (ident,))
+        return {}
+    if action == "delete":
+        db.execute("DELETE FROM outputs WHERE id=?", (ident,))
+        db.execute("UPDATE chats SET bytes=bytes-? WHERE id=?", (row["size"], row["chat"]))
+        return {}
+    raise Denied()
+
+
+def history(db, chat, data, last=2**63-1):
+    after=data.get("after",0)
+    if type(after) is not int or not 0<=after<2**63:
+        raise ValueError("invalid cursor")
+    rows=db.execute("""SELECT t.seq,t.question,t.answer,t.created,t.file,o.name FROM turns t LEFT JOIN outputs o
+        ON t.file=o.id WHERE t.chat=? AND t.seq>? AND t.seq<=? ORDER BY t.seq LIMIT 2""",(chat,after,last)).fetchall()
+    return dict(turns=[dict(rows[0])] if rows else [],after=rows[0][0] if len(rows)>1 else None)
+
+
+def sweep(store):
+    from knowledge_index import KnowledgeIndex
+    with KnowledgeIndex(store, managed=True) as index:
+        db = index.conn
+        db.execute("BEGIN IMMEDIATE")
+        install(db)
+        result = purge(db, int(time.time()))
+        db.commit()
+        return result

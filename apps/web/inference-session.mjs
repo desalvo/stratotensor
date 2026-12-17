@@ -27,10 +27,10 @@ export async function inferenceCall(path,credential,body){
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
 }
 
-export async function inferenceStream(credential,body,requestId,onEvent){
+export async function inferenceStream(credential,body,requestId,onEvent,chat){
  if(!localCredential(credential)||!validRequestId(requestId))throw Error("Invalid stream credentials or request ID.");
  const response=await fetch("/api/v1/inference/stream",{method:"POST",
-  headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
+  headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json",...(chat?{"X-Strato-Chat":chat}:{})},
   body:JSON.stringify({...body,request_id:requestId}),credentials:"omit",cache:"no-store",
   redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(255000)});
  if(!response.ok||!/^application\/x-ndjson(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error(response.status===429?"Inference is busy.":"Stream unavailable. Check the local services.");

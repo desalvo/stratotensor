@@ -47,6 +47,7 @@ class Recovery(unittest.TestCase):
     def test_roundtrip(self):
         accounts.bootstrap(self.store, "admin", self.password)
         root = self.call("", "login", name="admin", password=self.password)["token"]
+        self.call(root, "sandbox-plugin-set", name="rag", enabled=True)
         self.call(root, "account-add", name="anna", role="user", password=self.password)
         self.call(root, "account-approve", name="anna")
         self.call(root, "account-group-add", name="physics", members=["anna"])
@@ -146,6 +147,7 @@ class Recovery(unittest.TestCase):
         accounts.migrate(self.dest, "original")
         self.store = self.dest
         token = self.call("", "login", name="admin", password=self.password)["token"]
+        self.call(token, "sandbox-plugin-set", name="rag", enabled=True)
         self.assertTrue(self.call(token, "list")["sources"][0]["owned"])
 
 

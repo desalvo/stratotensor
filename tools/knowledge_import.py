@@ -180,7 +180,7 @@ def extract_pdf(raw, binary="/usr/bin/pdftotext"):
     return extracted
 
 
-def extract_document(path, binary="/usr/bin/pdftotext", *, sheet=None):
+def extract_document(path, binary="/usr/bin/pdftotext", *, sheet=None, include_original=False):
     kind = Path(path).suffix.lower().lstrip(".")
     if sheet is not None and kind not in ("xlsx", "ods"):
         raise ValueError("sheet filter requires a workbook")
@@ -191,7 +191,8 @@ def extract_document(path, binary="/usr/bin/pdftotext", *, sheet=None):
         text = extract_zip(raw, kind, sheet)
     else:
         raise ValueError("unsupported document format")
-    return text, kind, hashlib.sha256(raw).hexdigest()
+    result = text, kind, hashlib.sha256(raw).hexdigest()
+    return (*result,raw) if include_original else result
 
 
 def main():
@@ -209,7 +210,10 @@ def main():
     if not args.preview and not (args.store and args.id and args.label):
         parser.error("use --store DIRECTORY [--sheet NAME] ID LABEL FILE")
     try:
-        text, kind, digest = extract_document(args.file, args.pdftotext, sheet=args.sheet)
+        if not args.preview and not os.environ.get("STRATO_SESSION"):
+            from knowledge_index import require_operator_plugin
+            require_operator_plugin()
+        text, kind, digest, original = extract_document(args.file, args.pdftotext, sheet=args.sheet, include_original=True)
         if args.preview:
             print(json.dumps(dict(source_format=kind, original_sha256=digest,
                                   sha256=hashlib.sha256(text).hexdigest(), text=text.decode())))
@@ -218,12 +222,12 @@ def main():
             from accounts import handle, Denied
             try:
                 result = handle(args.store, "operator-import", dict(token=os.environ["STRATO_SESSION"],
-                    body=dict(id=args.id, label=args.label, text=text, kind=kind, digest=digest)))
+                    body=dict(id=args.id, label=args.label, text=text, kind=kind, digest=digest, original=original)))
             except Denied as exc:
                 raise ValueError("Access denied") from exc
         else:
             with KnowledgeIndex(args.store) as idx:
-                result = idx.ingest(args.id, args.label, text, source_format=kind, original_sha256=digest)
+                result = idx.ingest(args.id, args.label, text, source_format=kind, original_sha256=digest, original=original)
         print(json.dumps(result, ensure_ascii=True, allow_nan=False))
         return 0
     except (ValueError, OSError, sqlite3.Error, zipfile.BadZipFile, ET.ParseError,

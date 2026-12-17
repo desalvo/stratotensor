@@ -8,7 +8,13 @@ import {randomUUID} from "node:crypto";
 import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 import {verifyBundle,fetchBundle,invokePlugin,channels} from "./plugins.mjs";
 const args=process.argv.slice(2);
-const [cmd,sub,id,channel,source,keyfile]=args;
+let [cmd,sub,id,channel,source,keyfile]=args;
+let preset=null;
+if(cmd==="plugin"&&["enable","disable","list"].includes(sub)){
+ if(sub==="list"?args.length!==2:args.length!==3||!["rag","mcp"].includes(id))throw Error("Expected plugin list or enable|disable rag|mcp");
+ preset=sub==="list"?{}:{name:id,enabled:sub==="enable"};
+ cmd="sandbox";sub=sub==="list"?"plugins":"plugin-set";
+}
 const root=resolve(process.env.STRATO_STATE_DIR||".stratotensor-state");
 async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size>max)throw Error("Invalid or oversized file");return readFile(path,"utf8");}
 async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
@@ -30,25 +36,31 @@ async function main(){
       {stdio:"inherit",env:{PATH:"/usr/bin:/bin",PYTHONUTF8:"1"}});
     process.exitCode=run.status??1;return;
   }
-  if(cmd==="account"||cmd==="knowledge"){
+  if((cmd==="library"&&sub==="upload"&&args.length===3)||
+    (["library","sandbox"].includes(cmd)&&sub==="download"&&args.length===4)||
+    (cmd==="knowledge"&&sub==="original"&&args.length===4)){
+    const {transfer}=await import("./transfer.mjs");
+    console.log(JSON.stringify(await transfer(cmd,sub,id,channel)));return;
+  }
+  if(cmd==="account"||cmd==="knowledge"||cmd==="sandbox"||cmd==="library"){
     const path="/api/v1/"+cmd+"/"+sub;
-    if(args.length!==2||!managedRoutes.has(path)&&!knowledgeRoutes.has(path)){
+    if((!preset&&args.length!==2)||!managedRoutes.has(path)&&!knowledgeRoutes.has(path)){
       const ops=[...managedRoutes.keys(),...knowledgeRoutes.keys()].filter(x=>x.startsWith("/api/v1/"+cmd+"/")).map(x=>x.split("/").pop());
       throw Error("Usage: strato "+cmd+" "+ops.join("|")+" < request.json"+(cmd==="account"?" or strato account bootstrap | migrate LOCAL_ADMIN [DISPLACED_LOGIN]":""));
     }
     const port=Number(process.env.STRATO_PORT||8765),headers={"Content-Type":"application/json"};
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error("Invalid STRATO_PORT");
-    if(!["login","sso-redeem"].includes(sub)){
+    if(!["login","sso-redeem"].includes(sub)&&!(cmd==="sandbox"&&sub==="redeem"&&!process.env.STRATO_SESSION)){
       const token=process.env.STRATO_SESSION;
       if(!/^[0-9a-f]{64}$/.test(token))throw Error("Set STRATO_SESSION");
       headers.Authorization="Bearer "+token;
     }
     let size=0;const chunks=[];
-    if(!process.stdin.isTTY)for await(const chunk of process.stdin){
-      size+=chunk.length;if(size>1576960)throw Error("Request too large");chunks.push(chunk);
+    if(!preset&&!process.stdin.isTTY)for await(const chunk of process.stdin){
+      size+=chunk.length;if(size>2097152)throw Error("Request too large");chunks.push(chunk);
     }
-    const response=await fetch("http://127.0.0.1:"+port+path,{method:"POST",headers,body:size?Buffer.concat(chunks):"{}",
-      redirect:"error",signal:AbortSignal.timeout(25000)});
+    const response=await fetch("http://127.0.0.1:"+port+path,{method:"POST",headers,body:preset?JSON.stringify(preset):size?Buffer.concat(chunks):"{}",
+      redirect:"error",signal:AbortSignal.timeout(sub==="finish"?310000:25000)});
     const data=await response.json();
     if(!response.ok)throw Error("HTTP "+response.status+" "+data.error);
     console.log(JSON.stringify(data));return;
@@ -81,6 +93,10 @@ async function main(){
       if(!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)throw Error("Invalid stream ID or budget");
       streamOptions={requestId:data.request_id,maxTokens:data.max_new_tokens};
       body=Buffer.from(JSON.stringify(data));
+    }
+    if(process.env.STRATO_CHAT&&["generate","stream"].includes(sub)){
+      if(!/^[a-f0-9]{32}$/.test(process.env.STRATO_CHAT))throw Error("Invalid STRATO_CHAT");
+      headers["X-Strato-Chat"]=process.env.STRATO_CHAT;
     }
     const response=await fetch("http://127.0.0.1:"+port+"/api/v1/inference/"+sub,{headers,method:body?"POST":"GET",body,redirect:"error",signal:AbortSignal.timeout(255000)});
     if(!response.ok)throw Error("Inference request failed: HTTP "+response.status);

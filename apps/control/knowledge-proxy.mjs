@@ -4,6 +4,7 @@ import {validateProviders,federation} from "./identity-providers.mjs";
 import {gravatar} from "./avatar.mjs";
 import {spawn} from "node:child_process";
 import {timingSafeEqual} from "node:crypto";
+import {existsSync} from "node:fs";
 import {isAbsolute} from "node:path";
 import {fileURLToPath} from "node:url";
 const adapter=fileURLToPath(new URL("../../tools/knowledge_rpc.py",import.meta.url));
@@ -12,19 +13,22 @@ export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-
 const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
  "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
+ ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
+ ...["chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),
  ...operations.map(op=>["/api/v1/account/"+op,op==="login"?op:"account-"+op]),
- ...["activate","share","sharing","rag-search"].map(op=>["/api/v1/knowledge/"+op,op])
+ ...["original","activate","share","sharing","rag-search"].map(op=>["/api/v1/knowledge/"+op,op])
 ]);
-const MAX_BODY=6*256*1024+4096,MAX_REPLY=1024*1024;
+const MAX_BODY=6*256*1024+4096,MAX_REPLY=2*1024*1024;
 const unavailable={error:"Local knowledge index unavailable."};
 const invalid={error:"Invalid or rejected knowledge request."};
 const secret=/^[0-9a-f]{64}$/;
 const host=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,accounts=false,providers={},auditDays=365,avatars=true}){
+export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,rag=false,accounts=false,providers={},auditDays=365,avatars=true}){
  if(typeof sheets!=="boolean"||typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof accounts!=="boolean"||(accounts?token!==undefined:typeof token!=="string"||!secret.test(token)))throw Error("Invalid knowledge configuration");
  if(typeof webHosts!=="string"||webHosts.length>4096||(webHosts&&(webHosts.split(",").length>32||webHosts.split(",").some(x=>!host.test(x)))))throw Error("Invalid web host allowlist");
  if(!Number.isInteger(auditDays)||auditDays<1||auditDays>3650||typeof avatars!=="boolean")throw Error("Invalid account policy");
+ const mcpInstalled=()=>existsSync(new URL("../mcp/http.mjs",import.meta.url))&&existsSync(new URL("../mcp/protocol.mjs",import.meta.url));
  const plugins=validateProviders(providers);
  const sso=federation(providers);
  const publicProviders=Object.entries(plugins).map(([id,p])=>({id,type:p.type}));
@@ -55,9 +59,9 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
  }
  function invoke(action,body){
   return new Promise((resolve,reject)=>{
-   const child=spawn(python,["-B",adapter,store,action],{env:{STRATO_AUDIT_DAYS:String(auditDays),STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
+   const child=spawn(python,["-B",adapter,store,action],{env:{STRATO_RAG:rag?"1":"0",STRATO_MCP_AVAILABLE:mcpInstalled()?"1":"0",STRATO_AUDIT_DAYS:String(auditDays),STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
    let size=0,failed=false;const chunks=[];
-   const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},15000);
+   const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},action==="sandbox-lib-finish"?300000:15000);
    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>MAX_REPLY){failed=true;child.kill("SIGKILL");}else chunks.push(chunk);});
    child.stdout.on("error",()=>{failed=true;child.kill("SIGKILL");});
    child.stdin.on("error",()=>{failed=true;child.kill("SIGKILL");});
@@ -73,7 +77,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
  async function handle(req,res,reply){
   let action=knowledgeRoutes.get(req.url)||(accounts&&managedRoutes.get(req.url));
   const key=session(req);
-  if(accounts?(!key&&!["login","account-sso-redeem"].includes(action)):!authorized(req))return reply(401,{error:"Unauthorized"});
+  if(accounts?(!key&&!["login","account-sso-redeem","sandbox-redeem"].includes(action)):!authorized(req))return reply(401,{error:"Unauthorized"});
   if(req.method!=="POST")return reply(405,{error:"Method not allowed"});
   if(!action)return reply(404,{error:"Not found"});
   if((action==="ingest-url"||action==="refresh-url")&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
@@ -95,9 +99,14 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
      body=envelope(key,body);
     }catch{return reply(400,invalid);}
    }
+   if(action==="sandbox-plugin-set"){
+    const config=JSON.parse(body).body;
+    if(config?.name==="mcp"&&config.enabled===true&&mcpInstalled())await import("../mcp/http.mjs");
+   }
    const result=await invoke(action,body);
+   if(result?.ok&&action==="sandbox-plugin-set")mcpServer=null;
    if(accounts&&result?.ok===false){
-    const status={unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
+    const status={quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
     if(status)return reply(status,{error:result.error});
    }
    if(result?.ok===true&&result.data&&typeof result.data==="object"){
@@ -123,5 +132,45 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   catch{return "";}
   finally{busy=false;}
  }
- return {handle,authenticate,sso,publicProviders,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
+ async function runtime(){
+  const off={knowledge:false,rag:false,mcp:false};
+  if(!accounts){
+   const active=rag&&existsSync(new URL("../../tools/rag_plugin.py",import.meta.url));
+   return {...off,rag:active,knowledge:active};
+  }
+  try{
+   pendingRuntime??=invoke("plugin-status",Buffer.from("{}")).finally(()=>{pendingRuntime=null;});
+   return (await pendingRuntime).data||off;
+  }catch{return off;}
+ }
+ async function internal(token,action,data){
+  const r=await invoke(action,envelope(token,Buffer.from(JSON.stringify(data))));
+  if(!r.ok)throw Error("Operation rejected");
+  return r.data;
+ }
+ let mcpServer=null,pendingRuntime=null;
+ async function mcp(req,res,reply,port){
+  if(!accounts||!(await runtime()).mcp)return reply(404,{error:"MCP disabled"});
+  if(!mcpServer){
+   const {createMcpHttp}=await import("../mcp/http.mjs");
+   mcpServer??=createMcpHttp(null,port,{
+    async authorize(request){
+     const key=session(request);
+     if(!key)return "";
+     try{await internal(key,"mcp-auth",{});return key;}catch{return "";}
+    },
+    search:(key,query)=>internal(key,"mcp-search",{query})
+   });
+  }
+  mcpServer.emit("request",req,res);
+ }
+ async function record(key,chat,name,content,question){
+  const data=Buffer.from(content).toString("base64");
+  return internal(key,"sandbox-record",{name,data,question,...(chat?{chat}:{})});
+ }
+ async function sweep(){
+  const r=await invoke("sandbox-sweep",Buffer.from("{}"));
+  if(!r.ok)throw Error("Sweep failed");
+ }
+ return {handle,authenticate,sso,runtime,mcp,record,sweep,publicProviders,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
 }

@@ -132,6 +132,7 @@ class KnowledgeIndex:
                 self.conn.execute(f"PRAGMA user_version={SCHEMA}")
             elif application != APPLICATION_ID or version != SCHEMA:
                 raise ValueError("unknown index schema")
+            self.conn.execute("CREATE TABLE IF NOT EXISTS originals(doc TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,data BLOB NOT NULL)")
             self.conn.execute("COMMIT")
         except BaseException:
             self.conn.close()
@@ -146,7 +147,7 @@ class KnowledgeIndex:
     def __exit__(self, *_):
         self.close()
 
-    def ingest(self, source_id, label, raw, *, source_format="text", original_sha256=None, source_url="", expected_revision=None):
+    def ingest(self, source_id, label, raw, *, source_format="text", original_sha256=None, source_url="", expected_revision=None, original=None):
         source_id, label = checked_id(source_id), checked_name(label)
         text = decode(raw)
         digest = hashlib.sha256(raw).hexdigest()
@@ -158,6 +159,11 @@ class KnowledgeIndex:
             original_sha256 = digest
         if not isinstance(original_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", original_sha256):
             raise ValueError("invalid original digest")
+        if source_format == "text":
+            original = raw
+        if original is not None and (not isinstance(original,bytes) or not 1<=len(original)<=16*1024**2
+                                     or hashlib.sha256(original).hexdigest()!=original_sha256):
+            raise ValueError("invalid original")
         if source_format == "web":
             if not isinstance(source_url, str) or not 1 <= len(source_url) <= 2048:
                 raise ValueError("invalid web source URL")
@@ -183,11 +189,16 @@ class KnowledgeIndex:
             if count + (old is None) > MAX_DOCUMENTS or size - (old[1] if old else 0) + len(raw) > MAX_TOTAL:
                 raise ValueError("index quota exceeded")
             if old and old[0] == digest and old[2:] == (label,source_format,original_sha256,source_url):
+                if original is not None:
+                    self.conn.execute("INSERT OR REPLACE INTO originals VALUES(?,?)",(source_id,original))
                 self.conn.execute("RELEASE source_change")
                 return {"id":source_id, "sha256":digest, "changed":False,"chunks":len(rows),**provenance}
             self.conn.execute("DELETE FROM chunks WHERE source_id=?", (source_id,))
             self.conn.execute("INSERT INTO sources(id,label,sha,size,source_format,original_sha,source_url) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,sha=excluded.sha,size=excluded.size,source_format=excluded.source_format,original_sha=excluded.original_sha,source_url=excluded.source_url",
                               (source_id,label,digest,len(raw),source_format,original_sha256,source_url))
+            self.conn.execute("DELETE FROM originals WHERE doc=?",(source_id,))
+            if original is not None:
+                self.conn.execute("INSERT INTO originals VALUES(?,?)",(source_id,original))
             self.conn.executemany("INSERT INTO chunks(source_id,ordinal,lo,hi,text) VALUES (?,?,?,?,?)",
                                   ((source_id,*row) for row in rows))
             self.conn.execute("RELEASE source_change")
@@ -265,6 +276,13 @@ def read_source(filename):
         return f.read(MAX_SOURCE+1)
 
 
+def require_operator_plugin():
+    if os.environ.get("STRATO_RAG")!="1":
+        raise ValueError("Enable STRATO_RAG for operator access")
+    from workspace_store import rag
+    rag()
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--store",required=True,type=Path)
@@ -276,6 +294,7 @@ def main():
     delete=p.add_parser("delete");delete.add_argument("id")
     args=parser.parse_args()
     try:
+        require_operator_plugin()
         with KnowledgeIndex(args.store) as idx:
             if args.action=="ingest":
                 result=idx.ingest(args.id,args.label,read_source(args.file))

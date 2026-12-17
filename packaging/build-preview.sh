@@ -19,17 +19,18 @@ case "$generator" in
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_import.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_sheets.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference server studio; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
+      for component in core inference server studio rag mcp; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
  RPM) for f in packages/*.rpm; do rpm -qpl "$f"; done
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_rpc.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_index.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_import.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_sheets.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference server studio; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
+      for component in core inference server studio rag mcp; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
 esac
 # Exercise both spreadsheet formats using the extracted server and Studio modules.
 installed="$stage/usr/share/stratotensor"
+export STRATO_RAG=1
 for format in xlsx ods; do
   python3 -B tests/workbook_fixture.py "$format" > "$stage/survey.$format"
   python3 -B "$installed/tools/knowledge_import.py" --store "$stage/index" --sheet Survey \
@@ -47,6 +48,10 @@ test -s "$installed/apps/web/login.mjs"
 test -s "$installed/apps/web/policies.html"
 test -s "$installed/docs/manuals/assets/cover-lab.jpg"
 test -s "$installed/tools/account_audit.py"
+test -s "$installed/tools/rag_plugin.py"
+test -s "$installed/apps/mcp/http.mjs"
+test -s "$installed/apps/web/workspace.mjs"
+test -s "$installed/apps/control/transfer.mjs"
 printf '%s\n' 'package-fixture-pass' | STRATO_KNOWLEDGE_STORE="$stage/index" node "$installed/apps/control/cli.mjs" account bootstrap
 printf '%s\n' '{"token":"","body":{"name":"admin","password":"package-fixture-pass"}}' |
   STRATO_ACCOUNTS=1 python3 -B "$installed/tools/knowledge_rpc.py" "$stage/index" login |
@@ -71,7 +76,7 @@ test -s "$stage/usr/lib/systemd/user/stratotensor-backup.service"
   strato recovery compare "$STRATO_RECOVERY_KEY" "$stage"/*.stdb |
     python3 -c 'import json,sys
 report=json.load(sys.stdin)
-assert report["documents"]==2 and report["users"]==1 and report["continuity"]'
+assert report["documents"]==report["originals"]==2 and report["users"]==1 and report["continuity"]'
 )
 # Test the actual extracted package binaries and control service.
 smoke="$PWD/tests/native_server_smoke.py"

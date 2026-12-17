@@ -51,3 +51,15 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 @media(max-width:1240px){header:has(#account-badge:not([hidden])) .header-metrics{display:none}}
 @media(max-width:760px){.audit-list>div{grid-template-columns:1fr}header:has(#account-badge:not([hidden])) .channel-control{display:none}}
 @media(max-width:520px){header:has(#account-badge:not([hidden]))>span:first-of-type{display:none}}
+#workspace-dialog{width:min(640px,92vw);max-height:85dvh;border:1px solid var(--line);border-radius:20px;padding:24px;color:var(--ink);background:var(--panel,#102033);overflow:auto}
+#workspace-dialog::backdrop{background:#020b1ebd;backdrop-filter:blur(4px)}
+#workspace-close{float:right}#workspace-body{display:grid;gap:14px;clear:both}
+#workspace-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.workspace-row{flex-wrap:wrap;gap:10px;padding-block:16px}
+.workspace-row>div{min-width:0;overflow-wrap:anywhere}
+.workspace-row .actions{display:flex;flex-wrap:wrap;gap:8px}
+#library-meter{width:100%;height:12px;accent-color:#21bfc3}
+#attached{margin-top:12px}#attached-name{margin-right:12px}
+#server-files{display:grid;gap:18px}
+#server-files[hidden]{display:none}
+#workspace-body article{min-width:0}

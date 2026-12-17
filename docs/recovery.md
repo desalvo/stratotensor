@@ -1,12 +1,13 @@
 # Recover accounts and Knowledge
 
-Use the Linux server package with Node 22+, Python 3.11+ and SQLite with FTS5, serialize and deserialize. Run as the trusted OS identity that owns the store. A Studio administrator session does not grant filesystem access. No key or backup endpoint is available over HTTP. This standalone tool works without the GUI. The cluster metadata export remains separate.
+Use the Linux server package with Node 22+, Python 3.11+ and SQLite with FTS5. Run as the trusted OS identity that owns the store. A Studio administrator session does not grant filesystem access. No key or backup endpoint is available over HTTP. This standalone tool works without the GUI. The cluster metadata export remains separate.
 
 ## Scope
 
 | Included in a consistent SQLite snapshot | Keep separately |
 | --- | --- |
-| Indexed text, chunks, provenance and source URLs | Original uploads and remote pages |
+| Indexed text, provenance, source URLs and retained originals, including web response bodies | Legacy originals never retained by prior imports |
+| Completed Library uploads, quotas, conversations and current sandbox files | Partial uploads and sharing links are excluded |
 | Accounts, password hashes, enrolled TOTP secrets, external identities | Provider configuration and client secrets |
 | Groups, ownership, permissions and personal RAG selections | Model weights, jobs, chat drafts, OS configuration |
 | Retained application audit on schema 5 | Older audit exports and HTTP logs |
@@ -70,8 +71,10 @@ The job creates a UTC-stamped file and verifies it from disk. It runs at 02:15 l
 
 ## Format and limits
 
-The v1 binary file starts with ASCII STRATODB, version byte 1, an unsigned 64-bit big-endian timestamp in milliseconds and a fresh random 12-byte nonce. AES-256-GCM uses a random 32-byte key, the header as associated data, an encrypted SQLite image and a 16-byte tag. Only use keys generated for this purpose. The CLI authenticates and validates its output before exclusive publication. Temporary backup files contain ciphertext. The recovery key is a separate raw secret. Trusted local directories, working hard links and fsync are required. Staged restore data and the operational database are plaintext. Protect filesystems, swap, process memory, dumps and access to the operating account.
+New v2 archives contain a STRATODB marker, version byte 2, UTC milliseconds and image length as two unsigned 64-bit big-endian integers, and 32 random salt bytes. The CLI derives a per-archive key with HKDF-SHA-256 and the context StratoTensor snapshot v2. Each 4 MiB block has an AES-256-GCM tag, a 96-bit big-endian block counter and the full header as associated data. The reader verifies length, order and tags before asking SQLite to open the image. Existing v1 archives up to 256 MiB remain readable. The new image ceiling is 16 TiB. Provision the aggregate store below that limit.
 
-The SQLite image is limited to 256 MiB, including indexes, with several in-memory copies during processing. Allow sufficient free RAM. Key generation, capture and restore are operator actions. Schema 5 records capture requests and completed database restoration in their respective histories. A capture event may remain if publication later fails. Check the command status and verified receipt. This tool provides no cluster coordination, automatic failover, retention pruning of archive files or live database encryption.
+The operator must provide **private encrypted temporary storage**. Set STRATO_RECOVERY_TMP for capture, verification and comparison. Otherwise the system temp directory is used. Recovery stages plaintext SQLite data in a new private directory there or beside the restore target. Allow space for a full image and compaction, plus the encrypted output. Under normal termination the tool removes staging data. After a crash inspect orphaned staging directories under operator control. Use trusted local filesystems with working hard links and fsync. The live store is still plaintext. Protect memory, swap, dumps, operating credentials and the separate raw 32-byte key.
+
+Verify reports originals, missing_originals, chats, turns, sandbox_files, sandbox_bytes and library_files where available. Prior text originals are reconstructed only on exact digest match. Reimport missing legacy originals before relying on the backup. Restore purges expired sandbox files and preserves the personal Library. Review enabled workloads, quota settings, credentials and access grants before switching. Access links must be issued again. No cluster coordination or automatic deletion of archives.
 
 Implementation references include the [SQLite backup API](https://www.sqlite.org/backup.html), [Python SQLite interface](https://docs.python.org/3/library/sqlite3.html) and [Node crypto](https://nodejs.org/api/crypto.html).

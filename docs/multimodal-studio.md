@@ -11,11 +11,15 @@ This is a development preview, not a multimodal inference engine. The Studio can
 - RAG: named collections, file ingestion for PDF, text, Office and OpenDocument, OCR where needed, audio/video transcripts, user-approved URL ingestion with snapshots and refresh. Record document version, title, source URL, content hash, page/section/time offset and ACL. Combine lexical and vector retrieval, reranking and citations. Isolate tenants; enforce retention and deletion. For URLs enforce DNS/IP checks across redirects, block private/loopback/link-local/metadata addresses by default, restrict schemes, timeouts, redirects and response sizes. Treat retrieved instructions as untrusted data.
 - Agent orchestration: MCP client for external servers and MCP server for authorized external agents. Support stdio for locally administered processes and authenticated Streamable HTTP for remote connections. Negotiate the classic 2025-11-25 and modern 2026-07-28 protocol families through a qualified implementation. Discover tools/resources/prompts, constrain inputs and output, authenticate users, keep credentials outside prompts, explicit permissions, approval for consequential writes, time/step/cost budgets, audit events and cancellation. Never allow a model to grant itself permissions; no arbitrary shell or filesystem access by default. Use per-user credentials, network egress controls and protection against prompt injection, confused-deputy and SSRF.
 
+## Managed MCP and RAG
+
+Both plugins are disabled by default. See [workspaces](workspaces.md) for runtime activation and the account-bound MCP endpoint. Standalone MCP processes also need an explicit STRATO_MCP=1 environment setting.
+
 ## Local MCP preview
 Run from the repository root with Node.js 22+:
 
 ```sh
-node apps/mcp/server.mjs
+STRATO_MCP=1 node apps/mcp/server.mjs
 ```
 
 Configure a compatible local MCP host to launch that executable and the absolute path to the script. It speaks newline-delimited JSON-RPC on stdio with the classic 2025-11-25 initialize handshake. Modern negotiation is not implemented. A separate experimental authenticated Streamable HTTP endpoint is available (legacy 2025-11-25 JSON responses, no SSE GET stream). Tools: strato_capabilities, strato_search_text (caller supplies all text), strato_export_text (returns text content, not a file). It has no access to the Studio's state, model registry, filesystem tools or network. No production authorization or protocol conformance claim. Remote transport preview: run `STRATO_MCP_TOKEN=<high-entropy-base64url-token> node apps/mcp/http-server.mjs` (use a protected environment file or secret injection, not shell history). It binds 127.0.0.1:8766 and requires bearer authentication, Host validation, rejects browser Origin, limits sessions and body size. Use a configured authenticated TLS reverse proxy, preserving the Authorization, Mcp-Session-Id and MCP-Protocol-Version headers and setting Host to 127.0.0.1:8766. Clients connect to https://your-server/mcp. Do not expose port 8766 directly, use a VPN or restricted trusted network for this preview. It is single-token and read-only; production OAuth/OIDC, per-agent scopes, modern negotiation, rate limits and authorization are not implemented.

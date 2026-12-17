@@ -12,7 +12,7 @@ import {createControlServer} from "./server.mjs";
 const token="c".repeat(64),other="b".repeat(64);
 async function start(knowledge){
  const probe=createServer();await new Promise(r=>probe.listen(0,"127.0.0.1",r));const port=probe.address().port;await new Promise(r=>probe.close(r));
- const server=createControlServer({port,studio:true,knowledge});await new Promise(r=>server.listen(port,"127.0.0.1",r));
+ const server=createControlServer({port,studio:true,knowledge:knowledge?{...knowledge,rag:true}:null});await new Promise(r=>server.listen(port,"127.0.0.1",r));
  return {server,url:"http://127.0.0.1:"+port,close:async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));}};
 }
 const python=process.env.STRATO_TEST_PYTHON||"/usr/bin/python3";

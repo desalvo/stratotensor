@@ -143,6 +143,7 @@ Per rileggere una pagina usare --refresh ID al posto di ID ETICHETTA URL. La ver
 Dalla radice del progetto, preparare appunti.txt in UTF-8. Usare una directory privata e sostituire example.org con il sito autorizzato anche nell’elenco dei domini. Il comando di ricerca restituisce gli intervalli del testo estratto. La chat richiede anche il servizio di inferenza.
 
 ```sh
+export STRATO_RAG=1
 python3 tools/knowledge_index.py --store ./knowledge ingest note Appunti appunti.txt
 python3 tools/knowledge_index.py --store ./knowledge search "Roma" --source note
 python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
@@ -187,6 +188,20 @@ strato recovery restore "$KEY" "$ARCHIVE" "$NEW"
 STRATO_KNOWLEDGE_STORE="$NEW" strato recovery compare "$KEY" "$ARCHIVE"
 ```
 
-La copia AES-256-GCM conserva testo indicizzato, account, MFA, gruppi, permessi, selezioni RAG e audit. Le sessioni non vengono ripristinate. Salvare separatamente gli originali e la configurazione dei provider. Limite del database di 256 MiB. Il database operativo resta in chiaro.
+Il backup v2 comprende originali disponibili, indice, utenti, MFA, audit, chat, sandbox correnti e Library. Esclude sessioni, link e upload incompleti. Il contatore missing_originals segnala i documenti storici da reimportare. Proteggere il database e lo spazio temporaneo STRATO_RECOVERY_TMP su volumi cifrati. Conservare separatamente le configurazioni dei provider.
 
 Il ripristino lascia intatto il server corrente. Prima del passaggio verificare accessi e documenti e riapplicare revoche e cancellazioni successive alla copia. Compare controlla la continuità dell’audit per lo schema 5. Il timer utente opzionale stratotensor-backup.timer crea e verifica una copia ogni giorno. Configurare conservazione e copia fuori sede. Vedere [procedura di recupero](../../recovery.md).
+
+## 20. Plugin e spazio per utente
+
+Installare stratotensor-rag e stratotensor-mcp secondo necessità. Entrambi sono disabilitati all’inizio. In Plugins → Server plugins un amministratore può attivarli o disattivarli senza riavvio. La knowledge base è gestibile se almeno un plugin attivo la utilizza. L’accesso MCP usa la sessione dell’utente sul percorso /mcp. RAG e MCP rispettano la stessa selezione personale.
+
+In Account aprire l’utente e modificare Personal Library. La quota iniziale è 5 GB. Una riduzione non cancella i file. Dimensionare i dischi per la somma delle quote e per le copie temporanee. In Settings configurare la pulizia delle sandbox, inizialmente dopo 7 giorni dall’ultimo output o al superamento di 20 GB sul server. L’applicazione rimuove prima i file delle chat meno recenti.
+
+```sh
+strato plugin list
+strato plugin enable rag
+strato plugin enable mcp
+echo '{"name":"alice","gb":10}' | strato library quota
+echo '{"days":7,"gb":20}' | strato sandbox configure
+```

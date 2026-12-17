@@ -143,6 +143,7 @@ To fetch a page again, use --refresh ID in place of ID LABEL URL. A revision che
 From the repository root, prepare notes.txt in UTF-8. Use a private store and replace example.org with the approved host in both the URL and the allowlist. Search returns offsets in the extracted text. Chat also requires the inference service.
 
 ```sh
+export STRATO_RAG=1
 python3 tools/knowledge_index.py --store ./knowledge ingest note Notes notes.txt
 python3 tools/knowledge_index.py --store ./knowledge search "Rome" --source note
 python3 tools/knowledge_web.py --store ./knowledge --allow-hosts example.org \
@@ -187,6 +188,20 @@ strato recovery restore "$KEY" "$ARCHIVE" "$NEW"
 STRATO_KNOWLEDGE_STORE="$NEW" strato recovery compare "$KEY" "$ARCHIVE"
 ```
 
-The AES-256-GCM copy retains indexed text, accounts, MFA, groups, permissions, RAG selections and audit. Sessions are excluded. Save original files and provider configuration separately. Database size is limited to 256 MiB. The operational database remains plaintext.
+Backup v2 includes available originals, the index, users, MFA, audit, chats, current sandboxes and personal Libraries. Sessions, sharing links and incomplete uploads are excluded. Check missing_originals for historical sources requiring reimport. Keep the database and STRATO_RECOVERY_TMP on encrypted volumes. Save provider configuration separately.
 
 Restore leaves the running server untouched. Check access and documents and reapply later revocations and deletions before switching. Compare checks audit continuity on schema 5. The optional stratotensor-backup.timer user unit creates and verifies a daily archive. Configure retention and off-site copies. See the [recovery procedure](../../recovery.md).
+
+## 20. Plugins and user storage
+
+Install stratotensor-rag and stratotensor-mcp as needed. Both start disabled. In Plugins → Server plugins an administrator can enable or disable either without a restart. Knowledge management requires at least one active consumer. Managed MCP uses the account session on /mcp. Both tools respect the same personal document selection.
+
+In Account expand a user to edit Personal Library. The initial quota is 5 GB. A lower quota preserves existing files. Size storage for all quotas and temporary copies. In Settings configure sandbox cleanup. By default the server removes files after 7 days since the last output or above 20 GB in total, oldest conversation first.
+
+```sh
+strato plugin list
+strato plugin enable rag
+strato plugin enable mcp
+echo '{"name":"alice","gb":10}' | strato library quota
+echo '{"days":7,"gb":20}' | strato sandbox configure
+```

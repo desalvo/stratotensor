@@ -3,6 +3,7 @@
 """Local accounts and source authorization. Bootstrap and migration run offline."""
 import argparse
 import account_audit as audit
+import workspace_store as workspace
 import base64
 import getpass
 import hashlib
@@ -239,6 +240,8 @@ def public_user(db, account):
     user["gravatar"] = bool(account["gravatar"])
     user["mfa"] = bool(account["totp"])
     user["groups"] = [r[0] for r in db.execute("SELECT name FROM teams JOIN members USING(gid) WHERE uid=? ORDER BY name",(account["uid"],))]
+    import personal_library
+    user["library"]=personal_library.usage(db,account["uid"])
     return user
 
 
@@ -438,7 +441,9 @@ def administer(db, actor, action, data, providers):
         db.execute("UPDATE accounts SET status='active' WHERE uid=?",(uid,))
     else:
         if action=="disable":
-            db.execute("UPDATE accounts SET status='disabled' WHERE uid=?",(uid,))
+            db.execute("DELETE FROM chat_links WHERE chat IN (SELECT id FROM chats WHERE uid=?)",(uid,))
+            db.execute("UPDATE outputs SET access=NULL,share_hash=NULL,expires=NULL WHERE chat IN (SELECT id FROM chats WHERE uid=?)",(uid,))
+            db.execute("UPDATE accounts SET status='disabled'  WHERE uid=?",(uid,))
             db.execute("DELETE FROM enabled WHERE uid=?",(uid,))
         if action=="reset-mfa":
             db.execute("UPDATE accounts SET totp=NULL,last_step=-1 WHERE uid=?",(uid,))
@@ -457,6 +462,10 @@ def administer(db, actor, action, data, providers):
 def knowledge(index, actor, action, data):
     from knowledge_rpc import dispatch
     db, uid = index.conn, actor["uid"]
+    active = workspace.plugins(db)
+    if (not active["knowledge"] or (action == "rag-search" and not active["rag"])
+            or (action == "mcp-search" and not active["mcp"])):
+        raise Denied("disabled")
     visible = {r[0] for r in db.execute(VISIBLE,{"uid":uid})}
     enabled = {r[0] for r in db.execute("SELECT doc FROM enabled WHERE uid=?",(uid,))} & visible
     if action=="list":
@@ -470,15 +479,18 @@ def knowledge(index, actor, action, data):
             owned=info["uid"]==uid
             source.update(owner=info["name"],owned=owned,active=doc in enabled)
             if owned:
+                source["original_available"]=bool(db.execute("SELECT 1 FROM originals WHERE doc=?",(doc,)).fetchone())
                 source["audience"]=info["audience"]
             sources.append(source)
         return dict(sources=sources)
-    if action in ("search","rag-search"):
+    if action in ("search","rag-search","mcp-search"):
         fields(data,("query",),("source_id",))
         if "source_id" in data:
             checked_id(data["source_id"])
+        if action == "rag-search":
+            return workspace.rag().retrieve(index, data["query"], data.get("source_id"), enabled)
         return dict(hits=index.search(data["query"],5,source_id=data.get("source_id"),
-                                      permitted=sorted(enabled if action=="rag-search" else visible)))
+                                      permitted=sorted(enabled if action=="mcp-search" else visible)))
     if action=="activate":
         fields(data,("ids",))
         if type(data["ids"]) is not list or len(data["ids"])>256:
@@ -495,6 +507,17 @@ def knowledge(index, actor, action, data):
     owner=db.execute("SELECT uid,audience FROM owners WHERE doc=?",(doc,)).fetchone()
     if owner and owner[0]!=uid:
         raise Denied("missing")
+    if action=="original":
+        fields(data,("id","offset"))
+        import base64
+        pos=data["offset"]
+        if not owner or type(pos) is not int or not 0<=pos<16*1024**2:
+            raise Denied("missing")
+        row=one(db,"SELECT substr(data,?,524288),length(data),original_sha FROM originals JOIN sources ON doc=id WHERE doc=?",
+                (pos+1,doc))
+        if not row[0]:
+            raise Denied("missing")
+        return dict(data=base64.b64encode(row[0]).decode(),size=row[1],sha=row[2],offset=pos+len(row[0]))
     if action in ("share","sharing"):
         if actor["role"]!="admin" or not owner:
             raise Denied()
@@ -512,7 +535,7 @@ def knowledge(index, actor, action, data):
     if not owner and action in ("delete","refresh-url"):
         raise Denied("missing")
     if action=="operator-import":
-        result=index.ingest(doc,data["label"],data["text"],source_format=data["kind"],original_sha256=data["digest"])
+        result=index.ingest(doc,data["label"],data["text"],source_format=data["kind"],original_sha256=data["digest"],original=data.get("original"))
     else:
         result=dispatch(None,action,data,index)
     if action!="delete" and result["changed"]:
@@ -524,6 +547,14 @@ def knowledge(index, actor, action, data):
 
 def metadata(action, data, result):
     """Return allowlisted, bounded metadata. No user text, codes, email or tokens."""
+    if action=="sandbox-lib-quota":
+        return "quota_gb="+str(data["gb"])
+    if action=="sandbox-plugin-set":
+        return data["name"] + (" enabled" if data["enabled"] else " disabled")
+    if action=="sandbox-configure":
+        return "days=%d gb=%d" % (data["days"], data["gb"])
+    if action in ("sandbox-share","sandbox-share-chat"):
+        return data["access"] + " expires=" + str(result["expires"])
     if action=="account-remove":
         dest = result["transferred_to"]
         return ("transfer=" + dest if dest else "delete") + " documents=" + str(result["documents"])
@@ -555,11 +586,16 @@ def handle(store, action, envelope):
         now=int(time.time())
         db.execute("DELETE FROM sessions WHERE expires<=?",(now,))
         db.execute("DELETE FROM attempts WHERE at<=?",(now-300,))
+        workspace.install(db)
+        if action.startswith("sandbox-"):
+            workspace.purge(db, now)
         actor = target = None
         outcome = "ok"
         db.execute("SAVEPOINT operation")
         try:
-            if action in ("login","federated"):
+            if action=="sandbox-redeem" and envelope["token"]=="":
+                result=workspace.handle(db,None,"redeem",data,now)
+            elif action in ("login","federated"):
                 result=login(db,data,providers,now,action=="federated")
                 actor=one(db,"SELECT uid,name FROM accounts WHERE name=?", (result["user"]["name"],))
             else:
@@ -569,7 +605,15 @@ def handle(store, action, envelope):
                     raise Denied("unauthorized")
                 if actor["provider"]!="local" and actor["provider"] not in providers:
                     raise Denied("unauthorized")
-                if action in ("inference-health","inference-generate","inference-stream","inference-cancel"):
+                if action.startswith("sandbox-"):
+                    result=workspace.handle(db,actor,action[8:],data,now)
+                    target=data.get("name") if action=="sandbox-lib-quota" else data.get("id") or result.get("id")
+                elif action=="mcp-auth":
+                    fields(data)
+                    if not workspace.plugins(db)["mcp"]:
+                        raise Denied("disabled")
+                    result={}
+                elif action in ("inference-health","inference-generate","inference-stream","inference-cancel"):
                     fields(data)
                     outcome="authorized"
                     result={}

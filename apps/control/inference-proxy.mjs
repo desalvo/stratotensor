@@ -53,7 +53,15 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
  const unavailable={error:"Inference unavailable; check the local reference service."};
  // The response body is never collected wholesale. Respect downstream
  // backpressure and terminate on a disconnect or absolute upstream deadline.
- async function streaming(body,requestId,maxTokens,res,reply){
+ function question(body){
+  const payload=JSON.parse(body);
+  const prompt=payload.messages?.at(-1)?.content??payload.prompt;
+  if(typeof prompt!=="string")return "";
+  const visible=prompt.split("\n\n[StratoTensor attachment]\n")[0];
+  return visible.startsWith("Answer the question using relevant quoted excerpts below.")?
+    visible.split("\nQuestion: ").slice(1).join("\nQuestion: ").split("\nExcerpts:\n")[0]:prompt.split("\n\n[StratoTensor attachment]\n")[0];
+ }
+ async function streaming(body,requestId,maxTokens,res,reply,save){
   let call,timer;
   const disconnect=()=>{if(!res.writableEnded)call?.destroy(Error("Stream client disconnected"));};
   res.on("close",disconnect);
@@ -79,14 +87,21 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     res.once("close",closed);
     res.write(JSON.stringify(event)+"\n",err=>{res.off("close",closed);err?reject(err):resolve();});
    });
-   const terminal=await readInferenceStream(incoming,{requestId,maxTokens,onEvent:write});
+   let answer="";
+   const terminal=await readInferenceStream(incoming,{requestId,maxTokens,onEvent:event=>{
+    if(event.type==="token")answer=event.text;
+    return write(event);
+   }});
+   if(save&&terminal.type==="done"&&terminal.finish_reason!=="cancelled"&&answer){
+    try{terminal.file=await save(answer,question(body));}catch{terminal.storage_error=true;}
+   }
    res.end(JSON.stringify(terminal)+"\n");
   }catch{
    uncertain=true;
    if(!res.headersSent)reply(503,unavailable);else res.destroy();
   }finally{clearTimeout(timer);res.off("close",disconnect);call?.destroy();}
  }
- async function handle(req,res,reply,session=""){
+ async function handle(req,res,reply,session="",save=null){
   if(!session&&!authorized(req))return reply(401,{error:"Unauthorized"});
   const health=req.url==="/api/v1/inference/health",generate=req.url==="/api/v1/inference/generate",
    stream=req.url==="/api/v1/inference/stream",cancel=req.url==="/api/v1/inference/cancel";
@@ -115,7 +130,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     let data;try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
     if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)return reply(400,{error:"Invalid stream request"});
     activeStream=session+data.request_id;
-    return await streaming(body,data.request_id,data.max_new_tokens,res,reply);
+    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save);
    }
    const result=await upstream(req.method,health?"/health":"/v1/generate",body);
    if(health){
@@ -126,7 +141,11 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    if(result.status!==200)return reply(503,unavailable);
    const d=result.data;
    if(!d||d.resident!==true||d.classification!=="unqualified-resident-reference"||!["smollm-chatml","raw-text"].includes(d.prompt_format)||typeof d.text!=="string"||!["eos","length"].includes(d.finish_reason)||!Array.isArray(d.tokens)||d.tokens.length<1||d.tokens.length>256||!d.tokens.every(n=>Number.isSafeInteger(n)&&n>=0)||!Number.isSafeInteger(d.prompt_tokens)||d.prompt_tokens<1||d.prompt_tokens>4096||!Number.isFinite(d.prefill_and_generate_seconds)||d.prefill_and_generate_seconds<0)throw Error("Invalid inference response");
-   return reply(200,{text:d.text,finish_reason:d.finish_reason,generated_tokens:d.tokens.length,prompt_tokens:d.prompt_tokens,seconds:d.prefill_and_generate_seconds,prompt_format:d.prompt_format});
+   let storage={};
+   if(save&&d.text){
+    try{storage.file=await save(d.text,question(body));}catch{storage.storage_error=true;}
+   }
+   return reply(200,{...storage,text:d.text,finish_reason:d.finish_reason,generated_tokens:d.tokens.length,prompt_tokens:d.prompt_tokens,seconds:d.prefill_and_generate_seconds,prompt_format:d.prompt_format});
   }catch{
    // A transport failure may leave the serial native worker running. Do not retry
    // or queue another generation until the operator restarts both services.

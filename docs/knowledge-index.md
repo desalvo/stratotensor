@@ -7,9 +7,14 @@ Studio bridge adds authenticated source management and explicit per-turn
 retrieved context. Python is needed for the index, not for the native C++
 inference service.
 
+## Activation
+
+Install the RAG package and opt in with STRATO_RAG=1 for all standalone commands below. On a managed store, an administrator enables RAG or MCP in Plugins. See [workspaces](workspaces.md). Only RAG can supply excerpts to chat. Current imports retain original bytes in the private SQLite database. Include the whole store in backup plans.
+
 ## Command line
 
 ```sh
+export STRATO_RAG=1
 python3 tools/knowledge_index.py --store ./knowledge ingest doc-1 "Local notes" notes.txt
 python3 tools/knowledge_index.py --store ./knowledge search "astronomia galattica" --limit 5
 python3 tools/knowledge_index.py --store ./knowledge search "astronomia" --source doc-1

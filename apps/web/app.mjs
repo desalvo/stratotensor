@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {workspace} from "./workspace.mjs";
 import {accountPanel} from "./accounts.mjs";
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
@@ -6,7 +7,7 @@ import {exportText} from "./artifact-export.mjs";
 import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
 import {knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
-const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
+const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["library","▥","Library"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
 const pluginCatalog=[["inference","LLM inference"],["hip","AMD HIP / ROCm"],["cuda","NVIDIA CUDA"],["vulkan","Vulkan"],["metal","Metal"],["npu","NPU backends"],["rag","RAG & knowledge"],["training","Foundation training"],["optimization","Model optimization"],["image","Image generation"],["video","Video generation"],["audio","Audio & music"],["artifacts","Document artifacts"],["mcp","MCP gateway"],["agents","Agent orchestration"],["cluster","Distributed compute"],["studio","Web Studio"]];
 const defaults=()=>({catalog:[],jobs:[],mcp:[],deployment:{mode:"standalone",channel:"stable",plugins:{}},settings:{appearance:"dark",backend:"auto",memory:8192,context:4096,source:"hf",responseProfile:"balanced"}});
@@ -17,6 +18,10 @@ let chatFiles=[],ragSources=[];
 let sheetsConfigured=false,reviewedSheet=null;
 let indexToken="",indexBusy=false,indexConfigured=false,indexWebConfigured=false,indexSources=[],indexEpoch=0,ragHits=[],ragSelection=new Set();
 let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeEpoch=0,nativeRequestId="",nativeStarted=false,nativeStopping=false;
+let ragEnabled=false,mcpEnabled=false;
+const storage=workspace(show,async()=>{
+ clearRag();await refreshDevices();if(indexConfigured)await reloadPersonal();
+});
 let managed=false,identity=null,inferenceEnabled=false;
 const accounts=accountPanel(async(token,user)=>{
  identity=user;indexToken=token;indexEpoch++;
@@ -24,8 +29,9 @@ const accounts=accountPanel(async(token,user)=>{
   nativeToken=token;nativeControls();
   $("native-status").textContent="Signed in as "+user.name+".";
  }
- await reloadPersonal();
  await refreshDevices();
+ if(indexConfigured)await reloadPersonal();
+ await storage.login(token,user);
 });
 async function reloadPersonal(ids){
  await indexOperation(async call=>{
@@ -59,7 +65,7 @@ function nativeControls(){
  knowledgeControls();
  $("dash-inference").textContent=connected?"Local model conversation connected (experimental).":"Local text connection not authorized.";
 }
-function nativeReset(){clearRag();nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
+function nativeReset(){storage.reset();clearRag();nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
 function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared.";}
 function nativeTurn(role,text){const row=el("div",undefined,"native-turn");row.append(el("strong",role),el("p",text));$("native-history").append(row);$("native-history").scrollTop=$("native-history").scrollHeight;return row;}
 $("native-connect").addEventListener("click",async()=>{
@@ -91,7 +97,7 @@ $("native-stop").addEventListener("click",async()=>{
 $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
  const prompt=$("native-prompt").value;
- let body,rag;try{rag=ragPrompt(prompt,ragHits.filter((_,i)=>ragSelection.has(i)));body=conversationRequest(nativeHistory,rag.prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
+ let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=conversationRequest(nativeHistory,rag.prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
  nativeRequestId=crypto.randomUUID().replaceAll("-","");nativeControls();
  $("native-status").textContent="Starting local generation…";
@@ -104,6 +110,8 @@ $("native-send").addEventListener("click",async()=>{
  let text="",committed=false;
  try{
   if(managed&&rag.citations.length){
+   const state=await (await fetch("/api/v1/status",{cache:"no-store"})).json();
+   if(!state.ragConfigured)throw Error("RAG disabled.");
    const current=await knowledgeCall("list",indexToken);
    if(epoch!==nativeEpoch)return;
    if(rag.citations.some(h=>!current.some(s=>s.active===true&&s.id===h.source_id&&s.sha256===h.sha256&&s.label===h.label&&s.original_sha256===h.original_sha256))){
@@ -116,7 +124,7 @@ $("native-send").addEventListener("click",async()=>{
    text=event.text;answerRow.lastChild.textContent=text||"(Awaiting text)";
    $("native-history").scrollTop=$("native-history").scrollHeight;
    if(!nativeStopping)$("native-status").textContent=event.generated_tokens+" tokens generated…";
-  });
+  },storage.current());
   if(epoch!==nativeEpoch)return;
   if(terminal.type==="error")throw Error(terminal.error==="invalid or unsupported generation request"?"Unsupported request or model context exceeded.":"Local inference unavailable.");
   if(terminal.finish_reason==="cancelled"){
@@ -124,6 +132,7 @@ $("native-send").addEventListener("click",async()=>{
    return;
   }
   answerRow.lastChild.textContent=text||"(No text returned)";
+  if(managed)storage.complete(terminal,answerRow);
   nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:text});committed=true;
   $("native-prompt").value="";clearRag();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
@@ -147,10 +156,14 @@ function clearRag(){
  $("native-rag-status").textContent=indexToken?"Retrieve and select excerpts for the next message.":"Connect in Knowledge first.";
 }
 function knowledgeControls(){
- const connected=Boolean(indexToken),busy=indexBusy||nativeBusy;
+ const connected=indexConfigured&&Boolean(indexToken),busy=indexBusy||nativeBusy;
  $("persistent-knowledge").hidden=!indexConfigured;
- $("persistent-rag").hidden=!indexConfigured;
- $("personal-rag").hidden=!managed||!connected;
+ $("persistent-rag").hidden=!indexConfigured||!ragEnabled;
+ $("personal-rag").hidden=!managed||!connected||!indexConfigured;
+ $("personal-rag").querySelector("h2").textContent=ragEnabled?"My RAG documents":"My MCP documents";
+ $("personal-rag").querySelector("p").textContent=mcpEnabled?
+  "Selected documents can be searched through MCP with your account. New documents start off.":
+  "Choose documents for chat. Only selected excerpts go to the model.";
  for(const control of $("personal-rag").querySelectorAll("button,input"))control.disabled=busy;
  const pending=managed&&[...$("rag-documents").querySelectorAll("input")].some(x=>x.checked!==indexSources.find(s=>s.id===x.value)?.active);
  $("index-credential").disabled=connected||busy;
@@ -225,6 +238,9 @@ function renderIndexSources(){
   const buttons=el("div",undefined,"actions");
   if(managed){
    info.append(el("small","Owner · "+source.owner+(source.owned?" · "+source.audience:" · shared with you")));
+   if(source.owned&&source.original_available)buttons.append(action("Original",()=>void indexOperation(async()=>{
+    await storage.original(source);return "Original downloaded.";
+   })));
    if(source.owned&&identity?.role==="admin")buttons.append(action("Share",()=>void indexOperation(async call=>{
     const panel=$("sharing");panel.replaceChildren();
     await accounts.sharing(panel,source,await call("sharing",{id:source.id}),data=>void indexOperation(async call=>{
@@ -252,6 +268,7 @@ async function indexOperation(work){
  finally{if(epoch===indexEpoch){indexBusy=false;knowledgeControls();}}
 }
 function indexDisconnect(){
+ originalText=null;
  clearWorkbook();indexEpoch++;indexToken="";indexBusy=false;indexSources=[];renderSourceFilters();clearRag();
  $("index-credential").value="";$("index-ingest").reset();$("index-web-ingest").reset();$("index-search").reset();$("native-rag-query").value="";
  $("index-sources").replaceChildren();$("index-results").replaceChildren();
@@ -268,22 +285,24 @@ $("index-connect").addEventListener("click",async()=>{
 });
 $("index-disconnect").addEventListener("click",indexDisconnect);
 $("index-refresh").addEventListener("click",()=>void indexOperation(async call=>{indexSources=await call("list");clearRag();$("index-results").replaceChildren();renderIndexSources();return "Source list refreshed.";}));
+let originalText=null;
+$("index-text").addEventListener("input",()=>{originalText=null;});
 $("index-file").addEventListener("change",async e=>{
  const file=e.target.files[0];e.target.value="";if(!file||!indexToken||indexBusy||nativeBusy)return;
  const epoch=indexEpoch;
  try{
   if(file.size<1||file.size>262144)throw Error("Text file exceeds the 256 KiB limit.");
-  const text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+  const text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
   if(epoch!==indexEpoch||indexBusy||nativeBusy)return;
-  $("index-text").value=text;if(!$("index-label").value)$("index-label").value=file.name;
+  originalText=text;$("index-text").value=text;if(!$("index-label").value)$("index-label").value=file.name;
   $("index-status").textContent="Text loaded locally. Review and submit to index.";
  }catch(err){if(epoch===indexEpoch)$("index-status").textContent=err.message;}
 });
 $("index-ingest").addEventListener("submit",e=>{
- e.preventDefault();let data;try{data=validateSource($("index-id").value,$("index-label").value,$("index-text").value);}catch(err){$("index-status").textContent=err.message;return;}
+ e.preventDefault();let data;try{data=validateSource($("index-id").value,$("index-label").value,originalText??$("index-text").value);}catch(err){$("index-status").textContent=err.message;return;}
  if(indexSources.some(s=>s.id===data.id)&&!confirm("Replace persistent source "+data.id+"?"))return;
  void indexOperation(async call=>{
-  const result=await call("ingest",data);clearRag();$("index-results").replaceChildren();e.target.reset();
+  const result=await call("ingest",data);originalText=null;clearRag();$("index-results").replaceChildren();e.target.reset();
   indexSources=await call("list");renderIndexSources();return result.changed?"Source indexed.":"Source already identical.";
  });
 });
@@ -377,8 +396,9 @@ $("native-rag-search").addEventListener("click",()=>{
 $("native-rag-clear").addEventListener("click",()=>{clearRag();knowledgeControls();});
 
 function link(text,url){const a=el("a",text,"button");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";return a;}
-function show(page){if(!pages.some(p=>p[0]===page))return;for(const [id,,title] of pages){$(id).hidden=id!==page;const b=$("nav").querySelector('[data-page="'+id+'"]');if(id===page){b.setAttribute("aria-current","page");$("crumb").textContent=title;}else b.removeAttribute("aria-current");}notice("");if(innerWidth<=720)setCollapsed(true);$("main").focus({preventScroll:true});window.scrollTo(0,0);}
-for(const [id,icon,title] of pages){const b=action("",()=>show(id));b.dataset.page=id;b.hidden=id==="accounts";b.setAttribute("aria-label",title);const g=el("span",icon,"glyph");g.setAttribute("aria-hidden","true");b.append(g,el("span",title,"nav-text"));$("nav").append(b);}
+function show(page){if(page==="knowledge"&&!indexConfigured||page==="agents"&&!mcpEnabled||page==="library"&&!identity)return;
+ void storage.page(page);if(!pages.some(p=>p[0]===page))return;for(const [id,,title] of pages){$(id).hidden=id!==page;const b=$("nav").querySelector('[data-page="'+id+'"]');if(id===page){b.setAttribute("aria-current","page");$("crumb").textContent=title;}else b.removeAttribute("aria-current");}notice("");if(innerWidth<=720)setCollapsed(true);$("main").focus({preventScroll:true});window.scrollTo(0,0);}
+for(const [id,icon,title] of pages){const b=action("",()=>show(id));b.dataset.page=id;b.hidden=["accounts","library","knowledge","agents"].includes(id);b.setAttribute("aria-label",title);const g=el("span",icon,"glyph");g.setAttribute("aria-hidden","true");b.append(g,el("span",title,"nav-text"));$("nav").append(b);}
 document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go)));
 function setCollapsed(value){document.documentElement.classList.toggle("collapsed",value);$("nav-toggle").setAttribute("aria-expanded",String(!value));}
 $("nav-toggle").addEventListener("click",()=>setCollapsed(!document.documentElement.classList.contains("collapsed")));
@@ -457,6 +477,7 @@ function renderDeployment(){
   $("cluster-mode").value=state.deployment.mode==="clustered"?"clustered":"standalone";
   const list=$("plugin-plan");list.replaceChildren();
   for(const [id,title] of pluginCatalog){
+    if(id==="rag"||id==="mcp")continue;
     const row=el("div",undefined,"plugin-row"),info=el("div"),status=el("small","Not verified · planning only","muted");
     info.append(el("strong",title),status);
     const select=el("select");select.setAttribute("aria-label",title+" release channel");
@@ -496,7 +517,18 @@ async function refreshDevices(){
     indexConfigured=s.knowledgeConfigured===true;indexWebConfigured=s.knowledgeWebConfigured===true;
     sheetsConfigured=s.knowledgeSheetsConfigured===true;
     if(!sheetsConfigured)clearWorkbook();
-    if(!indexConfigured&&(indexToken||indexBusy))indexDisconnect();
+    ragEnabled=!!s.ragConfigured;mcpEnabled=!!s.mcpConfigured;
+    for(const [id,enabled] of [["knowledge",indexConfigured],["agents",mcpEnabled]]){
+     for(const b of document.querySelectorAll('[data-page="'+id+'"],[data-go="'+id+'"]'))b.hidden=!enabled;
+     if(!enabled&&!$(id).hidden)show("overview");
+    }
+    if(!ragEnabled)clearRag();
+    if(!indexConfigured){
+     if(!managed&&(indexToken||indexBusy))indexDisconnect();
+     originalText=null;$("index-ingest").reset();indexSources=[];ragSources=[];renderSourceFilters();
+     for(const id of ["index-sources","index-results","rag-results","rag-documents","sharing"])$(id).replaceChildren();
+     renderWorkflows();
+    }
     knowledgeControls();
     $("resident-chat").hidden=s.inferenceConfigured!==true;
     if(s.inferenceConfigured===true){nativeControls();}else if(nativeToken||nativeBusy){nativeDisconnect();$("dash-inference").textContent="No inference backend connected.";}
@@ -521,4 +553,15 @@ async function refreshDevices(){
 }
 $("refresh-devices").addEventListener("click",refreshDevices);
 settings();sourceNote();render();quantEstimate();taskChanged();renderWorkflows();renderDeployment();show("overview");
-refreshDevices();
+refreshDevices().then(()=>storage.shared());
+async function syncRuntime(){
+ if(!identity||indexBusy||nativeBusy||document.hidden)return;
+ try{
+  const s=await (await fetch("/api/v1/status",{cache:"no-store"})).json();
+  if(s.ragConfigured!==ragEnabled||s.mcpConfigured!==mcpEnabled){
+   clearRag();await refreshDevices();if(indexConfigured)await reloadPersonal();
+  }
+ }catch{/* Server-side access checks are authoritative. */}
+}
+window.addEventListener("focus",syncRuntime);
+setInterval(syncRuntime,30000);

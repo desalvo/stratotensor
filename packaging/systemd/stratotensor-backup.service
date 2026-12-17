@@ -8,5 +8,5 @@ EnvironmentFile=%h/.config/stratotensor/recovery.env
 ExecStart=/usr/libexec/stratotensor/backup
 NoNewPrivileges=yes
 UMask=0077
-TimeoutStartSec=15min
+TimeoutStartSec=24h
 LimitCORE=0

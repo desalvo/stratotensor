@@ -33,6 +33,7 @@ class AccountTests(unittest.TestCase):
             idx.ingest("old", "Migrated", b"secret history")
         accounts.bootstrap(self.store, "admin", PW)
         self.root = self.call("", "login", name="admin", password=PW)["token"]
+        self.call(self.root,"sandbox-plugin-set",name="rag",enabled=True)
 
     def call(self, token, op, **data):
         return accounts.handle(self.store, op, {"token": token, "body": data})
@@ -227,6 +228,7 @@ class AccountTests(unittest.TestCase):
                 accounts.migrate(tmp,"admin")
             accounts.migrate(tmp,"manager","former")
             token=accounts.handle(tmp,"login",dict(token="",body=dict(name="admin",password=PW)))["token"]
+            accounts.handle(tmp,"sandbox-plugin-set",dict(token=token,body=dict(name="rag",enabled=True)))
             self.assertTrue(accounts.handle(tmp,"list",dict(token=token,body={}))["sources"][0]["owned"])
             old=accounts.handle(tmp,"login",dict(token="",body=dict(name="former",password=PW+"3")))
             self.assertEqual(old["user"]["role"],"user")

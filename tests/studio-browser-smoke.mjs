@@ -59,7 +59,7 @@ def fixture(url):
 knowledge_web.pinned_connection = fixture
 sys.exit(knowledge_rpc.main())
 `,{mode:0o700});
-const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{store:join(root,"store"),token:knowledgeToken,webHosts:"example.org",sheets:true,python:testPython}});
+const control=createControlServer({port,studio:true,inference:{port:upstreamPort,token:upstreamToken,clientToken},knowledge:{rag:true,store:join(root,"store"),token:knowledgeToken,webHosts:"example.org",sheets:true,python:testPython}});
 await new Promise(r=>control.listen(port,"127.0.0.1",r));
 let browser;
 try{
@@ -265,6 +265,11 @@ try{
   await page.locator('#group-add input[value="reader"]').check();
   await page.locator("#group-add button").click();
   await page.locator('[data-group="team"]').waitFor();
+  assert.equal(await page.locator('#nav [data-page="knowledge"]').isVisible(),false);
+  await nav("plugins");
+  await page.locator("#enable-rag").click();
+  await page.locator("#enable-rag").filter({hasText:"Disable"}).waitFor();
+  await page.locator('#nav [data-page="knowledge"]').waitFor({state:"visible"});
   await nav("knowledge");
   await page.locator("#index-id").fill("managed-doc");
   await page.locator("#index-label").fill("Shared article");
@@ -293,6 +298,23 @@ try{
   await page.locator("#native-rag-search").click();
   await page.locator("#native-rag-results input").waitFor();
   assert.equal(await page.locator("#native-rag-results p").textContent(),"Sirius is bright");
+  await nav("settings");
+  assert.equal(await page.locator("#server-settings").isVisible(),false);
+  await nav("library");
+  await page.locator("#library-usage").filter({hasText:"5 GB"}).waitFor();
+  await page.locator("#library-upload").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("Rigel is blue.")});
+  await page.getByRole("button",{name:"Use in chat"}).click();
+  await page.locator("#workspace-dialog button").filter({hasText:"Attach"}).click();
+  await page.locator("#native-prompt").fill("Managed test");
+  await page.locator("#native-send").click();
+  await page.locator("#native-history button").filter({hasText:"Save to Library"}).click();
+  await page.locator("#native-history small").filter({hasText:"Saved"}).waitFor();
+  assert.ok(turns.at(-1).messages.at(-1).content.includes("Rigel is blue."));
+  await nav("artifacts");
+  await page.locator("#saved-chats button").filter({hasText:"Read"}).first().click();
+  await page.locator("#workspace-body pre").filter({hasText:"synthetic reply"}).waitFor();
+  assert.ok(!(await page.locator("#workspace-body").textContent()).includes("Rigel is blue."));
+  await page.locator("#workspace-close").click();
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
   console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
  }finally{await close(managed);}

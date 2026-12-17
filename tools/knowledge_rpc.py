@@ -63,7 +63,7 @@ def spreadsheet(store, action, body, managed=None):
         raise ValueError("workbook or selection changed")
     with (nullcontext(managed) if managed else KnowledgeIndex(store)) as index:
         return index.ingest(body["id"], body["label"], text,
-                            source_format=kind, original_sha256=original)
+                            source_format=kind, original_sha256=original, original=raw)
 
 
 def dispatch(store, action, body, managed=None):
@@ -92,7 +92,7 @@ def dispatch(store, action, body, managed=None):
                 label, url = body["label"], body["url"]
             raw, digest, final = download_page(url, allowed)
             return managed.ingest(body["id"], label, raw, source_format="web", original_sha256=digest,
-                                  source_url=final, expected_revision=revision)
+                                  source_url=final, expected_revision=revision, original=getattr(raw,"original",None))
         if action == "refresh-url":
             if not re.fullmatch(r"[a-f0-9]{64}", body["revision"]):
                 raise ValueError("invalid revision")
@@ -112,7 +112,7 @@ def main():
     if len(sys.argv) != 3 or not Path(sys.argv[1]).is_absolute():
         return 2
     try:
-        if sys.argv[2] in SHEET_ACTIONS:
+        if sys.argv[2] in SHEET_ACTIONS or sys.argv[2]=="sandbox-lib-context":
             import resource
             for key, maximum in ((resource.RLIMIT_AS, 384 * 1024**2), (resource.RLIMIT_CPU, 8),
                                  (resource.RLIMIT_CORE, 0)):
@@ -124,7 +124,15 @@ def main():
             raise ValueError("request size")
         body = json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=unique_object,
                           parse_constant=reject_constant)
-        if os.environ.get("STRATO_ACCOUNTS") == "1":
+        if sys.argv[2] in ("plugin-status","sandbox-sweep") and body=={} and os.environ.get("STRATO_ACCOUNTS")=="1":
+            import workspace_store as workspace
+            if sys.argv[2]=="sandbox-sweep":
+                result=workspace.sweep(Path(sys.argv[1]))
+            else:
+                with KnowledgeIndex(sys.argv[1],managed=True) as index:
+                    workspace.install(index.conn)
+                    result=workspace.plugins(index.conn)
+        elif os.environ.get("STRATO_ACCOUNTS") == "1":
             from accounts import handle, Denied
             try:
                 result = handle(Path(sys.argv[1]), sys.argv[2], body)
@@ -132,6 +140,8 @@ def main():
                 print(json.dumps({"ok":False, "error":e.code}))
                 return 0
         else:
+            from knowledge_index import require_operator_plugin
+            require_operator_plugin()
             result = dispatch(Path(sys.argv[1]), sys.argv[2], body)
         reply = {"ok": True, "data": result}
     except (SourceChanged, sqlite3.IntegrityError):

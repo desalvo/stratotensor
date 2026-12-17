@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Private subprocess for strato recovery. Binary snapshot I/O via pipes only."""
 from contextlib import closing
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import time
 import account_audit as audit
 from knowledge_index import APPLICATION_ID, MAX_DOCUMENTS, MAX_TOTAL
 
-MAX_BYTES = 256 * 1024**2
+MAX_BYTES = 16 * 1024**4
 DB_NAME = "knowledge.sqlite3"
 
 
@@ -35,7 +36,8 @@ def private_directory(path):
 def configure(db):
     db.execute("PRAGMA trusted_schema=OFF")
     db.execute("PRAGMA foreign_keys=ON")
-    db.execute("PRAGMA temp_store=MEMORY")
+    db.execute("PRAGMA temp_store=FILE")
+    db.execute("PRAGMA cache_size=-8192")
     db.execute("PRAGMA secure_delete=ON")
 
 
@@ -70,7 +72,7 @@ def capture(path, db):
             require(audit.verify(src)["valid"], "Source audit chain is invalid")
             audit.append(src, None, "recovery-capture", secrets.token_hex(16))
         src.commit()
-        deadline = time.monotonic() + 60
+        deadline = time.monotonic() + 3600
 
         def progress(status, remaining, total):
             require(time.monotonic() < deadline, "Capture timed out")
@@ -84,7 +86,54 @@ def capture(path, db):
     db.execute("INSERT INTO chunks(chunks) VALUES('integrity-check')")
     # Compact only the copy. Remove obsolete FTS segments and unused pages.
     db.execute("INSERT INTO chunks(chunks) VALUES('rebuild')")
+    if table(db,"outputs"):
+        from workspace_store import purge
+        purge(db, int(time.time()))
+        db.execute("UPDATE outputs SET access=NULL,share_hash=NULL,expires=NULL")
+        db.execute("DELETE FROM chat_links")
+        db.execute("DELETE FROM library WHERE sha IS NULL")
+    if not table(db,"originals"):
+        db.execute("CREATE TABLE originals(doc TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,data BLOB NOT NULL)")
+    # Prior text-only indexes may be reconstructible from overlapping chunks.
+    for ident, digest in db.execute("SELECT id,original_sha FROM sources LEFT JOIN originals ON id=doc WHERE doc IS NULL AND source_format='text'").fetchall():
+        value = ""
+        for lo, text in db.execute("SELECT lo,text FROM chunks WHERE source_id=? ORDER BY ordinal", (ident,)):
+            if lo > len(value):
+                break
+            value = value[:lo] + text
+        raw = value.encode()
+        if hashlib.sha256(raw).hexdigest()==digest:
+            db.execute("INSERT INTO originals VALUES(?,?)",(ident,raw))
     db.execute("VACUUM")
+
+
+def table(db, name):
+    return db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",(name,)).fetchone()
+
+
+def files(db, result):
+    count = 0
+    if table(db,"originals"):
+        for digest, blob in db.execute("SELECT original_sha,data FROM sources JOIN originals ON id=doc"):
+            require(hashlib.sha256(blob).hexdigest()==digest, "Original digest mismatch")
+            count += 1
+    result.update(originals=count, missing_originals=result["documents"]-count)
+    count = size = 0
+    if table(db,"outputs"):
+        for digest, length, blob in db.execute("SELECT sha,size,data FROM outputs"):
+            require(length==len(blob) and hashlib.sha256(blob).hexdigest()==digest, "Sandbox digest mismatch")
+            count += 1
+            size += length
+        require(not scalar(db, "SELECT EXISTS(SELECT 1 FROM chats c WHERE bytes!=(SELECT coalesce(sum(size),0) FROM outputs WHERE chat=c.id))"))
+        require(not scalar(db,"SELECT count(*) FROM outputs WHERE share_hash IS NOT NULL"))
+    result.update(sandbox_files=count, sandbox_bytes=size)
+    if table(db,"library"):
+        from personal_library import digest
+        require(not scalar(db,"SELECT count(*) FROM chat_links"))
+        for ident, length, sha in db.execute("SELECT id,size,sha FROM library"):
+            require(sha and digest(db,ident,length)==sha,"Library digest mismatch")
+        result.update(library_files=scalar(db,"SELECT count(*) FROM library"),
+                      chats=scalar(db,"SELECT count(*) FROM chats"),turns=scalar(db,"SELECT count(*) FROM turns"))
 
 
 def validate(db):
@@ -113,6 +162,7 @@ def validate(db):
         seq, head = db.execute("SELECT last,head FROM audit_state").fetchone()
         require(seq > 0)
         result.update(audit_sequence=seq, audit_head=head)
+    files(db, result)
     return result
 
 
@@ -141,61 +191,48 @@ def sync_dir(path):
         os.close(fd)
 
 
-def restore(path, db, report):
-    private_directory(path.parent)
-    if report["schema"] == 5:
-        audit.append(db, None, "recovery-restore", secrets.token_hex(16))
-    validate(db)
-    # mkdir and link both refuse pre-existing targets. No in-place overwrite.
-    path.mkdir(mode=0o700)
-    stage = path / (".restore-" + secrets.token_hex(12))
-    try:
-        with stage.open("xb") as file:
-            file.write(db.serialize())
-            file.flush()
+def main():
+    os.umask(0o077)
+    op, stage = sys.argv[1], Path(sys.argv[2])
+    require(op in ("capture", "compare", "verify", "restore"))
+    private_directory(stage.parent)
+    if op != "verify":
+        path = Path(sys.argv[3])
+        require(path.is_absolute())
+    if op == "capture":
+        with stage.open("xb"):
+            pass
+    require(stage.lstat().st_size <= MAX_BYTES)
+    with closing(sqlite3.connect(stage.as_uri()+"?mode=rw", uri=True, isolation_level=None)) as db:
+        configure(db)
+        if op == "capture":
+            capture(path, db)
+        report = validate(db)
+        if op == "restore" and report["schema"]==5:
+            db.execute("BEGIN IMMEDIATE")
+            if table(db,"outputs"):
+                from workspace_store import purge
+                purge(db, int(time.time()))
+            audit.append(db, None, "recovery-restore", secrets.token_hex(16))
+            db.commit()
+            files(db, report)
+        if op == "compare":
+            compare(path, report)
+    if op == "restore":
+        private_directory(path.parent)
+        with stage.open("rb") as file:
             os.fsync(file.fileno())
-        with closing(sqlite3.connect(stage.as_uri()+"?mode=ro", uri=True)) as check:
-            require(scalar(check, "PRAGMA integrity_check") == "ok")
-        os.link(stage, path / DB_NAME)
+        path.mkdir(mode=0o700)
+        try:
+            os.link(stage, path / DB_NAME)
+        except BaseException:
+            path.rmdir()
+            raise
         stage.unlink()
         sync_dir(path)
         sync_dir(path.parent)
-    except BaseException:
-        stage.unlink(missing_ok=True)
-        if not (path / DB_NAME).exists():
-            path.rmdir()
-        raise
-    report["restored"] = True
-
-
-def main():
-    os.umask(0o077)
-    require(hasattr(sqlite3.Connection, "serialize") and hasattr(sqlite3.Connection, "deserialize"),
-            "Python 3.11+ with SQLite serialization required")
-    op = sys.argv[1]
-    require(op in ("capture", "compare", "verify", "restore"))
-    if op != "verify":
-        path = Path(sys.argv[2])
-        require(path.is_absolute())
-    with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
-        configure(db)
-        if op == "capture":
-            require(not sys.stdout.isatty())
-            capture(path, db)
-            validate(db)
-            sys.stdout.buffer.write(db.serialize())
-            return
-        data = sys.stdin.buffer.read(MAX_BYTES + 1)
-        require(0 < len(data) <= MAX_BYTES)
-        db.deserialize(data)
-        del data
-        configure(db)
-        report = validate(db)
-        if op == "restore":
-            restore(path, db, report)
-        elif op == "compare":
-            compare(path, report)
-        print(json.dumps(report))
+        report["restored"] = True
+    print(json.dumps(report))
 
 
 if __name__ == "__main__":

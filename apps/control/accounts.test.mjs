@@ -64,6 +64,8 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const model=createServer((req,res)=>{
   assert.equal(req.headers.authorization,"Bearer "+"a".repeat(64));
   res.setHeader("Content-Type","application/json");
+  if(req.url==="/v1/generate")return res.end(JSON.stringify({resident:true,classification:"unqualified-resident-reference",
+   prompt_format:"raw-text",text:"A new reply",finish_reason:"eos",tokens:[5],prompt_tokens:2,prefill_and_generate_seconds:.45}));
   res.end(JSON.stringify({ready:true,mode:"resident-reference"}));
  });
  const upstream=await listen(model);t.after(()=>close(model));
@@ -102,6 +104,8 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  assert.equal(directory.users[0].name,"admin");
  await request("account/add",{name:"faculty",role:"user",provider:"uni",subject:"1234"},token);
  await request("account/approve",{name:"faculty"},token);
+ await request("knowledge/list",{},token,403);
+ await request("sandbox/plugin-set",{name:"rag",enabled:true},token);
  await request("knowledge/ingest",{id:"info",label:"Info",text:"turquoise"},token);
  await request("knowledge/share",{id:"info",audience:"all",users:[],groups:[]},token);
  const start=await http(base+"account/start/uni",{redirect:"manual"});
@@ -133,6 +137,36 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  assert.equal((await rag()).hits.length,1);
  await request("knowledge/share",{id:"info",audience:"private",users:[],groups:[]},token);
  assert.equal((await rag()).hits.length,0);
+ const generation=await request("inference/generate",{prompt:"A private question",max_new_tokens:2},guest);
+ const file=generation.file;
+ assert.equal((await request("sandbox/history",{id:file.chat},guest)).turns[0].question,"A private question");
+ await request("sandbox/download",{id:file.id},token,404);
+ await request("sandbox/configure",{days:2,gb:2},guest,403);
+ await request("sandbox/plugin-set",{name:"rag",enabled:false},guest,403);
+ const {secret}=await request("sandbox/share",{id:file.id,access:"public",hours:1},guest);
+ assert.equal(Buffer.from((await request("sandbox/redeem",{secret})).data,"base64").toString(),"A new reply");
+ await request("sandbox/revoke",{id:file.id},guest);
+ await request("sandbox/redeem",{secret},"",404);
+ const saved=await request("library/save",{id:file.id},guest);
+ assert.equal((await request("library/context",{id:saved.id},guest)).text,"A new reply");
+ await request("library/read",{id:saved.id,offset:0},token,404);
+ await request("sandbox/plugin-set",{name:"rag",enabled:false},token);
+ await request("knowledge/list",{},token,403);
+ const mcp=(msg,sid,key=token)=>http(new URL("/mcp",base),{method:"POST",headers:{
+  Authorization:"Bearer "+key,"Content-Type":"application/json",Accept:"application/json, text/event-stream",
+  ...(sid?{"Mcp-Session-Id":sid,"Mcp-Protocol-Version":"2025-11-25"}:{})},body:JSON.stringify({jsonrpc:"2.0",...msg})});
+ const init={method:"initialize",id:1,params:{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{}}};
+ assert.equal((await mcp(init)).status,404);
+ await request("sandbox/plugin-set",{name:"mcp",enabled:true},token);
+ await request("knowledge/activate",{ids:["info"]},token);
+ const session=(await mcp(init)).headers.get("mcp-session-id");assert.ok(session);
+ const ready={method:"notifications/initialized"};
+ assert.equal((await mcp(ready,session,guest)).status,404);
+ assert.equal((await mcp(ready,session)).status,202);
+ const q=await (await mcp({method:"tools/call",id:2,params:{name:"strato_search_knowledge",arguments:{query:"turquoise"}}},session)).json();
+ assert.match(q.result.content[0].text,/turquoise/);
+ await request("sandbox/plugin-set",{name:"mcp",enabled:false},token);
+ assert.equal((await mcp(ready,session)).status,404);
  await request("account/disable",{name:"faculty"},token);
  assert.equal(await health(guest),401);
  await request("knowledge/list",{},guest,401);
