@@ -4,13 +4,19 @@ const encoder=new TextEncoder();
 const marker=/<\|im_(?:start|end)\|>/;
 const idPattern=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const shaPattern=/^[a-f0-9]{64}$/;
+const formats=new Set(["text","pdf","docx","pptx","odt","odp"]);
+function validProvenance(h){
+ if(h.source_format===undefined&&h.original_sha256===undefined)return true; // pre-v2 response
+ return formats.has(h.source_format)&&typeof h.original_sha256==="string"&&shaPattern.test(h.original_sha256)&&
+ (h.source_format!=="text"||h.original_sha256===h.sha256);
+}
 export function validateHits(hits){
  if(!Array.isArray(hits)||hits.length>5)throw Error("Invalid retrieval result.");
  const keys=new Set();
  return hits.map(h=>{
   if(!h||typeof h.source_id!=="string"||!idPattern.test(h.source_id)||typeof h.sha256!=="string"||!shaPattern.test(h.sha256)||typeof h.label!=="string"||encoder.encode(h.label).length>256||
      !Number.isSafeInteger(h.chunk)||h.chunk<0||!Number.isSafeInteger(h.start)||h.start<0||!Number.isSafeInteger(h.end)||h.end<=h.start||
-     h.end-h.start>1200||typeof h.text!=="string"||[...h.text].length!==h.end-h.start||h.offset_unit!=="unicode-code-points"||!Number.isFinite(h.bm25))throw Error("Invalid retrieval result.");
+     h.end-h.start>1200||typeof h.text!=="string"||[...h.text].length!==h.end-h.start||h.offset_unit!=="unicode-code-points"||!Number.isFinite(h.bm25)||!validProvenance(h))throw Error("Invalid retrieval result.");
   const key=h.source_id+":"+h.sha256+":"+h.chunk;
   if(keys.has(key))throw Error("Duplicate retrieval result.");
   keys.add(key);
@@ -47,7 +53,7 @@ export async function knowledgeCall(action,credential,body={}){
  const result=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
  if(action==="search")return validateHits(result.hits);
  if(action==="list"){
-  if(!Array.isArray(result.sources)||result.sources.length>256||result.sources.some(s=>!s||typeof s.id!=="string"||!idPattern.test(s.id)||typeof s.label!=="string"||encoder.encode(s.label).length>256||typeof s.sha256!=="string"||!shaPattern.test(s.sha256)||!Number.isSafeInteger(s.size_bytes)||s.size_bytes<1||s.size_bytes>262144))throw Error("Invalid source list.");
+  if(!Array.isArray(result.sources)||result.sources.length>256||result.sources.some(s=>!s||typeof s.id!=="string"||!idPattern.test(s.id)||typeof s.label!=="string"||encoder.encode(s.label).length>256||typeof s.sha256!=="string"||!shaPattern.test(s.sha256)||!Number.isSafeInteger(s.size_bytes)||s.size_bytes<1||s.size_bytes>262144||!validProvenance(s)))throw Error("Invalid source list.");
   return result.sources;
  }
  if(action==="ingest"&&(!result||result.id!==body.id||typeof result.changed!=="boolean"||typeof result.sha256!=="string"||!shaPattern.test(result.sha256)))throw Error("Invalid ingestion result.");

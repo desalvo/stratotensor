@@ -12,7 +12,7 @@ ctest --test-dir build --output-on-failure
 bash packaging/build-preview.sh DEB
 # Or: bash packaging/build-preview.sh RPM
 ```
-Packages split core, server, Studio and MCP. Current RPM builds on Ubuntu are not qualified on Rocky Linux 10. Repository signing tests use disposable keys; production APT/DNF repositories, GHCR publication and Proxmox templates are not live. See [distribution](../../distribution.md).
+Packages split core, server, Studio, MCP and native inference (new component pending package CI). Current RPM builds on Ubuntu are not qualified on Rocky Linux 10. Repository signing tests use disposable keys; production APT/DNF repositories, GHCR publication and Proxmox templates are not live. See [distribution](../../distribution.md).
 
 ## 3. Local server and optional GUI
 After installing matching preview packages and Node >=22, explicitly enable the supplied service:
@@ -126,4 +126,8 @@ A separate Linux HIP build can select packed matrix projections on gfx1151 with 
 
 ## Native service and persistent index
 
-The Linux C++ candidate uses native Rust tools and the resident decoder without Python: [build and procedure](../../native-server.md). The HIP reference remains separate. Local FTS5 stores text sources with SHA-256 and offsets: [procedure](../../knowledge-index.md). Opt-in Studio RAG: set STRATO_KNOWLEDGE=1, an absolute STRATO_KNOWLEDGE_STORE and a distinct STRATO_KNOWLEDGE_TOKEN. Provision Python 3/FTS5; see the linked procedure. Text-only, unencrypted, one operator; selected excerpts are not verified answer citations.
+The Linux C++ candidate uses native Rust tools and the resident decoder without Python: [build and procedure](../../native-server.md). The HIP reference remains separate. Local FTS5 stores text sources with SHA-256 and offsets: [procedure](../../knowledge-index.md). Opt-in Studio RAG: set STRATO_KNOWLEDGE=1, an absolute STRATO_KNOWLEDGE_STORE and a distinct STRATO_KNOWLEDGE_TOKEN. Provision Python 3/FTS5; see the linked procedure. Extracted text only, unencrypted, one operator; selected excerpts are not verified answer citations.
+
+## 14. Local document import and inference package
+
+The operator can import reviewed PDF (Poppler required), DOCX, PPTX, ODT and ODP using tools/knowledge_import.py --store ./knowledge ID LABEL FILE. The 16 MiB file and 256 KiB text limits apply; no OCR, spreadsheet support, binary HTTP upload or parser sandbox. Schema 2 migrates the existing index; back up first. Original and extracted digests are shown separately; offsets refer to extracted text. The new inference preview package contains the native server and Rust tools, without Python or Node dependencies for inference. See [knowledge](../../knowledge-index.md) and [native service](../../native-server.md) for precise setup and limitations.

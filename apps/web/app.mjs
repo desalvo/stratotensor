@@ -127,7 +127,8 @@ function knowledgeControls(){
 }
 function excerptCard(hit,ref){
  const row=el("article",undefined,"rag-excerpt");
- row.append(el("strong",(ref?"["+ref+"] ":"")+hit.label+" · "+hit.source_id),el("small","SHA-256 "+hit.sha256+" · Unicode offsets "+hit.start+"–"+hit.end),el("p",hit.text));
+ row.append(el("strong",(ref?"["+ref+"] ":"")+hit.label+" · "+hit.source_id),el("small","Text SHA-256 "+hit.sha256+" · Unicode offsets "+hit.start+"–"+hit.end),el("p",hit.text));
+ if(hit.source_format&&hit.source_format!=="text")row.append(el("small",hit.source_format.toUpperCase()+" original SHA-256 "+hit.original_sha256));
  return row;
 }
 function renderIndexSources(){
@@ -135,7 +136,8 @@ function renderIndexSources(){
  if(!indexSources.length)output.append(el("p","No persistent sources."));
  for(const source of indexSources){
   const row=el("div",undefined,"entry"),info=el("div");
-  info.append(el("strong",source.label),el("small",source.id+" · "+source.size_bytes+" bytes · SHA-256 "+source.sha256));
+  info.append(el("strong",source.label),el("small",source.id+" · "+source.size_bytes+" text bytes · SHA-256 "+source.sha256));
+  if(source.source_format&&source.source_format!=="text")info.append(el("small",source.source_format.toUpperCase()+" original SHA-256 "+source.original_sha256));
   row.append(info,action("Delete",()=>{if(!indexBusy&&!nativeBusy&&indexToken&&confirm("Delete persistent source "+source.id+"?"))void indexOperation(async call=>{const result=await call("delete",{id:source.id});clearRag();$("index-results").replaceChildren();indexSources=await call("list");renderIndexSources();return result.deleted?"Source deleted.":"Source already absent.";});}));
   output.append(row);
  }
@@ -279,7 +281,8 @@ function addSource(s){if(ragSources.length>=32)throw Error("Maximum 32 session s
 $("rag-text-form").addEventListener("submit",e=>{e.preventDefault();try{const name=$("rag-name").value.trim(),text=$("rag-text").value;if(!name||!text.trim()||text.length>262144)throw Error("Invalid text source");addSource({kind:"text",name,text});e.target.reset();notice("Text indexed in session only.");}catch(err){notice(err.message);}});
 $("rag-url-form").addEventListener("submit",e=>{e.preventDefault();try{const url=sourceUrl($("rag-url").value);addSource({kind:"url",name:url});e.target.reset();notice("URL reference added; no page was fetched.");}catch(err){notice(err.message);}});
 $("rag-file").addEventListener("change",async e=>{try{const files=[...e.target.files];if(ragSources.length+files.length>32)throw Error("Maximum 32 session sources");const next=[];for(const f of files){const info=attachmentInfo(f);if(info.kind==="text"){if(f.size>262144)throw Error("Text file exceeds 256 KiB preview limit");next.push({kind:"text",name:f.name,text:await f.text()});}else if(info.kind==="document"){next.push({kind:"document",name:f.name,size:f.size});}else throw Error("Unsupported knowledge source");}if(ragSources.length+next.length>32)throw Error("Maximum 32 session sources");ragSources.push(...next);renderWorkflows();notice("Session sources added; only text is searchable.");}catch(err){notice(err.message);}finally{e.target.value="";}});
-$("rag-search-form").addEventListener("submit",e=>{e.preventDefault();const out=$("rag-results");out.replaceChildren();try{const hits=searchText(ragSources,$("rag-query").value);if(!hits.length)out.append(el("p","No matching text chunks."));for(const hit of hits){const row=el("article");row.append(el("strong",hit.source+" · character "+hit.offset),el("p",hit.text));out.append(row);}}catch(err){notice(err.message);}});
+$("rag-search-form").addEventListener("submit",e=>{e.preventDefault();const out=$("rag-results");out.replaceChildren();try{const hits=searchText(ragSources,$("rag-query").value);if(!hits.length)out.append(el("p","No matching text chunks."));for(const hit of hits){const row=el("article");row.append(el("strong",hit.source+" · character "+hit.offset),el("p",hit.text));
+ if(hit.source_format&&hit.source_format!=="text")row.append(el("small",hit.source_format.toUpperCase()+" original SHA-256 "+hit.original_sha256));out.append(row);}}catch(err){notice(err.message);}});
 $("mcp-form").addEventListener("submit",e=>{e.preventDefault();try{if(state.mcp.length>=32)throw Error("Maximum 32 server drafts");state.mcp.push(mcpDraft($("mcp-name").value,$("mcp-url").value));save();renderWorkflows();e.target.reset();notice("Disabled MCP draft saved; no connection made.");}catch(err){notice(err.message);}});
 $("artifact-form").addEventListener("submit",e=>{e.preventDefault();try{const artifact=exportText($("artifact-title").value,$("artifact-text").value,$("artifact-format").value);const url=URL.createObjectURL(new Blob([artifact.content],{type:artifact.mime+";charset=utf-8"}));const a=el("a");a.href=url;a.download=artifact.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notice("Local text export requested; no model executed.");}catch(err){notice(err.message);}});
 function renderDashboard(){

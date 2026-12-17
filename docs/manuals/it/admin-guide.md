@@ -12,7 +12,7 @@ ctest --test-dir build --output-on-failure
 bash packaging/build-preview.sh DEB
 # Oppure: bash packaging/build-preview.sh RPM
 ```
-I pacchetti separano core, server, Studio e MCP. Gli RPM attuali compilati su Ubuntu non sono qualificati su Rocky Linux 10. I test di firma usano chiavi temporanee; repository APT/DNF di produzione, pubblicazione GHCR e template Proxmox non sono attivi. Consultare [distribuzione](../../distribution.md).
+I pacchetti separano core, server, Studio, MCP e inferenza nativa (nuovo componente in attesa di CI packaging). Gli RPM attuali compilati su Ubuntu non sono qualificati su Rocky Linux 10. I test di firma usano chiavi temporanee; repository APT/DNF di produzione, pubblicazione GHCR e template Proxmox non sono attivi. Consultare [distribuzione](../../distribution.md).
 
 ## 3. Server locale e GUI opzionale
 Dopo l'installazione dei pacchetti di anteprima compatibili e Node >=22, abilitare esplicitamente il servizio:
@@ -127,3 +127,7 @@ Una build HIP Linux separata seleziona le proiezioni packed su gfx1151 con dispo
 ## Servizio nativo e indice persistente
 
 Il candidato Linux C++ usa gli strumenti Rust e il decoder residente senza Python: [build e procedura](../../native-server.md). Il riferimento HIP resta separato. L'indice FTS5 locale conserva fonti testuali con SHA-256 e offset: [procedura](../../knowledge-index.md). RAG Studio opzionale: impostare STRATO_KNOWLEDGE=1, STRATO_KNOWLEDGE_STORE assoluto e STRATO_KNOWLEDGE_TOKEN distinto. Predisporre Python 3/FTS5 (vedere procedura). Solo testo, senza cifratura e per un operatore; le fonti non attestano la correttezza della risposta.
+
+## 14. Importazione locale di documenti e pacchetto di inferenza
+
+L’operatore può importare PDF verificati (richiede Poppler), DOCX, PPTX, ODT e ODP con tools/knowledge_import.py --store ./knowledge ID ETICHETTA FILE. Limiti: 16 MiB per file, 256 KiB di testo; niente OCR, fogli di calcolo, upload binario via HTTP o sandbox del parser. Lo schema 2 migra l’indice esistente; eseguire prima un backup. Digest originale ed estratto sono distinti; gli offset si riferiscono al testo estratto. Il nuovo pacchetto di inferenza include server nativo e strumenti Rust, senza dipendenze Python o Node per l’inferenza. Procedure e limiti: [indice](../../knowledge-index.md) e [servizio nativo](../../native-server.md).

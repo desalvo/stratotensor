@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packaging/**','apps/control/**','.github/workflows/repository-test.yml']
+    paths: ['packaging/**','apps/control/**','tools/knowledge*.py','src/**','include/**','rust/**','tests/native_server_smoke.py','CMakeLists.txt','.github/workflows/repository-test.yml']
 permissions:
   contents: read
 concurrency:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev createrepo-c apt-utils gnupg
+      - run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev cpio libssl-dev createrepo-c apt-utils gnupg
       - name: Build unsigned preview packages
         run: |
           bash packaging/build-preview.sh DEB

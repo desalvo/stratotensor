@@ -24,3 +24,10 @@ test("ingestion input bounds and identifiers",()=>{
  assert.throws(()=>validateSource("id","Bad\nlabel","Text"));
  assert.throws(()=>validateSource("id","Label","🌌".repeat(65537)));
 });
+test("document source provenance survives RAG selection and rejects inconsistent metadata",()=>{
+ const h={...hit(),source_format:"pdf",original_sha256:"b".repeat(64)};
+ assert.equal(ragPrompt("Q",[h]).citations[0].original_sha256,h.original_sha256);
+ assert.throws(()=>validateHits([{...h,source_format:"text"}]),/Invalid/);
+ assert.throws(()=>validateHits([{...h,original_sha256:"bad"}]),/Invalid/);
+ assert.throws(()=>validateHits([{...h,source_format:"unknown"}]),/Invalid/);
+});

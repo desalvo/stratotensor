@@ -9,8 +9,7 @@ This is a pre-RC single-operator service, not a production or multi-tenant API.
 ## Build and start
 
 Provision CMake, a C++20 toolchain, Rust 1.85+ and OpenSSL development headers
-(Linux only; libcrypto and pthreads). Build separately from the ordinary preview
-packages; the native executable is not yet installed by standard packages.
+(Linux only; libcrypto and pthreads). Build from source as below, or use the new matching Linux core and inference preview packages after the package CI succeeds.
 
 ```sh
 cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DSTRATO_ENABLE_NATIVE_SERVER=ON
@@ -65,3 +64,20 @@ the Rust tools where Cargo is unavailable. Hosted bootstrap builds native
 Rust tools and exercises real synthetic GGUF raw/ChatML/stream/cancel/reuse
 plus the existing Studio bridge; full comparative CI repeats the pinned
 pretrained model through both the Python and C++ services. The hosted Bootstrap 50046040367 and full comparative run 50046040517 passed; the native service matched raw/ChatML/raw, control-hop, eight streamed IDs/text and stop/reuse on one pinned real model with zero per-request weight load. This is still a pre-RC CPU preview, not a broad quality or speed claim.
+
+## Packaged inference (preview)
+
+The new stratotensor-inference component installs /usr/bin/strato-native-server
+and the native Rust tools in /usr/libexec/stratotensor. It requires the exact
+matching stratotensor-core package and system libcrypto; no Python or Node
+runtime is required for inference itself. Preview package CI extracts both
+actual packages and runs the synthetic GGUF native service integration test.
+This is not an installation or Rocky EL10 qualification test. No inference
+unit is enabled automatically. Starting manually, after verifying the model:
+
+```sh
+export STRATO_REFERENCE_TOKEN="$(openssl rand -hex 32)"
+strato-native-server model.gguf --sha256 "$MODEL_SHA256" \
+  --rust-bin /usr/libexec/stratotensor --decoder /usr/bin/strato-decode \
+  --context 128 --port 8766 --kernel scalar --timeout 120
+```
