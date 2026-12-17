@@ -128,8 +128,8 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
         else:story.append(Preformatted(value,code,maxLineLength=96))
     # The figures are actual captures, independently of the cover artwork.
     if kind=='brochure':
-        story += [Spacer(1,3*mm),picture(screens/'overview-desktop.png',172*mm,60*mm),
-                  Paragraph(('Studio reale, sessione offline.' if it else 'Actual Studio, offline session.')+' '+esc(commit[:12]),CAP)]
+        story.append(KeepTogether([Spacer(1,3*mm),picture(screens/'overview-desktop.png',172*mm,60*mm),
+                  Paragraph(('Studio reale, sessione offline.' if it else 'Actual Studio, offline session.')+' '+esc(commit[:12]),CAP)]))
     else:
         for name,caption,max_h in [
             ('desktop','Vista desktop 1440 × 1000' if it else 'Desktop view 1440 × 1000',150),
