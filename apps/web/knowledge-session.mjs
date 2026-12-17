@@ -21,7 +21,9 @@ export function validateHits(hits){
  return hits.map(h=>{
   if(!h||typeof h.source_id!=="string"||!idPattern.test(h.source_id)||typeof h.sha256!=="string"||!shaPattern.test(h.sha256)||typeof h.label!=="string"||encoder.encode(h.label).length>256||
      !Number.isSafeInteger(h.chunk)||h.chunk<0||!Number.isSafeInteger(h.start)||h.start<0||!Number.isSafeInteger(h.end)||h.end<=h.start||
-     h.end-h.start>1200||typeof h.text!=="string"||[...h.text].length!==h.end-h.start||h.offset_unit!=="unicode-code-points"||!Number.isFinite(h.bm25)||!validProvenance(h))throw Error("Invalid retrieval result.");
+     h.end-h.start>1200||typeof h.text!=="string"||[...h.text].length!==h.end-h.start||h.offset_unit!=="unicode-code-points"||!validProvenance(h)||
+     (!Number.isFinite(h.bm25)&&!(h.bm25===null&&h.cosine!==undefined))||
+     (h.cosine!==undefined&&(!Number.isFinite(h.cosine)||h.cosine<0.35||h.cosine>1)))throw Error("Invalid retrieval result.");
   const key=h.source_id+":"+h.sha256+":"+h.chunk;
   if(keys.has(key))throw Error("Duplicate retrieval result.");
   keys.add(key);
@@ -63,7 +65,7 @@ export async function knowledgeCall(action,credential,body={}){
  const response=await fetch("/api/v1/knowledge/"+action,{method:"POST",headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
   body:JSON.stringify(body),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
  if(!response.ok){
-  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",403:"Operation not allowed.",404:"Source unavailable. Reload the list or choose another ID.",409:"Source changed. Reload the source list and review it before refreshing.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
+  const messages={400:"Knowledge request rejected. Check source, query and limits.",401:"Knowledge credential rejected.",403:"Operation not allowed.",404:"Source unavailable. Reload the list or choose another ID.",409:"Source changed. Reload the source list and review it before refreshing.",422:"Selection too large for local vectors. Choose one source or switch to Keywords.",424:"Local vectors unavailable. Switch to Keywords or ask the operator to check the model.",429:"Knowledge index busy.",503:"Knowledge index unavailable."};
   throw Error(messages[response.status]||"Knowledge service unavailable.");
  }
  const reader=response.body.getReader(),chunks=[];let size=0;
@@ -73,6 +75,19 @@ export async function knowledgeCall(action,credential,body={}){
  if(action==="search"||action==="rag-search"){
   const hits=validateHits(result.hits);
   if(body.source_id!==undefined&&hits.some(h=>h.source_id!==body.source_id))throw Error("Unexpected source in retrieval results.");
+  if(action==="rag-search"){
+   const mode=body.mode??"keyword";
+   if(result.mode!==mode||!["keyword","hybrid","semantic"].includes(mode))throw Error("Unexpected retrieval method.");
+   if(mode==="keyword"){
+    if(hits.some(h=>h.cosine!==undefined))throw Error("Unexpected semantic match.");
+   }else if(typeof result.covered!=="boolean"||
+      (result.encoder!=="it-en-v1"&&(typeof result.encoder!=="string"||!shaPattern.test(result.encoder)))||
+      hits.some(h=>mode==="semantic"&&h.bm25!==null||!result.covered&&h.cosine!==undefined)){
+    throw Error("Invalid vector search result.");
+   }
+   return {hits,mode,covered:result.covered,encoder:result.encoder};
+  }
+  if(hits.some(h=>h.cosine!==undefined))throw Error("Unexpected semantic match.");
   return hits;
  }
  if(action==="list"){

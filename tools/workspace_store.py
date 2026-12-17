@@ -59,7 +59,7 @@ def documents():
 
 
 def available():
-    return dict(rag=importlib.util.find_spec("rag_plugin") is not None,
+    return dict(rag=all(importlib.util.find_spec("rag_"+x) is not None for x in ("plugin","vectors")),
                 documents=all(importlib.util.find_spec("document_"+x) is not None
                               for x in ("plugin","office","odf","pdf")),
                 mcp=os.environ.get("STRATO_MCP_AVAILABLE","1") == "1" and

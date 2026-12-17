@@ -487,11 +487,18 @@ def knowledge(index, actor, action, data):
             sources.append(source)
         return dict(sources=sources)
     if action in ("search","rag-search","mcp-search"):
-        fields(data,("query",),("source_id",))
+        fields(data,("query",),("source_id","mode") if action=="rag-search" else ("source_id",))
         if "source_id" in data:
             checked_id(data["source_id"])
         if action == "rag-search":
-            return workspace.rag().retrieve(index, data["query"], data.get("source_id"), enabled)
+            plugin = workspace.rag()
+            try:
+                return plugin.retrieve(index, data["query"], data.get("source_id"), enabled,
+                                       data.get("mode","keyword"))
+            except plugin.rag_vectors.Limit as exc:
+                raise Denied("rag-limit") from exc
+            except plugin.rag_vectors.Unavailable as exc:
+                raise Denied("rag-model") from exc
         return dict(hits=index.search(data["query"],5,source_id=data.get("source_id"),
                                       permitted=sorted(enabled if action=="mcp-search" else visible)))
     if action=="activate":
@@ -550,6 +557,8 @@ def knowledge(index, actor, action, data):
 
 def metadata(action, data, result):
     """Return allowlisted, bounded metadata. No user text, codes, email or tokens."""
+    if action=="rag-search":
+        return "mode=%s encoder=%s hits=%d" % (result["mode"],result.get("encoder","fts5"),len(result["hits"]))
     if action=="sandbox-export":
         return f'{result["scope"]} {data["format"]} bytes={result["size"]} file={result["id"]}'
     if action=="sandbox-lib-quota":

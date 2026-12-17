@@ -26,6 +26,10 @@ EUPL-1.2 open-source research engine for hardware-aware inference, RAG and train
 
 Install the matching **stratotensor-documents** package and enable it with `strato plugin enable documents` as a server administrator. Users can export their own saved replies or whole conversations to **PDF, DOCX, ODT, XLSX, ODS, PPTX and ODP** from Studio or the CLI. Exported files are private and can be copied to the personal Library. See [formats, limits and sharing](docs/workspaces.md#export-a-reply-or-conversation).
 
+## Managed chat retrieval
+
+[Search by keyword, local vectors or both](docs/rag.md) across the signed-in user's selected sources. Keyword search is the default. Hybrid and Semantic use an included English/Italian glossary or an operator-provided word vector file pinned by SHA-256. Use `strato rag fit` for small, reviewed local corpora. No private document is automatically added to a training set.
+
 ## Knowledge sources
 
 In connected Studio, open **Knowledge** to index a UTF-8 text file or paste text. For a public HTTP(S) page, the operator must first [allow its exact host](docs/knowledge-index.md#public-https-pages-as-persistent-knowledge-explicit-opt-in). **Refresh page** fetches a new copy on request. In **Chat**, use **Search in** to restrict retrieval to one source, then inspect and select excerpts for the current question. Static browser sessions keep URLs as references only.

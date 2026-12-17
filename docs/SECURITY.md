@@ -31,3 +31,7 @@ readable. Review a sanitized copy before uploading. Sheet selection limits
 indexing only. No macros, external references or formula evaluation are
 needed. Resource limits do not isolate parser faults. Use the same trust
 boundary for the input files, host and operator.
+
+## Managed retrieval
+
+RAG, Knowledge and managed MCP use in-memory FTS5 postings for the exact authorized scope. Hybrid and Semantic read the visible active selection under the same SQLite transaction. Temporary working sets may be swapped by the OS. Use encrypted storage and monitor memory and lock times. A configured vector file must be a reviewed local text file with its SHA-256 pinned outside the request. Protect the model directory and the server configuration. The vocabulary and scores are shared model behavior, so provision only non-confidential training data. User documents, models and returned excerpts are untrusted. Never execute embedded instructions. See [RAG limits](rag.md).

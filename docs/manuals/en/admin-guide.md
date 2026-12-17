@@ -208,3 +208,17 @@ strato plugin enable documents
 echo '{"name":"alice","gb":10}' | strato library quota
 echo '{"days":7,"gb":20}' | strato sandbox configure
 ```
+
+## 21. Hybrid search and local vectors
+
+When RAG is enabled, users can combine keyword and vector similarity searches. The built-in English/Italian glossary covers a limited set of concepts. Only active and authorized sources participate in chat ranking. Audit records include the method, vocabulary identifier and result count.
+
+For a specialized domain, prepare an approved UTF-8 corpus with one context per line. Run the commands as the service user. Fit learns term associations from the supplied file. Keep private user data out of this shared vocabulary.
+
+```sh
+strato rag fit contexts.txt domain.vec
+strato rag check domain.vec
+echo '{"query":"salvataggi giorni","mode":"hybrid"}' | strato knowledge rag-search
+```
+
+To replace the glossary, set STRATO_RAG_VECTORS to the absolute model path and STRATO_RAG_SHA256 to the verified digest. Restart the service. Back up model and configuration separately. If verification fails, vector modes return HTTP 424. Keywords remains available. For HTTP 422 narrow the selection. Limits include 2 MiB of excerpts, 4,096 passages and a compute budget. See the [RAG guide](../../rag.md).

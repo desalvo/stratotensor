@@ -15,6 +15,9 @@ import {subjectOf,validateProviders} from "./identity-providers.mjs";
 test("account migration, authorization and MFA invariants",()=>{
  execFileSync("/usr/bin/python3",["-B","tests/test_accounts.py"]);
 });
+test("scoped ranking, bilingual retrieval and local vector models",()=>{
+ execFileSync("/usr/bin/python3",["-B","tests/test_rag.py"]);
+});
 test("avatar lookup is fixed-host, normalized, bounded and optional",async()=>{
  const user={email:"  EXample@Example.org  ",gravatar:true};
  const bytes=Buffer.from("89504e470d0a1a0a","hex");
@@ -141,6 +144,12 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  assert.equal((await rag()).hits.length,0);
  await request("knowledge/activate",{ids:["info"]},guest);
  assert.equal((await rag()).hits.length,1);
+ const local=await request("knowledge/rag-search",{query:"turquoise",mode:"hybrid"},guest);
+ assert.equal(local.covered,false);
+ assert.equal(local.hits.length,1);
+ await request("knowledge/rag-search",{query:"turquoise",mode:"cloud"},guest,400);
+ await request("knowledge/rag-search",{query:"turquoise",mode:"semantic",path:"other"},guest,400);
+ await request("knowledge/search",{query:"turquoise",mode:"hybrid"},guest,400);
  await request("knowledge/share",{id:"info",audience:"private",users:[],groups:[]},token);
  assert.equal((await rag()).hits.length,0);
  const generation=await request("inference/generate",{prompt:"A private question",max_new_tokens:2},guest);

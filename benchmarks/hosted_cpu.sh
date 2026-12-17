@@ -29,6 +29,7 @@ cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locke
 cargo build --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bins
 cmake -S "$root" -B "$work/strato-build" -DCMAKE_BUILD_TYPE=Release -DSTRATO_ENABLE_NATIVE_SERVER=ON
 cmake --build "$work/strato-build" --target strato-decode strato-native-server --parallel 2
+python3 "$root/benchmarks/managed_rag.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$model_sha" "$work/strato-build/strato-decode" "$work/strato-build/strato-native-server" > "$root/benchmark-results/managed-rag.json"
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 > "$work/reference.bin"
 "$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-reference-tokens.json"
 rm "$work/reference.bin"

@@ -208,3 +208,17 @@ strato plugin enable documents
 echo '{"name":"alice","gb":10}' | strato library quota
 echo '{"days":7,"gb":20}' | strato sandbox configure
 ```
+
+## 21. Ricerca ibrida e vettori locali
+
+Quando RAG è attivo, gli utenti possono combinare la ricerca per parole chiave e la somiglianza tra vettori. Il glossario italiano-inglese incluso copre un insieme limitato di concetti. La ricerca usa solo le fonti attive e autorizzate. L’audit registra metodo, identificativo del vocabolario e numero di risultati.
+
+Per un dominio specifico, prepara un corpus UTF-8 approvato con un contesto per riga. Esegui i comandi come utente di servizio. Fit apprende associazioni tra termini dal file fornito. Evita dati privati perché il vocabolario sarà comune agli utenti del servizio.
+
+```sh
+strato rag fit contesti.txt dominio.vec
+strato rag check dominio.vec
+echo '{"query":"salvataggi giorni","mode":"hybrid"}' | strato knowledge rag-search
+```
+
+Per sostituire il glossario, imposta STRATO_RAG_VECTORS sul percorso assoluto del modello e STRATO_RAG_SHA256 sul digest verificato. Riavvia il servizio. Conserva una copia separata del modello e della configurazione. Se il controllo fallisce, le modalità con vettori restituiscono HTTP 424. Keywords rimane disponibile. In caso di HTTP 422 restringi le fonti. I limiti includono 2 MiB di estratti, 4.096 passaggi e un budget di calcolo. Vedi [guida RAG](../../rag.md).

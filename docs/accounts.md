@@ -85,7 +85,7 @@ The example assumes a configured campus provider. For local users omit provider 
 | audit | optional actor, action, target, outcome, since, until, limit and before |
 | audit-verify | empty object |
 
-For strato knowledge, list takes an empty object. sharing, delete take id. share requires id, audience (private, selected or all), users and groups. Send empty arrays for all and private. activate replaces the personal list with ids, including an empty list to disable all. search and rag-search accept query and optional source_id. Other ingestion payloads are described in [Knowledge](knowledge-index.md). The offline document extractor also honors STRATO_SESSION for the store operator using a local account.
+For strato knowledge, list takes an empty object. sharing, delete take id. share requires id, audience (private, selected or all), users and groups. Send empty arrays for all and private. activate replaces the personal list with ids, including an empty list to disable all. search and rag-search accept query and optional source_id. Managed rag-search also supports [mode](rag.md) values keyword, hybrid and semantic. Other ingestion payloads are described in [Knowledge](knowledge-index.md). The offline document extractor also honors STRATO_SESSION for the store operator using a local account.
 
 ## Identity plugins
 

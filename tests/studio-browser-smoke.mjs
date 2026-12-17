@@ -307,6 +307,19 @@ try{
   await page.locator("#native-rag-search").click();
   await page.locator("#native-rag-results input").waitFor();
   assert.equal(await page.locator("#native-rag-results p").textContent(),"Sirius is bright");
+  const method=page.locator("#native-rag-mode");
+  assert.equal(await method.inputValue(),"keyword");
+  await method.selectOption("semantic");
+  assert.equal(await page.locator("#native-rag-results input").count(),0);
+  await page.locator("#native-rag-query").fill("luminosa");
+  await page.locator("#native-rag-search").click();
+  await page.locator("#native-rag-results .rag-match").filter({hasText:"Semantic · cosine"}).waitFor();
+  await method.selectOption("hybrid");
+  await page.locator("#native-rag-query").fill("Sirius luminosa");
+  await page.locator("#native-rag-search").click();
+  await page.locator("#native-rag-results .rag-match").filter({hasText:"Keyword + semantic"}).waitFor();
+  assert.equal(await page.locator("#native-rag-results input").isChecked(),false);
+  await page.locator("#native-rag-results input").check();
   await nav("settings");
   assert.equal(await page.locator("#server-settings").isVisible(),false);
   await nav("library");
@@ -319,6 +332,8 @@ try{
   await page.locator("#native-history button").filter({hasText:"Save to Library"}).click();
   await page.locator("#native-history small").filter({hasText:"Saved"}).waitFor();
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Rigel is blue."));
+  assert.ok(turns.at(-1).messages.at(-1).content.includes("[S1] " + JSON.stringify("Sirius is bright")));
+  console.log("Managed RAG smoke passed: semantic Italian query, hybrid match and explicit context with Library attachment.");
   await page.getByRole("button",{name:"Export reply",exact:true}).click();
   await page.locator("#export-title").fill("Test report");
   await page.locator("#export-format").selectOption("docx");
@@ -371,7 +386,8 @@ try{
     assert.equal(new URL(viewer.url()).hash,"");
     assert.equal(await viewer.locator("#workspace-body .document-export").count(),0);
     assert.equal(await viewer.locator("#workspace-body button").filter({hasText:/docx|pdf/}).count(),0);
-    assert.ok(!(await viewer.locator("#workspace-body").textContent()).includes("Rigel is blue."));
+    const sharedText=await viewer.locator("#workspace-body").textContent();
+    assert.ok(sharedText.includes("Managed test")&&!sharedText.includes("Rigel is blue.")&&!sharedText.includes("Sirius is bright"));
     await actions.getByRole("button",{name:"Revoke "+mode+" link"}).click();
     await actions.getByRole("button",{name:"Revoke "+mode+" link"}).waitFor({state:"detached"});
     await viewer.goto("about:blank");

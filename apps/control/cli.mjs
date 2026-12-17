@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {existsSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {managedRoutes,knowledgeRoutes} from "./knowledge-proxy.mjs";
@@ -20,6 +21,14 @@ async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size
 async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
 async function atomic(path,value){const tmp=path+"."+randomUUID()+".tmp";try{await writeFile(tmp,JSON.stringify(value),{flag:"wx",mode:0o600});await rename(tmp,path);}finally{await unlink(tmp).catch(()=>{});}}
 async function main(){
+  if(cmd==="rag"&&(sub==="fit"||sub==="check")){
+    if(args.length!==(sub==="fit"?4:3))throw Error("Expected rag fit CORPUS NEW_MODEL or rag check MODEL");
+    const tool=fileURLToPath(new URL("../../tools/rag_vectors.py",import.meta.url));
+    if(!existsSync(tool))throw Error("Install stratotensor-rag first");
+    const run=spawnSync(process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",["-B",tool,sub,...args.slice(2).map(p=>resolve(p))],
+      {stdio:"inherit",env:{PATH:"/usr/bin:/bin",PYTHONUTF8:"1"}});
+    process.exitCode=run.status??1;return;
+  }
   if(cmd==="recovery"){
     const {recovery}=await import("./recovery.mjs");
     console.log(JSON.stringify(await recovery(args.slice(1))));

@@ -114,7 +114,7 @@ $("native-send").addEventListener("click",async()=>{
    if(!state.ragConfigured)throw Error("RAG disabled.");
    const current=await knowledgeCall("list",indexToken);
    if(epoch!==nativeEpoch)return;
-   if(rag.citations.some(h=>!current.some(s=>s.active===true&&s.id===h.source_id&&s.sha256===h.sha256&&s.label===h.label&&s.original_sha256===h.original_sha256))){
+   if(rag.citations.some(h=>!current.some(s=>s.active===true&&s.id===h.source_id&&s.sha256===h.sha256&&s.label===h.label&&s.original_sha256===h.original_sha256&&s.source_url===h.source_url&&s.source_format===h.source_format))){
     indexSources=current;clearRag();renderIndexSources();throw Error("Access or source changed. Select excerpts again.");
    }
   }
@@ -179,6 +179,13 @@ function knowledgeControls(){
  for(const id of ["index-web-id","index-web-label","index-web-url","index-web-save"])$(id).disabled=!connected||busy||!indexWebConfigured;
  for(const id of ["index-id","index-label","index-file","index-text","index-save","index-query","index-source","index-find"])$(id).disabled=!connected||busy;
  for(const button of $("index-sources").querySelectorAll("button"))button.disabled=!connected||busy;
+ $("rag-mode-field").hidden=!managed;
+ $("native-rag-mode").disabled=!connected||busy||!nativeToken;
+ const method=$("native-rag-mode").value;
+ $("rag-method-note").hidden=!managed||method==="keyword";
+ $("rag-method-note").textContent=method==="semantic"?
+  "Local vector similarity only. Unknown terms may give no results.":
+  "Combines keywords and local vectors. Inspect the matches before sharing them with the model.";
  $("native-rag-source").disabled=!connected||busy||!nativeToken;
  $("native-rag-query").disabled=!connected||busy||!nativeToken;
  $("native-rag-search").disabled=!connected||busy||!nativeToken||pending;
@@ -190,6 +197,10 @@ function excerptCard(hit,ref){
  const row=el("article",undefined,"rag-excerpt");
  row.append(el("strong",(ref?"["+ref+"] ":"")+hit.label+" · "+hit.source_id),el("small","Text SHA-256 "+hit.sha256+" · Unicode offsets "+hit.start+"–"+hit.end),el("p",hit.text));
  if(hit.source_format&&hit.source_format!=="text")row.append(el("small",hit.source_format.toUpperCase()+" original SHA-256 "+hit.original_sha256));
+ if(hit.cosine!==undefined){
+  const method=hit.bm25===null?"Semantic":"Keyword + semantic";
+  row.append(el("small",method+" · cosine "+hit.cosine.toFixed(3),"rag-match"));
+ }else if(hit.method==="hybrid")row.append(el("small","Keyword match","rag-match"));
  if(hit.source_format==="web")row.append(el("small",hit.source_url));
  return row;
 }
@@ -201,6 +212,8 @@ $("index-source").addEventListener("change",()=>{
  $("index-results").replaceChildren();
  $("index-status").textContent="Search again to see results for this selection.";
 });
+$("native-rag-mode").addEventListener("change",()=>{clearRag();knowledgeControls();});
+$("native-rag-query").addEventListener("input",()=>{clearRag();knowledgeControls();});
 $("native-rag-source").addEventListener("change",()=>{clearRag();knowledgeControls();});
 
 function renderSourceFilters(){
@@ -270,7 +283,7 @@ async function indexOperation(work){
 function indexDisconnect(){
  originalText=null;
  clearWorkbook();indexEpoch++;indexToken="";indexBusy=false;indexSources=[];renderSourceFilters();clearRag();
- $("index-credential").value="";$("index-ingest").reset();$("index-web-ingest").reset();$("index-search").reset();$("native-rag-query").value="";
+ $("index-credential").value="";$("index-ingest").reset();$("index-web-ingest").reset();$("index-search").reset();$("native-rag-query").value="";$("native-rag-mode").value="keyword";
  $("index-sources").replaceChildren();$("index-results").replaceChildren();
  $("index-status").textContent="Disconnected; visible index data cleared.";knowledgeControls();
 }
@@ -379,7 +392,16 @@ $("index-search").addEventListener("submit",e=>{
 $("native-rag-search").addEventListener("click",()=>{
  if(!indexToken||indexBusy||nativeBusy||!nativeToken)return;
  clearRag();void indexOperation(async call=>{
-  ragHits=await call(managed?"rag-search":"search",searchRequest("native-rag"));
+  const request=searchRequest("native-rag");
+  let note="";
+  if(managed){
+   const {hits,mode,encoder,covered}=await call("rag-search",{...request,mode:$("native-rag-mode").value});
+   ragHits=hits.map(hit=>({...hit,method:mode}));
+   if(mode!=="keyword"){
+    note=encoder==="it-en-v1"?" · IT/EN glossary":" · Local vectors "+encoder.slice(0,12);
+    if(!covered)note+=mode==="hybrid"?" · Keywords only for this query.":" · No known terms. Try Keywords.";
+   }
+  }else ragHits=await call("search",request);
   for(const [i,hit] of ragHits.entries()){
    const row=excerptCard(hit),label=el("label"),check=el("input");check.type="checkbox";
    check.addEventListener("change",()=>{
@@ -389,7 +411,7 @@ $("native-rag-search").addEventListener("click",()=>{
    });
    label.append(check,el("span","Include this excerpt"));row.prepend(label);$("native-rag-results").append(row);
   }
-  $("native-rag-status").textContent=ragHits.length?"Inspect and select excerpts.":"No matching excerpts.";
+  $("native-rag-status").textContent=(ragHits.length?"Inspect and select excerpts.":"No matching excerpts.")+note;
   return "Chat retrieval completed.";
  }).then(()=>{if(!ragHits.length&&$("index-status").textContent!=="Chat retrieval completed.")$("native-rag-status").textContent=$("index-status").textContent;});
 });

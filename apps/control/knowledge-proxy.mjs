@@ -24,7 +24,7 @@ const invalid={error:"Invalid or rejected knowledge request."};
 const secret=/^[0-9a-f]{64}$/;
 const host=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,rag=false,accounts=false,providers={},auditDays=365,avatars=true}){
+export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,rag=false,accounts=false,vectorFile="",vectorSha="",providers={},auditDays=365,avatars=true}){
  if(typeof sheets!=="boolean"||typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof accounts!=="boolean"||(accounts?token!==undefined:typeof token!=="string"||!secret.test(token)))throw Error("Invalid knowledge configuration");
  if(typeof webHosts!=="string"||webHosts.length>4096||(webHosts&&(webHosts.split(",").length>32||webHosts.split(",").some(x=>!host.test(x)))))throw Error("Invalid web host allowlist");
  if(!Number.isInteger(auditDays)||auditDays<1||auditDays>3650||typeof avatars!=="boolean")throw Error("Invalid account policy");
@@ -62,7 +62,8 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
  }
  function invoke(action,body){
   return new Promise((resolve,reject)=>{
-   const child=spawn(python,["-B",adapter,store,action],{env:{STRATO_RAG:rag?"1":"0",STRATO_MCP_AVAILABLE:mcpInstalled()?"1":"0",STRATO_AUDIT_DAYS:String(auditDays),STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
+   const model=accounts&&action==="rag-search"?{STRATO_RAG_VECTORS:vectorFile,STRATO_RAG_SHA256:vectorSha}:{};
+   const child=spawn(python,["-B",adapter,store,action],{env:{...model,STRATO_RAG:rag?"1":"0",STRATO_MCP_AVAILABLE:mcpInstalled()?"1":"0",STRATO_AUDIT_DAYS:String(auditDays),STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
    let size=0,failed=false;const chunks=[];
    const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},action==="sandbox-lib-finish"?300000:15000);
    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>MAX_REPLY){failed=true;child.kill("SIGKILL");}else chunks.push(chunk);});
@@ -105,7 +106,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
    const result=await invoke(action,body);
    if(result?.ok&&action==="sandbox-plugin-set"&&JSON.parse(body).body.name==="mcp")mcpServer=null;
    if(accounts&&result?.ok===false){
-    const status={"parser-missing":424,"document-limit":422,capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
+    const status={"rag-limit":422,"rag-model":424,"parser-missing":424,"document-limit":422,capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
     if(status)return reply(status,{error:result.error});
    }
    if(result?.ok===true&&result.data&&typeof result.data==="object"){
@@ -134,7 +135,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
  async function runtime(){
   const off={knowledge:false,rag:false,mcp:false};
   if(!accounts){
-   const active=rag&&existsSync(new URL("../../tools/rag_plugin.py",import.meta.url));
+   const active=rag&&["rag_plugin","rag_vectors"].every(mod=>existsSync(new URL("../../tools/"+mod+".py",import.meta.url)));
    return {...off,rag:active,knowledge:active};
   }
   try{

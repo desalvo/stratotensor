@@ -30,6 +30,10 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 .rag-excerpt label{display:flex;align-items:center;gap:8px;margin:4px 0}
 .rag-excerpt input[type=checkbox]{width:auto;margin:0}
 #native-rag-search{align-self:end}
+#persistent-rag .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}
+#persistent-rag .fields label{min-width:0}
+#persistent-rag .fields select{max-width:100%}
+.rag-excerpt .rag-match{font-weight:650;color:var(--ink);margin-top:.5rem}
 
 #account-panel,#sharing,#personal-rag{overflow-wrap:anywhere}
 #account-panel details,#sharing form{border:1px solid var(--line);border-radius:12px;padding:1rem;margin:.75rem 0}

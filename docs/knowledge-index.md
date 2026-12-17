@@ -84,7 +84,9 @@ selection clears; there is no implicit retrieval on a later turn.
 **Search in** defaults to **All sources**. The selectors in Knowledge and
 Chat are independent. Changing the Chat selection discards pending excerpts.
 A single-source search restricts the matching rows before applying the
-five-result Studio limit. BM25 statistics still reflect the whole index.
+five-result Studio limit. In account mode, BM25 statistics use only the permitted scope.
+The single-operator index uses global statistics. Managed chat also offers
+[hybrid and semantic retrieval](rag.md), with optional local word vectors.
 The filter is a retrieval choice and grants no permissions. A missing ID
 returns zero hits. The server never retries against all sources.
 
@@ -170,7 +172,7 @@ A hit such as `"Survey"!A4 = "Torino" | "Survey"!AA4 [cached] = "70"`
 identifies cells in the same row. Each excerpt is one row or part of a wide
 row. A long cell continues with its address and `+=`. Unicode offsets and
 the text digest refer to this normalized representation. A search in one
-source still uses lexical BM25 scoring. The index does no aggregation or
+source uses lexical scoring by default. Managed chat can also rank extracted rows by vector similarity. The index does no aggregation or
 spreadsheet arithmetic.
 
 Supported inputs include ordinary XLSX worksheet relations, shared and inline

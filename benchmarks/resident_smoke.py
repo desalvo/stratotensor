@@ -118,7 +118,7 @@ def main():
         env=dict(os.environ, STRATO_PORT=str(control_port), STRATO_STUDIO="1",
                  STRATO_INFERENCE="1", STRATO_REFERENCE_PORT=str(port),
                  STRATO_REFERENCE_TOKEN=secret, STRATO_STUDIO_TOKEN=client_secret,
-                 STRATO_KNOWLEDGE="1", STRATO_KNOWLEDGE_STORE=str(Path(knowledge_dir.name)/"store"),
+                 STRATO_RAG="1", STRATO_KNOWLEDGE="1", STRATO_KNOWLEDGE_STORE=str(Path(knowledge_dir.name)/"store"),
                  STRATO_KNOWLEDGE_TOKEN=knowledge_secret, STRATO_KNOWLEDGE_PYTHON=sys.executable)
         control=subprocess.Popen(["node","apps/control/server.mjs"],env=env,
                                  stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

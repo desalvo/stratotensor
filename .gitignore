@@ -8,4 +8,5 @@
 # Operator secrets and snapshots
 *.stdb
 *.stkey
+*.vec
 knowledge.sqlite3*

@@ -77,3 +77,13 @@ Chiedere al modello di preparare una tabella con le colonne Sede e Spazio. Per o
 Sotto la risposta scegliere Export reply, indicare il titolo Quote per sede e scegliere XLSX oppure ODS. Premere Create document e Save to Library. Aprire Library, selezionare Use in chat accanto al file, controllare le celle e premere Attach. La cella B3 deve riportare 8 GB. Chiedere quindi quale sede abbia più spazio.
 
 Per conservare anche la domanda e la seconda risposta, aprire Artifacts e scegliere Export chat accanto alla conversazione. Selezionare PDF e scaricare il file. Se il server non dispone di Poppler, la creazione e il download del PDF funzionano comunque. Per riutilizzare subito il testo nella chat scegliere DOCX o ODT.
+
+## 13. Cercare anche in un’altra lingua
+
+Con un account e il plugin RAG attivo, apri Chat e salva le fonti in My RAG documents. Sotto Retrieval method trovi Keywords per termini esatti e codici, Semantic per concetti e Hybrid per combinare le due ricerche.
+
+Prova con un file di testo che contiene “The Aster archive keeps backups for 17 days.” Attiva il documento e cerca “salvataggi giorni” in Hybrid. Il glossario italiano-inglese riconosce le due espressioni. Il server può anche usare un vocabolario locale specializzato.
+
+Verifica il testo e la provenienza. Il valore cosine misura la somiglianza tra vettori. Una somiglianza elevata non garantisce la correttezza della risposta. Seleziona Include this excerpt e chiedi per quanti giorni si conservano le copie. Controlla se la risposta indica 17 giorni e se il riferimento [S1] rimanda all’estratto giusto.
+
+Se il sistema non riconosce i termini, prova Keywords. Per ridurre la selezione usa Search in. Se cambi metodo o modifichi la ricerca, seleziona di nuovo gli estratti.

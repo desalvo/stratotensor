@@ -20,6 +20,8 @@ RAG loads the optional retrieval module on demand. Managed MCP mounts the option
 
 The separate legacy operator service needs STRATO_RAG=1 in addition to STRATO_KNOWLEDGE=1 and its token. Direct single-operator index, file and web import commands also require STRATO_RAG=1. The standalone stdio and HTTP MCP executables require STRATO_MCP=1. Their tools use caller-supplied text only. These flags cannot bypass managed account policy.
 
+Managed chat offers [Keywords, Hybrid and Semantic](rag.md) under Retrieval method. A new search never attaches results automatically. Use the administrator guide for local vector configuration.
+
 ## Private history and temporary downloads
 
 With accounts enabled, completed resident generation and streaming responses create text downloads. The server records the question and reply, skips cancelled turns, assigns a random conversation ID on first output, and checks ownership on subsequent writes. Studio reuses the ID until New conversation. CLI clients can set STRATO_CHAT to the returned file.chat ID. A storage_error indicates that a reply was displayed but could not be saved. Artifacts lists previous chats and downloads. Read opens the transcript. Delete on a conversation removes its temporary files and all links. Deleting a download leaves the conversation text available to the owner.

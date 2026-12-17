@@ -77,3 +77,13 @@ Ask the model for a table with Site and Storage columns. Request a vertical bar 
 Choose Export reply under the answer, enter Site quotas as the title and select XLSX or ODS. Choose Create document and Save to Library. Open Library, select Use in chat beside the file and review the cells. B3 should show 8 GB. Choose Attach and ask which site has more space.
 
 To keep the question and the next answer too, open Artifacts and choose Export chat beside the conversation. Select PDF and download it. If the server lacks Poppler, PDF creation and download still work. Choose DOCX or ODT to reuse the text immediately in chat.
+
+## 13. Searching across languages
+
+With an account and RAG enabled, open Chat and save your selection in My RAG documents. Under Retrieval method, choose Keywords for literal terms and codes, Semantic for concepts or Hybrid to combine both rankings.
+
+Try a text file containing “The Aster archive keeps backups for 17 days.” Activate it and search for “salvataggi giorni” in Hybrid. The built-in English/Italian glossary connects both terms. The server may instead use a specialized local vocabulary.
+
+Inspect the text and source. The cosine score measures vector similarity. A high score cannot guarantee a correct answer. Select Include this excerpt and ask how many days the backups are retained. Check whether the answer says 17 days and whether [S1] refers to the right passage.
+
+If the vocabulary misses your terms, try Keywords. Use Search in to narrow the selection. Changing the method or editing the query clears pending excerpts.

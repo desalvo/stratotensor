@@ -129,6 +129,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  if(process.env.STRATO_ACCOUNTS!==undefined&&!["0","1"].includes(process.env.STRATO_ACCOUNTS))throw Error("Invalid accounts flag");
  const providers=accounts?await loadProviders(process.env.STRATO_IDENTITY_PROVIDERS):{};
  const knowledge=accounts||process.env.STRATO_KNOWLEDGE==="1"?{accounts,providers,rag:!accounts&&process.env.STRATO_RAG==="1",
+  vectorFile:process.env.STRATO_RAG_VECTORS,vectorSha:process.env.STRATO_RAG_SHA256,
   avatars:process.env.STRATO_GRAVATAR===undefined||process.env.STRATO_GRAVATAR==="1",
   auditDays:Number(process.env.STRATO_AUDIT_DAYS??365),store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",webHosts:process.env.STRATO_KNOWLEDGE_WEB_HOSTS||"",sheets:process.env.STRATO_KNOWLEDGE_SHEETS==="1"}:null;
  delete process.env.STRATO_REFERENCE_TOKEN;delete process.env.STRATO_STUDIO_TOKEN;delete process.env.STRATO_KNOWLEDGE_TOKEN;

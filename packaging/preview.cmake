@@ -17,7 +17,7 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/mcp"
 install(FILES "${CMAKE_SOURCE_DIR}/tools/document_plugin.py" "${CMAKE_SOURCE_DIR}/tools/document_office.py"
   "${CMAKE_SOURCE_DIR}/tools/document_odf.py" "${CMAKE_SOURCE_DIR}/tools/document_pdf.py"
   DESTINATION share/stratotensor/tools COMPONENT documents)
-install(FILES "${CMAKE_SOURCE_DIR}/tools/rag_plugin.py" DESTINATION share/stratotensor/tools COMPONENT rag)
+install(FILES "${CMAKE_SOURCE_DIR}/tools/rag_plugin.py" "${CMAKE_SOURCE_DIR}/tools/rag_vectors.py" DESTINATION share/stratotensor/tools COMPONENT rag)
 install(FILES "${CMAKE_SOURCE_DIR}/tools/workspace_store.py" "${CMAKE_SOURCE_DIR}/tools/personal_library.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_recovery.py" "${CMAKE_SOURCE_DIR}/tools/accounts.py" "${CMAKE_SOURCE_DIR}/tools/account_audit.py" "${CMAKE_SOURCE_DIR}/tools/identity_ldap.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_index.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_rpc.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_import.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_sheets.py" "${CMAKE_SOURCE_DIR}/tools/knowledge_web.py"
   DESTINATION share/stratotensor/tools COMPONENT server)
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/packaging/backup" DESTINATION libexec/stratotensor COMPONENT server)

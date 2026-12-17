@@ -43,6 +43,13 @@ with tempfile.TemporaryDirectory() as d:
             if 'bootstrap' not in args:
                 return json.loads(proc.stdout.decode().splitlines()[-1])
 
+        corpus=d/'terms'
+        corpus.write_text("oak wooded forest\nelm wooded forest\noak leaf trunk\nelm leaf trunk\n"
+                          "cloud hail rain\nsnow hail rain\ncloud storm cold\nsnow storm cold\n")
+        model_file=d/'domain.vec'
+        receipt=cli('rag','fit',corpus,model_file)
+        assert cli('rag','check',model_file)==receipt
+        env.update(STRATO_RAG_VECTORS=str(model_file),STRATO_RAG_SHA256=receipt['sha256'])
         cli('account','bootstrap')
         control=subprocess.Popen(['node','apps/control/server.mjs'],cwd=app,env=env,stdout=subprocess.DEVNULL)
         try:
@@ -94,6 +101,23 @@ with tempfile.TemporaryDirectory() as d:
                 assert {i:hashlib.sha256(data).hexdigest() for i,data in db.execute('SELECT id,data FROM outputs JOIN document_exports ON id=file')}==hashes
                 assert not db.execute("SELECT COUNT(*) FROM chat_links").fetchone()[0]
             print("PASS 7 exports, restored identical bytes in sandbox, 7 saved files, no sharing links")
+            cli('plugin','enable','rag')
+            cli('knowledge','ingest',data=dict(id="trees",label="Research",text="elm"))
+            def search(mode,query="oak",fail=None):
+                return cli("knowledge","rag-search",data=dict(mode=mode,query=query),fail=fail)
+            assert not search("semantic")["hits"]
+            cli('knowledge','activate',data=dict(ids=["trees"]))
+            assert not search("keyword")["hits"]
+            for mode in ("hybrid","semantic"):
+                result=search(mode)
+                assert result["encoder"]==receipt["sha256"]
+                assert result["hits"][0]["text"]=="elm"
+            model_file.write_bytes(b"changed")
+            search("hybrid",fail="424")
+            assert search("keyword","elm")["hits"]
+            cli('plugin','disable','rag')
+            search("semantic",fail="403")
+            print("PASS offline fit, pinned vector retrieval, digest change and plugin disable")
         finally:
             control.terminate()
             control.wait(timeout=10)

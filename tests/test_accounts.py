@@ -133,6 +133,39 @@ class AccountTests(unittest.TestCase):
         self.call(a,"activate",ids=["sheet","page","pdf"])
         self.assertEqual({h["source_id"] for h in self.call(a,"rag-search",query="Torino")["hits"]},{"sheet","page","pdf"})
 
+    def test_hybrid_group_scope_and_audit(self):
+        reader=self.add("alice")
+        self.admin("group-add",name="lab",members=["alice"])
+        self.call(self.root,"ingest",id="doc",label="Lab",text="A cold backup")
+        self.call(self.root,"share",id="doc",audience="selected",users=[],groups=["lab"])
+        def search(mode="hybrid"):
+            return self.call(reader,"rag-search",query="salvataggio segretissimo",mode=mode)["hits"]
+        self.assertFalse(search())
+        self.call(reader,"activate",ids=["doc"])
+        self.assertFalse(search("keyword"))
+        self.assertEqual(search()[0]["source_id"],"doc")
+        self.assertEqual(search("semantic")[0]["cosine"],1.0)
+        self.call(reader,"ingest",id="own",label="Mine",text="backup")
+        self.assertEqual(len(search()),1)
+        self.assertFalse(self.call(reader,"rag-search",mode="semantic",query="backup",source_id="own")["hits"])
+        for action in ("mcp-search","search"):
+            with self.assertRaises((ValueError, accounts.Denied)):
+                self.call(reader,action,query="backup",mode="hybrid")
+        self.admin("group-edit",name="lab",new_name="lab",members=[])
+        self.assertFalse(search())
+        self.call(self.root,"share",id="doc",audience="all",users=[],groups=[])
+        self.assertFalse(search())
+        self.call(reader,"activate",ids=["doc"])
+        self.assertTrue(search())
+        self.call(self.root,"ingest",id="doc",label="Changed",text="backup changed")
+        self.assertFalse(search())
+        events=json.dumps(self.admin("audit",action="rag-search"))
+        self.assertNotIn("segretissimo",events)
+        self.assertIn("mode=hybrid encoder=it-en-v1 hits=1",events)
+        self.assertTrue(self.admin("audit-verify")["valid"])
+        self.call(self.root,"sandbox-plugin-set",name="rag",enabled=False)
+        self.denied(reader,"rag-search",mode="semantic",query="backup")
+
     def test_account_deletion_defaults_to_document_purge(self):
         a=self.add("alice")
         self.call(a,"ingest",id="mine",label="Mine",text="content")

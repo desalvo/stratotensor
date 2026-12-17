@@ -65,3 +65,19 @@ test("workbook payload omits the local filename and keeps cell provenance",async
   assert.equal(ragPrompt("Q",[h]).citations[0].text,line);
  }
 });
+
+test("managed vector responses preserve scores and reject misleading metadata",async t=>{
+ const token="c".repeat(64),match={...hit(),bm25:null,cosine:.8};
+ const payload={mode:"semantic",encoder:"it-en-v1",covered:true,hits:[match]};
+ const mock=t.mock.method(globalThis,"fetch",async()=>Response.json(payload));
+ const search=()=>knowledgeCall("rag-search",token,{query:"luce",mode:"semantic"});
+ assert.equal((await search()).hits[0].cosine,.8);
+ assert.deepEqual(ragPrompt("Q",[match]).citations[0],{...match,ref:"S1"});
+ for(const overrides of [{mode:"hybrid"},{encoder:"file"},{covered:false},{hits:[hit()]}]){
+  mock.mock.mockImplementation(async()=>Response.json({...payload,...overrides}));
+  await assert.rejects(search());
+ }
+ for(const cosine of [-1,0,1.1,null,undefined,NaN])assert.throws(()=>validateHits([{...match,cosine}]));
+ mock.mock.mockImplementation(async()=>new Response("",{status:424}));
+ await assert.rejects(search(),/Local vectors unavailable/);
+});

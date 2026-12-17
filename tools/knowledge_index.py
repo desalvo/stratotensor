@@ -110,6 +110,7 @@ class KnowledgeIndex:
             self.conn.execute("PRAGMA journal_mode=DELETE")
             self.conn.execute("PRAGMA synchronous=FULL")
             self.conn.execute("PRAGMA secure_delete=ON")
+            self.conn.execute("PRAGMA temp_store=MEMORY")
             self.conn.execute("BEGIN IMMEDIATE")
             application = self.conn.execute("PRAGMA application_id").fetchone()[0]
             version = self.conn.execute("PRAGMA user_version").fetchone()[0]
@@ -216,18 +217,30 @@ class KnowledgeIndex:
         expr = query_expression(query)
         if not expr:
             return []
-        args = [expr, source_id, source_id]
-        scope = ""
-        if permitted is not None:
-            if not permitted:
+        columns = """s.id,s.label,s.sha,c.ordinal,c.lo,c.hi,c.text,{},s.source_format,s.original_sha,s.source_url"""
+        if permitted is None:
+            rows = self.conn.execute("SELECT " + columns.format("bm25(chunks)") + """
+                FROM chunks AS c JOIN sources AS s ON s.id=c.source_id
+                WHERE chunks MATCH ? AND (? IS NULL OR s.id = ?)
+                ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?""", (expr, source_id, source_id, limit)).fetchall()
+        else:
+            # FTS5 computes BM25 statistics over its whole table, even with a
+            # WHERE on source_id. Build postings for this authorization snapshot
+            # only. Keep the original text in the source table and use its rowids.
+            ids = sorted({x for x in permitted if source_id is None or x == source_id})
+            if not ids:
                 return []
-            scope = " AND s.id IN (" + ",".join("?" for _ in permitted) + ")"
-            args.extend(permitted)
-        rows = self.conn.execute("""
-            SELECT s.id,s.label,s.sha,c.ordinal,c.lo,c.hi,c.text,bm25(chunks),s.source_format,s.original_sha,s.source_url
-            FROM chunks AS c JOIN sources AS s ON s.id=c.source_id
-            WHERE chunks MATCH ? AND (? IS NULL OR s.id = ?)
-        """ + scope + " ORDER BY bm25(chunks),s.id,c.ordinal LIMIT ?", (*args,limit)).fetchall()
+            self.conn.execute("""CREATE VIRTUAL TABLE temp.scoped
+                USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2')""")
+            try:
+                marks = ",".join("?" for _ in ids)
+                self.conn.execute(f"""INSERT INTO temp.scoped(rowid,text)
+                    SELECT rowid,text FROM chunks WHERE source_id IN ({marks})""", ids)
+                rows = self.conn.execute("SELECT " + columns.format("bm25(scoped)") + """
+                    FROM temp.scoped JOIN chunks c ON c.rowid=scoped.rowid JOIN sources s ON s.id=c.source_id
+                    WHERE scoped MATCH ? ORDER BY bm25(scoped),s.id,c.ordinal LIMIT ?""", (expr, limit)).fetchall()
+            finally:
+                self.conn.execute("DROP TABLE temp.scoped")
         return [dict(source_id=a,label=b,sha256=c,chunk=d,start=e,end=f,text=g,bm25=h,
                      offset_unit="unicode-code-points",source_format=i,original_sha256=j,source_url=k) for a,b,c,d,e,f,g,h,i,j,k in rows]
 
