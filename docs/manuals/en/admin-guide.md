@@ -222,3 +222,9 @@ echo '{"query":"salvataggi giorni","mode":"hybrid"}' | strato knowledge rag-sear
 ```
 
 To replace the glossary, set STRATO_RAG_VECTORS to the absolute model path and STRATO_RAG_SHA256 to the verified digest. Restart the service. Back up model and configuration separately. If verification fails, vector modes return HTTP 424. Keywords remains available. For HTTP 422 narrow the selection. Limits include 2 MiB of excerpts, 4,096 passages and a compute budget. See the [RAG guide](../../rag.md).
+
+## 22. Speed and progressive precision
+
+With matching core and inference packages the native server accepts --plan block, draft or layered and --threads from 1 to 8. The default is serial on one thread. Check AVX2 availability before adding --kernel avx2. To revert, remove these options and restart the server.
+
+Block shares weights across four prompt positions. Draft also verifies continuations drawn from the current request. Layered adds a 4-bit vocabulary index and uses the original weights for every remaining contender. This requires extra memory. Compare timings and tokens with the same model and thread count. Streaming retains one token per credit. These experimental plans are CPU only.

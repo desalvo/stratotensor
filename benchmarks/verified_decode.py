@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
+"""Paired resident runs. Same input IDs, token budget, CPU host and verified GGUF."""
+from contextlib import ExitStack
+from pathlib import Path
+from statistics import median
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+from reference_service import Worker, snapshot_model
+from chat_messages import pack_messages
+from chat_parity import request
+
+CASES = {
+    "open": "Explain why leaves are green in simple terms.",
+    "excerpt": ("Copy the following sentence exactly. The Aster research archive keeps encrypted backups "
+                "for seventeen days after each observation and checks their integrity every Friday morning."),
+    "pattern": "Continue this sequence in the same format: A=1, B=2, C=3, D=4, E=5, F=6,",
+}
+PLANS = [("serial",1),("block",1),("block",2),("draft",2),("layered",2)]
+BUDGET = 24
+
+
+def llama(ids):
+    start=time.perf_counter()
+    row=request("completion",{"prompt":ids,"n_predict":BUDGET,"temperature":0.0,"top_k":1,
+        "top_p":1.0,"min_p":0.0,"repeat_penalty":1.0,"presence_penalty":0.0,
+        "frequency_penalty":0.0,"cache_prompt":False,"stream":False,"return_tokens":True})
+    elapsed=time.perf_counter()-start
+    return dict(tokens=row["tokens"],wall_seconds=elapsed,timings=row.get("timings",{}))
+
+
+def measure(workers,cases,external,repeats):
+    results={}
+    for name,ids in cases.items():
+        samples={k:[] for k in workers}
+        comparison=[]
+        reference=None
+        order=list(workers)
+        for rep in range(repeats):
+            rotated=order[rep:]+order[:rep]
+            for k in rotated:
+                begin=time.perf_counter()
+                row=workers[k].generate(ids,BUDGET)
+                row["wall_seconds"]=time.perf_counter()-begin
+                if reference is None:
+                    reference=row["tokens"]
+                if row["tokens"]!=reference:
+                    raise RuntimeError(f"token mismatch on {name} with {k}")
+                if row["accepted"]>row["proposed"] or row["refined_rows"]>row["screened_rows"]:
+                    raise RuntimeError("counter mismatch")
+                if len(reference)>1:
+                    row["decode_tps"]=(len(reference)-1)/row["decode_seconds"]
+                samples[k].append(row)
+            if external:
+                comparison.append(llama(ids))
+        summary={}
+        for key,rows in samples.items():
+            summary[key]={f:median(r[f] for r in rows) for f in (
+                "wall_seconds","first_token_seconds","decode_seconds","prefill_and_generate_seconds",
+                "proposed","accepted","decode_blocks","prefill_blocks","bridges","bridge_accepts",
+                "probe_rejections","pruned_heads","screened_rows","refined_rows","index_bytes")}
+            if len(reference)>1:
+                summary[key]["decode_tps"]=median(r["decode_tps"] for r in rows)
+        results[name]=dict(prompt_ids=ids,output_ids=reference,summary=summary,runs=samples,
+            llama_cpp=comparison,external_same_tokens=all(r["tokens"]==reference for r in comparison) if external else None)
+        print(name,len(ids),len(reference),[(k,round(v.get("decode_tps",0),2)) for k,v in summary.items()],
+              "external parity",results[name]["external_same_tokens"],file=sys.stderr,flush=True)
+    return results
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model",type=Path)
+    parser.add_argument("sha256")
+    parser.add_argument("rust_bin",type=Path)
+    parser.add_argument("decoder",type=Path)
+    parser.add_argument("--llama",action="store_true",help="also measure pinned loopback llama.cpp on port 8080")
+    parser.add_argument("--repeats",type=int,default=3,choices=range(3,21))
+    args=parser.parse_args()
+    caps=json.loads(subprocess.check_output([args.decoder,"--packed-kernels"],timeout=20))
+    kernel="avx2" if caps["avx2"] else "scalar"
+    with tempfile.TemporaryDirectory() as tmp,ExitStack() as stack:
+        model=Path(tmp)/"snapshot.gguf"
+        snapshot_model(args.model,model,args.sha256)
+        def tokenizer(op,raw=b""):
+            return subprocess.check_output([args.rust_bin/"strato-tokenize",model,op],input=raw,timeout=60)
+        cases={}
+        for name,text in CASES.items():
+            prompt=pack_messages([{"role":"system","content":"You are a helpful assistant."},
+                                  {"role":"user","content":text}])
+            ids=list(map(int,tokenizer("chatml",prompt).split()))
+            if not ids or len(ids)+BUDGET>128:
+                raise RuntimeError("prompt length")
+            cases[name]=ids
+        ref=Path(tmp)/"decoder.bin"
+        with ref.open("xb") as out:
+            subprocess.run([args.rust_bin/"strato-export-decoder",model,"128","--packed"],
+                           stdout=out,timeout=180,check=True)
+        eos=json.loads(tokenizer("info"))["eos"]
+        workers={}
+        for plan,n in PLANS:
+            cmd=[args.decoder,ref,"--worker","--packed-kernel="+kernel,"--plan="+plan,"--threads="+str(n)]
+            if eos is not None:
+                cmd.append("--eos="+str(eos))
+            worker=Worker(cmd,128,180)
+            stack.callback(worker.close)
+            ready=worker.ready_info
+            if (ready["plan"],ready["threads"],ready["packed_kernel"])!=(plan,n,kernel):
+                raise RuntimeError("plan mismatch")
+            workers[plan+str(n)]=worker
+            worker.generate(cases["open"][:4],2)
+        if args.llama:
+            llama(cases["open"][:4])
+        results=measure(workers,cases,args.llama,args.repeats)
+        for row in results.values():
+            row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
+        print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
+            model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
+            prompts=CASES,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
+            initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))
+
+
+if __name__=="__main__":
+    main()

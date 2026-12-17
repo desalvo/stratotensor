@@ -31,6 +31,7 @@ using DecoderLayer=DecoderLayerT<std::vector<float>>;
 using DecoderWeights=DecoderWeightsT<std::vector<float>>;
 using PackedDecoderWeights=DecoderWeightsT<PackedMatrix>;
 template<class Matrix> class BasicDecoder {
+    friend class PackedPlan;
     DecoderShape shape_;
     DecoderWeightsT<Matrix> weights_;
     std::vector<KVCache> caches_;

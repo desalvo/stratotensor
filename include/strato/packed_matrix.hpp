@@ -124,8 +124,12 @@ __attribute__((target("avx2,no-fma"))) inline __m256d ggml_accumulate8(__m256d a
     acc=_mm256_add_pd(acc,_mm256_mul_pd(lo,_mm256_cvtps_pd(_mm_loadu_ps(x))));
     return _mm256_add_pd(acc,_mm256_mul_pd(hi,_mm256_cvtps_pd(_mm_loadu_ps(x+4))));
 }
-__attribute__((target("avx2,no-fma"))) inline double ggml_avx2_dot(std::uint32_t type,const std::uint8_t* b,const float* x){
-    __m256d acc=_mm256_setzero_pd();
+// A weight vector feeds all live positions before it leaves the registers.
+// Keep each position's reduction in the exact order of the single-token kernel.
+template<std::size_t N>
+__attribute__((target("avx2,no-fma"))) inline void ggml_avx2_columns(
+        std::uint32_t type,const std::uint8_t* b,const float* const* x,std::size_t x_offset,double* output){
+    __m256d acc[N]{};
     const auto mask15=_mm256_set1_epi32(15);
     if(type==12||type==13){
         const float d=ggml_half(b),m=ggml_half(b+2);
@@ -144,7 +148,7 @@ __attribute__((target("avx2,no-fma"))) inline double ggml_avx2_dot(std::uint32_t
                     code=_mm256_or_si256(code,high);
                 }
                 const auto w=_mm256_sub_ps(_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code)),dm);
-                acc=ggml_accumulate8(acc,w,x+g*32+lane);
+                for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],w,x[t]+x_offset+g*32+lane);
             }
         }
     }else if(type==14){
@@ -158,7 +162,7 @@ __attribute__((target("avx2,no-fma"))) inline double ggml_avx2_dot(std::uint32_t
                 const auto code=_mm256_sub_epi32(_mm256_or_si256(lo,high),_mm256_set1_epi32(32));
                 const auto i=h*128+g*32+lane;
                 const auto ds=_mm256_set1_ps(d*static_cast<float>(signed_byte(b[192+i/16])));
-                acc=ggml_accumulate8(acc,_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code)),x+i);
+                for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code)),x[t]+x_offset+i);
             }
         }
     }else if(type==2||type==8){
@@ -171,12 +175,22 @@ __attribute__((target("avx2,no-fma"))) inline double ggml_avx2_dot(std::uint32_t
             }else{
                 code=_mm256_cvtepi8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(b+2+i)));
             }
-            acc=ggml_accumulate8(acc,_mm256_mul_ps(d,_mm256_cvtepi32_ps(code)),x+i);
+            for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],_mm256_mul_ps(d,_mm256_cvtepi32_ps(code)),x[t]+x_offset+i);
         }
-    }else return ggml_scalar_dot(type,b,x);
-    alignas(32) double sums[4];
-    _mm256_store_pd(sums,acc);
-    return sums[0]+sums[1]+sums[2]+sums[3];
+    }else{
+        for(std::size_t t=0;t<N;++t)output[t]+=ggml_scalar_dot(type,b,x[t]+x_offset);
+        return;
+    }
+    for(std::size_t t=0;t<N;++t){
+        alignas(32) double sums[4];
+        _mm256_store_pd(sums,acc[t]);
+        output[t]+=sums[0]+sums[1]+sums[2]+sums[3];
+    }
+}
+__attribute__((target("avx2,no-fma"))) inline double ggml_avx2_dot(std::uint32_t type,const std::uint8_t* b,const float* x){
+    double sum=0;
+    ggml_avx2_columns<1>(type,b,&x,0,&sum);
+    return sum;
 }
 #endif
 inline PackedBlockDot select_packed_dot(PackedKernel k,std::uint32_t type){
@@ -212,6 +226,7 @@ public:
                 if(!std::isfinite(block[i]))throw std::invalid_argument("nonfinite packed weight");
         }
     }
+    bool vectorized()const noexcept{return dot_!=ggml_scalar_dot;}
     bool empty()const noexcept{return data_.empty();}
     std::size_t rows()const noexcept{return rows_;}
     std::size_t cols()const noexcept{return cols_;}

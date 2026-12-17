@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
 """Exercise the actual resident C++ worker without Rust or external weights."""
+from contextlib import closing
 import json
 from pathlib import Path
 import struct
@@ -34,6 +35,22 @@ def main():
             fixture(ref,packed)
             opts=["--packed-kernel=scalar"] if packed else []
             command=[decoder,str(ref),"--worker",*opts]
+            if packed:
+                for plan in ("block","draft","layered"):
+                    cmd=[*command,"--plan="+plan,"--threads=2"]
+                    with closing(Worker(cmd,16,10)) as probe:
+                        out=probe.generate([1,1,1,1,1],10)
+                        assert out["tokens"]==[1]*10 and out["prefill_blocks"]==2
+                        assert (out["accepted"]>0)==(plan!="block")
+                        assert (out["index_bytes"]>0)==(plan=="layered")
+                        assert out["refined_rows"]<=out["screened_rows"]
+                        stopped=probe.stream([1,1,1],8,lambda ids:len(ids)<3)
+                        assert stopped["cancelled"] and stopped["tokens"]==[1]*3
+                        assert stopped["proposed"]==0 and stopped["decode_blocks"]==2
+                        assert probe.generate([3],3)["tokens"]==[3]*3
+                for extra in (["--plan=wrong"],["--plan=draft","--threads=9"],["--threads=2"],
+                              ["--plan=draft","--plan=layered"],["--plan=block","--threads=0"]):
+                    assert subprocess.run([*command,*extra],input=b"",capture_output=True,timeout=10).returncode
             # Semantic failures recover, while frames exceeding the fixed cap terminate.
             result=subprocess.run(command,input=b"3 1\n3 99\n3 3\n3 1\n0 1\n3 1\n",
                                   capture_output=True,check=True,timeout=10)

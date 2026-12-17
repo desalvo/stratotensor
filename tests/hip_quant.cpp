@@ -14,6 +14,18 @@ int main(){
             require(std::isnan(a)?std::isnan(v):std::bit_cast<std::uint32_t>(a)==std::bit_cast<std::uint32_t>(v));
         }
         std::mt19937 rng(1151);
+        // Simulate the wave32 reduction with deliberately unequal exponents.
+        for(int trial=0;trial<1024;++trial){
+            std::array<double,128> ref{};
+            for(auto& v:ref)v=std::ldexp(double(int(rng()%1999)-999),int(rng()%90)-45);
+            std::array<double,32> lane{};
+            for(unsigned i=0;i<32;++i)lane[i]=(ref[i]+ref[i+64])+(ref[i+32]+ref[i+96]);
+            for(unsigned step=16;step;step/=2)
+                for(unsigned i=0;i<step;++i)lane[i]+=lane[i+step];
+            for(unsigned step=64;step;step/=2)
+                for(unsigned i=0;i<step;++i)ref[i]+=ref[i+step];
+            require(lane[0]==ref[0]);
+        }
         std::size_t count=0;
         for(std::uint32_t type:{0u,1u,30u,2u,3u,6u,7u,8u,12u,13u,14u}){
             const auto l=strato::ggml_layout(type);

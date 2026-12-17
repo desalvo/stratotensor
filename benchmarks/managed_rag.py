@@ -19,9 +19,9 @@ PREPARE = """
 import {ragPrompt} from "./apps/web/knowledge-session.mjs";
 import {conversationRequest} from "./apps/web/inference-session.mjs";
 let raw=""; for await(const part of process.stdin)raw+=part;
-const {question,hits}=JSON.parse(raw);
+const {question,hits,budget}=JSON.parse(raw);
 const {prompt}=ragPrompt(question,hits);
-console.log(JSON.stringify(conversationRequest([],prompt,24)));
+console.log(JSON.stringify(conversationRequest([],prompt,budget)));
 """
 QUESTION = "How many days does the Aster archive keep backups? Give the number and cite the source."
 QUERY = "salvataggi giorni"
@@ -42,8 +42,8 @@ def exercise(directory, upstream, secret):
         if "bootstrap" not in args:
             return json.loads(proc.stdout)
 
-    def generate(hits):
-        data=json.dumps(dict(question=QUESTION,hits=hits)).encode()
+    def generate(hits,budget=24):
+        data=json.dumps(dict(question=QUESTION,hits=hits,budget=budget)).encode()
         request=json.loads(subprocess.check_output(["node","--input-type=module","-e",PREPARE],
                                                    input=data,env=env,timeout=10))
         result=cli("server","generate",body=request)
@@ -89,6 +89,7 @@ def exercise(directory, upstream, secret):
             numbers=re.findall(r"\b\d+\b",answer["text"])
             answer.update(expected_days=expected,only_expected_number=numbers==[str(expected)],
                           cites_first="[S1]" in answer["text"],source_sha256=hits[0]["sha256"])
+            answer["longer_budget"]=generate(hits,64)
             samples.append(answer)
         return dict(question=QUESTION,query=QUERY,without_context=baseline,with_context=samples,
                     number_matches=sum(a["only_expected_number"] for a in samples),
@@ -101,7 +102,9 @@ def exercise(directory, upstream, secret):
 if __name__=="__main__":
     rust,model,digest,decoder,native=sys.argv[1:]
     secret=secrets.token_hex(32)
-    with tempfile.TemporaryDirectory() as temp, native_process(native,rust,decoder,model,digest,256,secret,180) as p:
+    with tempfile.TemporaryDirectory() as temp, native_process(native,rust,decoder,model,digest,512,secret,180,
+            options=("--plan","layered","--threads","2","--kernel",
+                     "avx2" if json.loads(subprocess.check_output([decoder,"--packed-kernels"]))["avx2"] else "scalar")) as p:
         report=exercise(Path(temp),p,secret)
     print(json.dumps(dict(classification="two-synthetic-facts-observational",model_sha256=digest,**report),
                      ensure_ascii=True,indent=2))

@@ -27,11 +27,17 @@ __global__ void packed_gemv(const std::uint8_t* weights,const float* x,float* y,
     __shared__ double reduction[block_threads];
     reduction[lane]=sum;
     __syncthreads();
-    for(unsigned stride=block_threads/2;stride;stride/=2){
-        if(lane<stride)reduction[lane]+=reduction[lane+stride];
-        __syncthreads();
+    // Preserve the original pairings at offsets 64, 32, 16, ... 1.
+    // The first wave reads four partial sums per lane. Other waves
+    // have finished publishing their values before the single barrier.
+    static_assert(block_threads==128);
+    if(lane<32){
+        double v=(reduction[lane]+reduction[lane+64])+
+                 (reduction[lane+32]+reduction[lane+96]);
+        for(unsigned stride=16;stride;stride/=2)
+            v+=__shfl_down(v,stride,32);
+        if(!lane)y[row]=static_cast<float>(v);
     }
-    if(!lane)y[row]=static_cast<float>(reduction[0]);
 }
 }
 HipDeviceInfo hip_device_info(int ordinal){
@@ -43,7 +49,7 @@ HipDeviceInfo hip_device_info(int ordinal){
     // Restrict this candidate to its actual compiled AMD architecture.
     const auto suffix=architecture.find(':');
     if(architecture.substr(0,suffix)!="gfx1151")throw std::invalid_argument("HIP preview requires gfx1151");
-    if(prop.maxThreadsPerBlock<static_cast<int>(block_threads)||prop.maxGridSize[0]<1000000)
+    if(prop.warpSize!=32||prop.maxThreadsPerBlock<static_cast<int>(block_threads)||prop.maxGridSize[0]<1000000)
         throw std::invalid_argument("HIP device limits incompatible with preview");
     HipDeviceInfo info{ordinal,0,0,std::move(architecture),0,0};
     check(hipRuntimeGetVersion(&info.runtime_version),"hipRuntimeGetVersion");

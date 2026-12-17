@@ -54,7 +54,8 @@ inline std::vector<std::size_t> parse_ids(std::string_view raw,std::size_t max,s
 inline Json ids_json(const std::vector<std::size_t>& ids){Json::Array a;for(auto n:ids)a.push_back(number(n));return Json(std::move(a));}
 struct ModelConfig{
     std::filesystem::path model,rust_bin,decoder;
-    std::string sha,kernel="scalar";
+    std::string sha,kernel="scalar",plan="serial";
+    std::size_t threads=1;
     std::size_t context=128,timeout=120;
 };
 class Resident {
@@ -63,7 +64,12 @@ class Resident {
     std::size_t context_,timeout_,vocab_=0,weights_=0,kv_=0;
     std::optional<std::size_t> eos_;
     std::unique_ptr<Process> worker_;
-    std::string kernel_;
+    std::string kernel_,plan_;
+    std::size_t threads_;
+    void check_plan(const Json& j)const{
+        if(j.at("plan").as<std::string>()!=plan_||j.at("threads").integer(8)!=threads_)
+            throw Failure("decoder plan mismatch");
+    }
     std::string tokenize(std::string_view op,std::string_view input,Deadline end){
         return run_tool({tokenizer_,model_,std::string(op)},input,std::min(end,Clock::now()+30s));
     }
@@ -82,12 +88,15 @@ class Resident {
            j.at("weight_payload_bytes").integer(max_model)!=weights_||j.at("kv_payload_bytes").integer(max_model)!=kv_||
            j.at("device_weight_payload_bytes").integer(0)!=0||j.at("device_workspace_bytes").integer(0)!=0||j.at("device_budget_bytes").integer(0)!=0)
             throw Failure("terminal backend mismatch");
+        check_plan(j);
         (void)j.at("prefill_and_generate_seconds").nonnegative();(void)j.at("load_and_generate_seconds").nonnegative();
         if(!cancelled&&a.size()!=max&&!at_eos(a.back().integer(vocab_-1)))throw Failure("premature generation terminal");
         return j;
     }
 public:
-    explicit Resident(const ModelConfig& cfg):context_(cfg.context),timeout_(cfg.timeout),kernel_(cfg.kernel){
+    explicit Resident(const ModelConfig& cfg):context_(cfg.context),timeout_(cfg.timeout),kernel_(cfg.kernel),plan_(cfg.plan),threads_(cfg.threads){
+        if((plan_!="serial"&&plan_!="block"&&plan_!="draft"&&plan_!="layered")||
+           !threads_||threads_>8||(plan_=="serial"&&threads_!=1))throw Invalid("CPU plan");
         if(context_<2||context_>4096||timeout_<1||timeout_>600||(kernel_!="scalar"&&kernel_!="avx2"))throw Invalid("model configuration");
         auto end=Clock::now()+std::chrono::seconds(timeout_);
         model_=tmp_.path("model.gguf").string();
@@ -104,7 +113,8 @@ public:
             exp.close_input();exp.wait_success(end);
             struct stat st{};if(fstat(f.get(),&st)!=0||st.st_size<=0||static_cast<std::uint64_t>(st.st_size)>max_model+65536)throw Failure("reference size");
         }
-        std::vector<std::string> command{decoder,ref.string(),"--worker","--packed-kernel="+kernel_};
+        std::vector<std::string> command{decoder,ref.string(),"--worker","--packed-kernel="+kernel_,
+                                         "--plan="+plan_,"--threads="+std::to_string(threads_)};
         if(eos_)command.push_back("--eos="+std::to_string(*eos_));
         worker_=std::make_unique<Process>(command);
         auto ready=read(end);
@@ -113,6 +123,7 @@ public:
            ready.at("packed_kernel").as<std::string>()!=kernel_||ready.at("device_weight_payload_bytes").integer(0)!=0||
            ready.at("device_workspace_bytes").integer(0)!=0||ready.at("device_budget_bytes").integer(0)!=0)
             throw Failure("worker handshake");
+        check_plan(ready);
         vocab_=ready.at("vocab").integer(1000000);weights_=ready.at("weight_payload_bytes").integer(max_model);kv_=ready.at("kv_payload_bytes").integer(max_model);
         if(!vocab_||!weights_||!kv_||(eos_&&*eos_>=vocab_))throw Failure("worker shape");
         (void)ready.at("load_seconds").nonnegative();

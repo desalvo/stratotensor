@@ -184,6 +184,7 @@ int main(int argc,char** argv){
         cfg.sha=take("--sha256");cfg.rust_bin=take("--rust-bin");cfg.decoder=take("--decoder");
         cfg.context=decimal(take("--context","128"),4096);cfg.timeout=decimal(take("--timeout","120"),600);
         port=decimal(take("--port","8766"),65535);cfg.kernel=take("--kernel","scalar");
+        cfg.plan=take("--plan","serial");cfg.threads=decimal(take("--threads","1"),8);
         const char* env=getenv("STRATO_REFERENCE_TOKEN");std::string secret=env?env:"";
         unsetenv("STRATO_REFERENCE_TOKEN");
         if(!opts.empty()||!hex_id(secret,64)||port<1024)throw Invalid("invalid options");
@@ -209,7 +210,7 @@ int main(int argc,char** argv){
         handlers.clear(); // join bounded handlers before destroying the resident worker
         return 0;
     }catch(...){
-        std::cerr<<"Native reference startup failed. Usage: strato-native-server MODEL --sha256 DIGEST --rust-bin DIR --decoder FILE [--context N] [--port N] [--timeout N] [--kernel scalar|avx2]; set STRATO_REFERENCE_TOKEN.\n";
+        std::cerr<<"Native reference startup failed. Usage: strato-native-server MODEL --sha256 DIGEST --rust-bin DIR --decoder FILE [--context N] [--port N] [--timeout N] [--kernel scalar|avx2] [--plan serial|block|draft|layered] [--threads 1..8]; set STRATO_REFERENCE_TOKEN.\n";
         return 1;
     }
 }

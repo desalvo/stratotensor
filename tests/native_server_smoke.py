@@ -39,11 +39,11 @@ def call(p, secret, method, path, body=None, headers=None):
         con.close()
 
 @contextmanager
-def native_process(server, rust, decoder, model, digest, context, secret, timeout=30):
+def native_process(server, rust, decoder, model, digest, context, secret, timeout=30, options=()):
     p = port()
     env = dict(os.environ, STRATO_REFERENCE_TOKEN=secret)
     cmd = [str(server), str(model), "--sha256", digest, "--rust-bin", str(rust), "--decoder", str(decoder),
-           "--context", str(context), "--port", str(p), "--timeout", str(timeout)]
+           "--context", str(context), "--port", str(p), "--timeout", str(timeout), *options]
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + timeout + 5
@@ -123,7 +123,8 @@ def main():
                               "--decoder", str(decoder), "--context", str(context), "--port", str(port())],
                              env=dict(os.environ, STRATO_REFERENCE_TOKEN=secret), capture_output=True, timeout=15)
         assert bad.returncode != 0 and secret.encode() not in bad.stderr
-        with native_process(server, rust, decoder, model, digest, context, secret) as p:
+        with native_process(server, rust, decoder, model, digest, context, secret,
+                            options=("--plan","draft","--threads","2")) as p:
             prompt = {"prompt": "A", "max_new_tokens": 3}
             assert call(p, None, "GET", "/health")[0] == 401
             assert call(p, secret, "GET", "/health", headers={"Origin": "http://localhost"})[0] == 403

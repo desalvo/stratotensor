@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-#include "strato/decoder.hpp"
+#include "strato/packed_plan.hpp"
+#include <memory>
 #ifdef STRATO_HAS_HIP
 #include "strato/hip_matrix.hpp"
 #endif
@@ -54,6 +55,8 @@ std::size_t parse(std::string_view s){
 }
 struct ExecutionBackend {
     bool packed=false,hip=false;
+    std::string_view plan="serial";
+    std::size_t threads=1,index_bytes=0;
     strato::PackedKernel kernel=strato::PackedKernel::scalar;
     std::size_t device_weights=0,device_workspace=0,device_budget=0;
     int device=-1,runtime=0,driver=0;
@@ -64,6 +67,7 @@ void backend_fields(const ExecutionBackend& backend){
     if(backend.hip)std::cout<<"\"hip-gfx1151\"";
     else if(backend.packed)std::cout<<'"'<<strato::packed_kernel_name(backend.kernel)<<'"';
     else std::cout<<"null";
+    std::cout<<",\"plan\":\""<<backend.plan<<"\",\"threads\":"<<backend.threads<<",\"index_bytes\":"<<backend.index_bytes;
     std::cout<<",\"device_weight_payload_bytes\":"<<backend.device_weights
              <<",\"device_workspace_bytes\":"<<backend.device_workspace
              <<",\"device_budget_bytes\":"<<backend.device_budget;
@@ -72,8 +76,14 @@ void backend_fields(const ExecutionBackend& backend){
         <<",\"hip_driver_version\":"<<backend.driver;
 }
 void emit_result(const ExecutionBackend& backend,double load,double generate,
-                 std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident,bool cancelled=false){
+                 std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident,bool cancelled,double first,const strato::PlanStats& stats){
     std::cout<<'{';backend_fields(backend);
+    std::cout<<",\"screened_rows\":"<<stats.screened<<",\"refined_rows\":"<<stats.refined;
+    std::cout<<",\"first_token_seconds\":"<<first<<",\"decode_seconds\":"<<generate-first
+             <<",\"prefill_blocks\":"<<stats.prefill_blocks<<",\"decode_blocks\":"<<stats.decode_blocks
+             <<",\"proposed\":"<<stats.proposed<<",\"accepted\":"<<stats.accepted
+             <<",\"probe_rejections\":"<<stats.rejected_by_probe<<",\"pruned_heads\":"<<stats.pruned_heads
+             <<",\"bridges\":"<<stats.bridges<<",\"bridge_accepts\":"<<stats.bridge_accepts;
     std::cout<<",\"load_and_generate_seconds\":"<<load+generate
              <<",\"load_seconds\":"<<load<<",\"prefill_and_generate_seconds\":"<<generate
              <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache
@@ -83,16 +93,26 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
 }
 using Clock=std::chrono::steady_clock;
 template<class Decoder>
-void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,const ExecutionBackend& backend,
+void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,ExecutionBackend backend,
              std::size_t weights,std::size_t cache,
              std::size_t eos,const std::vector<std::size_t>& prompt,std::size_t count,
              Clock::time_point begin){
+    std::unique_ptr<strato::PackedPlan> plan;
+    if(backend.plan!="serial")plan=std::make_unique<strato::PackedPlan>(backend.threads);
+    if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
+        if(backend.plan=="layered")plan->build_index(decoder,budget-cache-weights,backend.kernel==strato::PackedKernel::avx2);
+    }
+    if(plan)backend.index_bytes=plan->index_bytes();
     const auto load=std::chrono::duration<double>(Clock::now()-begin).count();
     auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident,bool streaming=false){
         const auto start=Clock::now();
         bool cancelled=false;
-        std::function<bool(std::size_t)> on_token;
-        if(streaming)on_token=[&](std::size_t id){
+        double first=0;
+        bool seen=false;
+        strato::PlanStats stats;
+        auto on_token=[&](std::size_t id){
+            if(!seen){first=std::chrono::duration<double>(Clock::now()-start).count();seen=true;}
+            if(!streaming)return true;
             std::cout<<"{\"token\":"<<id<<"}\n"<<std::flush;
             // Each token consumes exactly one credit. Invalid/truncated credits are
             // fatal, not recoverable request lines. Never compute ahead of the receiver.
@@ -105,10 +125,18 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,const Ex
             cancelled=credit=="cancel";
             return !cancelled;
         };
-        auto result=decoder.generate(ids,n,eos,on_token);
+        std::vector<std::size_t> result;
+        if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
+            if(plan)result=plan->generate(decoder,ids,n,eos,backend.plan!="block"&&!streaming,stats,on_token);
+            else result=decoder.generate(ids,n,eos,on_token);
+        }else result=decoder.generate(ids,n,eos,on_token);
+        if(!plan){
+            stats.prefill_blocks=ids.size();
+            stats.decode_blocks=result.empty()?0:result.size()-1;
+        }
         const auto seconds=std::chrono::duration<double>(Clock::now()-start).count();
         decoder.reset(); // No session/prefix cache survives a request.
-        emit_result(backend,resident?0.0:load,seconds,weights,cache,result,resident,cancelled);
+        emit_result(backend,resident?0.0:load,seconds,weights,cache,result,resident,cancelled,first,stats);
     };
     if(!worker){request(prompt,count,false);return;}
     std::cout<<"{\"protocol\":\"STRWORK1\",\"ready\":true,\"context\":"<<s.context
@@ -181,7 +209,7 @@ int main(int argc,char** argv){
                      <<"}\n";
             return 0;
         }
-        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker [--eos=ID] [--packed-kernel=scalar|avx2|hip] [--hip-device=N --hip-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
+        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker [--eos=ID] [--packed-kernel=scalar|avx2|hip] [--plan=serial|block|draft|layered] [--threads=1..8] [--hip-device=N --hip-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -201,6 +229,9 @@ int main(int argc,char** argv){
         std::size_t eos=std::numeric_limits<std::size_t>::max();
         int first=3;
         auto kernel=strato::PackedKernel::scalar;
+        std::string_view plan="serial";
+        std::size_t threads=1;
+        bool plan_set=false,threads_set=false;
         bool eos_set=false,kernel_set=false,hip=false;
         std::size_t hip_device=std::numeric_limits<std::size_t>::max(),hip_budget_mib=0;
         bool hip_device_set=false,hip_budget_set=false;
@@ -216,12 +247,20 @@ int main(int argc,char** argv){
                 else if(k=="hip")hip=true;
                 else if(k!="scalar")throw std::invalid_argument("unknown packed kernel");
                 if(!strato::packed_kernel_supported(kernel))throw std::invalid_argument("unsupported packed kernel");
+            }else if(option.starts_with("--plan=")&&!plan_set&&packed){
+                plan_set=true;plan=option.substr(7);
+                if(plan!="serial"&&plan!="draft"&&plan!="block"&&plan!="layered")throw std::invalid_argument("invalid CPU plan");
+            }else if(option.starts_with("--threads=")&&!threads_set&&packed){
+                threads_set=true;threads=parse(option.substr(10));
+                if(!threads||threads>8)throw std::invalid_argument("threads must be 1..8");
             }else if(option.starts_with("--hip-device=")&&!hip_device_set){
                 hip_device_set=true;hip_device=parse(option.substr(13));
             }else if(option.starts_with("--hip-budget-mib=")&&!hip_budget_set){
                 hip_budget_set=true;hip_budget_mib=parse(option.substr(17));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
+        if((hip&&(plan_set||threads_set))||(plan=="serial"&&threads!=1))
+            throw std::invalid_argument("plan incompatible with backend or thread count");
         if(hip){
 #ifndef STRATO_HAS_HIP
             throw std::invalid_argument("HIP not compiled; build the separate opt-in decoder");
@@ -242,6 +281,7 @@ int main(int argc,char** argv){
         std::size_t left=budget-cache;
         const auto begin=Clock::now();
         ExecutionBackend backend;backend.packed=packed;backend.kernel=kernel;backend.hip=hip;
+        backend.plan=plan;backend.threads=threads;
         if(packed){
 #ifdef STRATO_HAS_HIP
             if(hip){

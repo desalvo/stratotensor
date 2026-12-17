@@ -19,6 +19,8 @@ def main():
     parser.add_argument("--new-tokens", type=int, default=16)
     parser.add_argument("--packed", action="store_true", help="retain GGML packed weight storage")
     parser.add_argument("--packed-kernel", choices=["scalar", "avx2", "hip"], help="explicit packed kernel; default scalar")
+    parser.add_argument("--plan",choices=["serial","block","draft","layered"])
+    parser.add_argument("--threads",type=int)
     parser.add_argument("--hip-device", type=int)
     parser.add_argument("--hip-budget-mib", type=int)
     parser.add_argument("--chatml", action="store_true", help="explicit SmolLM ChatML; read JSON messages via stdin")
@@ -27,6 +29,13 @@ def main():
         if a.packed_kernel is not None and not a.packed:
             raise ValueError("--packed-kernel requires --packed")
         backend_args = packed_args(a.packed, a.packed_kernel or "scalar", a.hip_device, a.hip_budget_mib)
+        if a.plan is not None or a.threads is not None:
+            if not a.packed or a.packed_kernel=="hip":
+                raise ValueError("execution plans require a packed CPU model")
+            threads=1 if a.threads is None else a.threads
+            if not 1<=threads<=8 or ((a.plan or "serial")=="serial" and threads!=1):
+                raise ValueError("use 1..8 threads for CPU plans and 1 for serial")
+            backend_args.extend(["--plan="+(a.plan or "serial"),"--threads="+str(threads)])
     except ValueError as exc:
         parser.error(str(exc))
     if not 1 <= a.context <= 4096 or not 1 <= a.new_tokens < a.context:
@@ -74,6 +83,9 @@ def main():
         "load_and_generate_seconds": result["load_and_generate_seconds"],
         "load_seconds": result["load_seconds"],
         "prefill_and_generate_seconds": result["prefill_and_generate_seconds"],
+        **{k:result[k] for k in ("plan","threads","first_token_seconds","decode_seconds","prefill_blocks","decode_blocks",
+                                 "proposed","accepted","probe_rejections","pruned_heads","bridges","bridge_accepts",
+                                 "index_bytes","screened_rows","refined_rows") if k in result},
         "classification": "unqualified-reference", **hip_info}, ensure_ascii=True))
 
 if __name__ == "__main__":

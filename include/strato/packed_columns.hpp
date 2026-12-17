@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: EUPL-1.2
+#pragma once
+#include "strato/packed_matrix.hpp"
+#include <condition_variable>
+#include <exception>
+#include <functional>
+#include <mutex>
+
+namespace strato {
+// Single submitting thread. Each row, including its reduction, has exactly
+// one owner. A failed projection joins every reader before propagating errors.
+class RowTeam {
+    std::mutex lock_;
+    std::condition_variable work_,complete_;
+    std::vector<std::thread> threads_;
+    std::function<void(std::size_t)> job_;
+    std::exception_ptr error_;
+    std::size_t epoch_=0,waiting_=0;
+    bool stop_=false;
+    void run(std::size_t id){
+        std::unique_lock lock(lock_);
+        std::size_t seen=0;
+        for(;;){
+            work_.wait(lock,[&]{return stop_||seen!=epoch_;});
+            if(stop_)return;
+            seen=epoch_;
+            lock.unlock();
+            std::exception_ptr failure;
+            try{job_(id);}catch(...){failure=std::current_exception();}
+            lock.lock();
+            if(failure)error_=failure;
+            if(!--waiting_)complete_.notify_one();
+        }
+    }
+    void close(){
+        {std::lock_guard lock(lock_);stop_=true;}
+        work_.notify_all();
+        for(auto& thread:threads_)thread.join();
+    }
+public:
+    explicit RowTeam(std::size_t count){
+        if(!count||count>8)throw std::invalid_argument("CPU threads must be 1..8");
+        try{
+            for(std::size_t id=1;id<count;++id)threads_.emplace_back([this,id]{run(id);});
+        }catch(...){close();throw;}
+    }
+    ~RowTeam(){close();}
+    RowTeam(const RowTeam&)=delete;
+    RowTeam& operator=(const RowTeam&)=delete;
+    template<class F> void rows(std::size_t count,std::size_t width,F fn){
+        if(threads_.empty()||count<32||width<65536/count){fn(0,count);return;}
+        const auto n=threads_.size()+1;
+        auto exec=[&](std::size_t id){fn(count*id/n,count*(id+1)/n);};
+        {
+            std::lock_guard lock(lock_);
+            job_=exec;
+            waiting_=threads_.size();
+            ++epoch_;
+        }
+        work_.notify_all();
+        std::exception_ptr failure;
+        try{exec(0);}catch(...){failure=std::current_exception();}
+        std::unique_lock lock(lock_);
+        complete_.wait(lock,[&]{return !waiting_;});
+        job_={};
+        if(error_)failure=std::exchange(error_,{});
+        if(failure)std::rethrow_exception(failure);
+    }
+};
+using Columns=std::vector<std::vector<float>>;
+namespace detail {
+#ifdef STRATO_X86_TARGETS
+// Q4_0/Q8_0 are common at widths not divisible by 256. Fuse the whole
+// row rather than crossing the SIMD dispatch boundary for each 32 values.
+template<std::size_t N,bool q4>
+__attribute__((target("avx2,no-fma"))) inline void short_blocks(
+        const std::uint8_t* data,const float* const* x,std::size_t blocks,double* sum){
+    constexpr std::size_t bytes=q4?18:34;
+    for(std::size_t j=0;j<blocks;++j){
+        const auto* b=data+j*bytes;
+        const auto d=_mm256_set1_ps(ggml_half(b));
+        __m256d acc[N]{};
+        for(std::size_t i=0;i<32;i+=8){
+            __m256i code;
+            if constexpr(q4){
+                auto v=ggml_load8(b+2+i%16);
+                code=_mm256_sub_epi32(_mm256_and_si256(i<16?v:_mm256_srli_epi32(v,4),
+                    _mm256_set1_epi32(15)),_mm256_set1_epi32(8));
+            }else{
+                code=_mm256_cvtepi8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(b+2+i)));
+            }
+            const auto v=_mm256_mul_ps(d,_mm256_cvtepi32_ps(code));
+            for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],v,x[t]+j*32+i);
+        }
+        for(std::size_t t=0;t<N;++t){
+            alignas(32) double elem[4];
+            _mm256_store_pd(elem,acc[t]);
+            sum[t]+=elem[0]+elem[1]+elem[2]+elem[3];
+        }
+    }
+}
+#endif
+template<std::size_t N> inline void project_rows(const PackedMatrix& w,
+        const Columns& input,Columns& out,RowTeam& team,std::span<const std::size_t> subset){
+    const auto layout=ggml_layout(w.ggml_type());
+    const auto blocks=w.cols()/layout.width;
+    const auto* base=w.payload().data();
+    const float* x[N];
+    for(std::size_t t=0;t<N;++t)x[t]=input[t].data();
+    team.rows(out[0].size(),w.cols(),[&](std::size_t first,std::size_t last){
+        std::array<float,256> block;
+        for(auto r=first;r<last;++r){
+            const auto row=subset.empty()?r:subset[r];
+            const auto* weights=base+row*blocks*layout.bytes;
+            double sum[N]{};
+#ifdef STRATO_X86_TARGETS
+            if(w.vectorized()){
+                if(w.ggml_type()==2)short_blocks<N,true>(weights,x,blocks,sum);
+                else if(w.ggml_type()==8)short_blocks<N,false>(weights,x,blocks,sum);
+                else for(std::size_t j=0;j<blocks;++j)
+                    ggml_avx2_columns<N>(w.ggml_type(),weights+j*layout.bytes,x,j*layout.width,sum);
+            }else
+#endif
+            {
+                for(std::size_t j=0;j<blocks;++j){
+                    ggml_expand(w.ggml_type(),weights+j*layout.bytes,block.data());
+                    for(std::size_t i=0;i<layout.width;++i)
+                        for(std::size_t t=0;t<N;++t)
+                            sum[t]+=static_cast<double>(block[i])*x[t][j*layout.width+i];
+                }
+            }
+            for(std::size_t t=0;t<N;++t){
+                if(!std::isfinite(sum[t])||std::abs(sum[t])>std::numeric_limits<float>::max())
+                    throw std::overflow_error("column projection overflow");
+                out[t][r]=static_cast<float>(sum[t]);
+            }
+        }
+    });
+}
+}
+// The optional subset computes exact logits of potential rejection witnesses.
+// A nonempty subset may disprove a proposal but never authorize one.
+inline Columns project_columns(const PackedMatrix& w,const Columns& input,RowTeam& team,
+                               std::span<const std::size_t> subset={}){
+    if(w.empty()||input.empty()||input.size()>4)throw std::invalid_argument("column projection shape");
+    for(auto r:subset)if(r>=w.rows())throw std::out_of_range("invalid row");
+    for(auto& x:input){
+        if(x.size()!=w.cols())throw std::invalid_argument("column width");
+        for(float v:x)if(!std::isfinite(v))throw std::invalid_argument("nonfinite column");
+    }
+    Columns out(input.size());
+    for(auto& y:out)y.resize(subset.empty()?w.rows():subset.size());
+    switch(input.size()){
+        case 1:detail::project_rows<1>(w,input,out,team,subset);break;
+        case 2:detail::project_rows<2>(w,input,out,team,subset);break;
+        case 3:detail::project_rows<3>(w,input,out,team,subset);break;
+        case 4:detail::project_rows<4>(w,input,out,team,subset);break;
+        default:throw std::logic_error("column dispatch");
+    }
+    return out;
+}
+}

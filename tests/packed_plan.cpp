@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: EUPL-1.2
+#include "strato/packed_plan.hpp"
+#include "decoder_fixture.hpp"
+#include <iostream>
+#include <random>
+
+namespace {
+using namespace strato;
+using Ids=Alignment::Ids;
+void check(bool v){if(!v)throw std::runtime_error("packed plan mismatch");}
+PackedMatrix convert(const std::vector<float>& w,std::size_t cols){
+    std::vector<std::uint8_t> bytes;
+    for(float f:w){
+        const auto word=std::bit_cast<std::uint32_t>(f);
+        for(unsigned i=0;i<4;++i)bytes.push_back(static_cast<std::uint8_t>(word>>(8*i)));
+    }
+    return {w.size()/cols,cols,0,std::move(bytes)};
+}
+PackedDecoder model(){
+    const auto source=strato_fixture::weights();
+    PackedDecoderWeights w{convert(source.embedding,8),source.final_norm,convert(source.output,8),{}};
+    for(auto& l:source.layers)w.layers.push_back({l.attention_norm,convert(l.q,8),
+        convert(l.k,8),convert(l.v,8),convert(l.o,8),l.ff_norm,
+        convert(l.gate,8),convert(l.up,8),convert(l.down,12)});
+    return PackedDecoder(strato_fixture::shape(),std::move(w),65536);
+}
+void sequences(){
+    auto a=model(),b=model();
+    PackedPlan block(1),layered(2);
+    layered.build_index(b,65536,false);
+    std::mt19937 gen(8792);
+    std::size_t mismatches=0,probes=0;
+    for(std::size_t i=0;i<170;++i){
+        Ids input;
+        for(std::size_t j=0;j<=i%10;++j)input.push_back(gen()%(2+i%7));
+        const auto count=16-input.size();
+        const auto eos=i%2==0?8:i%8;
+        const auto expected=a.generate(input,count,eos);
+        for(auto plan:{&block,&layered}){
+            PlanStats stats;
+            const auto result=plan->generate(b,input,count,eos,true,stats);
+            check(result==expected&&a.position()==b.position());
+            check(stats.prefill_blocks==(input.size()+3)/4);
+            check(stats.proposed>=stats.accepted);
+            const auto slots=stats.accepted+stats.decode_blocks+1;
+            check(slots==result.size()||(result.back()==eos&&slots==result.size()+1));
+            check(stats.screened>=stats.refined);
+            mismatches+=stats.proposed-stats.accepted;
+            probes+=stats.rejected_by_probe;
+            // Force use of the cache after cutoff, including ID ties and EOS.
+            check(b.step(result.back())==a.step(result.back()));
+            a.generate(input,count,eos);
+        }
+    }
+    check(mismatches>0&&probes>0);
+    PlanStats stats;
+    auto stop=layered.generate(b,Ids{0,0,0},7,8,true,stats,[](auto){return false;});
+    check(stop.size()==1&&b.position()==3);
+    try{layered.generate(a,Ids{1},2,8,true,stats);check(false);}catch(const std::invalid_argument&){}
+    Alignment alignment;
+    auto first=alignment.propose({1,2,3,4,5,6,7,1,2},4,99,stats);
+    check(first==Ids({2,3,4,5}));
+    alignment.observe(3,1,stats);
+    auto next=alignment.propose({1,2,3,4,5,6,7,1,2,3,0},4,99,stats);
+    check(next==Ids({0,5,6,7}));
+    alignment.observe(3,2,stats);
+    check(stats.bridges==1&&stats.bridge_accepts==1);
+}
+void columns(){
+    std::mt19937 gen(192);
+    RowTeam team(2);
+    for(auto kernel:{PackedKernel::scalar,PackedKernel::avx2}){
+        if(!packed_kernel_supported(kernel))continue;
+        for(std::uint32_t type:{2u,3u,6u,7u,8u,12u,13u,14u}){
+            const auto layout=ggml_layout(type);
+            constexpr std::size_t rows=89,cols=768;
+            std::vector<std::uint8_t> bytes(PackedMatrix::required_bytes(rows,cols,type));
+            for(auto& v:bytes)v=static_cast<std::uint8_t>(gen());
+            for(std::size_t j=0;j<bytes.size();j+=layout.bytes){
+                const auto p=j+(type==14?208:0);
+                bytes[p+1]=static_cast<std::uint8_t>(28+(gen()%12));
+                if(type==3||type==7||type==12||type==13)bytes[p+3]=28;
+            }
+            PackedMatrix m(rows,cols,type,std::move(bytes),kernel);
+            LayeredHead head(m,team,1<<20,kernel==PackedKernel::avx2);
+            try{LayeredHead other(m,team,head.bytes()-1,false);check(false);}catch(const std::length_error&){}
+            Columns inputs;
+            for(unsigned n=0;n<4;++n){
+                auto& col=inputs.emplace_back(cols);
+                for(auto& v:col)v=static_cast<float>(static_cast<int>(gen()%1000)-500)/29.0f;
+                const auto values=project_columns(m,inputs,team);
+                for(std::size_t j=0;j<inputs.size();++j)check(values[j]==m.matvec(inputs[j]));
+                std::size_t refined=0;
+                check(head.winner(Columns{col},team,refined)==greedy_token(values.back()));
+                check(refined&&refined<=rows);
+            }
+            std::size_t ties=0;
+            check(head.winner(Columns{std::vector<float>(cols)},team,ties)==0&&ties==rows);
+        }
+    }
+    try{team.rows(200,1024,[](auto first,auto){if(first)throw std::overflow_error("test");});check(false);}
+    catch(const std::overflow_error&){}
+    team.rows(200,1024,[](auto,auto){});
+    try{RowTeam too_many(9);check(false);}catch(const std::invalid_argument&){}
+}
+}
+int main(){
+    try{
+        columns();sequences();
+        std::cout<<"Packed plans: causal prefill, verified continuations, rewind, exact screening and row teams passed\n";
+    }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+}

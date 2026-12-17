@@ -3,6 +3,10 @@
 
 EUPL-1.2 open-source research engine for hardware-aware inference, RAG and training. Primary target: AMD Strix Halo (Ryzen AI Max+ 395 / gfx1151). Raspberry Pi 5 / CM5 and future generations are explicit ARM64 edge targets.
 
+## Experimental CPU decoding
+
+The packed worker can share weight reads across prompt positions, verify proposed continuations against the original model and progressively refine vocabulary scores. The [operator guide and evaluation protocol](docs/verified-decoding.md) describe block, draft and layered modes, memory costs and limits. Serial remains the default.
+
 ## Manuals and brochures
 
 | PDF | English | Italiano |

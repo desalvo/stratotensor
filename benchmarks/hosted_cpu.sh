@@ -101,6 +101,7 @@ wait_http http://127.0.0.1:8080/health "$llama_pid"
 python3 "$root/benchmarks/tokenizer_parity.py" "$root/rust/strato-model/target/release/strato-tokenize" "$work/model.gguf" > "$root/benchmark-results/tokenizer-parity.json"
 python3 "$root/benchmarks/generation_parity.py" "$root/benchmark-results" > "$root/benchmark-results/generation-parity.json"
 python3 "$root/benchmarks/chat_parity.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$work/strato-build/strato-decode" > "$root/benchmark-results/chat-parity.json"
+python3 "$root/benchmarks/verified_decode.py" "$work/model.gguf" "$model_sha" "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" --llama > "$root/benchmark-results/verified-decode.json"
 python3 "$root/benchmarks/resident_smoke.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$model_sha" "$work/strato-build/strato-decode" "$root/benchmark-results" > "$root/benchmark-results/resident-parity.json"
 python3 "$root/benchmarks/resident_smoke.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$model_sha" "$work/strato-build/strato-decode" "$root/benchmark-results" "$work/strato-build/strato-native-server" > "$root/benchmark-results/native-resident-parity.json"
 

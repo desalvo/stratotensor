@@ -29,6 +29,13 @@ public:
         std::copy(value.begin(),value.end(),values_.begin()+static_cast<std::ptrdiff_t>(size_*stride_));
         ++size_;
     }
+    // Drop unverified speculative rows. Neither keys nor values survive rejection.
+    void rewind(std::size_t keep){
+        if(keep>size_)throw std::out_of_range("invalid KV checkpoint");
+        for(auto* data:{keys_.data(),values_.data()})
+            std::fill(data+keep*stride_,data+size_*stride_,0.0f);
+        size_=keep;
+    }
     void reset() noexcept {
         std::fill(keys_.begin(),keys_.end(),0.0f);
         std::fill(values_.begin(),values_.end(),0.0f);
