@@ -4,9 +4,9 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`b3182a879f59a216e451248c5c562366dd5cd808`](https://github.com/desalvo/stratotensor/commit/b3182a879f59a216e451248c5c562366dd5cd808).
+Baseline source commit: [`7289d3be2edfda5a1e82d92500106a1659e64195`](https://github.com/desalvo/stratotensor/commit/7289d3be2edfda5a1e82d92500106a1659e64195).
 
-[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. Automatic selection and universal packaging await hosted verification. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
+[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. macOS quote handling is under separate verification. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
 Progress remains an estimated 83% of the expanded implementation scope. It does not measure gates passed.
 

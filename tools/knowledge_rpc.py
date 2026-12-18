@@ -108,19 +108,42 @@ def dispatch(store, action, body, managed=None):
         return {"deleted": index.delete(body["id"])}
 
 
+def apply_limits():
+    import resource
+    # XNU refuses a data limit below the process's existing VM reservations.
+    # Find the floor in 32 MiB units. Hold the original hard cap during probes.
+    if sys.platform == "darwin":
+        key = resource.RLIMIT_DATA
+        soft, hard = resource.getrlimit(key)
+        unit = 32 * 1024**2
+        ceiling = min(x for x in (soft, hard, 128 * 1024**3) if x != resource.RLIM_INFINITY)
+        low, high = 0, (ceiling + unit - 1) // unit
+        while high - low > 1:
+            mid = (low + high) // 2
+            try:
+                resource.setrlimit(key, (mid * unit, hard))
+            except ValueError:
+                low = mid
+            else:
+                high = mid
+        # At most 384 MiB extra data, including rounding up the baseline.
+        limit = min(ceiling, low * unit + 384 * 1024**2)
+        resource.setrlimit(key, (limit, limit))
+        limits = ()
+    else:
+        limits = ((resource.RLIMIT_AS, 384 * 1024**2),)
+    for key, maximum in limits + ((resource.RLIMIT_CPU, 8), (resource.RLIMIT_CORE, 0)):
+        soft, hard = resource.getrlimit(key)
+        limit = min(v for v in (soft, hard, maximum) if v != resource.RLIM_INFINITY)
+        resource.setrlimit(key, (limit, limit))
+
+
 def main():
     if len(sys.argv) != 3 or not Path(sys.argv[1]).is_absolute():
         return 2
     try:
         if sys.argv[2] in SHEET_ACTIONS or sys.argv[2] in ("sandbox-lib-context","sandbox-export","rag-search","search","mcp-search","rag-quotes","mcp-quotes"):
-            import resource
-            # Darwin reserves a large virtual address space. Bound data segments there.
-            memory = resource.RLIMIT_DATA if sys.platform == "darwin" else resource.RLIMIT_AS
-            for key, maximum in ((memory, 384 * 1024**2), (resource.RLIMIT_CPU, 8),
-                                 (resource.RLIMIT_CORE, 0)):
-                soft, hard = resource.getrlimit(key)
-                limit = min(v for v in (soft, hard, maximum) if v != resource.RLIM_INFINITY)
-                resource.setrlimit(key, (limit, limit))
+            apply_limits()
         raw = sys.stdin.buffer.read(MAX_REQUEST + 1)
         if not raw or len(raw) > MAX_REQUEST:
             raise ValueError("request size")
