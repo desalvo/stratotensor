@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import secrets
 import subprocess
 import sys
 import time
@@ -13,13 +12,8 @@ import urllib.request
 assert os.getuid() != 0
 home = Path("/var/lib/stratotensor-studio")
 assert home.stat().st_uid == os.getuid() and home.stat().st_mode & 0o777 == 0o700
-sys.path.insert(0, "/usr/libexec/stratotensor-studio/tools")
-from accounts import bootstrap
-
-state = home / ".stratotensor-trial"
-state.mkdir(mode=0o700)
-password = secrets.token_hex(24)
-bootstrap(state / "studio", "admin", password)
+password = sys.stdin.readline().strip()
+assert len(password) == 48
 base = "http://127.0.0.1:8765"
 token = None
 

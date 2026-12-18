@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""RPM bootstrap. Only the unprivileged process accesses the Studio store."""
+import os
+from pathlib import Path
+import secrets
+import stat
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path("/usr/libexec/stratotensor-studio")
+HOME = Path("/var/lib/stratotensor-studio")
+SECRET = Path("/etc/stratotensor-studio/initial-admin-password")
+
+
+def initialize():
+    import pwd
+    if os.getuid() != pwd.getpwnam("stratostudio").pw_uid or os.getuid() == 0:
+        raise PermissionError("Expected stratostudio")
+    sys.path.insert(0, str(ROOT))
+    from trial import private
+    from accounts import bootstrap
+    private(HOME)
+    state = HOME / ".stratotensor-trial"
+    private(state)
+    store = state / "studio"
+    if os.path.lexists(store):
+        private(store)
+        db = (store / "knowledge.sqlite3").lstat()
+        if not stat.S_ISREG(db.st_mode) or db.st_uid != os.getuid() or not db.st_size:
+            raise ValueError("Check existing database before continuing")
+        return
+    if sys.argv[1:] == ["check"]:
+        sys.exit(10)
+    if sys.argv[1:] != ["create"]:
+        raise ValueError("Expected create")
+    password = sys.stdin.readline(128).strip()
+    if len(password) != 48:
+        raise ValueError("Incomplete bootstrap credential")
+    with tempfile.TemporaryDirectory(dir=state) as work:
+        new = Path(work) / "store"
+        bootstrap(new, "admin", password)
+        new.rename(store)
+
+
+def install():
+    command = ["/usr/sbin/runuser", "-u", "stratostudio", "--", "/usr/bin/python3",
+               "-IB", str(ROOT / "initialize.py")]
+    status = subprocess.run(command + ["check"], stdin=subprocess.DEVNULL).returncode
+    if status == 0:
+        return
+    if status != 10:
+        raise SystemExit("Studio state check failed. Existing data left untouched.")
+    directory = SECRET.parent.lstat()
+    if not stat.S_ISDIR(directory.st_mode) or directory.st_uid or directory.st_mode & 0o077:
+        raise PermissionError("Expected a root-only configuration directory")
+    # Never overwrite a credential after a failed transaction or a missing database.
+    password = secrets.token_hex(24) + "\n"
+    with SECRET.open("x", encoding="ascii") as output:
+        output.write(password)
+        output.flush()
+        os.fsync(output.fileno())
+    subprocess.run(command + ["create"], input=password.encode("ascii"), check=True)
+    print("Studio admin initialized. See", SECRET, "as root. Change password and remove file.")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    if os.getuid() == 0:
+        install()
+    else:
+        initialize()

@@ -9,14 +9,27 @@ cat /etc/rocky-release
 top=/tmp/studio-build
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 cp out/StratoTensor-auto-linux-x86_64.tar.gz "$top/SOURCES/studio.tar.gz"
-cp rpm/{stratotensor-studio.service,stratotensor-studio,studio.conf} "$top/SOURCES/"
+cp rpm/{stratotensor-studio.service,stratotensor-studio,studio.conf,initialize.py} "$top/SOURCES/"
 rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/stratotensor-studio-server.spec
 pkg=$(find "$top/RPMS" -name 'stratotensor-studio-server-*.rpm' -print -quit)
 rpm -K "$pkg"
 dnf -qy install "$pkg"
+secret=/etc/stratotensor-studio/initial-admin-password
+db=/var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
+test "$(stat -c '%u:%a' "$secret")" = 0:600
+test "$(stat -c '%U' "$db")" = stratostudio
+test -s "$db"
+if runuser -u stratostudio -- test -r "$secret"; then exit 1; fi
+before=$(sha256sum "$db" "$secret")
+dnf -qy reinstall "$pkg"
+test "$before" = "$(sha256sum "$db" "$secret")"
 rpm -V stratotensor-studio-server
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
-runuser -u stratostudio -- python3 -IB rpm/verify.py
+runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
+rm "$secret"
+/usr/bin/python3 -IB /usr/libexec/stratotensor-studio/initialize.py
+test ! -e "$secret"
+echo "Verified automatic initialization, reinstall and credential removal"
 cp "$pkg" /result/
 cd /result
 sha256sum *.rpm > SHA256SUMS

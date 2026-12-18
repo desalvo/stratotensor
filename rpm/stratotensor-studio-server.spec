@@ -10,10 +10,13 @@ Source0: studio.tar.gz
 Source1: stratotensor-studio.service
 Source2: stratotensor-studio
 Source3: studio.conf
+Source4: initialize.py
 Requires: python3 >= 3.11
 Requires: nodejs >= 20
 Requires: /usr/bin/curl
 Requires: systemd
+Requires(post): /usr/sbin/runuser
+Requires(post): python3 >= 3.11
 Requires(pre): shadow-utils
 Requires(pre): /usr/bin/getent
 %global debug_package %{nil}
@@ -30,6 +33,8 @@ with a pinned SHA-256. ROCm and the HIP toolchain are optional and external.
 root=%{buildroot}%{_libexecdir}/stratotensor-studio
 mkdir -p "$root"
 cp -a apps bin docs native tools COMMIT trial.py "$root"/
+install -m644 %{SOURCE4} "$root/initialize.py"
+install -dm700 %{buildroot}/etc/stratotensor-studio
 install -Dm755 %{SOURCE2} %{buildroot}%{_bindir}/stratotensor-studio
 install -Dm644 %{SOURCE1} %{buildroot}/usr/lib/systemd/system/stratotensor-studio.service
 install -Dm644 %{SOURCE3} %{buildroot}/etc/sysconfig/stratotensor-studio
@@ -43,6 +48,7 @@ fi
 test "$(id -u stratostudio)" != 0 && test "$(id -gn stratostudio)" = stratostudio && test "$(getent passwd stratostudio | cut -d: -f6)" = /var/lib/stratotensor-studio || exit 1
 
 %post
+/usr/bin/python3 -IB %{_libexecdir}/stratotensor-studio/initialize.py || exit 1
 if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
 
 %preun
@@ -59,5 +65,6 @@ if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
 %{_libexecdir}/stratotensor-studio
 %{_bindir}/stratotensor-studio
 /usr/lib/systemd/system/stratotensor-studio.service
+%dir %attr(0700,root,root) /etc/stratotensor-studio
 %config(noreplace) /etc/sysconfig/stratotensor-studio
 %dir %attr(0700,stratostudio,stratostudio) /var/lib/stratotensor-studio
