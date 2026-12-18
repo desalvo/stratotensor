@@ -1,5 +1,5 @@
 {
-  "commit": "7c40af1d340219162380c99b662159830be37cd5",
+  "commit": "846e0bb2e31566fbe76917147c5cdd5eecce71dd",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -83,6 +83,8 @@
     "benchmarks/prompts.json": "6c7e333eda5d859202b77b9381bec9db40797fe1e11672e3ce80148c3f5ae6b7",
     "benchmarks/qualify_hip.py": "29b860b4a5528c2ec071ea6dbded9b2f25b3d6746bd0a2e887e188e2777bf6be",
     "benchmarks/quotes.py": "2c6ce476ef4192cc0953f66ddb44c1f8073238ea912b00d19c050a4293d51110",
+    "benchmarks/qwen/compare.py": "bee4f7a673d5f1889547c56491904e0b1c4a0269413e0e919b0389df8a8ca3cf",
+    "benchmarks/qwen/test_downloads.py": "4418f64df83dffe8bc6c528a271e42fa0aa7d42e6e14827848331c72065fbf12",
     "benchmarks/resident_smoke.py": "92b926e7e8de9f77e029a32ef247a97770a0afa40fb540147738e783ccd400f8",
     "benchmarks/test_compare.py": "b5aa4c9a5fdaad0915f61c3ca2586fa07ae9960a78dde577e61ebf0892c7eff6",
     "benchmarks/test_field_plan.py": "cacddf92a010711803a71dfb9e532cf3c764555b154f24b6f56ab8b4f9baae83",
@@ -93,7 +95,7 @@
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
-    "docs/accelerators.md": "f3bb22476964ca8afa2ba4b47d4f30d6c864f6aeb1a528e8a0452abdc28cf3ee",
+    "docs/accelerators.md": "08b3f821d9109cad358e6ce069794a11512063092f3a0231035d3842772a95b2",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
     "docs/cluster.md": "ff861799ff3b46d116023904b4a4beb99e0781313ccbac0f4d1e26d1bb61d2ae",
     "docs/cpu-training.md": "ee3cf09ace3049e512a8e3f9bfa08fbbea9e4c350a3d807057222b0d484c0549",
@@ -102,7 +104,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "0fda88b42027929a8857c8dd625f979763bdf26790b9fdeea7516551dfc62911",
+    "docs/manuals/architecture/chapters.json": "cde20c24b7c1ee2fb8c436576b583f9cf7a059fa5be8d9a655b2423587c737ad",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
@@ -224,21 +226,19 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/app.mjs",
-    "apps/web/index.html",
-    "apps/web/server-models.mjs",
-    "tools/qwen_catalog.py",
-    "tools/qwen_download.py",
-    "tools/studio_bundled.py",
-    "tools/studio_models.py",
-    "tools/studio_providers.py"
+    "benchmarks/qwen/compare.py",
+    "benchmarks/qwen/test_downloads.py",
+    "docs/accelerators.md",
+    "docs/manuals/architecture/chapters.json"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [],
+    "hardware": [
+      "docs/accelerators.md"
+    ],
     "inference": [],
     "quant": [],
     "training": [],
