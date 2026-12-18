@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import median
 import argparse
 import hashlib
+import os
 import json
 import subprocess
 import sys
@@ -302,6 +303,7 @@ def main():
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
+            base_commit=os.getenv("STRATO_COMPARE_BASE"),head_commit=os.getenv("STRATO_COMPARE_HEAD"),
             inventory=profile,context=context,single_token=latency,extended=extended,branches=branches,fields=fields,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
             prompts=prompts,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
             initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))

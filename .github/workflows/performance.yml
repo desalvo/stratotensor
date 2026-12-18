@@ -51,10 +51,12 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: b55bd84b25e25ede6162f61b60fc8aeed80eac49
+          ref: dd1240679d013b6429695fde0b6240b6c66e1e80
           path: previous
           persist-credentials: false
       - run: |
+          export STRATO_COMPARE_BASE="$(git -C previous rev-parse HEAD)"
+          export STRATO_COMPARE_HEAD="$(git rev-parse HEAD)"
           cmake -S previous -B previous-build -DCMAKE_BUILD_TYPE=Release
           cmake --build previous-build --target strato-decode --parallel 2
           bash benchmarks/hosted_cpu.sh --panels-only "$PWD/previous-build/strato-decode" "${{ contains(github.event.head_commit.message, '[fork-ci]') && '--forks' || '' }}"
@@ -74,10 +76,12 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: b55bd84b25e25ede6162f61b60fc8aeed80eac49
+          ref: dd1240679d013b6429695fde0b6240b6c66e1e80
           path: previous
           persist-credentials: false
       - run: |
+          export STRATO_COMPARE_BASE="$(git -C previous rev-parse HEAD)"
+          export STRATO_COMPARE_HEAD="$(git rev-parse HEAD)"
           cmake -S previous -B previous-build -DCMAKE_BUILD_TYPE=Release
           cmake --build previous-build --target strato-decode --parallel 2
           bash benchmarks/hosted_cpu.sh --paired "$PWD/previous-build/strato-decode" "${{ contains(github.event.head_commit.message, '[fork-ci]') && '--forks' || '' }}"

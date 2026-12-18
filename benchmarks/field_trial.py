@@ -48,7 +48,10 @@ def trial(worker,encode,decode):
                     mixed_rows=rows
         texts=[decode(ids) for ids in ref]
         matches=[re.findall(r"[0-9]+",s)==[str(v)] for s,v in zip(texts[:-2],values,strict=True)]
-        result.append(dict(source=source,prompts=prompts,expected=values,full_ids=ref,
+        # Keyword checks are only diagnostics. They can accept a negation.
+        mentions=[term in text.casefold() for term,text in
+                  zip(("geneva","night supervisor"),texts[-2:],strict=True)]
+        result.append(dict(free_mentions=mentions,source=source,prompts=prompts,expected=values,full_ids=ref,
                            full_text=texts,full_single_number_match=matches,mixed=mixed_rows,
                            samples_ms=samples,median_ms={k:median(v) for k,v in samples.items()}))
     return result

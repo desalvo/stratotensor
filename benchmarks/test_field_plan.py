@@ -61,5 +61,6 @@ class Fields(unittest.TestCase):
         result=trial(w,lambda s:list(s.encode()),lambda ids:str(ids[0]))
         self.assertEqual(len(result),2)
         for item in result:
+            self.assertEqual(item["free_mentions"],[False,False])
             self.assertEqual(len(item["mixed"]),8)
             self.assertEqual(len(item["samples_ms"]["full"]),4)
