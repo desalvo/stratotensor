@@ -66,8 +66,19 @@ export function createControlServer({port=8765,network=null,activity=null,studio
   // Module-script fetches use CORS mode and may include the exact same
   // Origin even on loopback. Permit that for explicitly allowlisted assets,
   // never for foreign origins or arbitrary file paths.
-  const staticRoute=studio&&req.method==="GET"&&staticFiles.has(req.url);
+  const pathOnly=req.url.split("?",1)[0];
+  const landing=studio&&(req.method==="GET"||req.method==="HEAD")&&
+   (pathOnly==="/"||pathOnly==="/web"||pathOnly==="/web/");
+  const staticRoute=landing||(studio&&req.method==="GET"&&staticFiles.has(req.url));
   if(origins.length&&(origins.length!==1||!(inferenceRoute||knowledgeRoute||ssoRoute||staticRoute)||origins[0]!==origin))return reply(403,{error:"Origin rejected"});
+  if(landing){
+   // A relative redirect preserves the public scheme and authority behind TLS offload.
+   if(pathOnly!=="/web/"){
+    res.writeHead(307,{Location:"/web/"+req.url.slice(pathOnly.length)});
+    return res.end();
+   }
+   req.url=pathOnly;
+  }
   if(req.url==="/mcp"&&managed){
    try{return await knowledgeProxy.mcp(req,res,reply,port);}catch{return reply(503,{error:"MCP unavailable"});}
   }
@@ -89,7 +100,7 @@ export function createControlServer({port=8765,network=null,activity=null,studio
    const save=managed?async (text,question,excerpts,learn)=>knowledgeProxy.record(session,chat,"reply-"+Date.now()+".txt",text,question,excerpts,learn):null;
    return await proxy.handle(req,res,reply,session,save,recall);
   }
-  if(req.method!=="GET")return reply(405,{error:"read-only"});
+  if(req.method!=="GET"&&!landing)return reply(405,{error:"read-only"});
   if(req.url==="/api/v1/status"){
    const runtime=knowledgeProxy?await knowledgeProxy.runtime():{};
    return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:!!runtime.knowledge,ragConfigured:!!runtime.rag,mcpConfigured:!!runtime.mcp,documentsConfigured:!!runtime.documents,trainingConfigured:!!runtime.training,accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:!!runtime.knowledge&&knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:!!runtime.knowledge&&knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});

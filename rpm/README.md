@@ -4,6 +4,10 @@
 
 [Kubernetes HAProxy Ingress · processi, porte e IP fidati / processes, ports and trusted peers](../docs/kubernetes-haproxy.md) · [Endpoints](../docs/examples/haproxy-endpoints.yaml) · [EndpointSlice](../docs/examples/haproxy-endpointslice.yaml)
 
+In Studio, open [localhost:8765](http://localhost:8765/) or the configured external origin. From early.6, GET and HEAD on `/` or `/web` redirect to `/web/` with HTTP 307. Use `/web/` directly on older builds. The status endpoint remains `/api/v1/status`.
+
+In Studio apri [localhost:8765](http://localhost:8765/) o l'indirizzo esterno configurato. Da early.6, GET e HEAD su `/` o `/web` reindirizzano a `/web/` con HTTP 307. Nelle versioni precedenti apri direttamente `/web/`. Per lo stato usa `/api/v1/status`.
+
 ## DNF firmato / Signed DNF · Rocky Linux 10 x86_64
 
 Alla prima installazione verifica il digest del pacchetto di configurazione e il fingerprint della chiave pubblica con una fonte fidata. Il pacchetto abilita la verifica GPG sia degli RPM sia dei metadati. DNF può chiedere conferma per entrambi. Accetta solo il fingerprint riportato sotto.

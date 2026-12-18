@@ -33,8 +33,8 @@ try:
     for _ in range(180):
         assert server.poll() is None
         try:
-            with urllib.request.urlopen(base + "/web/", timeout=5) as response:
-                assert response.status == 200
+            with urllib.request.urlopen(base + "/", timeout=5) as response:
+                assert response.status == 200 and response.geturl() == base + "/web/"
             break
         except urllib.error.URLError:
             time.sleep(1)
@@ -67,8 +67,9 @@ try:
     assert post(endpoint, {})["bind"] == "0.0.0.0"
     assert post(endpoint, dict(origin=origin))["origin"] == origin
     headers = {"Host": "studio.example.org", "X-Forwarded-Proto": "https", "Origin": origin}
-    req = urllib.request.Request(base + "/web/", headers=headers)
+    req = urllib.request.Request(base + "/", headers=headers)
     with urllib.request.urlopen(req, timeout=5) as response:
+        assert response.geturl() == base + "/web/"
         assert b'id="external-origin"' in response.read()
     req.add_header("Origin", "https://wrong.example.org")
     try:

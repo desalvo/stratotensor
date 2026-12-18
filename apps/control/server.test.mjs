@@ -11,7 +11,7 @@ test("headless service and optional GUI route isolation",async()=>{
   const url="http://127.0.0.1:"+port;
   const s=await fetch(url+"/api/v1/status");assert.equal(s.status,200);assert.equal((await s.json()).modelExecution,false);
   assert.deepEqual(await (await fetch(url+"/api/v1/devices")).json(),{available:false,devices:[]});
-  assert.equal((await fetch(url+"/web/")).status,404);
+  for(const path of ["/","/web","/web/"])assert.equal((await fetch(url+path)).status,404);
   assert.equal((await fetch(url+"/api/v1/status",{method:"POST"})).status,405);
   assert.equal((await fetch(url+"/api/v1/status",{headers:{Origin:"https://bad.example"}})).status,403);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
@@ -23,6 +23,20 @@ test("optional Studio serves only explicitly registered browser assets",async()=
  await new Promise(r=>server.listen(port,"127.0.0.1",r));
  try{
   const url="http://127.0.0.1:"+port;
+  for(const method of ["GET","HEAD"]){
+   for(const path of ["/","/web"]){
+    const redirect=await fetch(url+path,{method,redirect:"manual"});
+    assert.equal(redirect.status,307);
+    assert.equal(redirect.headers.get("location"),"/web/");
+    assert.equal((await fetch(url+path,{method})).status,200);
+   }
+  }
+  const query=await fetch(url+"/?next=https://other.example");
+  assert.equal(query.url,url+"/web/?next=https://other.example");
+  assert.equal(query.status,200);
+  assert.equal((await fetch(url+"/",{headers:{Origin:"https://bad.example"}})).status,403);
+  assert.equal((await fetch(url+"/",{method:"POST"})).status,405);
+  assert.equal((await fetch(url+"/api/missing")).status,404);
   const index=await fetch(url+"/web/");
   assert.equal(index.status,200);assert.ok((await index.text()).includes("StratoTensor"));
   assert.ok(index.headers.get("content-security-policy").includes("frame-ancestors 'none'"));

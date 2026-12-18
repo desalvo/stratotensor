@@ -14,6 +14,8 @@
 
 ## Italiano
 
+Da early.6 la radice / e /web restituiscono HTTP 307 verso /web/. Per le versioni precedenti apri /web/ direttamente. Se ricevi 404 anche su /web/, controlla che Ingress conservi il percorso. Per i controlli HTTP che richiedono 200 usa GET /api/v1/status.
+
 ### Processi e porte
 
 L'unità systemd è `stratotensor-studio`. Il launcher Python gestisce il modello e avvia il processo Node.js denominato `stratotensor` da early.5. Con early.4 si vede `node`. GUI e API condividono lo stesso listener TCP, configurato con STRATO_PORT. Il processo principale di systemd può quindi essere Python. Il motore interno si collega tramite loopback su una porta assegnata dal sistema all'avvio. Non esporla. La porta 8766 non è un secondo servizio da pubblicare. Inoltra tutto il percorso / senza riscritture.
@@ -34,6 +36,8 @@ Gli esempi si riferiscono al controller comunitario HAProxy Ingress con terminaz
 In Settings → Server → External name, tramite tunnel SSH, salva https://stratotensor.example.com senza /web/. In alternativa STRATO_EXTERNAL_URL imposta e blocca il valore. Le modifiche a sysconfig richiedono riavvio. Dopo aver verificato il login, controlla il comportamento con tutte le repliche. Un 403 di Studio indica di controllare peer, Host, protocollo, intestazioni duplicate e Origin. Per 502/503 controlla anche listener, firewall, routing ed endpoint. Se la chat si interrompe, verifica i timeout lato client, controller e bilanciatore.
 
 ## English
+
+From early.6, / and /web return HTTP 307 to /web/. On earlier builds visit /web/ directly. If /web/ also returns 404, check that Ingress preserves the path. Use GET /api/v1/status for probes requiring HTTP 200.
 
 The systemd unit is `stratotensor-studio`. A Python launcher manages inference and starts a Node.js process named `stratotensor` from early.5 onwards (`node` on early.4). The web UI and API share STRATO_PORT. The systemd main PID may be Python. The internal model endpoint uses an OS-assigned loopback port. Do not publish it or assume a second API on 8766. Forward the entire / path without rewriting.
 

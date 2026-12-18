@@ -225,7 +225,8 @@ try{
    inference:{port:upstreamPort,token:upstreamToken}});
  await new Promise(r=>managed.listen(accountPort,"127.0.0.1",r));
  try{
-  await page.goto("http://127.0.0.1:"+accountPort+"/web/");
+  await page.goto("http://127.0.0.1:"+accountPort+"/");
+  assert.equal(page.url(),"http://127.0.0.1:"+accountPort+"/web/");
   const login=async name=>{
    await page.locator("#account-login input[name=name]").fill(name);
    await page.locator("#account-login input[name=password]").fill(password);
@@ -297,7 +298,9 @@ try{
   }
   try{
    await saveOrigin(external);
-   await remote.goto(external+"/web/");
+   await remote.goto(external+"/");
+   assert.equal(remote.url(),external+"/web/");
+   console.log("Local and HTTPS proxy root redirects passed");
    await remote.locator("#account-login[data-ready]").waitFor();
    await remote.locator("#account-login input[name=name]").fill("admin");
    await remote.locator("#account-login input[name=password]").fill(password);
