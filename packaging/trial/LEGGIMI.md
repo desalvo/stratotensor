@@ -16,17 +16,35 @@ Il test usa un archivio temporaneo per account e dati, controlla il blocco anoni
 
 Su un server usa `./Start.command --no-browser` e sul Mac `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 utente@server`. Usa lo stesso URL sul Mac. Non esporre la porta in rete. Per cambiare porta usa `--port 8877` e adatta entrambi gli estremi del tunnel. Il piano CPU digit16 usa due thread, regolabili con `--threads 1` fino a `--threads 8`. Training e cluster sono esclusi da questa prova. Nessun aggiornamento automatico.
 
-## Server Linux x86_64 in LXC
+## Server Linux universale · selezione automatica
 
-Entra nel container come utente normale con home persistente. Installa i prerequisiti sopra. Usa `./server.sh test cpu` per scaricare e verificare il modello ed eseguire il test isolato. Con `./server.sh run cpu` avvii Studio in primo piano. Con `./server.sh install cpu` installi invece il servizio utente persistente dopo il test. Il comando richiede una sessione systemd utente, /usr/bin/python3 e Node nel PATH di systemd. Il modello e la password sono riutilizzati. Per l’avvio senza login, se opportuno, l’amministratore del container può abilitare `sudo loginctl enable-linger "$USER"`.
+StratoTensor-Linux-Auto.tar.gz contiene i binari x86_64 e aarch64. Il launcher sceglie quelli adatti al sistema operativo. Entra nel CT come utente normale con home persistente. Installa i prerequisiti sopra. Su Ubuntu 24.04 verifica anche che Node.js sia almeno 20. Questi comandi usano la modalità automatica.
 
-Controlla con `systemctl --user status stratotensor-trial` e `journalctl --user -u stratotensor-trial`. Per fermare e disabilitare usa `systemctl --user disable --now stratotensor-trial`. I file si trovano in ~/.local/opt/stratotensor-trial e ~/.config/systemd/user/stratotensor-trial.service. Nessuna sovrascrittura automatica. Ferma il servizio prima di riprovare con un altro backend. Le due modalità usano la stessa porta e lo stesso archivio.
+```bash
+./server.sh detect
+./server.sh test
+./server.sh run
+```
 
-### Radeon 8060S su Strix Halo
+Il primo comando elenca le risorse visibili senza scaricare il modello. Il secondo verifica il download, esegue le prove e restituisce una ricevuta. Il terzo avvia il server in primo piano e al primo avvio chiede la password di admin. Premi Ctrl+C per arrestarlo. Dal computer client usa il tunnel SSH indicato sopra.
 
-Per la modalità sperimentale ibrida serve il driver sull’host, accesso in lettura e scrittura del tuo utente a /dev/kfd e al solo render node della GPU nel container, ROCm SDK per gfx1151 in /opt/rocm o ROCM_PATH, CMake 3.21+ e compilatori C e C++20. Verifica prima `rocminfo | grep gfx1151` e che la GPU sia il dispositivo HIP 0. Evita container privilegiati e permessi globali. Il kit non modifica il passthrough.
+Per l’avvio persistente usa invece `./server.sh install`. Il comando verifica il server prima di installarlo. Richiede una sessione systemd utente, /usr/bin/python3 e Node nel PATH di systemd. Il modello e la password sono riutilizzati. Per l’avvio senza login, se opportuno, l’amministratore del CT può abilitare `sudo loginctl enable-linger "$USER"`.
 
-Esegui `./server.sh install hip` oppure `./server.sh run hip`. Lo script compila localmente il decoder HIP e misura le proiezioni fisiche prima dell’avvio. L’installazione verifica anche il modello e Studio. Per il solo collaudo usa `./server.sh test hip`. Cerca hip-ggml-hybrid-reference, hip_architecture gfx1151, byte dei pesi e memoria di lavoro nei log. Le proiezioni vengono delegate alla GPU, altre operazioni restano su CPU. Budget dei payload GPU 512 MiB. In caso di errore il percorso HIP si ferma. Per riprovare esplicitamente su CPU usa `./server.sh run cpu`. Le prestazioni su questa GPU restano da qualificare.
+Controlla con `systemctl --user status stratotensor-trial` e `journalctl --user -u stratotensor-trial`. Per fermare e disabilitare usa `systemctl --user disable --now stratotensor-trial`. I file si trovano in ~/.local/opt/stratotensor-trial e ~/.config/systemd/user/stratotensor-trial.service. Nessuna sovrascrittura automatica. Ferma il servizio prima di riprovare con un’altra modalità. I comandi usano la stessa porta e lo stesso archivio.
+
+### Dispositivi candidati
+
+| Host | GPU da verificare | Requisiti locali opzionali |
+|---|---|---|
+| AMD Strix Halo, inclusa Radeon 8060S | HIP gfx1151 | ROCm SDK con hipcc, rocminfo, g++ C++20 |
+| Ryzen 9 7940HS con Radeon 780M | HIP gfx1103 | ROCm SDK capace di compilare ed eseguire sul dispositivo, rocminfo, g++ C++20 |
+| NVIDIA DGX Spark, GB10, ARM64 | CUDA sm_121 | Driver NVIDIA, nvidia-smi, CUDA Toolkit 13 con nvcc, g++ C++20 |
+
+Il rilevamento considera i dispositivi esposti al sistema, non deduce che la GPU o la NPU sia disponibile dal nome del processore. Il percorso HIP richiede /dev/kfd e il render node corretto. Per DGX Spark avvia direttamente su DGX OS con il driver installato. Una GPU non visibile a nvidia-smi o con capacità diversa da 12.1 non viene scelta per GB10. Per AMD la presenza di gfx1103 non certifica la compatibilità dello stack ROCm installato. Driver, SDK e pesi non sono inclusi. I percorsi di default sono /opt/rocm e /usr/local/cuda. Per installazioni diverse imposta ROCM_PATH o CUDA_HOME anche nell’ambiente del servizio.
+
+Se rileva una GPU candidata, il launcher compila i moduli locali al primo uso e li riusa per la stessa revisione e architettura. I test confrontano undici formati delle proiezioni con la CPU, poi confrontano gli ID generati sullo stesso prompt. Il budget dei payload GPU è di 512 MiB. La selezione automatica richiede una riduzione del tempo mediano di oltre il 5% rispetto alla CPU su tre misure dopo riscaldamento. La prova breve include la tokenizzazione e non predice la velocità su prompt lunghi. Se il controllo non riesce il launcher lo segnala e in modalità automatica mantiene la CPU. Le GPU sono sperimentali. Le proiezioni sono accelerate, altre operazioni restano su CPU. Dopo l’avvio un errore del worker interrompe il servizio.
+
+Per la diagnosi sono disponibili `./server.sh test cpu`, `./server.sh test hip` e `./server.sh test cuda`. La scelta esplicita di una GPU richiede le stesse verifiche di correttezza e consente di provarla anche se è più lenta. Il campo gpu_projections conta le moltiplicazioni matrice-vettore completate sul dispositivo per l’ultima risposta. Il valore aumenta solo dopo sincronizzazione, trasferimento del risultato e controllo numerico. Il campo runtime riporta il backend, l’architettura e le allocazioni.
 
 ## Proxmox VE · dispositivi e verifica
 
@@ -56,6 +74,6 @@ Dopo l’avvio verifica nel CT con `id`, `ls -l /dev/kfd /dev/dri/renderD128 /de
 
 Apri Hardware in Studio dopo il login. Il piano proviene dal decoder residente. Invia una domanda e controlla l’ultima generazione, il tempo inclusivo del prefill e i totali GPU/NPU. I totali sommano i tempi dei motori DRM leggibili tra campioni, possono sovrapporsi e perdere lavori molto brevi. Il campionamento avviene ogni secondo con aggiornamento della vista ogni 2,5 s. Il carico CPU può superare il 100% quando usa più core. Il trattino indica contatore non disponibile. Lo zero indica nessun incremento misurato. Il tempo della GPU non è una percentuale globale di utilizzo.
 
-Per osservare un altro processo dello stesso utente, come un’applicazione NPU già in esecuzione nel CT, usa `python3 -IB tools/activity.py PID`. Per affiancarlo in Studio avvia invece `./Start.command --no-browser --observe-pid PID` aggiungendo `--backend hip` solo dopo aver compilato HIP. I totali esterni vengono mostrati separatamente a chi ha accesso a Studio. Non viene eseguito alcun modello NPU da questo decoder. La visibilità del nodo accelN non garantisce il supporto di un runtime. Per XDNA servono driver e firmware compatibili e un’applicazione compilata per quella NPU. Il contatore drm-engine-npu è disponibile solo se il driver lo esporta. AMD documenta Ubuntu 24.04 per il percorso Ryzen AI Linux. Questa prova non convalida tale stack su Rocky o in un LXC.
+Per osservare un altro processo dello stesso utente, come un’applicazione NPU già in esecuzione nel CT, usa `python3 -IB tools/activity.py PID`. Per affiancarlo in Studio avvia invece `./Start.command --no-browser --observe-pid PID`. I totali esterni vengono mostrati separatamente a chi ha accesso a Studio. Non viene eseguito alcun modello NPU da questo decoder. La visibilità del nodo accelN non garantisce il supporto di un runtime. Per XDNA servono driver e firmware compatibili e un’applicazione compilata per quella NPU. Il contatore drm-engine-npu è disponibile solo se il driver lo esporta. AMD documenta Ubuntu 24.04 per il percorso Ryzen AI Linux. Questa prova non convalida tale stack su Rocky o in un LXC.
 
 Riferimenti · [Proxmox pct](https://pve.proxmox.com/pve-docs/pct.1.html) · [AMD XDNA, contatori DRM](https://docs.kernel.org/accel/amdxdna/amdnpu.html) · [Ryzen AI Linux](https://ryzenai.docs.amd.com/en/latest/linux.html)

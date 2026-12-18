@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 #include "strato/hip_matrix.hpp"
+#include "strato/gpu_target.hpp"
 #include <charconv>
 #include <chrono>
 #include <iostream>
@@ -41,7 +42,7 @@ int main(int argc,char** argv){
         auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,rows);
         const auto& d=context->device();
         std::mt19937 rng(1151);
-        std::cout<<"{\"classification\":\"physical-hip-projector-candidate\",\"architecture\":\"gfx1151\",\"device\":"<<d.ordinal
+        std::cout<<"{\"classification\":\"physical-" STRATO_GPU_NAME "-projector-candidate\",\"architecture\":\"" STRATO_GPU_ARCH "\",\"device\":"<<d.ordinal
                  <<",\"runtime_version\":"<<d.runtime_version<<",\"driver_version\":"<<d.driver_version
                  <<",\"device_free_bytes_at_start\":"<<d.free_bytes<<",\"device_total_bytes\":"<<d.total_bytes
                  <<",\"device_budget_bytes\":"<<context->budget_bytes()<<",\"workspace_bytes\":"<<context->workspace_bytes()<<"}\n";
@@ -87,9 +88,9 @@ int main(int argc,char** argv){
                 std::sort(ct.begin(),ct.end());std::sort(ht.begin(),ht.end());
                 try{hip.matvec(std::vector<float>(cols,std::numeric_limits<float>::quiet_NaN()));throw std::runtime_error("HIP accepted invalid input");}
                 catch(const std::invalid_argument&){}
-                std::cout<<"{\"classification\":\"physical-hip-synthetic-projection\",\"ggml_type\":"<<type
+                std::cout<<"{\"classification\":\"physical-" STRATO_GPU_NAME "-synthetic-projection\",\"ggml_type\":"<<type
                          <<",\"rows\":"<<rows<<",\"cols\":"<<cols<<",\"upload_seconds\":"<<load
-                         <<",\"cpu_scalar_median_seconds\":"<<ct[2]<<",\"hip_transfer_inclusive_median_seconds\":"<<ht[2]
+                         <<",\"cpu_scalar_median_seconds\":"<<ct[2]<<",\"" STRATO_GPU_NAME "_transfer_inclusive_median_seconds\":"<<ht[2]
                          <<",\"repetitions\":"<<repetitions<<",\"device_weight_payload_bytes\":"<<bytes.size()
                          <<",\"max_abs_error\":"<<max_error<<",\"checksum\":"<<checksum<<",\"equal\":true}\n";
             }

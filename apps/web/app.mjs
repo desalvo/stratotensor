@@ -524,7 +524,7 @@ document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click"
 document.querySelectorAll("[data-training]").forEach(b=>b.addEventListener("click",()=>{show("training");const method=$("method");if([...method.options].some(o=>o.value===b.dataset.training)){method.value=b.dataset.training;method.dispatchEvent(new Event("change"));}}));
 function renderActivity(a){
  const info=a?.runtime,m=a?.worker,last=a?.last;
- const backend=info?.backend==="hip-ggml-hybrid-reference"?"HIP + CPU":
+ const backend=info?.backend==="cuda-ggml-hybrid-reference"?"CUDA + CPU":info?.backend==="hip-ggml-hybrid-reference"?"HIP + CPU":
   info?.backend==="cpu-ggml-packed-reference"?"CPU":"—";
  const plan=info?[info.packed_kernel,info.plan,info.threads+" thread(s)"].join(" · "):"No telemetry";
  $("dash-backend").textContent=backend;
@@ -532,7 +532,7 @@ function renderActivity(a){
  $("dash-rate").textContent=last?.seconds>0&&!last.cancelled?(last.tokens/last.seconds).toFixed(1):"—";
  $("runtime-plan").textContent=backend+" · "+plan+(info?.device_weight_payload_bytes?
   " · GPU weights "+(info.device_weight_payload_bytes/1048576).toFixed(1)+" MiB":"");
- $("runtime-last").textContent=last?"Last run · "+last.tokens+" tokens in "+last.seconds.toFixed(3)+" s incl. prefill"+(last.cancelled?" · cancelled":""):"No completed run";
+ $("runtime-last").textContent=last?"Last run · "+last.tokens+" tokens in "+last.seconds.toFixed(3)+" s incl. prefill · "+last.gpu_projections+" completed GPU projections"+(last.cancelled?" · cancelled":""):"No completed run";
  $("runtime-window").textContent=m?.window_ms?"Sample · "+m.window_ms+" ms":"No process sample";
  $("runtime-cpu").textContent=Number.isFinite(m?.cpu_percent)?m.cpu_percent+"%":"—";
  for(const type of ["gpu","npu"]){
@@ -543,6 +543,8 @@ function renderActivity(a){
  $("runtime-total").textContent="Observed since start · "+totals(m);
  $("runtime-external").hidden=!a?.external;
  $("runtime-external").textContent=a?.external?"Separate process · observed since start · "+totals(a.external):"";
+ $("runtime-host").textContent=a?.hardware?[a.hardware.cpu,...a.hardware.gpus,...a.hardware.npus].join(" · "):"";
+ $("runtime-choice").textContent=a?.decision||"";
  $("runtime-nodes").textContent=(a?.nodes||[]).map(d=>d.node+" · "+d.driver+" · "+(d.rw?"read/write":"restricted")).join("  |  ");
 }
 let sampling=false;

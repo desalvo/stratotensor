@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
+#include "strato/gpu_target.hpp"
 #include "strato/precision_audit.hpp"
 #include <memory>
-#ifdef STRATO_HAS_HIP
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
 #include "strato/hip_matrix.hpp"
 #endif
 #include <bit>
@@ -61,11 +62,15 @@ struct ExecutionBackend {
     strato::PackedKernel kernel=strato::PackedKernel::scalar;
     std::size_t device_weights=0,device_workspace=0,device_budget=0;
     int device=-1,runtime=0,driver=0;
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+    const strato::HipProjectionContext* gpu=nullptr;
+    std::uint64_t before=0;
+#endif
 };
 void backend_fields(const ExecutionBackend& backend){
-    std::cout<<"\"backend\":\""<<(backend.hip?"hip-ggml-hybrid-reference":
+    std::cout<<"\"backend\":\""<<(backend.hip?STRATO_GPU_NAME "-ggml-hybrid-reference":
         (backend.packed?"cpu-ggml-packed-reference":"cpu-fp32-reference"))<<"\",\"packed_kernel\":";
-    if(backend.hip)std::cout<<"\"hip-gfx1151\"";
+    if(backend.hip)std::cout<<"\"" STRATO_GPU_NAME "-" STRATO_GPU_ARCH "\"";
     else if(backend.packed)std::cout<<'"'<<strato::packed_kernel_name(backend.kernel)<<'"';
     else std::cout<<"null";
     std::cout<<",\"plan\":\""<<backend.plan<<"\",\"threads\":"<<backend.threads<<",\"index_bytes\":"<<backend.index_bytes;
@@ -73,13 +78,16 @@ void backend_fields(const ExecutionBackend& backend){
     std::cout<<",\"device_weight_payload_bytes\":"<<backend.device_weights
              <<",\"device_workspace_bytes\":"<<backend.device_workspace
              <<",\"device_budget_bytes\":"<<backend.device_budget;
-    if(backend.hip)std::cout<<",\"hip_device\":"<<backend.device
-        <<",\"hip_architecture\":\"gfx1151\",\"hip_runtime_version\":"<<backend.runtime
-        <<",\"hip_driver_version\":"<<backend.driver;
+    if(backend.hip)std::cout<<",\"" STRATO_GPU_NAME "_device\":"<<backend.device
+        <<",\"" STRATO_GPU_NAME "_architecture\":\"" STRATO_GPU_ARCH "\",\"" STRATO_GPU_NAME "_runtime_version\":"<<backend.runtime
+        <<",\"" STRATO_GPU_NAME "_driver_version\":"<<backend.driver;
 }
 void emit_result(const ExecutionBackend& backend,double load,double generate,
                  std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident,bool cancelled,double first,const strato::PlanStats& stats){
     std::cout<<'{';backend_fields(backend);
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+    if(backend.gpu)std::cout<<",\"gpu_projections\":"<<(backend.gpu->completed()-backend.before);
+#endif
     std::cout<<",\"screened_rows\":"<<stats.screened<<",\"refined_rows\":"<<stats.refined;
     std::cout<<",\"first_token_seconds\":"<<first<<",\"decode_seconds\":"<<generate-first
              <<",\"prefill_blocks\":"<<stats.prefill_blocks<<",\"decode_blocks\":"<<stats.decode_blocks
@@ -118,6 +126,9 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
     const auto load=std::chrono::duration<double>(Clock::now()-begin).count();
     auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident,bool streaming=false){
         const auto start=Clock::now();
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+        if(backend.gpu)backend.before=backend.gpu->completed();
+#endif
         bool cancelled=false;
         double first=0;
         bool seen=false;
@@ -252,8 +263,8 @@ strato::DecoderWeightsT<Matrix> load_packed(std::istream& in,const strato::Decod
 int main(int argc,char** argv){
     try{
         if(argc==2&&std::string_view(argv[1])=="--packed-kernels"){
-            std::cout<<"{\"scalar\":true,\"avx2\":"<<(strato::packed_kernel_supported(strato::PackedKernel::avx2)?"true":"false")<<",\"hip_compiled\":"
-#ifdef STRATO_HAS_HIP
+            std::cout<<"{\"scalar\":true,\"avx2\":"<<(strato::packed_kernel_supported(strato::PackedKernel::avx2)?"true":"false")<<",\"" STRATO_GPU_NAME "_compiled\":"
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
                      <<"true"
 #else
                      <<"false"
@@ -261,7 +272,7 @@ int main(int argc,char** argv){
                      <<"}\n";
             return 0;
         }
-        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|hip] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=1..8] [--hip-device=N --hip-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
+        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|" STRATO_GPU_NAME "] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=1..8] [--" STRATO_GPU_NAME "-device=N --" STRATO_GPU_NAME "-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -297,7 +308,7 @@ int main(int argc,char** argv){
                 kernel_set=true;
                 const auto k=option.substr(16);
                 if(k=="avx2")kernel=strato::PackedKernel::avx2;
-                else if(k=="hip")hip=true;
+                else if(k==STRATO_GPU_NAME)hip=true;
                 else if(k!="scalar")throw std::invalid_argument("unknown packed kernel");
                 if(!strato::packed_kernel_supported(kernel))throw std::invalid_argument("unsupported packed kernel");
             }else if(option.starts_with("--plan=")&&!plan_set&&packed){
@@ -306,21 +317,21 @@ int main(int argc,char** argv){
             }else if(option.starts_with("--threads=")&&!threads_set&&packed){
                 threads_set=true;threads=parse(option.substr(10));
                 if(!threads||threads>8)throw std::invalid_argument("threads must be 1..8");
-            }else if(option.starts_with("--hip-device=")&&!hip_device_set){
-                hip_device_set=true;hip_device=parse(option.substr(13));
-            }else if(option.starts_with("--hip-budget-mib=")&&!hip_budget_set){
-                hip_budget_set=true;hip_budget_mib=parse(option.substr(17));
+            }else if(option.starts_with("--" STRATO_GPU_NAME "-device=")&&!hip_device_set){
+                hip_device_set=true;hip_device=parse(option.substr(option.find('=')+1));
+            }else if(option.starts_with("--" STRATO_GPU_NAME "-budget-mib=")&&!hip_budget_set){
+                hip_budget_set=true;hip_budget_mib=parse(option.substr(option.find('=')+1));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
         if((hip&&(plan_set||threads_set))||(plan=="serial"&&threads!=1))
             throw std::invalid_argument("plan incompatible with backend or thread count");
         if(hip){
-#ifndef STRATO_HAS_HIP
+#if !defined(STRATO_HAS_HIP) && !defined(STRATO_HAS_CUDA)
             throw std::invalid_argument("HIP not compiled; build the separate opt-in decoder");
 #endif
             if(!hip_device_set||hip_device>255||!hip_budget_set||!hip_budget_mib||hip_budget_mib>4096)
-                throw std::invalid_argument("HIP requires explicit device 0..255 and budget 1..4096 MiB");
-        }else if(hip_device_set||hip_budget_set)throw std::invalid_argument("HIP options require HIP kernel");
+                throw std::invalid_argument("GPU requires explicit device 0..255 and budget 1..4096 MiB");
+        }else if(hip_device_set||hip_budget_set)throw std::invalid_argument("GPU options require a matching kernel");
         for(int i=first;i<argc;++i)prompt.push_back(parse(argv[i]));
         if(audit){
             if(!packed||hip||plan_set||threads_set||eos_set||!prompt.empty())
@@ -352,7 +363,7 @@ int main(int argc,char** argv){
         ExecutionBackend backend;backend.packed=packed;backend.kernel=kernel;backend.hip=hip;
         backend.plan=plan;backend.threads=threads;
         if(packed){
-#ifdef STRATO_HAS_HIP
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
             if(hip){
                 auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(hip_device),
                     strato::checked_product(hip_budget_mib,std::size_t{1024*1024}),std::max(s.hidden,s.ff),
@@ -361,6 +372,7 @@ int main(int argc,char** argv){
                     return strato::HipPackedMatrix(packed_tensor(in,rows,cols,left),context);
                 });
                 in.close();
+                backend.gpu=context.get();
                 backend.device_weights=context->device_weight_bytes();backend.device_workspace=context->workspace_bytes();
                 backend.device_budget=context->budget_bytes();backend.device=context->device().ordinal;
                 backend.runtime=context->device().runtime_version;backend.driver=context->device().driver_version;

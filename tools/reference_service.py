@@ -20,7 +20,7 @@ import threading
 import time
 
 from chat_messages import MAX_JSON, pack_messages, unique_object
-from packed_options import HIP_FIELDS, packed_args, verify_hip_result
+from packed_options import CUDA_FIELDS, HIP_FIELDS, packed_args, verify_gpu_result
 
 MAX_MODEL_BYTES = 1024 * 1024 * 1024
 MAX_REPLY = 256 * 1024
@@ -159,9 +159,13 @@ class Worker:
                 or not math.isfinite(obj["prefill_and_generate_seconds"])
                 or obj["prefill_and_generate_seconds"] < 0):
             raise Unavailable("invalid worker output")
-        if self.ready_info.get("backend") == "hip-ggml-hybrid-reference":
-            if any(obj.get(k) != self.ready_info.get(k) for k in HIP_FIELDS):
-                raise Unavailable("HIP worker backend changed")
+        backend = self.ready_info.get("backend")
+        if backend in ("hip-ggml-hybrid-reference", "cuda-ggml-hybrid-reference"):
+            if type(obj.get("gpu_projections")) is not int or obj["gpu_projections"] <= 0:
+                raise Unavailable("missing completed GPU operations")
+            fields = HIP_FIELDS if backend.startswith("hip-") else CUDA_FIELDS
+            if any(obj.get(k) != self.ready_info.get(k) for k in fields):
+                raise Unavailable("GPU worker backend changed")
         return obj
 
     def stream(self, ids, n, on_token, eos=None):
@@ -248,10 +252,20 @@ class ResidentModel:
     """Snapshot and verify a single operator-selected model; export/load once."""
     def __init__(self, model, expected_sha, rust_bin, decoder, context=128,
                  packed=True, kernel="scalar", timeout=120, hip_device=None, hip_budget_mib=None,
-                 *, plan=None, threads=1):
+                 *, plan=None, threads=1, gpu_target=None):
         if not 2 <= context <= 4096:
             raise ValueError("invalid resident model options")
-        backend_args = packed_args(packed, kernel, hip_device, hip_budget_mib)
+        if gpu_target is not None:
+            if kernel != "scalar" or not packed or hip_device is not None or hip_budget_mib is not None or plan:
+                raise ValueError("GPU target conflicts with backend options")
+            kernel, arch, ordinal = gpu_target
+            if ((kernel, arch) not in (("hip", "gfx1103"), ("hip", "gfx1151"), ("cuda", "sm_121"))
+                    or type(ordinal) is not int or not 0 <= ordinal <= 255):
+                raise ValueError("invalid GPU target")
+            backend_args = [f"--packed-kernel={kernel}", f"--{kernel}-device={ordinal}",
+                            f"--{kernel}-budget-mib=512"]
+        else:
+            backend_args = packed_args(packed, kernel, hip_device, hip_budget_mib)
         if type(threads) is not int or not 1 <= threads <= 8:
             raise ValueError("invalid CPU thread count")
         if plan is not None:
@@ -291,8 +305,10 @@ class ResidentModel:
             if plan is not None and (self.worker.ready_info.get("plan") != plan
                                      or self.worker.ready_info.get("threads") != threads):
                 raise ValueError("worker CPU configuration mismatch")
-            if kernel == "hip":
-                verify_hip_result(self.worker.ready_info, hip_device, hip_budget_mib)
+            if gpu_target is not None:
+                verify_gpu_result(self.worker.ready_info, kernel, arch, ordinal, 512)
+            elif kernel == "hip":
+                verify_gpu_result(self.worker.ready_info, "hip", "gfx1151", hip_device, hip_budget_mib)
             self.eos = eos
             reference.unlink()  # Native decoder has loaded and closed all file reads.
         except BaseException:
@@ -323,6 +339,7 @@ class ResidentModel:
     def record_generation(self, response):
         seconds = response["prefill_and_generate_seconds"]
         self.last_generation = {"tokens": len(response["tokens"]), "seconds": seconds,
+                                "gpu_projections": response.get("gpu_projections", 0),
                                 "cancelled": bool(response.get("cancelled"))}
 
     def generate(self, operation, prompt, n):
@@ -431,7 +448,7 @@ def create_server(engine, token, port):
             info = getattr(getattr(engine, "worker", None), "ready_info", {})
             backend = info.get("backend")
             status = {"ready": engine.alive and not busy, "mode": "resident-reference"}
-            if backend in ("cpu-ggml-packed-reference", "cpu-fp32-reference", "hip-ggml-hybrid-reference"):
+            if backend in ("cpu-ggml-packed-reference", "cpu-fp32-reference", "hip-ggml-hybrid-reference", "cuda-ggml-hybrid-reference"):
                 status["backend"] = backend
             self.reply(429 if busy else (200 if engine.alive else 503), status)
 

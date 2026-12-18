@@ -1,0 +1,18 @@
+# Portable Studio and Proxmox · 2026-12-18
+
+Tested code [b3182a8](https://github.com/desalvo/stratotensor/commit/b3182a879f59a216e451248c5c562366dd5cd808). [PDF merge b4184dd](https://github.com/desalvo/stratotensor/commit/b4184dd178cdd95f595927be307ea4dfe03f3db9) changed only docs/manuals/pdf. [English guide](../packaging/trial/README.md) · [Guida e configurazione Proxmox](../packaging/trial/LEGGIMI.md).
+
+## Evidence
+
+- [Portable job](https://github.com/desalvo/stratotensor/actions/runs/50301752313) · Ubuntu x86_64 job 155157239727 and ARM64 job 155157239368 passed. The former also ran the same x86_64 tarball read-only in a Rocky Linux 10.3 Docker container as UID 10001 via server.sh test cpu. Each passed login page, anonymous denial, admin login, text ingestion, exact quote and absent quote, ChatML generation and authenticated telemetry. The separate CLI test generated the capital of France on Ubuntu. The GGUF was downloaded at a fixed revision and checked against its digest.
+- Archive `StratoTensor-trial-linux-x86_64.tar.gz` SHA-256 `e801cbbf3dbf07490b1331f9fda7d18bd9f8329beba1bbb1656c547d4a039d6f`. Workflow artifact 17229038107. Rocky evidence artifact 17229605030. The wrapper ZIP and inner tarball have different hashes. Artifacts expire. A rebuild can have a different digest.
+- Rocky test used Python 3.12.16, CPU AVX2, digit16, two threads, 512 context. The capital-of-Italy prompt gave Rome. The decoder counted 27 input and 8 output IDs in 0.0937801 seconds including prefill. This single smoke measurement excludes loading, HTTP, UI and tokenization. No comparative claim. The citation test and model question are independent.
+- Local tests used the extracted kit with a synthetic GGUF and a test-only digest, including process restart with persisted credentials and citation, port conflict, missing /dev/kfd and rejected mismatched GGUF. Systemd unit syntax verified, startup under systemd untested. 44 control/web tests and 6 reference tests passed locally. Meter fixtures test client deduplication, idle versus unavailable, counter reset, process reuse and cumulative accounting.
+- [Native packages](https://github.com/desalvo/stratotensor/actions/runs/50301752353), [repository signing preview](https://github.com/desalvo/stratotensor/actions/runs/50301752404), [documentation](https://github.com/desalvo/stratotensor/actions/runs/50301752327) and [quick performance](https://github.com/desalvo/stratotensor/actions/runs/50301752328) passed. The portable builds are unsigned.
+- [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/50301752462) passed Studio, sanitizers, FFI and Linux/Windows builds and parsers at the evidence check. macOS checks were queued at the evidence check after an earlier citation failure. Linux evidence only.
+
+## Remaining work
+
+1. Test the actual unprivileged Proxmox CT, user service enable/reboot, tunnel and device mapping with the service identity. Validate physical Strix Halo HIP matrix projections and CPU parity. No hardware- or LXC-specific result inferred from Docker. The portable archive ships HIP sources for a local build. Its default is CPU.
+2. Correlate a separately launched same-user XDNA workload and counters against the vendor runtime. Observation is not model dispatch. No NPU backend is implemented or qualified. The observer never scans unrelated PIDs. A missing counter or client may leave no sample. CPU load and per-client engine deltas are not total system utilization.
+3. Continue the larger trained model and quality campaign, energy, training, cluster and remaining [acceptance criteria](../docs/rc-criteria.md). No RC designation, release or production deployment.

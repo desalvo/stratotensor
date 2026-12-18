@@ -1,4 +1,4 @@
 # Proxmox LXC
-See [Studio server installation](../trial/README.md) and [Proxmox examples and telemetry](../trial/LEGGIMI.md) for the portable Linux x86_64 kit.
+See [Studio server installation](../trial/README.md) and [Proxmox examples and telemetry](../trial/LEGGIMI.md) for the portable Linux x86_64 and ARM64 kit.
 
 Target: unprivileged Debian or Ubuntu system container with systemd. A Docker image is not a Proxmox OS template. Build a full rootfs from a verified supported distribution, install signed StratoTensor packages, clear machine-id and host keys, preserve numeric ownership and produce a tar.zst accepted by pct. Use separate amd64/arm64 builds (Proxmox host architecture must match). Validate pct create/start and headless administration on an isolated Proxmox host before publishing. No privileged containers or blanket device passthrough. For GPU/NPU expose only explicitly authorized device nodes and groups with correct cgroup2 permissions; host drivers remain on the host. NVIDIA userspace must match host driver; AMD render/accel devices are individually granted. No template is built or qualified yet.

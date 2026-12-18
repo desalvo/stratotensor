@@ -12,3 +12,7 @@ The Documents plugin uses Python standard-library XML, ZIP and binary output. No
 ## Local retrieval
 
 The bilingual glossary and PPMI learner are original EUPL-1.2 work. They add no third-party packages or downloaded weights. Operators must independently review corpus rights, vector provenance, license terms, notices and redistribution rights before provisioning a custom model. Keep a digest and inventory for each deployment. The small test sentences are original synthetic examples.
+
+## Portable GPU trial
+
+The portable kit ships first-party source, CPU binaries and no vendor SDK, firmware, driver or model weights. HIP and CUDA device modules are built locally using the operator's separately installed tools on matching targets. The CUDA path uses an optional proprietary platform SDK. Review the exact SDK, compiler, linked runtimes, EULA, driver, hardware support and redistribution terms before any redistribution of a local GPU build. No vendor binary is approved for release by this experiment. Use the CPU mode to avoid the optional toolchains.

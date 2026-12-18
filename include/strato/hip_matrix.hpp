@@ -4,7 +4,7 @@
 #include <memory>
 #include <string>
 namespace strato {
-// Only the separate opt-in HIP target links this implementation. The
+// Only the opt-in GPU targets link this implementation. The
 // portable CPU library/ABI has no ROCm dependency. Single-owner execution:
 // each context belongs to one serial decoder, never shared across threads.
 struct HipDeviceInfo {
@@ -24,6 +24,7 @@ public:
     HipProjectionContext& operator=(const HipProjectionContext&)=delete;
     const HipDeviceInfo& device()const noexcept;
     std::size_t device_weight_bytes()const noexcept;
+    std::uint64_t completed()const noexcept;
     std::size_t workspace_bytes()const noexcept;
     std::size_t budget_bytes()const noexcept;
 };

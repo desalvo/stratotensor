@@ -2,18 +2,21 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "e25e82225b888b03454df07e69c46b28182ccc09",
+  "baseline_source_commit": "b3182a879f59a216e451248c5c562366dd5cd808",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Added authenticated activity monitoring, Proxmox instructions and same-user NPU process observation.",
+  "summary": "Added autofit for Linux x86_64 and ARM64, Phoenix, Strix Halo and GB10 GPU candidates. NPU observation only.",
   "progress_percent": 83,
   "progress_basis": "Approximate implementation estimate (not a test or RC percentage)",
-  "ci_status": "Initial trial passed Linux x86_64, ARM64 and Rocky 10. macOS citation failed. New CI pending.",
+  "ci_status": "b3182a8 Linux x86_64, ARM64 and Rocky 10.3 jobs succeeded. macOS queued. New automatic launcher pending hosted verification.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/actions/runs/50300674820",
-    "https://github.com/desalvo/stratotensor/actions/runs/50300674874",
-    "https://github.com/desalvo/stratotensor/actions/runs/50300674863"
+    "https://github.com/desalvo/stratotensor/actions/runs/50301752313",
+    "https://github.com/desalvo/stratotensor/actions/runs/50301752462",
+    "https://github.com/desalvo/stratotensor/actions/runs/50301752353",
+    "https://github.com/desalvo/stratotensor/actions/runs/50301752404",
+    "https://github.com/desalvo/stratotensor/actions/runs/50301752327",
+    "https://github.com/desalvo/stratotensor/actions/runs/50301752328"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -21,7 +24,8 @@
     "docs/rc-criteria.md",
     ".handoff/early.40.md",
     "packaging/trial/README.md",
-    "packaging/trial/LEGGIMI.md"
+    "packaging/trial/LEGGIMI.md",
+    ".handoff/lxc-trial.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

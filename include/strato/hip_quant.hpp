@@ -6,14 +6,16 @@
 // Shared scalar element decoder for the experimental accelerator kernel.
 // Host tests compare every supported layout against the independent CPU
 // block decoder. No HIP headers are required for those tests.
-#if defined(__HIPCC__)
+#if defined(__HIPCC__) || defined(__CUDACC__)
 #define STRATO_HD __host__ __device__
 #else
 #define STRATO_HD
 #endif
 namespace strato::hip_quant {
 STRATO_HD inline float bits_float(std::uint32_t bits) noexcept {
-#if defined(__HIP_DEVICE_COMPILE__)
+#if defined(__CUDA_ARCH__)
+    return __uint_as_float(bits);
+#elif defined(__HIP_DEVICE_COMPILE__)
     return __builtin_bit_cast(float,bits);
 #else
     return std::bit_cast<float>(bits);

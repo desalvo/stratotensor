@@ -333,3 +333,7 @@ The new packaging/trial kit connects Studio, local accounts, RAG and a resident 
 ### LXC activity and NPU diagnostics
 
 The first kit on 0540e74 passed Linux x86_64, ARM64 and Rocky 10. macOS returned 400 on rag-quotes. Switched its RPC memory limiter to RLIMIT_DATA and retained the Linux address-space cap. The revised trial reports backend receipts, last generation time including prefill, worker load, unique DRM client engine deltas and optional separate same-user process counters in authenticated Studio. See packaging/trial/LEGGIMI.md for Proxmox mapping, monitoring and recovery. No NPU dispatch or real-device validation claimed. Consult root HANDOFF.md for the latest evidence.
+
+### Automatic experimental Linux backends
+
+The universal launcher selects native Linux x86_64 or aarch64 binaries. Auto probes HIP gfx1151 and gfx1103 plus NVIDIA GB10 CUDA sm_121, builds local device modules only with separately installed SDKs, checks eleven matrix formats and reference token IDs and ranks passed backends on a short warm probe. Forced GPU failure stops startup. Studio displays the decision and completed synchronized GPU projection count. NPU presence and optional per-client accounting remain distinct from model dispatch. Local tests include six synthetic discovery and receipt cases, CPU integration and C++ host syntax with each target macro. No device compiler or physical GPU was available locally. Check root HANDOFF.md for the tested revision. Use packaging/trial/universal.py with the matching Linux workflow archives. No tag or deployment.

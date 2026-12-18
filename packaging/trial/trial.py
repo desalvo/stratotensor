@@ -23,10 +23,11 @@ import webbrowser
 if sys.version_info < (3, 11):
     sys.exit("Install Python 3.11 or newer and run python3 -IB trial.py")
 ROOT = Path(__file__).resolve().parent
-BIN = ROOT / "bin"
+BIN = ROOT / "bin" / platform.machine()
 sys.path.insert(0, str(ROOT / "tools"))
 from activity import Meter, nodes
-from packed_options import HIP_FIELDS
+from autodetect import detect, select as pick_backend
+from packed_options import HIP_FIELDS, CUDA_FIELDS
 from reference_service import ResidentModel, create_server, pack_messages, Unavailable
 
 MODEL = "SmolLM2-135M-Instruct-Q4_K_M.gguf"
@@ -91,7 +92,8 @@ def publish_activity(child, engine, stop, observer):
     info = receipt(engine.worker.ready_info)
     while engine.alive and not stop.is_set():
         try:
-            frame = dict(runtime=info, worker=meter.sample(), nodes=nodes(), last=engine.last_generation,
+            frame = dict(runtime=info, hardware=getattr(engine, "hardware", None),
+                         decision=getattr(engine, "decision", ""), worker=meter.sample(), nodes=nodes(), last=engine.last_generation,
                          external=observer.sample() if observer else None)
             child.stdin.write(json.dumps(frame) + "\n")
             child.stdin.flush()
@@ -191,7 +193,8 @@ def smoke(port, password, info):
                           platform=platform.platform(), python=platform.python_version(),
                           checks=["login-page", "anonymous-denied", "login", "ingestion",
                                   "exact-quote", "missing-quote", "chatml", "authenticated-activity"],
-                          runtime=receipt(info),
+                          runtime=receipt(info), gpu_projections=activity["last"]["gpu_projections"],
+                          hardware=activity["hardware"], decision=activity["decision"],
                           answer={k: result[k] for k in ("text", "generated_tokens", "prompt_tokens",
                                                          "seconds", "finish_reason")}), indent=2))
 
@@ -200,6 +203,8 @@ def receipt(info):
     fields = ("backend", "packed_kernel", "plan", "threads", "context")
     if info["backend"] == "hip-ggml-hybrid-reference":
         fields += HIP_FIELDS
+    elif info["backend"] == "cuda-ggml-hybrid-reference":
+        fields += CUDA_FIELDS
     return {key: info[key] for key in fields}
 
 
@@ -211,13 +216,17 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true", help="Test Studio in an isolated store")
     mode.add_argument("--initialize", action="store_true", help="Prepare the admin account")
-    parser.add_argument("--backend", choices=("cpu", "hip"), default="cpu")
+    mode.add_argument("--detect", action="store_true", help="Inspect hardware without downloading weights")
+    parser.add_argument("--backend", choices=("auto", "cpu", "hip", "cuda"), default="auto")
     mode.add_argument("--ask", help="Generate one answer in the terminal without Studio")
     parser.add_argument("--observe-pid", type=int, help="Show separate counters for your own Linux process")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--threads", type=int, choices=range(1, 9))
     args = parser.parse_args()
+    if args.detect:
+        print(json.dumps(detect(), indent=2))
+        return
     if not 1024 <= args.port <= 65535:
         parser.error("Use port 1024..65535")
     observer = None
@@ -242,22 +251,23 @@ def main():
     if args.initialize:
         initialize(state / "studio", False)
         return
-    if args.backend == "hip":
-        if args.threads is not None:
-            parser.error("--threads applies to CPU only")
-        decoder = BIN / "strato-decode-hip"
-        if not decoder.is_file():
-            parser.error("Build HIP on gfx1151 Linux with ./server.sh test hip")
-        options = dict(kernel="hip", hip_device=0, hip_budget_mib=512)
-    else:
-        decoder = BIN / "strato-decode"
-        kernels = json.loads(subprocess.check_output([decoder, "--packed-kernels"]))
-        options = dict(kernel="avx2" if kernels["avx2"] else "scalar",
-                       plan="digit16", threads=args.threads or 2)
+    if args.threads is not None and args.backend in ("hip", "cuda"):
+        parser.error("--threads applies to CPU only")
+    hardware = detect()
+    decoder = BIN / "strato-decode"
+    kernels = json.loads(subprocess.check_output([decoder, "--packed-kernels"]))
     model = model_path(state, args)
-    with ResidentModel(model, SHA, BIN, decoder, context=512, timeout=180, **options) as engine:
+    def factory(target):
+        binary = target[3] if target else decoder
+        options = dict(gpu_target=target[:3]) if target else dict(
+            kernel="avx2" if kernels["avx2"] else "scalar", plan="digit16", threads=args.threads or 2)
+        return ResidentModel(model, SHA, BIN, binary, context=512, timeout=180, **options)
+    selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory)
+    with factory(selected) as engine:
+        engine.hardware, engine.decision = hardware, reason
         if not args.self_test:
-            print(json.dumps(receipt(engine.worker.ready_info)), file=sys.stderr, flush=True)
+            print(json.dumps(dict(runtime=receipt(engine.worker.ready_info), hardware=hardware,
+                                  decision=reason)), file=sys.stderr, flush=True)
         if args.ask is not None:
             result = engine.generate("chatml", pack_messages(conversation(args.ask)), 96)
             print("".join(c for c in result["text"] if c.isprintable() or c in "\n\t"))

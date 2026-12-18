@@ -18,18 +18,28 @@ def packed_args(packed, kernel="scalar", hip_device=None, hip_budget_mib=None):
     return ["--packed-kernel=" + kernel] if packed else []
 
 
+CUDA_FIELDS = tuple(field.replace("hip_", "cuda_") for field in HIP_FIELDS)
+
+
 def verify_hip_result(info, device, budget_mib):
-    """Reject silent CPU substitution and inconsistent physical accounting."""
+    return verify_gpu_result(info, "hip", "gfx1151", device, budget_mib)
+
+
+def verify_gpu_result(info, api, arch, device, budget_mib):
+    """Require the requested backend, architecture, ordinal and positive allocations."""
+    if (api, arch) not in (("cuda", "sm_121"), ("hip", "gfx1151"), ("hip", "gfx1103")):
+        raise ValueError("unsupported accelerator")
     budget = budget_mib * 1024 * 1024
-    if (info.get("backend") != "hip-ggml-hybrid-reference"
-            or info.get("packed_kernel") != "hip-gfx1151"
-            or info.get("hip_architecture") != "gfx1151"
-            or type(info.get("hip_device")) is not int or info["hip_device"] != device
+    indices = ("device_weight_payload_bytes", "device_workspace_bytes",
+               api+"_runtime_version", api+"_driver_version")
+    if (info.get("backend") != api+"-ggml-hybrid-reference"
+            or info.get("packed_kernel") != api+"-"+arch
+            or info.get(api+"_architecture") != arch
+            or type(info.get(api+"_device")) is not int or info[api+"_device"] != device
             or type(info.get("device_budget_bytes")) is not int or info["device_budget_bytes"] != budget
-            or any(type(info.get(k)) is not int or info[k] <= 0 for k in
-                   ("device_weight_payload_bytes", "device_workspace_bytes", "hip_runtime_version", "hip_driver_version"))
+            or any(type(info.get(k)) is not int or info[k] <= 0 for k in indices)
             or info["device_weight_payload_bytes"] + info["device_workspace_bytes"] > budget
             or type(info.get("weight_payload_bytes")) is not int
             or info["device_weight_payload_bytes"] > info["weight_payload_bytes"]):
-        raise ValueError("HIP backend/accounting mismatch")
-    return {key: info[key] for key in HIP_FIELDS}
+        raise ValueError("GPU backend/accounting mismatch")
+    return {key: info[key] for key in (HIP_FIELDS if api == "hip" else CUDA_FIELDS)}

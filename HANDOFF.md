@@ -4,9 +4,9 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`e25e82225b888b03454df07e69c46b28182ccc09`](https://github.com/desalvo/stratotensor/commit/e25e82225b888b03454df07e69c46b28182ccc09).
+Baseline source commit: [`b3182a879f59a216e451248c5c562366dd5cd808`](https://github.com/desalvo/stratotensor/commit/b3182a879f59a216e451248c5c562366dd5cd808).
 
-[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). Initial Linux x86_64, ARM64 and Rocky tests passed. macOS citation failure under investigation. Revised CI pending. Hardware shows the selected decoder and DRM counters. External process monitoring is separate from NPU dispatch. The [early.40 measurements](.handoff/early.40.md) predate this package. Physical GPU, LXC lifecycle and RC acceptance remain open.
+[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. Automatic selection and universal packaging await hosted verification. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
 Progress remains an estimated 83% of the expanded implementation scope. It does not measure gates passed.
 
@@ -16,6 +16,7 @@ Progress remains an estimated 83% of the expanded implementation scope. It does 
 - [docs/rc-criteria.md](docs/rc-criteria.md)
 
 ## Next steps / Prossimi passi
+- **ST-06:** Exercise automatic selection on Ryzen 9 7940HS, Strix Halo, DGX Spark and confirm NPU counters.
 - **ST-04:** Verify extracted Studio kits and Rocky Linux. Test gfx1151 inside LXC separately.
 - **ST-01:** Completed early.40 paired, panel and grouped CPU measurements.
 - **ST-03:** Test longer prompts and output validity, then reduce remaining VNNI prefill cost.

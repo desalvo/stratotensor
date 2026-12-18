@@ -140,7 +140,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    const result=await upstream(req.method,health?"/health":"/v1/generate",body);
    if(health){
     return result.status===200&&result.data?.ready===true&&result.data?.mode==="resident-reference"
-     ?reply(200,{ready:true,mode:"resident-reference",...(["cpu-ggml-packed-reference","cpu-fp32-reference","hip-ggml-hybrid-reference"].includes(result.data.backend)?{backend:result.data.backend}:{})}):reply(503,unavailable);
+     ?reply(200,{ready:true,mode:"resident-reference",...(["cpu-ggml-packed-reference","cpu-fp32-reference","hip-ggml-hybrid-reference","cuda-ggml-hybrid-reference"].includes(result.data.backend)?{backend:result.data.backend}:{})}):reply(503,unavailable);
    }
    if(result.status===400)return reply(400,{error:"Unsupported request, reserved markers or context exceeded."});
    if(result.status!==200)return reply(503,unavailable);

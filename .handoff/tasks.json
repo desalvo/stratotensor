@@ -28,12 +28,27 @@
     "title": "Verify portable Studio generation and RAG on Linux, Rocky 10 and macOS.",
     "status": "in_progress",
     "evidence": [
-      "packaging/trial/README.md"
+      "packaging/trial/README.md",
+      ".handoff/lxc-trial.md"
     ]
   },
   {
     "id": "ST-05",
     "title": "Exercise user service restart and hybrid HIP on physical gfx1151 in Proxmox LXC.",
+    "status": "pending",
+    "evidence": []
+  },
+  {
+    "id": "ST-06",
+    "title": "Verify automatic selection and physical execution on gfx1103, gfx1151 and GB10 plus XDNA observation.",
+    "status": "in_progress",
+    "evidence": [
+      "tests/test_autodetect.py"
+    ]
+  },
+  {
+    "id": "ST-07",
+    "title": "Qualify a real NPU model workload and backend against CPU reference before enabling NPU dispatch.",
     "status": "pending",
     "evidence": []
   }

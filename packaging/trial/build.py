@@ -15,22 +15,23 @@ HERE = Path(__file__).resolve().parent
 def build(native, rust, out):
     out.mkdir(exist_ok=True)
     tag = platform.system().lower() + "-" + platform.machine()
-    archive = out / f"StratoTensor-trial-{tag}.tar.gz"
+    archive = out / f"StratoTensor-auto-{tag}.tar.gz"
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True)
     with tempfile.TemporaryDirectory() as work:
         kit = Path(work) / "StratoTensor"
-        (kit / "bin").mkdir(parents=True)
+        binaries = kit / "bin" / platform.machine()
+        binaries.mkdir(parents=True)
         for folder, names in [(native, ["strato-decode", "strato-devices"]),
                               (rust, ["strato-tokenize", "strato-export-decoder"])]:
             for name in names:
-                shutil.copyfile(folder / name, kit / "bin" / name)
-                (kit / "bin" / name).chmod(0o755)
+                shutil.copyfile(folder / name, binaries / name)
+                (binaries / name).chmod(0o755)
         (kit / "COMMIT").write_text(commit)
         shutil.copyfile(ROOT / "LICENSE", kit / "LICENSE")
         for name in ("README.md", "LEGGIMI.md", "trial.py", "Start.command"):
             shutil.copyfile(HERE / name, kit / name)
         (kit / "Start.command").chmod(0o755)
-        if tag == "linux-x86_64":
+        if tag in ("linux-x86_64", "linux-aarch64"):
             for name in ("server.sh", "stratotensor-trial.service.in"):
                 shutil.copyfile(HERE / name, kit / name)
             (kit / "server.sh").chmod(0o755)
