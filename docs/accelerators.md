@@ -1,6 +1,12 @@
 # Heterogeneous accelerator roadmap (candidate evaluation)
 
-Status: proposal only; no accelerator implementations or performance claims.
+## Studio early.9 execution paths
+
+- CPU thread selection follows the service's logical CPUs, affinity and cgroup v2 quota. The default remains at most two.
+- The native hybrid worker can offload projections to HIP on gfx1151 or gfx1103 on Linux x86_64, or CUDA on GB10 sm_121 on Linux ARM64. The Studio RPM targets x86_64. Use the ARM64 trial for GB10. Auto checks up to eight candidates on the default weights. Startup compares generated IDs against CPU across three inputs and tests projection formats. Each native GPU benchmark also requires positive GPU projection counts for the selected model. A different model may exceed the 512 MiB device budget or fail to load. The startup comparison does not certify other weights.
+- The optional [Lemonade API](https://lemonade-server.ai/docs/api/lemonade/) adapter accepts already loaded LLMs. It checks the reported device before and after the call. A hybrid label remains hybrid. This path does not implement native XDNA dispatch or measure hardware counters. The generic local OpenAI-compatible adapter makes no device claim.
+- Native timing covers prefill and generation. Provider timing includes the local chat completion round trip but excludes the two inventory checks. A provider can include queueing or model startup. Compare like for like and keep the raw counts. The same text can produce different tokens across tokenizers.
+- Follow the [operator guide](../rpm/README.md) for deployment and [repeated runs](examples/benchmark-studio.py). Physical device results remain pending. The roadmap below describes additional work.
 
 ## Priority
 - P0: AMD XDNA2 (Strix Halo, Ryzen AI): XRT/amdxdna, evaluate FastFlowLM developer kit and ONNX Runtime. Verify every component, firmware, converter and binary separately. XDNA1 is a separate capability target.

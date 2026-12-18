@@ -5,7 +5,7 @@
 StratoTensor is an EUPL-1.2 research platform for inference, RAG, optimization and training. Studio is a web preview for desktop and mobile browsers. Native mobile apps are planned.
 
 ## 2. Open Studio
-With stratotensor-studio-server early.8 or later, open http://127.0.0.1:8765/ on the server or the HTTPS origin provided by your administrator. Chat, Server models and Benchmarks require the authenticated service. SmolLM2-135M-Instruct Q4_K_M comes preinstalled. Q8_0 and SmolLM2-360M-Instruct Q4_K_M are available for download.
+With stratotensor-studio-server early.9 or later, open http://127.0.0.1:8765/ on the server or the HTTPS origin provided by your administrator. Chat, Server models and Benchmarks require the authenticated service. SmolLM2-135M-Instruct Q4_K_M comes preinstalled. Q8_0 and SmolLM2-360M-Instruct Q4_K_M are available for download.
 
 Static layout preview without inference
 From the repository, with Python 3 installed:
@@ -18,11 +18,11 @@ Open http://127.0.0.1:8765/web/. This static preview has no authentication and m
 Overview summarizes model references, training and MCP drafts and connection status. Open the sidebar to switch views and use Settings to choose a theme. A dash or an offline indicator means telemetry is unavailable.
 
 ## 4. Models
-After sign-in, Overview opens for administrators and regular users. In Models → Server models, review the license under Model card. An administrator can use Download to server to install a shared GGUF. Wait for SHA-256 verification, then choose New chat beside the model. Use Refresh if the server was busy. In Discover models → Files & downloads, Download to device saves a browser download. A local catalog reference cannot run inference.
+Overview opens after sign-in. Under Models → Server models, check the license on the Model card. As an administrator use Download to server, or Discover models → Files & downloads → Install on server for compatible public GGUF files up to 1 GiB. Studio checks SHA-256 and tests the imported file. Download to device saves a browser copy. Use Refresh for models already loaded in Lemonade.
 
-In Chat select Model and CPU threads (1–8 on the CPU backend). The count applies to the next generation and does not reserve physical cores. Switching models starts a new conversation after confirmation if messages exist. Enter text under Local text conversation. Your selections do not change another session.
+In Chat choose Model, Device and, on CPU, one to all threads available to the service. Start with New chat. Local providers receive conversation history, memory, attachments and excerpts included in the prompt. Check the destination before confirming. The provider returns the text in one response.
 
-Benchmark this model copies the selections to Benchmarks. Run benchmark uses a fixed counting prompt with up to 32 generated tokens. The rate divides output tokens by prefill and generation time, excluding loading and network latency. Compare repeated runs with the same model and backend. The page retains the last ten results until reload.
+Benchmark this model copies your choices to Benchmarks. Run benchmark generates up to 32 tokens on a fixed prompt. Native speed includes prefill and generation. Provider timing includes the API round trip. Lemonade reports the device. Repeat with the same model and method. The page retains ten results until reload.
 
 ## 5. Chat and knowledge
 Multimodal drafts stay in the browser. In Knowledge, only single-operator mode needs a separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).

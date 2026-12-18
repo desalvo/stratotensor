@@ -172,18 +172,54 @@ Recovery / Ripristino · Set `STRATO_EXTERNAL_URL=https://ai.example.org` to ove
 
 ## Modelli sul server / Server models
 
-Dopo l’accesso si apre Overview anche per gli amministratori. In Models → Server models, controlla la licenza con Model card. L’amministratore può usare Download to server per installare un GGUF condiviso. Attendi la verifica SHA-256, poi scegli New chat accanto al modello. Se il server era occupato usa Refresh. In Discover models → Files & downloads, Download to device salva invece il file sul dispositivo del browser. Un riferimento salvato nel catalogo locale non abilita l’inferenza.
+Dopo l’accesso si apre Overview. In Models → Server models verifica la licenza con Model card. Come amministratore usa Download to server, oppure Discover models → Files & downloads → Install on server per un GGUF pubblico compatibile fino a 1 GiB. Studio verifica SHA-256 e prova il file importato. Download to device salva il file nel browser. Per i modelli già caricati in Lemonade usa Refresh.
 
-In Chat scegli Model e CPU threads (da 1 a 8 sul backend CPU). Il numero vale per la generazione successiva e non riserva core fisici. Cambiare modello apre una conversazione nuova dopo conferma se sono già presenti messaggi. Scrivi in Local text conversation. Le scelte di questa pagina non modificano le altre sessioni.
+In Chat scegli Model, Device e, su CPU, da uno a tutti i thread disponibili al servizio. Per iniziare usa New chat. Un provider locale riceve anche cronologia, memoria, allegati ed estratti inclusi nel messaggio. Controlla la destinazione prima di confermare. Il provider restituisce il testo in un’unica risposta.
 
-Benchmark this model copia le scelte in Benchmarks. Con Run benchmark Studio usa una richiesta fissa di conteggio e genera al massimo 32 token. Il risultato divide i token generati per i secondi di prefill e generazione, escludendo caricamento e rete. Confronta più prove a parità di modello e backend. La pagina conserva gli ultimi dieci risultati fino al ricaricamento.
+Benchmark this model copia le scelte in Benchmarks. Run benchmark genera fino a 32 token su una richiesta fissa. La velocità nativa include prefill e generazione. Per i provider include la chiamata API. Lemonade dichiara il dispositivo. Ripeti la misura a parità di modello e metodo. La pagina conserva dieci risultati fino al ricaricamento.
 
-Studio Server mantiene il modello predefinito SmolLM2-135M-Instruct Q4_K_M e al massimo un secondo worker per una diversa combinazione di modello e thread. Riserva spazio e memoria per entrambi. Ogni cambio della seconda configurazione può richiedere un caricamento. Il server serializza download, benchmark e generazione. Solo gli amministratori possono installare i modelli verificati nella directory di stato del servizio. Sono richiesti curl, accesso HTTPS a Hugging Face e spazio temporaneo. I download non accettano URL liberi. La chat compatibile Ollama continua a usare il modello predefinito. Il controllo dei thread riguarda solo la CPU.
+Studio Server mantiene SmolLM2-135M-Instruct Q4_K_M e un secondo worker su richiesta. Riserva memoria per entrambi. Solo gli amministratori importano GGUF via HTTPS. In /etc/sysconfig/stratotensor-studio imposta STRATO_BACKEND=auto per provare HIP e CUDA. Per modelli già caricati su NPU configura STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1 e riavvia stratotensor-studio. Usa solo provider fidati. Il benchmark verifica il dispositivo dichiarato prima e dopo la prova. I thread CPU rispettano affinità e quota cgroup v2. La chat compatibile Ollama usa il modello predefinito.
 
-After sign-in, Overview opens for administrators and regular users. In Models → Server models, review the license under Model card. An administrator can use Download to server to install a shared GGUF. Wait for SHA-256 verification, then choose New chat beside the model. Use Refresh if the server was busy. In Discover models → Files & downloads, Download to device saves a browser download. A local catalog reference cannot run inference.
+Overview opens after sign-in. Under Models → Server models, check the license on the Model card. As an administrator use Download to server, or Discover models → Files & downloads → Install on server for compatible public GGUF files up to 1 GiB. Studio checks SHA-256 and tests the imported file. Download to device saves a browser copy. Use Refresh for models already loaded in Lemonade.
 
-In Chat select Model and CPU threads (1–8 on the CPU backend). The count applies to the next generation and does not reserve physical cores. Switching models starts a new conversation after confirmation if messages exist. Enter text under Local text conversation. Your selections do not change another session.
+In Chat choose Model, Device and, on CPU, one to all threads available to the service. Start with New chat. Local providers receive conversation history, memory, attachments and excerpts included in the prompt. Check the destination before confirming. The provider returns the text in one response.
 
-Benchmark this model copies the selections to Benchmarks. Run benchmark uses a fixed counting prompt with up to 32 generated tokens. The rate divides output tokens by prefill and generation time, excluding loading and network latency. Compare repeated runs with the same model and backend. The page retains the last ten results until reload.
+Benchmark this model copies your choices to Benchmarks. Run benchmark generates up to 32 tokens on a fixed prompt. Native speed includes prefill and generation. Provider timing includes the API round trip. Lemonade reports the device. Repeat with the same model and method. The page retains ten results until reload.
 
-Studio Server keeps SmolLM2-135M-Instruct Q4_K_M resident and caches at most one extra worker for another model and thread combination. Allow storage and memory for both. Changing the secondary configuration may reload a worker. Downloads, benchmarks and generation run serially. Only administrators can install verified models in the service state directory. Provide curl, HTTPS access to Hugging Face and temporary disk space. Arbitrary download URLs are rejected. Ollama-compatible chat continues using the default model. Thread controls apply to CPU only.
+Studio Server keeps SmolLM2-135M-Instruct Q4_K_M resident and one extra worker on demand. Allow memory for both. Only administrators can import GGUF files over HTTPS. In /etc/sysconfig/stratotensor-studio set STRATO_BACKEND=auto to test HIP and CUDA. For models already loaded on NPU set STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1 and restart stratotensor-studio. Use trusted providers only. Benchmarks check the reported device before and after generation. CPU threads respect affinity and cgroup v2 quotas. Ollama-compatible chat uses the default model.
+
+## Dispositivi e provider locali / Devices and local providers · early.9
+
+In /etc/sysconfig/stratotensor-studio abilita solo i servizi fidati che hai già installato nello stesso spazio di rete. I provider ricevono testo, cronologia ed eventuali dati personali inclusi nel prompt. Verifica anche le loro regole di inoltro e conservazione. Il pacchetto non installa i provider o i driver. Le porte seguenti sono esempi. Mantieni i provider su loopback anche se Studio usa un Ingress.
+
+In /etc/sysconfig/stratotensor-studio enable only trusted providers already running in the same network namespace. They receive text, history and personal data included in the prompt. Check forwarding and retention policies. Install providers and drivers separately. Adjust these example ports and keep providers on loopback even behind an Ingress.
+
+```ini
+STRATO_BACKEND=auto
+STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1
+STRATO_OPENAI_BASE=http://127.0.0.1:11434/v1
+```
+
+```bash
+systemctl restart stratotensor-studio
+journalctl -u stratotensor-studio -n 50 --no-pager
+```
+
+- **CPU** — In Chat e Benchmarks seleziona Device → CPU. Il massimo è il numero di CPU logiche disponibili, limitato dall’affinità e dalla quota cgroup v2 arrotondata per eccesso. Ripeti la prova con meno thread per valutare la contesa.
+- **HIP / CUDA** — Auto prova le GPU compatibili all’avvio. Se la CPU vince, le GPU che superano le verifiche restano selezionabili. La GPU esegue le proiezioni. Controlla il contatore GPU nel risultato. Il nome di un dispositivo rilevato da solo non indica esecuzione.
+- **Lemonade** — Carica prima il modello sul dispositivo desiderato nel provider. Usa Models → Server models → Refresh e scegli lemonade/… → Benchmark. Il valore npu o gpu|npu proviene da /v1/health. Per cambiare dispositivo ricarica il modello in Lemonade e aggiorna Studio. Il controllo si basa sulla dichiarazione del provider.
+- **OpenAI-compatible** — Studio usa /models e /chat/completions sulla base locale configurata. Richiede lo stesso ID modello nella risposta e i conteggi usage. Il dispositivo resta indeterminato. L’interruzione della chat può lasciare il provider occupato fino alla risposta.
+- **Hugging Face** — Importa solo modelli fidati con licenza adatta. Sono ammessi fino a 16 file GGUF pubblici singoli da 1 GiB ciascuno, compatibili con il decoder e ChatML. Il digest LFS verifica l’integrità. I formati diversi richiedono un provider compatibile.
+
+The CPU selector follows logical CPUs, affinity and rounded-up cgroup v2 quotas. With auto, all native GPUs passing startup checks remain selectable even when CPU wins. Native GPU runs report projection counts. Load a model on the desired device in Lemonade first, then refresh Server models. Lemonade device labels including hybrid modes come from /v1/health. Generic local OpenAI-compatible providers must return the requested model ID and usage counters. They have no verified device identity. A stopped provider request can remain busy until completion. Only import trusted, appropriately licensed weights. The limit is 16 public single-file ChatML GGUF imports up to 1 GiB each, subject to decoder compatibility and an LFS digest check. Other formats require a compatible provider.
+
+### Prove ripetute / Repeated runs
+
+Dalla radice dei sorgenti sul server, con Studio HTTP su loopback e un account locale, esegui lo [script](../docs/examples/benchmark-studio.py). Aggiungi --mfa se necessario. Sostituisci l’ID per provare un modello del provider. La prima misura di ogni configurazione viene scartata. Il JSON contiene i risultati successivi e la mediana. Confronta misure con la stessa definizione di tempo e lo stesso modello.
+
+From a checkout on the server with loopback HTTP and a local account, run the following commands. Add --mfa when needed. Use a provider model ID from --list to test it. The script discards one warmup per profile and records individual runs and their median. Compare like timings and identical models.
+
+```bash
+python3 docs/examples/benchmark-studio.py --user admin --list
+python3 docs/examples/benchmark-studio.py --user admin --model SmolLM2-135M-Instruct-Q4_K_M --repeat 3 > results.json
+```

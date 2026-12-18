@@ -322,5 +322,27 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50397687413",
       "https://github.com/desalvo/stratotensor/actions/runs/50397867323"
     ]
+  },
+  {
+    "id": "ST-27",
+    "title": "Expand model compatibility and verify per-device CPU, GPU and NPU chat and benchmarks on physical hosts",
+    "status": "in_progress",
+    "evidence": [
+      "apps/web/server-models.mjs",
+      "tools/studio_models.py",
+      "tools/studio_providers.py",
+      "tools/studio_import.py",
+      "rpm/verify.py",
+      "docs/examples/benchmark-studio.py",
+      "docs/accelerators.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50401557768",
+      "https://github.com/desalvo/stratotensor/actions/runs/50401772000",
+      "https://github.com/desalvo/stratotensor/actions/runs/50401907281",
+      "https://github.com/desalvo/stratotensor/actions/runs/50402124022",
+      "https://github.com/desalvo/stratotensor/actions/runs/50401824378",
+      "https://github.com/desalvo/stratotensor/actions/runs/50401824191",
+      "https://github.com/desalvo/stratotensor/actions/runs/50401557849",
+      "https://github.com/desalvo/stratotensor/actions/runs/50401824332"
+    ]
   }
 ]

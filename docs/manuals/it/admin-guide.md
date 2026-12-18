@@ -25,7 +25,7 @@ curl http://127.0.0.1:8765/api/v1/devices
 Per Studio, installare il pacchetto corrispondente, creare /etc/stratotensor/server.env di proprietà root con STRATO_STUDIO=1 e riavviare il servizio. Usare loopback o port forwarding SSH. Non pubblicare endpoint non autenticati. Un acceleratore rilevato non è necessariamente un backend eseguibile.
 
 ## 4. Modelli e riferimento numerico
-Studio Server mantiene il modello predefinito SmolLM2-135M-Instruct Q4_K_M e al massimo un secondo worker per una diversa combinazione di modello e thread. Riserva spazio e memoria per entrambi. Ogni cambio della seconda configurazione può richiedere un caricamento. Il server serializza download, benchmark e generazione. Solo gli amministratori possono installare i modelli verificati nella directory di stato del servizio. Sono richiesti curl, accesso HTTPS a Hugging Face e spazio temporaneo. I download non accettano URL liberi. La chat compatibile Ollama continua a usare il modello predefinito. Il controllo dei thread riguarda solo la CPU.
+Studio Server mantiene SmolLM2-135M-Instruct Q4_K_M e un secondo worker su richiesta. Riserva memoria per entrambi. Solo gli amministratori importano GGUF via HTTPS. In /etc/sysconfig/stratotensor-studio imposta STRATO_BACKEND=auto per provare HIP e CUDA. Per modelli già caricati su NPU configura STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1 e riavvia stratotensor-studio. Usa solo provider fidati. Il benchmark verifica il dispositivo dichiarato prima e dopo la prova. I thread CPU rispettano affinità e quota cgroup v2. La chat compatibile Ollama usa il modello predefinito.
 
 Ispezionare un GGUF locale immutabile:
 ```sh

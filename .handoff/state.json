@@ -2,25 +2,30 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "fe6902ab7c71f657e0bad16ce6e05ac7638b65f1",
+  "baseline_source_commit": "6d587abf96bb01735c2b4d8e1072edbd1f821d02",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Signed early.8 opens Overview for all roles. Studio supports verified server downloads, per-chat model and CPU thread selection and timed generation including prefill.",
+  "summary": "Signed early.9 adds admin HF GGUF imports, service-visible CPU thread scaling, selectable qualified hybrid GPUs, local OpenAI-compatible and Lemonade chat and per-device benchmarks. NPU execution requires an external loaded model. Physical accelerator qualification and wider architecture coverage remain open.",
   "progress_percent": 88,
   "progress_basis": "Implementation estimate 87 to 88 for tested external text chat. No weighted RC denominator. Report done tasks separately by counting status=done over all .handoff/tasks.json entries. Documents earn no implementation points.",
-  "ci_status": "Rocky RPM and Chromium passed at fe6902ab7c71f657e0bad16ce6e05ac7638b65f1. Verified signed DNF, public install, benchmark and streamed CPU chat for three GGUF files. No physical GPU qualification or comparative speed claim.",
+  "ci_status": "Rocky 10 installed early.9 from Pages with both GPG checks. Three native models, HF import and two provider fixtures passed. Test signedness corrected at 6d587abf96bb01735c2b4d8e1072edbd1f821d02. Linux, Windows, sanitizer, Chromium, native packages and comparative checks passed. Check exact run for queued macOS jobs. No accelerator speed claim.",
   "evidence": [
     "apps/web/server-models.mjs",
     "tools/studio_models.py",
+    "tools/studio_providers.py",
+    "tools/studio_import.py",
     "rpm/verify.py",
-    "tests/studio-browser-smoke.mjs",
-    "docs/manuals/it/user-guide.md",
-    "https://github.com/desalvo/stratotensor/actions/runs/50397219792",
-    "https://github.com/desalvo/stratotensor/actions/runs/50397219794",
-    "https://github.com/desalvo/stratotensor/actions/runs/50397514216",
-    "https://github.com/desalvo/stratotensor/actions/runs/50397687413",
-    "https://github.com/desalvo/stratotensor/actions/runs/50397867323"
+    "docs/examples/benchmark-studio.py",
+    "docs/accelerators.md",
+    "https://github.com/desalvo/stratotensor/actions/runs/50401557768",
+    "https://github.com/desalvo/stratotensor/actions/runs/50401772000",
+    "https://github.com/desalvo/stratotensor/actions/runs/50401907281",
+    "https://github.com/desalvo/stratotensor/actions/runs/50402124022",
+    "https://github.com/desalvo/stratotensor/actions/runs/50401824378",
+    "https://github.com/desalvo/stratotensor/actions/runs/50401824191",
+    "https://github.com/desalvo/stratotensor/actions/runs/50401557849",
+    "https://github.com/desalvo/stratotensor/actions/runs/50401824332"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -39,7 +44,8 @@
     "docs/manuals/architecture/README.md",
     "docs/ollama.md",
     "rpm/README.md",
-    "docs/kubernetes-haproxy.md"
+    "docs/kubernetes-haproxy.md",
+    "docs/accelerators.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

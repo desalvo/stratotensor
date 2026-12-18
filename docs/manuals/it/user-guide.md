@@ -5,7 +5,7 @@
 StratoTensor è una piattaforma di ricerca EUPL-1.2 per inferenza, RAG, ottimizzazione e training. Studio è un’anteprima web per desktop e dispositivi mobili. Le app mobili native sono previste.
 
 ## 2. Avviare Studio
-Con il pacchetto stratotensor-studio-server early.8 o successivo apri http://127.0.0.1:8765/ sul server o l’indirizzo HTTPS pubblicato dall’amministratore. Per Chat, Server models e Benchmarks serve il servizio autenticato. I modelli disponibili all’avvio sono SmolLM2-135M-Instruct Q4_K_M già installato, Q8_0 e SmolLM2-360M-Instruct Q4_K_M scaricabili.
+Con il pacchetto stratotensor-studio-server early.9 o successivo apri http://127.0.0.1:8765/ sul server o l’indirizzo HTTPS pubblicato dall’amministratore. Per Chat, Server models e Benchmarks serve il servizio autenticato. I modelli disponibili all’avvio sono SmolLM2-135M-Instruct Q4_K_M già installato, Q8_0 e SmolLM2-360M-Instruct Q4_K_M scaricabili.
 
 Anteprima grafica senza motore di inferenza
 Dal repository, con Python 3 installato:
@@ -18,11 +18,11 @@ Aprire http://127.0.0.1:8765/web/. L'anteprima statica non dispone di autenticaz
 Overview riepiloga modelli, bozze di training e MCP e stato delle connessioni. Aprire il menu laterale per cambiare area e Settings per scegliere il tema. Un trattino o la dicitura offline indicano telemetria assente.
 
 ## 4. Modelli
-Dopo l’accesso si apre Overview anche per gli amministratori. In Models → Server models, controlla la licenza con Model card. L’amministratore può usare Download to server per installare un GGUF condiviso. Attendi la verifica SHA-256, poi scegli New chat accanto al modello. Se il server era occupato usa Refresh. In Discover models → Files & downloads, Download to device salva invece il file sul dispositivo del browser. Un riferimento salvato nel catalogo locale non abilita l’inferenza.
+Dopo l’accesso si apre Overview. In Models → Server models verifica la licenza con Model card. Come amministratore usa Download to server, oppure Discover models → Files & downloads → Install on server per un GGUF pubblico compatibile fino a 1 GiB. Studio verifica SHA-256 e prova il file importato. Download to device salva il file nel browser. Per i modelli già caricati in Lemonade usa Refresh.
 
-In Chat scegli Model e CPU threads (da 1 a 8 sul backend CPU). Il numero vale per la generazione successiva e non riserva core fisici. Cambiare modello apre una conversazione nuova dopo conferma se sono già presenti messaggi. Scrivi in Local text conversation. Le scelte di questa pagina non modificano le altre sessioni.
+In Chat scegli Model, Device e, su CPU, da uno a tutti i thread disponibili al servizio. Per iniziare usa New chat. Un provider locale riceve anche cronologia, memoria, allegati ed estratti inclusi nel messaggio. Controlla la destinazione prima di confermare. Il provider restituisce il testo in un’unica risposta.
 
-Benchmark this model copia le scelte in Benchmarks. Con Run benchmark Studio usa una richiesta fissa di conteggio e genera al massimo 32 token. Il risultato divide i token generati per i secondi di prefill e generazione, escludendo caricamento e rete. Confronta più prove a parità di modello e backend. La pagina conserva gli ultimi dieci risultati fino al ricaricamento.
+Benchmark this model copia le scelte in Benchmarks. Run benchmark genera fino a 32 token su una richiesta fissa. La velocità nativa include prefill e generazione. Per i provider include la chiamata API. Lemonade dichiara il dispositivo. Ripeti la misura a parità di modello e metodo. La pagina conserva dieci risultati fino al ricaricamento.
 
 ## 5. Chat e conoscenza
 La bozza multimodale rimane nel browser. In Knowledge la credenziale dedicata serve solo in modalità singolo operatore. Inserire ID ed etichetta, caricare un file .txt UTF-8 o incollare il testo, controllarlo e premere Add or replace source (massimo 256 KiB).
