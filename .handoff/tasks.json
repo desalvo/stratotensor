@@ -288,5 +288,22 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50386903870",
       "https://github.com/desalvo/stratotensor/actions/runs/50387088873"
     ]
+  },
+  {
+    "id": "ST-25",
+    "title": "Open Studio from the bare host and port behind TLS termination and on localhost",
+    "status": "done",
+    "evidence": [
+      "apps/control/server.mjs",
+      "apps/control/server.test.mjs",
+      "rpm/verify.py",
+      "tests/studio-browser-smoke.mjs",
+      "docs/kubernetes-haproxy.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50388788853",
+      "https://github.com/desalvo/stratotensor/actions/runs/50388788905",
+      "https://github.com/desalvo/stratotensor/actions/runs/50388977989",
+      "https://github.com/desalvo/stratotensor/actions/runs/50389249766",
+      "https://github.com/desalvo/stratotensor/actions/runs/50389473776"
+    ]
   }
 ]
