@@ -248,7 +248,10 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50375853501",
       "https://github.com/desalvo/stratotensor/actions/runs/50376376735",
       "https://github.com/desalvo/stratotensor/actions/runs/50376376615",
-      "https://desalvo.github.io/stratotensor/early-release/dnf/repodata/repomd.xml"
+      "https://desalvo.github.io/stratotensor/early-release/dnf/repodata/repomd.xml",
+      ".github/workflows/dnf-live.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/50376876496",
+      "https://github.com/desalvo/stratotensor/actions/runs/50376876442"
     ]
   }
 ]

@@ -21,7 +21,8 @@ The 0.1.0 preview has a resident CPU model and measured [CPU comparisons](../.ha
 - [ ] Studio: shared responsive desktop/mobile UX, collapsible navigation, accessible light/dark theme, original photographic and illustrated assets, bounded local chat streaming and cooperative stop (implemented preview; pinned real-model CPU parity verified), RAG, job monitor and training controls.
 - [ ] Multi-source model management: Hugging Face, ModelScope, Ollama import, local files/directories, configurable private OCI/PackSphere/S3/HTTPS registries; browse/search/filter and version selection, license review, digest verification, download queue with resume/cancel/progress, atomic install and uninstall, model compatibility, per-model settings. Preview supports HF public search and revision-pinned browser downloads, local references and external catalog links only.
 - [ ] Portable Studio qualification on Apple Silicon and Linux. Verify the three-input Auto panel and user service restart in an unprivileged Proxmox CT on physical hardware.
-- [ ] Signed RPM/DNF and DEB/APT, OCI ARM64/x86_64, LXC, Helm.
+- [x] Signed early RPM/DNF for Rocky Linux 10 x86_64 with install, rollback and tamper tests.
+- [ ] Stable RPM/DNF, signed DEB/APT, OCI ARM64/x86_64, LXC, Helm.
 - [ ] Windows/macOS packages, native iOS and Android local/remote clients.
 - [ ] Optional clustered mode: single global GUI/API from any healthy member, quorum/fencing, network-aware inference/training/RAG/MCP placement, low-bandwidth coarse-grained execution, content-addressed transfer and replication. On-demand/scheduled consistent encrypted export, verified restore and retention. See docs/cluster.md.
 - [ ] Distributed compute, disaster recovery and RC.
