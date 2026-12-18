@@ -159,6 +159,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   lines.on("close",()=>{latest=null;});
   activity=()=>performance.now()-updated<4000?latest:null;
  }
+ // Linux ps/top should identify the single Studio web and API listener.
+ if(studio&&accounts)process.title="stratotensor";
  const network=accounts&&studio?networkPolicy(port,knowledge.store,process.env):null;
  const server=createControlServer({port,studio,inference,knowledge,activity,network,
   operator:process.env.STRATO_OPERATOR_NAME,contact:process.env.STRATO_OPERATOR_CONTACT,

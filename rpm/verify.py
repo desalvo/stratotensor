@@ -40,6 +40,20 @@ try:
             time.sleep(1)
     else:
         raise TimeoutError("Studio not ready")
+    # Resolve the Node child of this launcher, not another Studio instance.
+    children = Path(f"/proc/{server.pid}/task/{server.pid}/children").read_text().split()
+    for pid in children:
+        try:
+            if Path(f"/proc/{pid}/comm").read_text().strip() == "stratotensor":
+                break
+        except FileNotFoundError:
+            continue
+    else:
+        raise AssertionError("Studio process title missing")
+    with urllib.request.urlopen(base + "/api/v1/status", timeout=5) as response:
+        status = json.load(response)
+        assert status["studioEnabled"] and status["accountsConfigured"]
+    print("stratotensor serves Studio and the status API on port 8765")
     body = dict(model="stratotensor", messages=[dict(role="user", content="Hello")],
                 stream=False, options=dict(num_predict=8))
     try:
