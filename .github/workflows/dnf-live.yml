@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Verify public Early DNF
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dnf-live.yml']
+  workflow_run:
+    workflows: ['Documentation preview']
+    types: [completed]
+    branches: [main]
+permissions: {}
+jobs:
+  public:
+    if: >-
+      github.repository == 'desalvo/stratotensor' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_run'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install using the public channel with pinned bootstrap and key
+        run: |
+          docker run --rm -i quay.io/rockylinux/rockylinux:10 bash -seu <<'SH'
+          base=https://desalvo.github.io/stratotensor/early-release
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/RPM-GPG-KEY-stratotensor-early"
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/stratotensor-release-early.rpm"
+          echo "f25e32fd50213b2b5f10f8d96534982d1f7c5209212fde2345f116fbcaf9fd46  RPM-GPG-KEY-stratotensor-early" | sha256sum -c -
+          echo "59de2756078d110ac16a0f74593f57662bb7bb37bbcd2821bc546fcde2bce123  stratotensor-release-early.rpm" | sha256sum -c -
+          rpm --import RPM-GPG-KEY-stratotensor-early
+          dnf -qy --setopt=localpkg_gpgcheck=1 install ./stratotensor-release-early.rpm
+          dnf -qy --refresh install stratotensor-studio-server
+          rpm -V stratotensor-studio-server
+          rpm -q stratotensor-studio-server
+          test -s /var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
+          test "$(stat -c '%u:%a' /etc/stratotensor-studio/initial-admin-password)" = 0:600
+          echo "Installed Studio from GitHub Pages with RPM and repository GPG checks"
+          SH

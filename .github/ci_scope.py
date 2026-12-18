@@ -13,7 +13,7 @@ APP = re.compile(
     r"tools/(?:personal_library|personal_memory|accounts|training_jobs|tiny_transformer|rag_plugin|render-manuals|render-architecture|architecture-index|knowledge_recovery|workspace_store)\.py|"
     r"tools/publish-pdf\.sh|"
     r"packaging/(?:preview\.cmake|build-preview\.sh)|"
-    r"\.github/(?:scripts/(?:attach-dnf|configure-signing)\.sh|ci_scope\.py|workflows/(?:test-dnf|early-dnf|studio-rpm|ci|performance|package-preview|repository-test|documentation)\.yml))"
+    r"\.github/(?:scripts/(?:attach-dnf|configure-signing)\.sh|ci_scope\.py|workflows/(?:dnf-live|test-dnf|early-dnf|studio-rpm|ci|performance|package-preview|repository-test|documentation)\.yml))"
 )
 
 
