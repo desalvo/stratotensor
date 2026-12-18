@@ -286,7 +286,7 @@ void columns(){
     if(row_team_limit()>=9){
         RowTeam wide(9);
         std::vector<int> hits(1024);
-        wide.rows(hits.size(),1024,[&](auto lo,auto hi){
+        wide.rows(hits.size(),1024,[&](std::size_t lo,std::size_t hi){
             for(auto i=lo;i<hi;++i)++hits[i];
         });
         for(auto hit:hits)check(hit==1);

@@ -8,7 +8,7 @@
 #include <atomic>
 
 namespace strato {
-// Keep the existing portable 1..8 decoder profiles valid on small CI machines.
+// Keep portable 1..8 profiles valid even when hardware_concurrency returns zero.
 // Studio additionally restricts requests to the CPUs available to its process.
 inline std::size_t row_team_limit() noexcept {
     return std::max<std::size_t>(8, cpu_threads());
