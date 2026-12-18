@@ -101,3 +101,14 @@ If the vocabulary misses your terms, try Keywords. Use Search in to narrow the s
 In Chat, open Personal memory and choose Manage memory. The default is Off. Use saved notes only applies existing notes. Adaptive can also remember a short statement such as “I prefer brief replies” after a completed text turn. Start a new conversation to try it. The count beneath the answer tells you how many notes the model received.
 
 Use Matching topic for project details and General preference for recurring choices. Edit or forget a note from the list. Pause for this chat skips recall and learning on later turns. New conversation resets that pause. Forget all and turn off clears the notes. Chat history and older backups remain separate. Keep secrets out of messages. Review replies for personal details before sharing them.
+
+## Chat from an external client
+
+Send POST /api/chat to Studio with Authorization: Bearer followed by your session token, and Content-Type: application/json. For a single reply use the following body.
+
+```json
+{"model":"stratotensor","stream":false,
+ "messages":[{"role":"user","content":"Hello"}]}
+```
+
+Omit stream for one JSON line per increment. Append message.content until done=true. Resend the history with alternating user and assistant turns. An error or disconnection before the final confirmation indicates an incomplete answer.

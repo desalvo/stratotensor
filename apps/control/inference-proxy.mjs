@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Fixed, opt-in loopback bridge; never exposes the upstream credential or URL.
 import {citationReview,ragPrefix,suppliedCount} from "../shared/citations.mjs";
+import {model,parseOllama,routes} from "./ollama.mjs";
 import {request} from "node:http";
 import {timingSafeEqual} from "node:crypto";
 import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
@@ -39,10 +40,10 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    call.end(body);
   });
  }
- async function collect(req){
+ async function collect(req,external=false){
   const headers=req.headersDistinct;
   const len=headers["content-length"]||[],types=headers["content-type"]||[];
-  if(headers["transfer-encoding"]||headers.expect||len.length!==1||!/^\d{1,6}$/.test(len[0])||+len[0]<1||+len[0]>MAX_BODY||types.length!==1||types[0]!=="application/json")throw Error("Invalid framing");
+  if(headers["transfer-encoding"]||headers.expect||len.length!==1||!/^\d{1,6}$/.test(len[0])||+len[0]<1||+len[0]>MAX_BODY||types.length!==1||!(external?/^application\/json(?:;\s*charset=utf-8)?$/i.test(types[0]):types[0]==="application/json"))throw Error("Invalid framing");
   let size=0;const chunks=[];
   const timer=setTimeout(()=>req.destroy(Error("Body deadline")),10000);
   try{
@@ -81,9 +82,16 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   }
   return memory;
  }
- async function streaming(body,requestId,maxTokens,res,reply,save,memory){
+ async function streaming(body,requestId,maxTokens,res,reply,save,memory,adapter){
   let call,timer;
-  const disconnect=()=>{if(!res.writableEnded)call?.destroy(Error("Stream client disconnected"));};
+  let abandoned=false;
+  const disconnect=()=>{
+   if(res.writableEnded)return;
+   if(!adapter)return call?.destroy(Error("Stream client disconnected"));
+   // Drain through the verified terminal event before releasing the serial worker.
+   abandoned=true;
+   upstream("POST","/v1/cancel",Buffer.from(JSON.stringify({request_id:requestId}))).catch(()=>{});
+  };
   res.on("close",disconnect);
   try{
    const connect=payload=>new Promise((resolve,reject)=>{
@@ -110,15 +118,28 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    const write=event=>new Promise((resolve,reject)=>{
     if(res.destroyed||res.writableEnded)return reject(Error("Stream closed"));
     // The write callback acknowledges kernel/browser-facing backpressure.
-    const closed=()=>reject(Error("Stream closed"));
+    const closed=()=>adapter?resolve():reject(Error("Stream closed"));
     res.once("close",closed);
     res.write(JSON.stringify(event)+"\n",err=>{res.off("close",closed);err?reject(err):resolve();});
    });
    let answer="";
    const terminal=await readInferenceStream(incoming,{requestId,maxTokens,onEvent:event=>{
     if(event.type==="token")answer=event.text;
-    return write(event);
+    if(!adapter)return write(event);
+    if(abandoned||event.type!=="token")return;
+    const delta=adapter.delta(answer);
+    if(delta)return write(adapter.frame(delta));
    }});
+   if(abandoned)return;
+   if(adapter&&(terminal.type==="error"||terminal.finish_reason==="cancelled")){
+    const error=terminal.error||"Generation cancelled";
+    if(!res.headersSent)return reply(error.startsWith("invalid")?400:503,{error});
+    return res.end(JSON.stringify({error})+"\n");
+   }
+   if(adapter){
+    const tail=adapter.delta(answer,true);
+    if(tail)await write(adapter.frame(tail));
+   }
    delete terminal.citation_review;
    delete terminal.memory_used;
    delete terminal.file;
@@ -129,7 +150,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     if(memory.used!==undefined)terminal.memory_used=memory.used;
     if(save&&!res.destroyed)try{terminal.file=await save(answer,question,excerpts,memory.learn);}catch{terminal.storage_error=true;}
    }
-   res.end(JSON.stringify(terminal)+"\n");
+   res.end(JSON.stringify(adapter?adapter.frame("",terminal):terminal)+"\n");
   }catch{
    uncertain=true;
    if(!res.headersSent)reply(503,unavailable);else res.destroy();
@@ -137,9 +158,11 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
  }
  async function handle(req,res,reply,session="",save=null,recall=null){
   if(!session&&!authorized(req))return reply(401,{error:"Unauthorized"});
+  const external=routes.has(req.url);
+  if(req.url==="/api/tags")return req.method==="GET"?reply(200,{models:[{model,name:model}]}):reply(405,{error:"Method not allowed"});
   const health=req.url==="/api/v1/inference/health",generate=req.url==="/api/v1/inference/generate",
-   stream=req.url==="/api/v1/inference/stream",cancel=req.url==="/api/v1/inference/cancel";
-  if(!(health&&req.method==="GET"||(generate||stream||cancel)&&req.method==="POST"))return reply(405,{error:"Method not allowed"});
+   nativeStream=req.url==="/api/v1/inference/stream",cancel=req.url==="/api/v1/inference/cancel";
+  if(!(health&&req.method==="GET"||(generate||nativeStream||cancel||external)&&req.method==="POST"))return reply(405,{error:"Method not allowed"});
   if(uncertain)return reply(503,{error:"Previous upstream state uncertain; restart both local services before retrying."});
   if(cancel){
    let body,data;
@@ -158,8 +181,17 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   if(busy)return reply(429,{error:"Inference busy; retry after the current request."});
   busy=true;
   try{
-   let body;
-   if(generate||stream){try{body=await collect(req);}catch{return reply(400,{error:"Invalid request framing"});}}
+   let body,adapter,stream=nativeStream;
+   if(external){
+    try{
+     const raw=await collect(req,true);
+     adapter=parseOllama(req.url,JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw)));
+    }catch{return reply(400,{error:"Invalid JSON request or framing"});}
+    if(adapter.error)return reply(adapter.status,{error:adapter.error});
+    if(adapter.info)return reply(200,adapter.info);
+    ({body,stream}=adapter);
+    if(body.length>MAX_BODY)return reply(413,{error:"Request too large"});
+   }else if(generate||stream){try{body=await collect(req);}catch{return reply(400,{error:"Invalid request framing"});}}
    let memory={};
    if(body&&recall){
     try{memory=await personalize(body,recall);}
@@ -170,7 +202,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     let data;try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
     if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)return reply(400,{error:"Invalid stream request"});
     activeStream=session+data.request_id;
-    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory);
+    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter);
    }
    let result=await upstream(req.method,health?"/health":"/v1/generate",memory.enriched||body);
    if(memory.enriched&&result.status===400&&!res.destroyed){
@@ -182,6 +214,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
      ?reply(200,{ready:true,mode:"resident-reference",...(["cpu-ggml-packed-reference","cpu-fp32-reference","hip-ggml-hybrid-reference","cuda-ggml-hybrid-reference"].includes(result.data.backend)?{backend:result.data.backend}:{})}):reply(503,unavailable);
    }
    if(result.status===400)return reply(400,{error:"Unsupported request, reserved markers or context exceeded."});
+   if(external&&result.status===429)return reply(429,{error:"Inference busy"});
    if(result.status!==200)return reply(503,unavailable);
    const d=result.data;
    if(!d||d.resident!==true||d.classification!=="unqualified-resident-reference"||!["smollm-chatml","raw-text"].includes(d.prompt_format)||typeof d.text!=="string"||!["eos","length"].includes(d.finish_reason)||!Array.isArray(d.tokens)||d.tokens.length<1||d.tokens.length>256||!d.tokens.every(n=>Number.isSafeInteger(n)&&n>=0)||!Number.isSafeInteger(d.prompt_tokens)||d.prompt_tokens<1||d.prompt_tokens>4096||!Number.isFinite(d.prefill_and_generate_seconds)||d.prefill_and_generate_seconds<0)throw Error("Invalid inference response");
@@ -191,11 +224,12 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    if(save&&d.text&&!res.destroyed){
     try{storage.file=await save(d.text,question,excerpts,memory.learn);}catch{storage.storage_error=true;}
    }
+   if(adapter)return reply(200,adapter.frame(d.text,{...d,generated_tokens:d.tokens.length}));
    return reply(200,{...storage,text:d.text,finish_reason:d.finish_reason,generated_tokens:d.tokens.length,prompt_tokens:d.prompt_tokens,seconds:d.prefill_and_generate_seconds,prompt_format:d.prompt_format});
   }catch{
    // A transport failure may leave the serial native worker running. Do not retry
    // or queue another generation until the operator restarts both services.
-   if(generate)uncertain=true;
+   if(generate||external)uncertain=true;
    return reply(503,unavailable);
   }finally{activeStream=null;busy=false;}
  }

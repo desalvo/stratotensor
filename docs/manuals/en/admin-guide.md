@@ -252,3 +252,16 @@ For repetitive text try --plan digit16-draft on the native server. It proposes c
 ## Local CPU training
 
 With managed accounts, install stratotensor-training from the same server build or use the updated portable kit. Enable Training in Plugins. The server runs one job at a time. Each user can retain eight jobs with two queued or running. The server holds up to 128. Use a local filesystem with POSIX locking. Disabling the plugin pauses active jobs at the last checkpoint, written every 20 steps. After a restore review Jobs and use Resume. Deleting a job leaves derived models and backups intact.
+
+## Chat from an external client
+
+Send POST /api/chat to Studio with Authorization: Bearer followed by your session token, and Content-Type: application/json. For a single reply use the following body.
+
+```json
+{"model":"stratotensor","stream":false,
+ "messages":[{"role":"user","content":"Hello"}]}
+```
+
+Omit stream for one JSON line per increment. Append message.content until done=true. Resend the history with alternating user and assistant turns. An error or disconnection before the final confirmation indicates an incomplete answer.
+
+Keep the service on loopback. For a remote server use ssh -N -L 8765:127.0.0.1:8765 user@server. Check GET /api/tags with the same token. A 429 response means the worker is busy. Generation is limited to 256 tokens. Managed replies follow Studio storage rules.

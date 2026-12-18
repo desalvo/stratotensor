@@ -10,6 +10,8 @@ L’**anteprima 0.1.0** è destinata alle prove locali. L’edizione portatile m
 
 Se ti serve un numero preciso, puoi leggerlo direttamente dalla fonte. In Chat inserisci una frase letterale come `La stazione 11 ha {value} sensori`. Con RAG abilitato, Studio restituisce il numero e la sua posizione solo se trova una singola corrispondenza nei documenti attivi. Questa operazione non consuma token del modello.
 
+Un client esterno può [conversare con il server tramite POST /api/chat](../ollama.md) usando il formato testuale di Ollama, con risposta completa o in streaming.
+
 ## Prima conversazione
 
 Estrai il [kit portatile](../../packaging/trial/LEGGIMI.md) per il tuo sistema operativo in una nuova directory. Dalla cartella `StratoTensor`, con Python 3.11 o successivo, Node.js 20 o successivo e curl installati, esegui questi comandi come utente ordinario.

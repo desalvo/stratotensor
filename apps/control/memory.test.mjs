@@ -60,8 +60,15 @@ test("personalization is opt-in, scoped to the current user turn and absent from
   messages:[{role:"system",content:"Friendly."},{role:"user",content:prompt}],max_new_tokens:8,
   ...(stream?{request_id:requestId}:{})
  },mode);
+ const external=()=>fetch("http://127.0.0.1:"+port+"/api/chat",{method:"POST",
+  headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+  body:JSON.stringify({model:"stratotensor",messages:[{role:"user",content:"Hello"}],stream:false})});
+ assert.equal((await external()).status,401);
  await post("memory/list",{},"",401);
  key=(await post("account/login",{name:"admin",password})).token;
+ const answer=await (await external()).json();
+ assert.equal(answer.message.content,"I prefer blue");
+ assert.equal(answer.file,undefined);
  await post("memory/recall",{},"",405);
  await post("memory/list",{uid:1},"",400);
  await ask("My name is June");

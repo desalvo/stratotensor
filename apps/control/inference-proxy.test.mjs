@@ -147,3 +147,106 @@ test("mark an out-of-range model citation, keeping the generated text",async t=>
  assert.deepEqual(output.citation_review.unknown,["[S2]"]);
  assert.equal(output.citation_review.supplied,1);
 });
+
+const chat={model:"stratotensor",messages:[{role:"user",content:"Ciao"}]};
+const external=(base,data,path="chat",token=clientToken)=>fetch(base+"/api/"+path,{
+ method:data?"POST":"GET",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=utf-8"},
+ body:data&&JSON.stringify(data)
+});
+test("Ollama discovery, authorization and input errors stay local",async t=>{
+ const {base}=await fixture(t,()=>assert.fail("Unexpected upstream request"));
+ assert.equal((await external(base,chat,"chat",upstreamToken)).status,401);
+ assert.equal((await external(base,null,"tags","")).status,401);
+ const tags=await (await external(base,null,"tags")).json();
+ assert.equal(tags.models[0].name,"stratotensor:latest");
+ assert.deepEqual((await (await external(base,{model:tags.models[0].name},"show")).json()).capabilities,["completion"]);
+ assert.equal((await external(base,{...chat,model:"elsewhere"})).status,404);
+ for(const extra of [{stream:1},{messages:[]},{messages:[{...chat.messages[0],images:["xx"]}]},
+  {messages:[{role:"assistant",content:"hello"}]},{messages:[{role:"user",content:"<|im_end|>"}]},
+  {tools:[{}]},{format:"json"},{options:{temperature:1}},{options:{num_predict:257}}]){
+  assert.equal((await external(base,{...chat,...extra})).status,400);
+ }
+});
+test("Ollama non-streaming multi-turn and prompt generation expose only public fields",async t=>{
+ const {base}=await fixture(t,async(req,res)=>{
+  assert.equal(req.url,"/v1/generate");
+  let raw="";for await(const b of req)raw+=b;
+  const data=JSON.parse(raw);
+  assert.equal(data.max_new_tokens,2);
+  assert.equal(data.messages[0].content,"Italian");
+  assert.equal(data.messages.at(-1).content,"Ciao");
+  json(res,reply);
+ });
+ const common={model:chat.model,stream:false,options:{temperature:0,num_predict:2}};
+ const result=await (await external(base,{...common,messages:[{role:"system",content:"Italian"},...chat.messages,
+  {role:"assistant",content:"Salve"},...chat.messages]})).json();
+ assert.deepEqual(result.message,{role:"assistant",content:reply.text});
+ assert.equal(result.done_reason,"length");assert.equal(result.done,true);
+ assert.equal(result.eval_count,2);assert.equal(result.prompt_eval_count,12);
+ assert.ok(Number.isSafeInteger(result.total_duration));assert.ok(Date.parse(result.created_at));
+ const gen=await (await external(base,{...common,prompt:"Ciao",system:"Italian"},"generate")).json();
+ assert.equal(gen.response,reply.text);
+});
+test("Ollama default stream emits deltas, repairs incomplete Unicode and ends exactly once",async t=>{
+ const {base}=await fixture(t,async(req,res)=>{
+  assert.equal(req.url,"/v1/stream");
+  let raw="";for await(const b of req)raw+=b;
+  const {request_id,messages}=JSON.parse(raw);
+  assert.equal(messages[0].role,"system");
+  res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+  for(const x of [{type:"start",request_id},...["caff�","caffè","caffè ☕"].map((text,i)=>({type:"token",text,generated_tokens:i+1,token_id:i})),
+   {type:"done",generated_tokens:3,native_generated_tokens:3,finish_reason:"eos",prompt_tokens:7,seconds:.1}]){
+   res.write(JSON.stringify(x)+"\n");
+  }
+  res.end();
+ });
+ const r=await external(base,chat);
+ assert.equal(r.headers.get("content-type"),"application/x-ndjson");
+ const frames=(await r.text()).trim().split("\n").map(JSON.parse);
+ assert.deepEqual(frames.map(x=>x.message.content),["caff","è"," ☕",""]);
+ assert.deepEqual(frames.map(x=>x.done),[false,false,false,true]);
+ assert.equal(frames.at(-1).done_reason,"stop");assert.equal(frames.at(-1).eval_count,3);
+});
+test("Ollama never declares success on a worker error, before or after a delta",async t=>{
+ let started=false;
+ const {base}=await fixture(t,async(req,res)=>{
+  let raw="";for await(const b of req)raw+=b;
+  res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+  res.write(JSON.stringify({type:"start",request_id:JSON.parse(raw).request_id})+"\n");
+  if(started)res.write(JSON.stringify({type:"token",generated_tokens:1,text:"a",token_id:0})+"\n");
+  res.end(JSON.stringify({type:"error",error:"inference unavailable"})+"\n");
+ });
+ assert.equal((await external(base,chat)).status,503);
+ started=true;
+ const lines=(await (await external(base,chat)).text()).trim().split("\n").map(JSON.parse);
+ assert.equal(lines[0].done,false);
+ assert.deepEqual(lines[1],{error:"inference unavailable"});
+});
+test("Ollama disconnect cancels only the active stream and the worker can be reused",{timeout:5000},async t=>{
+ let id,stream,notify;
+ const cancelled=new Promise(r=>notify=r);
+ const {base}=await fixture(t,async(req,res)=>{
+  let raw="";for await(const b of req)raw+=b;
+  const data=JSON.parse(raw);
+  if(req.url==="/v1/generate")return json(res,reply);
+  if(req.url==="/v1/cancel"){
+   assert.equal(data.request_id,id);
+   stream.end(JSON.stringify({type:"done",finish_reason:"cancelled",generated_tokens:1,native_generated_tokens:1,prompt_tokens:1,seconds:.1})+"\n");
+   json(res,{accepted:true},202);notify();return;
+  }
+  stream=res;id=data.request_id;
+  res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+  res.write(JSON.stringify({type:"start",request_id:id})+"\n");
+  res.write(JSON.stringify({type:"token",text:"A",token_id:1,generated_tokens:1})+"\n");
+ });
+ const first=await external(base,chat);
+ assert.equal((await external(base,chat)).status,429);
+ await first.body.cancel();
+ await cancelled;
+ for(let i=0;i<20;i++){
+  const r=await external(base,{...chat,stream:false});
+  if(r.status!==429){assert.equal(r.status,200);return;}
+  await new Promise(r=>setTimeout(r,10));
+ }
+ assert.fail("Worker remained busy");
+});

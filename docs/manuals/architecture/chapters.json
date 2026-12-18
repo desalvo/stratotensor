@@ -186,7 +186,11 @@
       "6.2 · Speculative verification",
       "Draft uses repeated suffix matches within the current request, proposes a short continuation and computes a causal block. If a checked candidate logit already beats a proposal it rejects early. The full vocabulary computation establishes the true greedy winner at required positions. Accept the identical prefix, emit the actual first divergent token or a verified bonus token, then discard uncommitted KV tail. No separate draft model is needed. A hit saves work; misses may cost more. The layered head screens candidates using conservative error bounds; digit plans use approximate fixed-point arithmetic and require separate quality checks.",
       "6.3 · Verification example",
-      "Suppose the proposal contains IDs [17, 81, 5] and the greedy full model produces [17, 42]. Commit 17 and 42, then invalidate speculative state at all positions beyond the actual committed sequence; the worker recomputes from the valid prefix. The third proposal is never emitted. A checked alternative at 42 can disprove 81 before completion of later vocabulary work, but cannot prove 42 is the global winner."
+      "Suppose the proposal contains IDs [17, 81, 5] and the greedy full model produces [17, 42]. Commit 17 and 42, then invalidate speculative state at all positions beyond the actual committed sequence; the worker recomputes from the valid prefix. The third proposal is never emitted. A checked alternative at 42 can disprove 81 before completion of later vocabulary work, but cannot prove 42 is the global winner.",
+      "Serving a conversation to another application",
+      "The authenticated control server converts POST /api/chat into the same bounded ChatML turns used by Studio. A missing system instruction adds one turn. With 32 slots this leaves up to 16 user questions and 15 earlier answers. Each request carries its own history. The model name selects a single resident alias. The client cannot choose a file path.",
+      "From snapshots to deltas",
+      "After each token the decoder returns the whole text S. If the published prefix P is “caf” and S becomes “café”, the next NDJSON line carries only “é”. A trailing replacement character can still represent incomplete UTF-8 bytes, so the proxy holds it until decoding stabilizes. A successful final line includes the token count and elapsed nanoseconds. Counting lines would underestimate tokens whenever several tokens form one character."
     ],
     "it": [
       "VI · Inferenza",
@@ -197,7 +201,11 @@
       "6.2 · Verifica speculativa",
       "Draft usa corrispondenze di suffisso ripetute nella richiesta, propone una continuazione breve e calcola un blocco causale. Se un logit concorrente verificato batte la proposta la rigetta in anticipo. Il vocabolario completo stabilisce il vero vincitore greedy nelle posizioni necessarie. Accetta il prefisso identico, emette il primo token reale divergente o il bonus verificato e scarta la coda KV non confermata. Non serve un secondo modello draft. Un successo risparmia lavoro; un errore può costare di più. La testa layered filtra candidati con limiti conservativi; i piani digit sono approssimati e richiedono verifiche di qualità distinte.",
       "6.3 · Esempio di verifica",
-      "Supponiamo proposta [17, 81, 5] e modello greedy completo [17, 42]. Confermare 17 e 42, invalidare lo stato speculativo oltre la sequenza effettiva; il worker ricalcola dal prefisso valido. La terza proposta non viene emessa. Un'alternativa verificata a 42 può smentire 81 prima del calcolo del vocabolario successivo, ma non dimostra che 42 sia il vincitore globale."
+      "Supponiamo proposta [17, 81, 5] e modello greedy completo [17, 42]. Confermare 17 e 42, invalidare lo stato speculativo oltre la sequenza effettiva; il worker ricalcola dal prefisso valido. La terza proposta non viene emessa. Un'alternativa verificata a 42 può smentire 81 prima del calcolo del vocabolario successivo, ma non dimostra che 42 sia il vincitore globale.",
+      "Una conversazione da un’applicazione esterna",
+      "Il server di controllo autentica POST /api/chat e traduce la cronologia nei turni ChatML di Studio. Aggiunge un turno di sistema se manca. Su 32 posizioni restano così fino a 16 domande e 15 risposte precedenti. Il client invia la cronologia a ogni richiesta. Il nome del modello identifica un solo modello residente e il client non può selezionare un percorso su disco.",
+      "Dal testo cumulativo agli incrementi",
+      "Dopo ogni token il decoder restituisce tutto il testo S. Se il prefisso P già trasmesso è “caf” e S diventa “café”, la riga NDJSON successiva contiene solo “é”. Il proxy trattiene un eventuale carattere sostitutivo finale finché la sequenza UTF-8 si stabilizza. A fine generazione la riga conclusiva riporta il conteggio dei token e i nanosecondi trascorsi. Contare le righe sottostimerebbe i token quando più token compongono un singolo carattere."
     ],
     "eq": [
       "\\hat{x}_{t}=\\arg\\max_j z_j",
@@ -209,7 +217,9 @@
       "include/strato/activation_draft.hpp",
       "include/strato/packed_plan.hpp",
       "docs/verified-decoding.md",
-      "docs/native-server.md"
+      "docs/native-server.md",
+      "apps/control/ollama.mjs",
+      "apps/control/inference-proxy.test.mjs"
     ]
   },
   {

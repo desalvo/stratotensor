@@ -5,6 +5,7 @@ import {createServer} from "node:http";
 import {randomBytes} from "node:crypto";
 import {loadProviders} from "./identity-providers.mjs";
 import {createKnowledgeProxy,knowledgeRoutes,managedRoutes} from "./knowledge-proxy.mjs";
+import {routes as ollamaRoutes} from "./ollama.mjs";
 import {createInferenceProxy} from "./inference-proxy.mjs";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
@@ -57,7 +58,7 @@ export function createControlServer({port=8765,activity=null,studio=false,device
   if(hosts.length!==1||!["127.0.0.1:"+port,"localhost:"+port].includes(hosts[0]))return reply(403,{error:"loopback only"});
   const knowledgeRoute=knowledgeRoutes.has(req.url)||(managed&&managedRoutes.has(req.url));
   const ssoRoute=managed&&/^\/api\/v1\/account\/(start|callback)\//.test(req.url);
-  const inferenceRoute=["/api/v1/inference/health","/api/v1/inference/generate","/api/v1/inference/stream","/api/v1/inference/cancel"].includes(req.url);
+  const inferenceRoute=ollamaRoutes.has(req.url)||["/api/v1/inference/health","/api/v1/inference/generate","/api/v1/inference/stream","/api/v1/inference/cancel"].includes(req.url);
   // Module-script fetches use CORS mode and may include the exact same
   // Origin even on loopback. Permit that for explicitly allowlisted assets,
   // never for foreign origins or arbitrary file paths.

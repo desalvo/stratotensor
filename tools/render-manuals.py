@@ -40,7 +40,7 @@ HEADING=style('heading',fontName='Bold',fontSize=14,leading=19,textColor=TEAL,
 CODE=style('code',fontName='Mono',fontSize=8.1,leading=12,textColor=NAVY,
            backColor=colors.HexColor('#edf4f8'),borderPadding=6,spaceAfter=10)
 CAP=style('caption',fontName='Body',fontSize=9,leading=13,textColor=MUTED,spaceBefore=7)
-LARGE=style('large',fontName='Bold',fontSize=25,leading=31,textColor=NAVY,spaceAfter=12)
+LARGE=style('large',fontName='Bold',keepWithNext=True,fontSize=22,leading=27,textColor=NAVY,spaceAfter=12)
 def esc(s):
     return html.escape(s)
 def inline(s, for_pdf=False):
@@ -85,11 +85,21 @@ def picture(path,width,max_height):
 def image_uri(path):
     mime='image/jpeg' if path.suffix=='.jpg' else 'image/png'
     return f'data:{mime};base64,'+base64.b64encode(path.read_bytes()).decode('ascii')
+class Publication(SimpleDocTemplate):
+    """Check vertical use of the printable frame, including tables and images."""
+    def afterPage(self):
+        if self.page>1:
+            frame=self.pageTemplate.frames[0]
+            used=(frame._y2-frame._topPadding-frame._y)/frame._aH
+            if used<0.55:
+                raise ValueError(f"{self.title}, page {self.page}: only {used:.0%} of frame used")
+        super().afterPage()
+
 def render_pdf(out,lang,kind,content,cover,screens,commit):
     it=lang=='it'
     label=TITLE[lang][kind]
     edition='Edizione di sviluppo · Non RC' if it else 'Development edition · Not an RC'
-    doc=SimpleDocTemplate(str(out),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
+    doc=Publication(str(out),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=22*mm,bottomMargin=20*mm,title='StratoTensor '+label,author='StratoTensor project')
     def cover_page(c,d):
         c.saveState();c.setFillColor(NAVY);c.rect(0,0,W,H,fill=1,stroke=0)
@@ -130,13 +140,15 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
                       picture(screens/"login-mobile.png",38*mm,max_h)]],
                     colWidths=[129*mm,43*mm],style=[("VALIGN",(0,0),(-1,-1),"MIDDLE")])
         story.append(KeepTogether([Spacer(1,3*mm),table,Paragraph(cap,CAP)]))
+    def overview(name,max_h):
+        caption=(("Vista desktop" if it else "Desktop view")+" 1440 × 1000" if name=="desktop" else
+                 ("Vista stretta 540 × 1100, non app nativa" if it else "Narrow view 540 × 1100, not a native app"))
+        story.append(KeepTogether([Paragraph(esc(caption),heading),
+                  picture(screens/f'overview-{name}.png',172*mm,max_h*mm),
+                  Paragraph(('Schermata reale di Studio statico, senza backend di inferenza. Commit ' if it else 'Actual static Studio screenshot, without an inference backend. Commit ')+esc(commit[:12])+'.',CAP)]))
     for tag,value in blocks(content):
         if tag=='h':
-            # The administrator experiment is a self-contained lab procedure.
-            if ((kind=='admin-guide' and value.startswith(('11. ', '13. ', '18. '))) or
-                (kind=='user-guide' and value.startswith(('6. ', '11. ')))):
-                if kind=='user-guide' and value.startswith('6. '):login_images()
-                story.append(PageBreak())
+            if kind=='user-guide' and value.startswith('6. '):login_images()
             story.append(Paragraph(esc(value),heading))
         elif tag=='p':story.append(Paragraph(inline(value,True),body))
         else:story.append(Preformatted(value,code,maxLineLength=96))
@@ -146,12 +158,8 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
         story.append(KeepTogether([Spacer(1,3*mm),picture(screens/'overview-desktop.png',172*mm,60*mm),
                   Paragraph(('Studio reale, sessione offline.' if it else 'Actual Studio, offline session.')+' '+esc(commit[:12]),CAP)]))
     else:
-        for name,caption,max_h in [
-            ('desktop','Vista desktop 1440 × 1000' if it else 'Desktop view 1440 × 1000',150),
-            ('narrow','Vista stretta 540 × 1100, non app nativa' if it else 'Narrow view 540 × 1100, not a native app',205)]:
-            story += [PageBreak(),Paragraph(esc(caption),LARGE),
-                      picture(screens/f'overview-{name}.png',172*mm,max_h*mm),
-                      Paragraph(('Schermata reale di Studio statico, senza backend di inferenza. Commit ' if it else 'Actual static Studio screenshot, without an inference backend. Commit ')+esc(commit[:12])+'.',CAP)]
+        overview("desktop",118)
+        overview("narrow",94)
     doc.build(story,onFirstPage=cover_page,onLaterPages=inner)
 def render_html(out,lang,kind,content,cover,screens,commit):
     label=TITLE[lang][kind];it=lang=='it'

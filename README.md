@@ -10,6 +10,8 @@ The **0.1.0 preview** is designed for local evaluation. The portable edition kee
 
 When a number matters, you can check the original document directly. In Chat, enter a literal phrase such as `Station 11 has {value} sensors`. With RAG enabled, Studio returns the number and its location only if the active documents contain exactly one match. This operation uses no model tokens.
 
+An external client can [chat through POST /api/chat](docs/ollama.md) using the Ollama text format, with a single response or streamed output.
+
 ## Try a conversation
 
 Extract the [portable kit](packaging/trial/README.md) for your operating system into a new directory. From its `StratoTensor` folder, with Python 3.11+, Node.js 20+ and curl installed, run the following commands as a regular user.

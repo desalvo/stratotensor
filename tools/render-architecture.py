@@ -10,7 +10,7 @@ from matplotlib.patches import FancyBboxPatch
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, Spacer, PageBreak, Table, TableStyle, KeepTogether, SimpleDocTemplate
+from reportlab.platypus import Paragraph, Spacer, PageBreak, Table, TableStyle, KeepTogether
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"docs/manuals/architecture"
 spec=importlib.util.spec_from_file_location("manuals",ROOT/"tools/render-manuals.py")
@@ -86,8 +86,9 @@ def render(out,work,chapters,lang,sha,screens):
     def add_fig(pic,caption,maxh=91):
         story.append(KeepTogether([m.picture(pic,width,maxh*mm),Paragraph(m.esc(caption),m.CAP),Spacer(1,2*mm)]))
         body.append(f'<figure><img src="{m.image_uri(pic)}" alt="{m.esc(caption)}"><figcaption>{m.esc(caption)}</figcaption></figure>')
+    part=m.style("part",parent=m.CAP,spaceBefore=15,spaceAfter=4,keepWithNext=True)
     for c in chapters:
-        section,heading,*rest=c[lang];story.append(PageBreak());para(section,m.CAP);para(heading,m.LARGE)
+        section,heading,*rest=c[lang];para(section,part);para(heading,m.LARGE)
         body.append(f'<section id="{c["id"]}"><p class="part">{m.esc(section)}</p><h2>{m.esc(heading)}</h2>')
         para(rest[0]);body.append(f"<p>{m.esc(rest[0])}</p>")
         for h,p in zip(rest[1::2],rest[2::2]):
@@ -118,7 +119,6 @@ def render(out,work,chapters,lang,sha,screens):
             h=digest(ROOT/ref)[:12];url=f"https://github.com/desalvo/stratotensor/blob/{sha}/{ref}"
             story.append(Paragraph(f'<link href="{m.esc(url)}" color="#007c91">{m.esc(ref)}</link> · {h}',m.CAP));body.append(f'<li><a href="{url}">{m.esc(ref)}</a> · {h}</li>')
         body.append("</ul></section>")
-    story.append(PageBreak())
     gl="Glossario tecnico" if it else "Technical glossary"
     para(gl,m.LARGE);body.append(f"<h2>{gl}</h2><dl>")
     glossary=[
@@ -160,7 +160,7 @@ def render(out,work,chapters,lang,sha,screens):
         story.append(Paragraph(f"<b>{abbr}</b> · {m.esc(meaning)}"+(f" ({m.esc(en)})" if it else ""),m.BODY))
         body.append(f"<dt><b>{abbr}</b></dt><dd>{m.esc(meaning)}</dd>")
     body.append("</dl>")
-    story.append(PageBreak());label="Bibliografia e risorse" if it else "Bibliography and resources";para(label,m.LARGE);body.append(f"<h2>{label}</h2><ol>")
+    label="Bibliografia e risorse" if it else "Bibliography and resources";para(label,m.LARGE);body.append(f"<h2>{label}</h2><ol>")
     for name,url in json.loads((BASE/"bibliography.json").read_text()):
         story.append(Paragraph(f'<link href="{m.esc(url)}" color="#007c91">{m.esc(name)}</link><br/>{m.esc(url)}',m.BODY));body.append(f'<li><a href="{m.esc(url)}">{m.esc(name)}</a></li>')
     body.append("</ol>")
@@ -173,7 +173,7 @@ def render(out,work,chapters,lang,sha,screens):
     def inner(c,d):
         c.setStrokeColor(colors.HexColor("#dce5ef"));c.line(19*mm,H-15*mm,W-19*mm,H-15*mm);c.setFillColor(m.NAVY);c.setFont("Bold",9);c.drawString(19*mm,H-12*mm,"StratoTensor / "+title)
         c.setFillColor(m.MUTED);c.setFont("Body",8);c.drawString(19*mm,12*mm,sha[:12]+" · "+edition);c.drawRightString(W-19*mm,12*mm,str(d.page))
-    doc=SimpleDocTemplate(str(out/(stem+".pdf")),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,topMargin=22*mm,bottomMargin=20*mm,title="StratoTensor "+title,author="StratoTensor project")
+    doc=m.Publication(str(out/(stem+".pdf")),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,topMargin=22*mm,bottomMargin=20*mm,title="StratoTensor "+title,author="StratoTensor project")
     doc.build(story,onFirstPage=cover,onLaterPages=inner)
     css="body{margin:0;font:17px/1.65 system-ui;color:#152742;background:#f3f6fa}main{max-width:980px;margin:auto;background:white;padding:clamp(16px,5vw,56px)}header{background:#0b1930;color:white;padding:24px}header img{width:100%;margin:16px 0}h2,h3,a{color:#007c91}section{border-top:1px solid #dce5ef;margin:48px 0;padding-top:12px}.part,figcaption{font-size:.86em;color:#52637b}figure{margin:22px 0}figure img{max-width:100%;height:auto}table{border-collapse:collapse;font-size:.84em;width:100%;overflow-wrap:anywhere}td{border-bottom:1px solid #dce5ef;padding:7px}tr:first-child{background:#edf4f8;font-weight:bold}nav{background:#f3f6fa;padding:12px}"
     (out/(stem+".html")).write_text(f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StratoTensor {m.esc(title)}</title><style>{css}</style></head><body><main><header><p>AI COMPUTE STUDIO</p><h1>StratoTensor</h1><h2 style="color:white">{m.esc(title)}</h2><img src="{m.image_uri(COVER)}" alt="AI lab concept"><p>{edition} · 0.1.0 · EUPL-1.2 · {sha}</p></header>{"".join(body)}</main></body></html>',encoding="utf-8")

@@ -2,22 +2,21 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "ffa8ffa4d152aadccf6d77b8194f4a8a7ad89454",
+  "baseline_source_commit": "f038281b8ab62998b7143eeb9c5e2b83b15f4afe",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Verified single-scan numeric RAG batches and bilingual architecture books: 18 chapters, 44 pages per language, PDF merge and HTML Pages deployment.",
-  "progress_percent": 87,
-  "progress_basis": "Prior estimated implementation 86% plus one point for validated multi-field RAG extraction in one source reconstruction scan. No weighted RC denominator exists; documentation alone adds zero points. All physical hardware and remaining RC gates stay open.",
-  "ci_status": "95 Python and 56 Node local checks passed, with overlapping coverage. Exact ffa8ffa scoped Bootstrap CI and Documentation preview passed. Documentation merge 905de9d changes only eight PDF publications and source inventory metadata. Pages deployment succeeded; no new native builds, physical accelerator or cluster tests.",
+  "summary": "Authenticated Ollama text chat, streaming, discovery and prompt generation on Studio. Bilingual PDF flow and minimum page-use checks.",
+  "progress_percent": 88,
+  "progress_basis": "Implementation estimate 87 to 88 for tested external text chat. No weighted RC denominator. Report done tasks separately by counting status=done over all .handoff/tasks.json entries. Documents earn no implementation points.",
+  "ci_status": "Local 95 Python and 61 Node passes with overlap. Native CPU Q4 synthetic fixture returned matching text and five tokens through both HTTP modes. All eight preview layouts passed locally with prior Studio screenshots. Remote CI pending.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/actions/runs/50353474667",
-    "https://github.com/desalvo/stratotensor/actions/runs/50353474693",
-    "https://github.com/desalvo/stratotensor/commit/905de9d00bd04aa753c826bb711b87c6b85a6108",
-    "https://desalvo.github.io/stratotensor/",
-    "tests/test_rag.py",
-    "tests/test_workspace.py",
-    "docs/manuals/architecture/README.md"
+    "apps/control/ollama.mjs",
+    "apps/control/inference-proxy.test.mjs",
+    "apps/control/memory.test.mjs",
+    "docs/ollama.md",
+    "tools/render-manuals.py",
+    "tools/render-architecture.py"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -33,7 +32,8 @@
     "docs/cpu-training.md",
     ".handoff/cpu-training.md",
     ".handoff/personalization.md",
-    "docs/manuals/architecture/README.md"
+    "docs/manuals/architecture/README.md",
+    "docs/ollama.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`ffa8ffa4d152aadccf6d77b8194f4a8a7ad89454`](https://github.com/desalvo/stratotensor/commit/ffa8ffa4d152aadccf6d77b8194f4a8a7ad89454).
+Baseline source commit: [`f038281b8ab62998b7143eeb9c5e2b83b15f4afe`](https://github.com/desalvo/stratotensor/commit/f038281b8ab62998b7143eeb9c5e2b83b15f4afe).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -12,16 +12,18 @@ Baseline source commit: [`ffa8ffa4d152aadccf6d77b8194f4a8a7ad89454`](https://git
 
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
-Estimated implementation progress is 87%. The additional point since 86% reflects the tested multi-field exact RAG lookup. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
+Estimated implementation progress is 88%. The point since 87% reflects tested external text chat. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
-[Latest application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+[Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
 
 ## Authoritative detailed project records
 - [docs/HANDOFF.md](docs/HANDOFF.md)
 - [docs/ROADMAP.md](docs/ROADMAP.md)
 - [docs/rc-criteria.md](docs/rc-criteria.md)
 
-[Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 18 bilingual chapters with reproducible figures and source references. Both 44-page PDF editions are published directly in [docs/manuals/pdf](docs/manuals/pdf/README.md); both HTML editions are live on [GitHub Pages](https://desalvo.github.io/stratotensor/). See [scope and publication evidence](docs/HANDOFF.md#handbook-publication).
+[Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 18 bilingual chapters with reproducible figures and source references. Both PDF editions are published directly in [docs/manuals/pdf](docs/manuals/pdf/README.md); both HTML editions are live on [GitHub Pages](https://desalvo.github.io/stratotensor/). See [scope and publication evidence](docs/HANDOFF.md#handbook-publication).
+
+[External chat](docs/ollama.md) is available through the Studio control server. See [current state](.handoff/state.json) for validation.
 
 ## Next steps / Prossimi passi
 

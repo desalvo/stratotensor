@@ -178,5 +178,25 @@
       "https://github.com/desalvo/stratotensor/commit/905de9d00bd04aa753c826bb711b87c6b85a6108",
       "https://desalvo.github.io/stratotensor/"
     ]
+  },
+  {
+    "id": "ST-18",
+    "title": "Authenticated Studio text chat using Ollama wire format, deltas and disconnect handling",
+    "status": "done",
+    "evidence": [
+      "apps/control/ollama.mjs",
+      "apps/control/inference-proxy.test.mjs",
+      "apps/control/memory.test.mjs",
+      "docs/ollama.md"
+    ]
+  },
+  {
+    "id": "ST-19",
+    "title": "Publish reflowed bilingual guides and architecture volumes with minimum page-use gate",
+    "status": "in_progress",
+    "evidence": [
+      "tools/render-manuals.py",
+      "tools/render-architecture.py"
+    ]
   }
 ]

@@ -252,3 +252,16 @@ Per testi ripetitivi provare --plan digit16-draft sul server nativo. Il piano pr
 ## Addestramento locale su CPU
 
 Con un archivio gestito e account attivi, installare stratotensor-training della stessa build del server oppure usare il kit portatile aggiornato. In Plugins abilitare Training. Il servizio esegue un solo lavoro alla volta. Ogni utente può conservare otto lavori, di cui due in coda o in esecuzione. Il limite complessivo è 128. Si consiglia un filesystem locale con blocchi POSIX. Se si disabilita il modulo, i lavori attivi si fermano all’ultimo checkpoint, salvato ogni 20 passi. Dopo un ripristino controllare Jobs e usare Resume. La cancellazione di un lavoro lascia intatti i modelli derivati e le copie di sicurezza.
+
+## Chat da un client esterno
+
+Invia POST /api/chat al server Studio con Authorization: Bearer seguito dal token di sessione, e Content-Type: application/json. Per una risposta unica usa il corpo seguente.
+
+```json
+{"model":"stratotensor","stream":false,
+ "messages":[{"role":"user","content":"Hello"}]}
+```
+
+Ometti stream per ricevere una riga JSON per incremento. Concatena message.content fino a done=true. Reinvia la cronologia alternando utente e assistente. Un errore o una disconnessione prima della conferma finale indicano una risposta incompleta.
+
+Mantieni il servizio su loopback. Per un server remoto usa ssh -N -L 8765:127.0.0.1:8765 utente@server. Verifica GET /api/tags con lo stesso token. Una risposta 429 indica che il modello è occupato. Il limite è 256 token generati. Le risposte degli utenti autenticati seguono le regole di archiviazione di Studio.
