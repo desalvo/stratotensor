@@ -1,7 +1,7 @@
 # Security policy
 Pre-release; not production-ready. Report vulnerabilities through private GitHub vulnerability reporting if enabled or contact maintainers privately. Do not publish sensitive data. See compliance/ssdlc.md.
 
-The persistent Knowledge bridge runs on loopback. In [account mode](accounts.md)
+Studio defaults to loopback. The [external name](../rpm/README.md) applies to the complete Studio origin, including account and knowledge routes. Use a dedicated hostname, restrict backend reachability and never trust a shared client subnet as a proxy. TLS offload requires a protected private HTTP hop. The operator can lock the public URL and must protect certificate files. Changing the origin does not cancel active streams. In [account mode](accounts.md)
 sessions protect Knowledge, account operations and the inference bridge. Restrict
 the database and backups to the service operator. MFA seeds and source content
 are unencrypted. Use a separate browser profile for each person. Do not expose

@@ -109,7 +109,7 @@
     "en": [
       "IV · Application architecture",
       "4. Layers and trust boundaries",
-      "Studio is a responsive browser client; its JavaScript modules use the authenticated loopback control service. The same routes are exposed to the CLI. Node manages accounts, knowledge, workspace and inference proxying. Python handles SQLite-backed data, retrieval, document transformations and the experimental training worker. Rust validates and translates the GGUF representation plus tokenizer metadata. C++20 implements numerical kernels and the resident native decoding process. The C ABI is an evolving interface, not a production plugin contract.",
+      "Studio uses an authenticated control service on loopback by default. An administrator can set the public HTTPS origin in Settings. The operator controls the IPv4 listener and either trusted proxy addresses for TLS termination or a native certificate and allowed client networks. Studio matches Host and browser Origin before routing. New share links use the saved origin. The same routes are exposed to the CLI. Node manages accounts, knowledge, workspace and inference proxying. Python handles SQLite-backed data, retrieval, document transformations and the experimental training worker. Rust validates and translates the GGUF representation plus tokenizer metadata. C++20 implements numerical kernels and the resident native decoding process. The C ABI is an evolving interface, not a production plugin contract.",
       "4.1 · Request lifecycle",
       "A managed request carries a session credential. The server validates framing, size, method, access and account state; resolves active sources and optional memory; then forwards a bounded conversation to the trusted local inference service. The reference bridge maps text into token IDs and drives the decoder. Streaming is newline-delimited JSON with cancellation and per-token credit; only completed replies are persisted. Storage authorization is resolved from the session, not a claimed user ID. Studio receives status and artifacts without direct database access.",
       "4.2 · Boundaries of implementation",
@@ -120,7 +120,7 @@
     "it": [
       "IV · Architettura applicativa",
       "4. Strati e confini di fiducia",
-      "Studio è un client browser responsivo; i moduli JavaScript usano il servizio di controllo autenticato su loopback. La CLI espone le stesse rotte. Node gestisce account, conoscenza, workspace e proxy d'inferenza. Python gestisce i dati SQLite, il recupero, le trasformazioni documentali e il worker sperimentale di training. Rust valida e traduce GGUF e metadati tokenizer. C++20 implementa i kernel numerici e il decoder nativo residente. L'ABI C è un'interfaccia in evoluzione, priva della qualifica di contratto plugin di produzione.",
+      "Studio usa per impostazione predefinita il servizio autenticato su loopback. Un amministratore può impostare l'origine HTTPS pubblica in Settings. Il gestore del sistema configura l'ascolto IPv4 e sceglie tra proxy fidati per la terminazione TLS o certificato locale e reti client autorizzate. Studio controlla Host e Origin prima di inoltrare le richieste. I nuovi link di condivisione usano l'origine salvata. La CLI espone le stesse rotte. Node gestisce account, conoscenza, workspace e proxy d'inferenza. Python gestisce i dati SQLite, il recupero, le trasformazioni documentali e il worker sperimentale di training. Rust valida e traduce GGUF e metadati tokenizer. C++20 implementa i kernel numerici e il decoder nativo residente. L'ABI C è un'interfaccia in evoluzione, priva della qualifica di contratto plugin di produzione.",
       "4.1 · Ciclo di una richiesta",
       "Una richiesta gestita contiene la credenziale di sessione. Il server valida framing, dimensione, metodo, accesso e stato dell'account; risolve fonti attive e memoria facoltativa; inoltra una conversazione limitata al servizio locale fidato. Il bridge di riferimento trasforma testo in ID e pilota il decoder. Lo streaming usa JSON delimitato da newline con cancellazione e credito per token; solo le risposte completate sono persistite. L'autorizzazione deriva dalla sessione, senza fidarsi di UID dichiarati dal client. Studio riceve stato e artefatti senza accesso diretto al database.",
       "4.2 · Confini dell'implementazione",
@@ -131,6 +131,7 @@
     "fig": "architecture",
     "refs": [
       "apps/control/server.mjs",
+      "apps/control/network.mjs",
       "apps/control/inference-proxy.mjs",
       "tools/reference_service.py",
       "src/native_server.cpp",

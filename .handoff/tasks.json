@@ -253,5 +253,23 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50376876496",
       "https://github.com/desalvo/stratotensor/actions/runs/50376876442"
     ]
+  },
+  {
+    "id": "ST-23",
+    "title": "Configure public Studio origin in Settings with trusted reverse proxies and direct TLS",
+    "status": "done",
+    "evidence": [
+      "rpm/README.md",
+      "apps/control/network.mjs",
+      "apps/control/network.test.mjs",
+      "apps/web/workspace.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "https://github.com/desalvo/stratotensor/actions/runs/50379143086",
+      "https://github.com/desalvo/stratotensor/actions/runs/50379143151",
+      "https://github.com/desalvo/stratotensor/actions/runs/50379390444",
+      "https://github.com/desalvo/stratotensor/actions/runs/50379552000",
+      "https://github.com/desalvo/stratotensor/actions/runs/50379819692",
+      "https://github.com/desalvo/stratotensor/actions/runs/50379694019"
+    ]
   }
 ]
