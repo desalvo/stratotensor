@@ -1,0 +1,24 @@
+#!/bin/bash
+# SPDX-License-Identifier: EUPL-1.2
+set -euo pipefail
+cat /etc/rocky-release
+rpm --import /feed/RPM-GPG-KEY-stratotensor-early
+rpmkeys --checksig /feed/dnf/*.rpm
+dnf -qy --setopt=localpkg_gpgcheck=1 install /feed/stratotensor-release-early.rpm
+repo=/etc/yum.repos.d/stratotensor-early.repo
+grep -Fx 'baseurl=https://desalvo.github.io/stratotensor/early-release/dnf/' "$repo"
+sed -i 's|^baseurl=.*|baseurl=file:///feed/dnf/|' "$repo"
+dnf -qy --disablerepo='*' --enablerepo=stratotensor-early makecache
+name=stratotensor-studio-server
+dnf -qy install "$name-0.1.0-0.early.2.el10.x86_64"
+db=/var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
+test -s "$db"
+before=$(sha256sum "$db")
+dnf -qy upgrade "$name"
+latest=$(basename "$(ls -1v /feed/dnf/stratotensor-studio-server-*.rpm | tail -1)" .rpm)
+test "$(rpm -q "$name")" = "$latest"
+rpm -V "$name"
+dnf -qy downgrade "$name-0.1.0-0.early.2.el10.x86_64"
+test "$(rpm -q "$name")" = "$name-0.1.0-0.early.2.el10.x86_64"
+test "$before" = "$(sha256sum "$db")"
+echo "Verified signed DNF install, upgrade to $latest, rollback and database preservation"

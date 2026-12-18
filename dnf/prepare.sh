@@ -1,0 +1,41 @@
+#!/bin/bash
+# SPDX-License-Identifier: EUPL-1.2
+set -euo pipefail
+tag=server-packages-early
+mkdir -p incoming site/early-release/dnf
+dest=site/early-release/dnf
+# Restore only previously signed packages. Verify them against the configured key before indexing.
+previous=$(gh release view "$tag" --json assets --jq '.assets[].name' |
+  grep -E '^dnf-el10-[0-9]+-[0-9]+\.tar\.gz$' | sort -V | tail -1 || :)
+if [[ -n "$previous" ]]; then
+  gh release download "$tag" -p "$previous"
+  python3 - "$previous" <<'PY'
+import re,sys,tarfile
+from pathlib import Path
+with tarfile.open(sys.argv[1]) as archive:
+    for member in archive:
+        if member.isfile() and re.fullmatch(r'early-release/dnf/stratotensor-[a-z0-9._-]+\.rpm',member.name):
+            Path('site',member.name).write_bytes(archive.extractfile(member).read())
+PY
+  test -s "$dest/stratotensor-release-early-1-1.el10.noarch.rpm"
+fi
+# Reviewed initial assets. Future builds come only from the successful main workflow.
+for n in 2 3; do
+  file=stratotensor-studio-server-0.1.0-0.early.$n.el10.x86_64.rpm
+  if [[ ! -f "$dest/$file" ]]; then
+    gh release download "$tag" -p "$file" -D incoming
+    case "$n" in
+      2) digest=e89195104fa1ef8c00d3015178bdd589a977b71bed8c2cfc3b9921194ab75dc3 ;;
+      3) digest=c7df087c62d40656e84dd20f457ca1563a49bd09bdb25dc4ffa270308fbc3ea2 ;;
+    esac
+    echo "$digest  incoming/$file" | sha256sum -c -
+  fi
+done
+if [[ -n "${SOURCE_RUN:-}" ]]; then
+  [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]]
+  file=stratotensor-studio-server-0.1.0-0.early.$BUILD.el10.x86_64.rpm
+  gh run download "$SOURCE_RUN" -n studio-server-el10-x86_64 -D verified
+  gh release download "$tag" -p "$file" -D published
+  cmp "verified/$file" "published/$file"
+  if [[ ! -f "$dest/$file" ]]; then cp "verified/$file" incoming/; fi
+fi

@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Early DNF
+on:
+  push:
+    branches: [main]
+    paths: ['dnf/**', '.github/workflows/early-dnf.yml']
+  workflow_run:
+    workflows: ['Studio RPM on Rocky 10']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency: stratotensor-sign-el10
+jobs:
+  sign:
+    if: >-
+      github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-24.04
+    environment: release-signing
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get -qq update && sudo apt-get -qy install rpm createrepo-c gnupg
+      - name: Fetch verified Studio inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          BUILD: ${{ github.event.workflow_run.run_number }}
+        run: bash dnf/prepare.sh
+      - name: Sign packages and repository metadata
+        env:
+          PRIVATE_KEY: ${{ secrets.STRATO_REPO_GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.STRATO_REPO_GPG_PASSPHRASE }}
+          FINGERPRINT: ${{ vars.STRATO_REPO_GPG_FINGERPRINT || secrets.STRATO_REPO_GPG_FINGERPRINT }}
+        run: bash dnf/sign.sh
+      - name: Verify repository in Rocky Linux 10
+        run: |
+          docker run --rm -v "$PWD/site/early-release:/feed:ro" -v "$PWD/dnf/test.sh:/test.sh:ro" \
+            quay.io/rockylinux/rockylinux:10 bash /test.sh
+          tar -C site -czf "dnf-el10-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz" early-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed-dnf
+          path: dnf-el10-*.tar.gz
+          if-no-files-found: error
+  archive:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Preserve tested repository alongside early builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file="dnf-el10-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
+          gh run download "$GITHUB_RUN_ID" -n signed-dnf
+          gh release upload server-packages-early "$file"
+          gh release download server-packages-early -p "$file" -D verify
+          cmp "$file" "verify/$file"
