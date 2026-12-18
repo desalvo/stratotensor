@@ -238,3 +238,5 @@ To measure precision on a CPU with a STRDEC2 model, pipe the token IDs of a samp
 With digit plans and the avx2 selector, prefill_width reports the maximum number of prompt positions processed together. A value of 8 requires compatible quantized projections. The digit_vnni field indicates whether the process prepared any matrices for AVX-512 VNNI. Check both fields in the initial worker message before comparing machines.
 
 With SIMD digit plans the cache groups eight adjacent keys within the existing memory budget. Long requests can distribute prompt positions or, during generation, attention heads across threads. No additional settings are required. Keep context size and thread count fixed when measuring latency.
+
+For repetitive text try --plan digit16-draft on the native server. It proposes continuations from the active request and checks them with digit16. When matching passages disagree, it uses only the common part. Check the worker counters proposed and accepted alongside total response time. Speculation can slow down irregular text. Streaming still processes one position per credit. Select digit16 to disable proposals.

@@ -25,7 +25,43 @@ class DigitPanel {
         std::vector<Digits> digits;
         std::size_t width=0;
     };
-    template<bool fine> static Digits encode(const float* x,std::size_t width){
+#ifdef STRATO_X86_TARGETS
+    __attribute__((target("avx2,no-fma"))) static __m128i quant4(const float* x,__m256d inv){
+        const auto v=_mm256_cvtps_pd(_mm_loadu_ps(x));
+        const auto bias=_mm256_or_pd(_mm256_set1_pd(0.5),_mm256_and_pd(v,_mm256_set1_pd(-0.0)));
+        return _mm256_cvttpd_epi32(_mm256_add_pd(_mm256_mul_pd(v,inv),bias));
+    }
+    template<bool fine>
+    __attribute__((target("avx2,no-fma"))) static void encode_block(
+            const float* x,std::size_t width,Digits& a,double factor){
+        // Keep the scalar multiply and rounding in binary64. For each
+        // eight-value half, packs_epi32 must join consecutive features.
+        const auto inv=_mm256_set1_pd(factor);
+        auto sums=_mm256_setzero_si256();
+        for(std::size_t j=0;j<width;j+=16){
+            const auto v0=_mm_packs_epi32(quant4(x+j,inv),quant4(x+j+4,inv));
+            const auto v1=_mm_packs_epi32(quant4(x+j+8,inv),quant4(x+j+12,inv));
+            const auto v=_mm256_set_m128i(v1,v0);
+            sums=_mm256_add_epi32(sums,_mm256_madd_epi16(v,_mm256_set1_epi16(1)));
+            if constexpr(fine){
+                // For n=abs(v)+127 <= 32385, floor(n/254) equals
+                // (n*33027)>>23. The reciprocal error is below 1/254.
+                const auto n=_mm256_add_epi16(_mm256_abs_epi16(v),_mm256_set1_epi16(127));
+                const auto quotient=_mm256_srli_epi16(_mm256_mulhi_epu16(n,_mm256_set1_epi16(-32509)),7);
+                const auto high=_mm256_sign_epi16(quotient,v);
+                const auto low=_mm256_sub_epi16(v,_mm256_mullo_epi16(high,_mm256_set1_epi16(254)));
+                _mm_storeu_si128(reinterpret_cast<__m128i*>(a.high+j),
+                    _mm_packs_epi16(_mm256_castsi256_si128(high),_mm256_extracti128_si256(high,1)));
+                _mm_storeu_si128(reinterpret_cast<__m128i*>(a.low+j),
+                    _mm_packs_epi16(_mm256_castsi256_si128(low),_mm256_extracti128_si256(low,1)));
+            }else _mm_storeu_si128(reinterpret_cast<__m128i*>(a.high+j),_mm_packs_epi16(v0,v1));
+        }
+        auto sum=_mm_add_epi32(_mm256_castsi256_si128(sums),_mm256_extracti128_si256(sums,1));
+        sum=_mm_add_epi32(sum,_mm_srli_si128(sum,8));
+        a.correction=_mm_cvtsi128_si32(_mm_add_epi32(sum,_mm_srli_si128(sum,4)));
+    }
+#endif
+    template<bool fine> static Digits encode(const float* x,std::size_t width,[[maybe_unused]] bool simd){
         Digits a;
         float peak=0;
         for(std::size_t i=0;i<width;++i){
@@ -38,6 +74,9 @@ class DigitPanel {
         a.step=peak/(127*base);
         const double inv=(127*base)/double(peak);
         if(!a.step||!std::isfinite(a.sum))throw std::overflow_error("digit scale");
+#ifdef STRATO_X86_TARGETS
+        if(simd){encode_block<fine>(x,width,a,inv);return a;}
+#endif
         for(std::size_t i=0;i<width;++i){
             const int v=static_cast<int>(x[i]*inv+(x[i]<0?-0.5:0.5));
             const int h=(v+(v<0?-(base/2):base/2))/base;
@@ -308,7 +347,7 @@ class DigitPanel {
         if(scratch.width!=width_||input.size()!=groups_*N){
             input.resize(groups_*N);
             for(std::size_t g=0;g<groups_;++g)for(std::size_t t=0;t<N;++t)
-                input[g*N+t]=encode<fine>(x[t].data()+g*width_,width_);
+                input[g*N+t]=encode<fine>(x[t].data()+g*width_,width_,simd);
             scratch.width=width_;
         }
         auto tiles=scales_.size()/(groups_*lanes_);
@@ -352,7 +391,7 @@ class DigitPanel {
                     }
                 }
             }
-        });
+        },N>=4?8:32);
         for(auto& col:out){
             col.resize(rows_);
             for(auto v:col)if(!std::isfinite(v))throw std::overflow_error("digit projection");

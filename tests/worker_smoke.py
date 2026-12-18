@@ -55,6 +55,38 @@ def digit_worker(decoder,ref):
             assert w.generate([6],3)["tokens"]==[6]*3
 
 
+def consensus_worker(decoder,ref):
+    # Every token maps to itself. Repeated trajectories, a mismatching
+    # continuation and a non-multiple of eight all have known answers.
+    width=32
+    data=bytearray(b"STRDEC2\0"+struct.pack("<7I2fI",16,width,1,1,width,1,79,10000.0,1e-5,1))
+    data.extend(struct.pack("<I",8))
+    for i in range(16):
+        data.extend(struct.pack("<e32b",0.125,*[-128 if i==j else 0 for j in range(width)]))
+    for n in [1,1,width,width,width,width,1,width,width,width]:
+        if n==1:
+            data.extend(struct.pack("<I",0)+struct.pack("<f",1.0)*width)
+        else:
+            data.extend(struct.pack("<I",8)+bytes(34*width))
+    ref.write_bytes(data)
+    caps=json.loads(subprocess.check_output([decoder,"--packed-kernels"]))
+    for kernel in ["scalar"]+(["avx2"] if caps["avx2"] else []):
+        cmd=[decoder,str(ref),"--worker","--plan=digit16-draft","--threads=2","--packed-kernel="+kernel]
+        with closing(Worker(cmd,79,15)) as w:
+            row=w.generate([6]*13,62)
+            assert row["tokens"]==[6]*62 and row["accepted"]==row["proposed"]>0
+            assert row["decode_blocks"]<=(10 if kernel=="avx2" else 17)
+            row=w.generate([1,2,3,3,4,1,2,3],64)
+            assert row["tokens"]==[3]*64 and row["proposed"]>row["accepted"]>0
+            for n in range(1,17):
+                assert w.generate([4]*13,n)["tokens"]==[4]*n
+            stopped=w.stream([7]*14,12,lambda ids:len(ids)<3)
+            assert stopped["cancelled"] and stopped["tokens"]==[7]*3 and not stopped["proposed"]
+            assert w.generate([8]*23,5)["tokens"]==[8]*5
+        with closing(Worker(cmd+["--eos=9"],79,15)) as w:
+            assert w.generate([9]*13,52)["tokens"]==[9]
+
+
 def main():
     if len(sys.argv)!=2:
         raise SystemExit("usage: worker_smoke.py DECODER")
@@ -62,6 +94,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         ref=Path(tmp)/"tiny.bin"
         digit_worker(decoder,ref)
+        consensus_worker(decoder,ref)
         for packed in (False,True):
             fixture(ref,packed)
             opts=["--packed-kernel=scalar"] if packed else []

@@ -57,6 +57,19 @@ class PackedPlan {
         const auto dim=s.hidden/s.heads;
         Columns x;
         for(auto id:tokens)x.push_back(d.weights_.embedding.row(id));
+        // Reuse the same phases across Q, K and all layers in this block.
+        std::vector<Rotation> phases;
+        const auto pairs=dim/2;
+        if(simd_&&dim<=4096){
+            phases.reserve(tokens.size()*pairs);
+            for(std::size_t t=0;t<tokens.size();++t)
+                for(std::size_t j=0;j<pairs;++j)phases.emplace_back(d.position_+t,s.theta,j,dim);
+        }
+        auto rotate=[&](const auto& col,auto heads,auto p){
+            std::span<const Rotation> row;
+            if(!phases.empty())row=std::span<const Rotation>(phases).subspan((p-d.position_)*pairs,pairs);
+            return rope(col,heads,dim,dim,p,s.theta,s.interleaved_rope,row);
+        };
         for(std::size_t i=0;i<s.layers;++i){
             const auto& layer=d.weights_.layers[i];
             auto& cache=d.caches_[i];
@@ -76,7 +89,7 @@ class PackedPlan {
             if(!norm.empty())attention=project(layer.q,norm,attention_input);
             for(std::size_t t=0;t<tokens.size();++t){
                 const auto p=d.position_+t;
-                cache.append(rope(k[t],s.kv_heads,dim,dim,p,s.theta,s.interleaved_rope),v[t],simd_);
+                cache.append(rotate(k[t],s.kv_heads,p),v[t],simd_);
             }
             // The cache is immutable during this barrier. Each query owns one
             // output and can read only the prefix ending at its own position.
@@ -84,7 +97,7 @@ class PackedPlan {
                 for(auto t=first;t<last_query;++t){
                     const auto p=d.position_+skip+t;
                     auto& q=attention[t];
-                    const auto rotated=rope(q,s.heads,dim,dim,p,s.theta,s.interleaved_rope);
+                    const auto rotated=rotate(q,s.heads,p);
                     if(simd_&&attention.size()==1){
                         // No nested submission. A single position can instead
                         // split independent heads across the same row team.
@@ -106,7 +119,11 @@ class PackedPlan {
             DigitPanel::Prepared ff_input;
             auto gates=project(layer.gate,norm,ff_input);
             const auto up=project(layer.up,norm,ff_input);
-            for(std::size_t t=0;t<x.size();++t)gates[t]=swiglu(gates[t],up[t]);
+            auto activate=[&](std::size_t first,std::size_t end){
+                for(auto t=first;t<end;++t)gates[t]=swiglu(gates[t],up[t]);
+            };
+            if(simd_&&x.size()>=2&&s.ff>=512)team_.rows(x.size(),65536,activate,2);
+            else activate(0,x.size());
             auto down=project(layer.down,gates);
             for(std::size_t t=0;t<x.size();++t)d.residual(x[t],down[t]);
         }
@@ -200,7 +217,8 @@ public:
                  std::size_t eos,bool draft,PlanStats& stats,
                  const std::function<bool(std::size_t)>& emit={}){
         stats={};
-        if(draft&&!panels_.empty())throw std::invalid_argument("draft requires reference projections");
+        const bool consensus=draft&&!panels_.empty();
+        if(consensus&&!fine_)throw std::invalid_argument("digit draft requires digit16");
         if(bound_&&bound_!=&d)throw std::invalid_argument("index belongs to another decoder");
         if(prompt.empty()||prompt.size()>d.shape_.context||count>d.shape_.context-prompt.size())
             throw std::length_error("generation exceeds context");
@@ -210,6 +228,9 @@ public:
         try{
             Ids history(prompt.begin(),prompt.end()),out;
             Alignment align;
+            ConsensusDraft candidates;
+            const auto& w=head(d);
+            const bool wide=prefill_==8&&panels_.contains(&w)&&w.rows()<=65536;
             Columns states;
             for(std::size_t pos=0;pos<prompt.size();){
                 const auto width=chunk(prompt.size()-pos);
@@ -217,7 +238,6 @@ public:
                 pos+=width;
                 ++stats.prefill_blocks;
             }
-            const auto& w=head(d);
             auto take=[&](std::size_t id){
                 history.push_back(id);
                 out.push_back(id);
@@ -228,10 +248,11 @@ public:
                 // First input is the last verified token. An N-position
                 // sweep can commit N tokens including a correction or bonus.
                 const auto start=d.position_;
-                const auto block=draft?align.propose(history,count-out.size(),eos,stats):Ids{out.back()};
+                const auto block=consensus?candidates.propose(history,count-out.size(),eos,stats,wide):
+                    draft?align.propose(history,count-out.size(),eos,stats):Ids{out.back()};
                 ++stats.decode_blocks;
                 states=advance(d,block,false,false);
-                probe(w,states,block,history,eos,stats);
+                if(!consensus)probe(w,states,block,history,eos,stats);
                 const auto verified=winners(w,states,stats);
                 std::size_t used=0,matched=0;
                 bool more=true;
@@ -247,7 +268,8 @@ public:
                     d.position_=start+used;
                     for(auto& cache:d.caches_)cache.rewind(d.position_);
                 }
-                align.observe(block.size()-1,matched,stats);
+                if(consensus)candidates.observe(block.size()-1,matched,stats);
+                else align.observe(block.size()-1,matched,stats);
                 if(!more)break;
             }
             return out;

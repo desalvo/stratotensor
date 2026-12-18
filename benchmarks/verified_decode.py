@@ -17,6 +17,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from reference_service import Worker, snapshot_model
 from chat_messages import pack_messages
 from chat_parity import request
+import long_decode
 
 CASES = {
     "open": "Explain why leaves are green in simple terms.",
@@ -237,6 +238,27 @@ def main():
             # One longer, fixed prompt from the same existing IDs. No prefix cache.
             longer = (cases["policy"]*6)[:192]
             latency = single_token(workers,dict(cases,long192=longer),args.repeats,args.llama)
+        extended = None
+        if args.previous:
+            extra = {}
+            for name,text in long_decode.PROMPTS.items():
+                prompt=pack_messages([{"role":"system","content":"You are a helpful assistant."},
+                                      {"role":"user","content":text}])
+                ids=list(map(int,tokenizer("chatml",prompt).split()))
+                if not ids or len(ids)+long_decode.LIMIT>context:
+                    raise RuntimeError("extended prompt length")
+                extra[name]=ids
+            cmd=[args.decoder,ref,"--worker","--packed-kernel="+kernel,"--plan=digit16-draft","--threads=2"]
+            if eos is not None:
+                cmd.append("--eos="+str(eos))
+            worker=Worker(cmd,context,180)
+            stack.callback(worker.close)
+            if worker.ready_info["plan"]!="digit16-draft":
+                raise RuntimeError("draft plan mismatch")
+            worker.generate(cases["open"][:4],2)
+            extended=long_decode.compare(dict(workers,**{long_decode.DRAFT:worker}),extra,
+                                         llama if args.llama else None,eos)
+            extended["draft_init"]=worker.ready_info
         for row in results.values():
             for k,summary in row["summary"].items():
                 ids=row["runs"][k][0]["tokens"]
@@ -244,7 +266,7 @@ def main():
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
-            inventory=profile,context=context,single_token=latency,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
+            inventory=profile,context=context,single_token=latency,extended=extended,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
             prompts=prompts,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
             initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))
 

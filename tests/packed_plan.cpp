@@ -10,6 +10,27 @@ namespace {
 using namespace strato;
 using Ids=Alignment::Ids;
 void check(bool v){if(!v)throw std::runtime_error("packed plan mismatch");}
+void consensus(){
+    ConsensusDraft predictor;
+    PlanStats stats;
+    auto tie=predictor.propose({1,2,3,4,5,6,9,1,2,3,4,5,6,8,1,2,3,4,5},8,99,stats,true);
+    check(tie==Ids({5,6}));
+    check(predictor.propose({1,2,3,9,1,2,3,8,1,2,3},8,99,stats,true)==Ids({3}));
+    check(predictor.propose({1,2,3,4,5,1,2,3,4,5},8,2,stats,true)==Ids({5,1,2}));
+    check(predictor.propose(Ids(24,7),8,99,stats,true).size()==8);
+    check(predictor.propose(Ids(24,7),7,99,stats,true).size()==4);
+    check(predictor.propose(Ids(24,7),8,99,stats,false).size()==4);
+    predictor.observe(1,0,stats);
+    check(predictor.propose({1,2,3,9,1,2,3},3,99,stats,true)==Ids({3}));
+    for(unsigned n=0;n<=32385;++n)check(((n*33027u)>>23)==n/254);
+    for(bool interleaved:{false,true}){
+        std::vector<float> col(192);
+        for(std::size_t i=0;i<col.size();++i)col[i]=float(i)*.002f;
+        std::vector<Rotation> phases;
+        for(int i=0;i<32;++i)phases.emplace_back(745,10000.,i,64);
+        check(rope(col,3,64,64,745,10000.,interleaved)==rope(col,3,64,64,745,10000.,interleaved,phases));
+    }
+}
 void scores(){
     PrecisionAudit audit;
     const std::array<float,2> x{1001,1000},y{-1001,-1000};
@@ -235,7 +256,7 @@ void columns(){
 }
 int main(){
     try{
-        scores();columns();handoff();digits();sequences();
+        consensus();scores();columns();handoff();digits();sequences();
         std::cout<<"Packed plans: causal prefill, verified continuations, rewind, exact screening and row teams passed\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

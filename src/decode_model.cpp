@@ -100,11 +100,12 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
              std::size_t eos,const std::vector<std::size_t>& prompt,std::size_t count,
              Clock::time_point begin){
     std::unique_ptr<strato::PackedPlan> plan;
+    const bool digit=backend.plan=="digit8"||backend.plan=="digit16"||backend.plan=="digit16-draft";
     if(backend.plan!="serial")plan=std::make_unique<strato::PackedPlan>(
-        backend.threads,backend.plan=="digit8"||backend.plan=="digit16");
+        backend.threads,digit);
     if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
-        if(backend.plan=="digit8"||backend.plan=="digit16")
-            plan->compile(decoder,budget-cache-weights,backend.plan=="digit16",backend.kernel==strato::PackedKernel::avx2);
+        if(digit)
+            plan->compile(decoder,budget-cache-weights,backend.plan!="digit8",backend.kernel==strato::PackedKernel::avx2);
         if(backend.plan=="layered")plan->build_index(decoder,budget-cache-weights,backend.kernel==strato::PackedKernel::avx2);
     }
     if(plan){
@@ -136,7 +137,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
         };
         std::vector<std::size_t> result;
         if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
-            if(plan)result=plan->generate(decoder,ids,n,eos,(backend.plan=="draft"||backend.plan=="layered")&&!streaming,stats,on_token);
+            if(plan)result=plan->generate(decoder,ids,n,eos,(backend.plan=="draft"||backend.plan=="layered"||backend.plan=="digit16-draft")&&!streaming,stats,on_token);
             else result=decoder.generate(ids,n,eos,on_token);
         }else result=decoder.generate(ids,n,eos,on_token);
         if(!plan){
@@ -218,7 +219,7 @@ int main(int argc,char** argv){
                      <<"}\n";
             return 0;
         }
-        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|hip] [--plan=serial|block|draft|layered|digit8|digit16] [--threads=1..8] [--hip-device=N --hip-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
+        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|hip] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft] [--threads=1..8] [--hip-device=N --hip-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -259,7 +260,7 @@ int main(int argc,char** argv){
                 if(!strato::packed_kernel_supported(kernel))throw std::invalid_argument("unsupported packed kernel");
             }else if(option.starts_with("--plan=")&&!plan_set&&packed){
                 plan_set=true;plan=option.substr(7);
-                if(plan!="serial"&&plan!="draft"&&plan!="block"&&plan!="layered"&&plan!="digit8"&&plan!="digit16")throw std::invalid_argument("invalid CPU plan");
+                if(plan!="serial"&&plan!="draft"&&plan!="block"&&plan!="layered"&&plan!="digit8"&&plan!="digit16"&&plan!="digit16-draft")throw std::invalid_argument("invalid CPU plan");
             }else if(option.starts_with("--threads=")&&!threads_set&&packed){
                 threads_set=true;threads=parse(option.substr(10));
                 if(!threads||threads>8)throw std::invalid_argument("threads must be 1..8");

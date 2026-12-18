@@ -2,11 +2,20 @@
 #pragma once
 #include "strato/core.hpp"
 namespace strato {
+struct Rotation {
+    double c,s;
+    Rotation(std::uint64_t position,double theta,std::size_t i,std::size_t dimension){
+        const double angle=static_cast<double>(position)*std::pow(theta,-2.0*static_cast<double>(i)/static_cast<double>(dimension));
+        c=std::cos(angle);
+        s=std::sin(angle);
+    }
+};
 // Reference Llama-style split-half rotary embedding. Position is an absolute
 // token index. Input layout [heads, head_dim]. Partial rotary dims supported.
 inline std::vector<float> rope(std::span<const float> x,std::size_t heads,
-    std::size_t dim,std::size_t rotary_dim,std::uint64_t position,double theta=10000.0,bool interleaved=false) {
-    if(!heads || !dim || !rotary_dim || rotary_dim>dim || rotary_dim%2 ||
+    std::size_t dim,std::size_t rotary_dim,std::uint64_t position,double theta=10000.0,bool interleaved=false,
+    std::span<const Rotation> rotations={}) {
+    if((!rotations.empty()&&rotations.size()!=rotary_dim/2)||!heads || !dim || !rotary_dim || rotary_dim>dim || rotary_dim%2 ||
        x.size()!=checked_product(heads,dim) || !std::isfinite(theta) || theta<=1 ||
        position>9007199254740991ULL)
         throw std::invalid_argument("invalid RoPE shape or parameters");
@@ -14,8 +23,8 @@ inline std::vector<float> rope(std::span<const float> x,std::size_t heads,
     std::vector<float> out(x.begin(),x.end());
     const auto half=rotary_dim/2;
     for(std::size_t i=0;i<half;++i) {
-        const double angle=static_cast<double>(position)*std::pow(theta,-2.0*static_cast<double>(i)/static_cast<double>(rotary_dim));
-        const double c=std::cos(angle),s=std::sin(angle);
+        const auto [c,s]=rotations.empty()?Rotation(position,theta,i,rotary_dim):rotations[i];
+        if(!std::isfinite(c)||!std::isfinite(s))throw std::invalid_argument("invalid rotation");
         for(std::size_t h=0;h<heads;++h) {
             const auto j=h*dim+(interleaved?2*i:i),k=j+(interleaved?1:half);
             const double a=x[j],b=x[k];

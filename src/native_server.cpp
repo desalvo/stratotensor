@@ -210,7 +210,7 @@ int main(int argc,char** argv){
         handlers.clear(); // join bounded handlers before destroying the resident worker
         return 0;
     }catch(...){
-        std::cerr<<"Native reference startup failed. Usage: strato-native-server MODEL --sha256 DIGEST --rust-bin DIR --decoder FILE [--context N] [--port N] [--timeout N] [--kernel scalar|avx2] [--plan serial|block|draft|layered|digit8|digit16] [--threads 1..8]; set STRATO_REFERENCE_TOKEN.\n";
+        std::cerr<<"Native reference startup failed. Usage: strato-native-server MODEL --sha256 DIGEST --rust-bin DIR --decoder FILE [--context N] [--port N] [--timeout N] [--kernel scalar|avx2] [--plan serial|block|draft|layered|digit8|digit16|digit16-draft] [--threads 1..8]; set STRATO_REFERENCE_TOKEN.\n";
         return 1;
     }
 }
