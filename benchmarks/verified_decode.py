@@ -83,9 +83,9 @@ def llama(ids,limit=BUDGET):
     return dict(tokens=row["tokens"],wall_seconds=elapsed,timings=row.get("timings",{}))
 
 
-def single_token(workers,cases,repeats):
+def single_token(workers,cases,repeats,external=True):
     """Client-side wall time for one returned token. Includes pipe or HTTP overhead."""
-    keys = ["digit16-2","previous-digit16-2","llama.cpp"]
+    keys = ["digit16-2","previous-digit16-2"] + (["llama.cpp"] if external else [])
     measurements = {}
     for name,ids in cases.items():
         rows = {k:[] for k in keys}
@@ -109,7 +109,7 @@ def single_token(workers,cases,repeats):
         if any(s["tokens"]!=first for k in keys[:2] for s in rows[k]):
             raise RuntimeError("changed first ID")
         measurements[name] = dict(prompt_ids=ids,runs=rows,
-            external_same_tokens=all(s["tokens"]==first for s in rows["llama.cpp"]),
+            external_same_tokens=all(s["tokens"]==first for s in rows["llama.cpp"]) if external else None,
             median_ms={k:median(s["wall_seconds"]*1000 for s in rows[k]) for k in keys})
     return measurements
 
@@ -233,10 +233,10 @@ def main():
             llama(cases["open"][:4])
         results=measure(workers,cases,args.llama,args.repeats)
         latency = {}
-        if args.previous and args.llama:
+        if args.previous:
             # One longer, fixed prompt from the same existing IDs. No prefix cache.
             longer = (cases["policy"]*6)[:192]
-            latency = single_token(workers,dict(cases,long192=longer),args.repeats)
+            latency = single_token(workers,dict(cases,long192=longer),args.repeats,args.llama)
         for row in results.values():
             for k,summary in row["summary"].items():
                 ids=row["runs"][k][0]["tokens"]

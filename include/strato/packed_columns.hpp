@@ -91,8 +91,8 @@ public:
     ~RowTeam(){close();}
     RowTeam(const RowTeam&)=delete;
     RowTeam& operator=(const RowTeam&)=delete;
-    template<class F> void rows(std::size_t count,std::size_t width,F fn){
-        if(threads_.empty()||count<32||width<65536/count){fn(0,count);return;}
+    template<class F> void rows(std::size_t count,std::size_t width,F fn,std::size_t minimum=32){
+        if(threads_.empty()||!count||count<minimum||width<65536/count){fn(0,count);return;}
         const auto n=threads_.size()+1;
         auto exec=[&](std::size_t id){fn(count*id/n,count*(id+1)/n);};
 #if defined(STRATO_X86_TARGETS) && defined(__cpp_lib_atomic_wait)

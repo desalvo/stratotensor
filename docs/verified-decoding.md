@@ -122,10 +122,16 @@ The panel job also runs benchmarks/precision.py outside the timing loop. The fou
 
 ### Wider prompt processing and shared inputs
 
-On digit8 and digit16 with the AVX2 selector, eligible models advance eight positions per prompt block. A tail uses up to four positions at a time. Every transformer projection must have a digit panel, hidden size at most 4096 and FFN size at most 16384. Mixed layers and scalar execution keep four positions. The output head only sees the final prompt position. The precision audit uses eight only when the head is compiled and the vocabulary fits 65536 rows. Each attention cache appends keys and values in sequence before serving its corresponding query.
+On digit8 and digit16 with the AVX2 selector, eligible models advance eight positions per prompt block. A tail uses up to four positions at a time. Every transformer projection must have a digit panel, hidden size at most 4096 and FFN size at most 16384. Mixed layers and scalar execution keep four positions. The output head only sees the final prompt position. The precision audit uses eight only when the head is compiled and the vocabulary fits 65536 rows. The cache appends the block before serving each query with an explicit causal limit.
 
 K, V and Q share an encoded input when their group widths match. Gate and up share a separate input. Changing width or cutting down to the last position invalidates the reuse. These buffers are local to the layer and request. The resident handshake reports prefill_width and digit_vnni.
 
 On compatible x86 GNU/Clang hosts the AVX2 digit path can additionally use AVX-512F/BW/VNNI. Matrices divisible into sixteen rows use sixteen lanes per tile. Others retain eight. For Q8 the unsigned dot operand is biased by 128 and corrected once per group. No change in panel bytes or radix. Both panel representations can be checked against the portable integer path. No speculative advance while streaming.
 
 The paired job also measures complete one-token requests, with six rotating repeats per prompt and a separate 192-ID stress input. It measures the time from submitting IDs to receiving the full result with the same client clock. This includes local HTTP or pipe overhead and terminal framing. It excludes model load and tokenization. Keep these measurements separate from internal first-token time and streaming latency.
+
+### Transposed key tiles with a causal limit
+
+The x86 SIMD digit plans store groups of eight adjacent keys by coordinate. Values keep their row layout. The final incomplete group in the allocation stays row-major. The memory budget is unchanged. An AVX2 operation scores eight time steps in two vectors of four doubles. Each lane traverses features in the original order, and the online softmax consumes the scores in chronological order. A scalar tail handles fewer than eight visible positions. A query never reads future keys, even when later positions have already been appended. Reset and rewind clear the physical coordinates of discarded rows.
+
+Above the work threshold, a prompt block distributes queries between threads. A single query can distribute its independent heads instead. These schedules never nest. The panel CI job compares with 128e517 (early.34) to isolate the attention changes. The separate paired job compares with early.33 and native llama.cpp. Only compare timings within one job. Each explicitly requested paired commit retains its own job so a later comparison cannot cancel it.

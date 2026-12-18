@@ -15,7 +15,7 @@ permissions:
   contents: read
 concurrency:
   # A documentation or ordinary push must not cancel an active full model comparison.
-  group: performance-${{ github.workflow }}-${{ github.ref }}-${{ inputs.hardware || 'hosted' }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]') && 'full' || github.event_name == 'push' && contains(github.event.head_commit.message, '[paired-ci]') && 'paired' || github.event_name == 'push' && contains(github.event.head_commit.message, '[panel-ci]') && 'panel' || 'quick' }}
+  group: performance-${{ github.workflow }}-${{ github.ref }}-${{ inputs.hardware || 'hosted' }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]') && 'full' || github.event_name == 'push' && contains(github.event.head_commit.message, '[paired-ci]') && format('paired-{0}', github.sha) || github.event_name == 'push' && contains(github.event.head_commit.message, '[panel-ci]') && 'panel' || 'quick' }}
   cancel-in-progress: true
 jobs:
   hosted:
@@ -49,7 +49,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: bash benchmarks/hosted_cpu.sh --panels-only
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 128e517c3cbac6ddd419ae6c25c73765e5a72de2
+          path: previous
+          persist-credentials: false
+      - run: |
+          cmake -S previous -B previous-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build previous-build --target strato-decode --parallel 2
+          bash benchmarks/hosted_cpu.sh --panels-only "$PWD/previous-build/strato-decode"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

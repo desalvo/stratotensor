@@ -76,11 +76,27 @@ class PackedPlan {
             if(!norm.empty())attention=project(layer.q,norm,attention_input);
             for(std::size_t t=0;t<tokens.size();++t){
                 const auto p=d.position_+t;
-                cache.append(rope(k[t],s.kv_heads,dim,dim,p,s.theta,s.interleaved_rope),v[t]);
-                if(t<skip)continue;
-                auto& q=attention[t-skip];
-                q=cache.decode(rope(q,s.heads,dim,dim,p,s.theta,s.interleaved_rope),s.heads);
+                cache.append(rope(k[t],s.kv_heads,dim,dim,p,s.theta,s.interleaved_rope),v[t],simd_);
             }
+            // The cache is immutable during this barrier. Each query owns one
+            // output and can read only the prefix ending at its own position.
+            auto attend=[&](std::size_t first,std::size_t last_query){
+                for(auto t=first;t<last_query;++t){
+                    const auto p=d.position_+skip+t;
+                    auto& q=attention[t];
+                    const auto rotated=rope(q,s.heads,dim,dim,p,s.theta,s.interleaved_rope);
+                    if(simd_&&attention.size()==1){
+                        // No nested submission. A single position can instead
+                        // split independent heads across the same row team.
+                        q=cache.decode_prefix(rotated,s.heads,p+1,[&](auto n,auto fn){
+                            team_.rows(n,checked_product(p+1,dim),fn,2);
+                        });
+                    }else q=cache.decode_prefix(rotated,s.heads,p+1);
+                }
+            };
+            if(simd_&&attention.size()>1)
+                team_.rows(attention.size(),checked_product(cache.size(),s.hidden),attend,2);
+            else attend(0,attention.size());
             if(x.empty())break;
             auto projected=project(layer.o,attention);
             for(std::size_t t=0;t<x.size();++t){
