@@ -66,13 +66,13 @@ Preferenze e metadati delle bozze sono salvati localmente nel browser senza cifr
 
 
 ## 10. Leggere le schermate della dashboard
-L’edizione illustrata mostra Studio statico in esecuzione a 1440 × 1000 e 540 × 1100 pixel. Nella vista stretta il pulsante del menu mostra la navigazione. Gli indicatori offline e i contatori delle bozze a zero rappresentano lo stato reale della sessione vuota, non misure di benchmark.
+Le schermate statiche mostrano Studio a 1440 × 1000 e 540 × 1100 pixel. Su schermi stretti apri il menu per navigare. I contatori a zero descrivono una sessione vuota.
 
 ## 11. File personali e condivisione
 
-Library offre 5 GB per utente come quota iniziale. Upload files carica i file privati. Con Use in chat esaminare il testo estratto, selezionare la parte utile e premere Attach. La selezione verrà inviata al modello al prossimo turno. Il modello attuale usa solo testo. Knowledge è disponibile quando un amministratore attiva RAG o MCP.
+Library offre 5 GB iniziali per utente. Carica i file con Upload files. In Use in chat seleziona il testo e premi Attach per inviarlo al turno successivo. Knowledge richiede RAG o MCP attivo.
 
-In Artifacts si trovano le chat e i file temporanei delle risposte. Save to Library conserva una copia personale anche dopo la pulizia automatica. Per impostazione iniziale i download temporanei scadono dopo 7 giorni di inattività o al raggiungimento del limite globale di 20 GB. L’eliminazione del file conserva il testo della chat.
+In Artifacts trovi chat e file temporanei. Save to Library conserva una copia oltre la scadenza, prevista dopo 7 giorni di inattività o a 20 GB globali. Eliminare il file conserva il testo della chat.
 
 Share crea un link a un file o a tutti i turni già presenti nella chat. I turni successivi restano privati. Scegliere accesso con autenticazione o pubblico e impostare la durata. Chiunque raggiunga il servizio e conosca il link pubblico può aprirlo. Revoke invalida il link. Controllare le risposte prima di condividerle perché possono includere dati riservati.
 
@@ -105,17 +105,17 @@ Se il sistema non riconosce i termini, prova Keywords. Per ridurre la selezione 
 
 ## 14. Memoria personale
 
-In Chat apri Personal memory e scegli Manage memory. La memoria parte disattivata. Use saved notes only applica le note già salvate. Adaptive può anche ricordare brevi dichiarazioni come «Preferisco risposte brevi» dopo una risposta completa. Avvia una nuova conversazione per provare. Sotto la risposta trovi il numero di note ricevute dal modello.
+In Chat → Personal memory → Manage memory scegli Use saved notes only per richiamare note esistenti o Adaptive per apprendere preferenze dopo una risposta completa. La memoria parte disattivata. Prova con «Preferisco risposte brevi» e apri una nuova chat. Sotto la risposta vedi quante note sono state usate.
 
-Scegli Matching topic per i dettagli di un progetto e General preference per una preferenza ricorrente. Dall’elenco puoi correggere o eliminare una nota. Pause for this chat sospende lettura e apprendimento dai messaggi successivi fino alla nuova conversazione. Forget all and turn off elimina tutte le note e disattiva la memoria. La cronologia e i backup precedenti restano separati. Evita dati riservati e rileggi le risposte prima di condividerle.
+Matching topic limita una nota a un progetto. General preference vale per tutti i temi. Puoi modificare o eliminare singole note. Pause for this chat sospende lettura e apprendimento nella chat corrente. Forget all and turn off elimina le note e disattiva la memoria. Cronologia e backup restano separati. Evita dati riservati e controlla le risposte prima di condividerle.
 
 ## Chat da un client esterno
 
-Invia POST /api/chat al server Studio con Authorization: Bearer seguito dal token di sessione, e Content-Type: application/json. Per una risposta unica usa il corpo seguente.
+Per una risposta unica usa POST /api/chat con Authorization: Bearer e il token di sessione, più Content-Type: application/json.
 
 ```json
 {"model":"stratotensor","stream":false,
  "messages":[{"role":"user","content":"Hello"}]}
 ```
 
-Ometti stream per ricevere una riga JSON per incremento. Concatena message.content fino a done=true. Reinvia la cronologia alternando utente e assistente. Un errore o una disconnessione prima della conferma finale indicano una risposta incompleta.
+Per lo streaming ometti stream e concatena message.content fino a done=true. Senza conferma finale la risposta è incompleta. Reinvia la cronologia alternando utente e assistente.
