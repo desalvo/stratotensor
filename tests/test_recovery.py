@@ -54,6 +54,9 @@ class Recovery(unittest.TestCase):
         self.call(root, "account-approve", name="anna")
         self.call(root, "account-group-add", name="physics", members=["anna"])
         reader = self.call("", "login", name="anna", password=self.password)["token"]
+        self.call(root, "sandbox-plugin-set", name="training", enabled=True)
+        run = self.call(reader, "training-submit", name="Toy model", mode="scratch",
+                        tokenizer="char", dataset="Training sample "*24, seed=7, steps=4)
         self.call(reader, "memory-mode", mode="manual")
         self.call(reader, "memory-save", text="Personal observatory", kind="topic")
         self.call(root, "ingest", id="note", label="Report", text="Telescope data")
@@ -65,7 +68,7 @@ class Recovery(unittest.TestCase):
         self.call(reader, "account-mfa-start", password=self.password)
         captured = self.run_cli("backup", self.key, self.archive)
         raw = self.archive.read_bytes()
-        for value in (b"SQLite format", b"Telescope data", secret.encode(), b"physics", b"Personal observatory"):
+        for value in (b"SQLite format", b"Telescope data", secret.encode(), b"physics", b"Personal observatory", b"Training sample"):
             self.assertNotIn(value, raw)
         self.assertEqual(captured["sha256"], hashlib.sha256(raw).hexdigest())
         self.assertEqual(captured["users"], 2)
@@ -90,6 +93,13 @@ class Recovery(unittest.TestCase):
         self.assertTrue(self.call(root, "account-audit", action="recovery-restore")["events"])
         reader = self.call("", "login", name="anna", password=self.password)["token"]
         self.assertFalse(self.call(root, "memory-list")["items"])
+        restored = self.call(reader, "training-list")["jobs"][0]
+        self.assertEqual((restored["sha"], restored["status"]), (run["sha"], "paused"))
+        self.assertFalse(self.call(root,"training-list")["jobs"])
+        self.call(reader, "training-resume", id=restored["id"])
+        import training_jobs
+        training_jobs.drain(self.store)
+        self.assertEqual(self.call(reader, "training-list")["jobs"][0]["status"], "completed")
         self.assertEqual(self.call(reader, "memory-recall", query="observatory", mode="manual")["notes"],
                          ["Personal observatory"])
         self.assertEqual([x["id"] for x in self.call(reader, "list")["sources"]], ["note"])

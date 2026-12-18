@@ -248,3 +248,7 @@ Per testi ripetitivi provare --plan digit16-draft sul server nativo. Il piano pr
 **Domande sullo stesso documento.** Il worker locale digit16 o digit16-draft accetta fino a 16 prompt per richiesta con worker.branches(prompts, n). Mettere il testo comune prima delle domande. Raggruppare solo dati autorizzati per lo stesso utente. Il campo reused conta gli ID del prompt riutilizzati. La cache si azzera a fine gruppo. Vedere il [protocollo](../../verified-decoding.md).
 
 **Campi numerici verificati.** Dal sorgente, usare FieldPlan in tools/field_plan.py per leggere interi da documenti con struttura fissa. Fornire lo schema e lo SHA-256 approvati da un canale fidato. Verificare i permessi prima della lettura. Il piano restituisce le posizioni nella fonte e invia al worker solo le domande libere. Un documento difforme blocca il gruppo.
+
+## Addestramento locale su CPU
+
+Con un archivio gestito e account attivi, installare stratotensor-training della stessa build del server oppure usare il kit portatile aggiornato. In Plugins abilitare Training. Il servizio esegue un solo lavoro alla volta. Ogni utente può conservare otto lavori, di cui due in coda o in esecuzione. Il limite complessivo è 128. Si consiglia un filesystem locale con blocchi POSIX. Se si disabilita il modulo, i lavori attivi si fermano all’ultimo checkpoint, salvato ogni 20 passi. Dopo un ripristino controllare Jobs e usare Resume. La cancellazione di un lavoro lascia intatti i modelli derivati e le copie di sicurezza.

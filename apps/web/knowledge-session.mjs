@@ -63,7 +63,7 @@ export async function workbookUpload(file,sheet){
  return {format,sheet,data:btoa(data)};
 }
 export async function knowledgeCall(action,credential,body={}){
- if(!localCredential(credential)||!["list","search","share","sharing","activate","rag-search","ingest","delete","ingest-url","refresh-url","preview-sheet","ingest-sheet"].includes(action))throw Error("Invalid knowledge credential or operation.");
+ if(!localCredential(credential)||!["list","search","share","sharing","activate","rag-search","rag-quotes","ingest","delete","ingest-url","refresh-url","preview-sheet","ingest-sheet"].includes(action))throw Error("Invalid knowledge credential or operation.");
  const response=await fetch("/api/v1/knowledge/"+action,{method:"POST",headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
   body:JSON.stringify(body),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
  if(!response.ok){

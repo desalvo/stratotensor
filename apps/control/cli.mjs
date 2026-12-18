@@ -12,7 +12,7 @@ const args=process.argv.slice(2);
 let [cmd,sub,id,channel,source,keyfile]=args;
 let preset=null;
 if(cmd==="plugin"&&["enable","disable","list"].includes(sub)){
- if(sub==="list"?args.length!==2:args.length!==3||!["rag","mcp","documents"].includes(id))throw Error("Expected plugin list or enable|disable rag|mcp|documents");
+ if(sub==="list"?args.length!==2:args.length!==3||!["rag","mcp","documents","training"].includes(id))throw Error("Expected plugin list or enable|disable rag|mcp|documents|training");
  preset=sub==="list"?{}:{name:id,enabled:sub==="enable"};
  cmd="sandbox";sub=sub==="list"?"plugins":"plugin-set";
 }
@@ -51,7 +51,7 @@ async function main(){
     const {transfer}=await import("./transfer.mjs");
     console.log(JSON.stringify(await transfer(cmd,sub,id,channel)));return;
   }
-  if(cmd==="account"||cmd==="knowledge"||cmd==="sandbox"||cmd==="library"||cmd==="memory"){
+  if(cmd==="account"||cmd==="knowledge"||cmd==="sandbox"||cmd==="library"||cmd==="memory"||cmd==="training"){
     const path="/api/v1/"+cmd+"/"+sub;
     if((!preset&&args.length!==2)||!managedRoutes.has(path)&&!knowledgeRoutes.has(path)){
       const ops=[...managedRoutes.keys(),...knowledgeRoutes.keys()].filter(x=>x.startsWith("/api/v1/"+cmd+"/")).map(x=>x.split("/").pop());

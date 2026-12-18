@@ -24,7 +24,8 @@
       "benchmarks/portable_cpu.py",
       "benchmarks/test_portable_cpu.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50331539043",
-      ".handoff/portable.md"
+      ".handoff/portable.md",
+      "docs/rag.md"
     ]
   },
   {
@@ -85,9 +86,10 @@
   {
     "id": "ST-09",
     "title": "Measure memory overhead and preference adherence on trained models, including corrections and context exhaustion.",
-    "status": "pending",
+    "status": "in_progress",
     "evidence": [
-      "docs/rc-criteria.md"
+      "docs/rc-criteria.md",
+      "tests/personalization_panel.py"
     ]
   },
   {
@@ -102,5 +104,40 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50344077171",
       "https://github.com/desalvo/stratotensor/actions/runs/50344077061"
     ]
+  },
+  {
+    "id": "ST-11",
+    "title": "Train the small CPU Transformer from scratch and verify continued training, LoRA and 4-bit adaptation.",
+    "status": "done",
+    "evidence": [
+      "tests/test_training.py",
+      "tools/tiny_transformer.py"
+    ]
+  },
+  {
+    "id": "ST-12",
+    "title": "Operate private CPU training jobs, samples, checkpoint replay and restore with Studio and CLI.",
+    "status": "done",
+    "evidence": [
+      "apps/control/training.test.mjs",
+      "tests/test_workspace.py",
+      "tests/test_recovery.py",
+      "tests/studio-browser-smoke.mjs"
+    ]
+  },
+  {
+    "id": "ST-13",
+    "title": "Read a single integer by literal template from authorized active documents with offsets and source digest.",
+    "status": "done",
+    "evidence": [
+      "tests/test_rag.py",
+      "tests/test_workspace.py"
+    ]
+  },
+  {
+    "id": "ST-14",
+    "title": "Qualify practical adaptation of imported larger models, tokenizer compatibility, throughput and hardware memory.",
+    "status": "pending",
+    "evidence": []
   }
 ]

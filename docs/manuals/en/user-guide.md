@@ -36,7 +36,13 @@ In Knowledge use Delete on a document you uploaded. Administrators can choose Sh
 In Chat open My RAG documents, check your sources and choose Save selection. New uploads start disabled even for the uploader. Reload documents refreshes the list. Search and select excerpts for each message. Revocation removes the document from your selection. Earlier messages may still contain its contents. Choose New conversation to clear history.
 
 ## 6. Training and optimization
-Training creates local configuration drafts for LoRA, QLoRA, full fine-tuning and foundation pretraining. From-scratch drafts specify architecture, parameter count and token budget; no pretrained base is required. Optimization estimates packed weight size at different bit widths. The estimate excludes KV cache and working memory; fewer bits do not necessarily increase speed. No training or full-checkpoint conversion runs from Studio yet.
+Once an administrator enables Training in Plugins, open Training, choose Use example and press Start CPU training. Jobs shows the training loss and a curve for the last fifth of the text, reserved for validation. When the run finishes, type “alpha ” with the trailing space in Sample prefix and press Generate sample. To use your own material, load UTF-8 text between 96 characters and 32 KiB.
+
+Stop job keeps the last saved step. Resume continues from that point. To compare methods, create a new job using one of your completed checkpoints. Continue updates all weights. LoRA trains small adapters with either the original or a quantized base. Download checkpoint saves a private JSON file. Delete job removes the server copy and its dataset. Derived models and earlier backups can retain information.
+
+This small CPU model learns short sequences independently of Chat. Large model configurations are local drafts. Optimization estimates packed weight size excluding the KV cache and working memory.
+
+To read a number without generation, enable the relevant RAG sources in Chat and save the selection. Under Read a number directly from active documents, enter the surrounding words as written, for example Station 11 has {value} sensors. Read the matched phrase and location. Refine the phrase if there are multiple matches.
 
 ## 7. Artifacts and agents
 With Documents enabled, choose Export reply under an answer or open Artifacts and select Export chat. Enter a title and format, then choose Create document. Choose PDF for printing, DOCX or ODT for text, PPTX or ODP for slides, XLSX or ODS for spreadsheets. Pipe tables or tab-separated rows in a reply become text cells. Formulas remain literal text.

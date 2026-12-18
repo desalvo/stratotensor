@@ -248,3 +248,7 @@ For repetitive text try --plan digit16-draft on the native server. It proposes c
 **Questions about one document.** The local digit16 or digit16-draft worker accepts up to 16 prompts in worker.branches(prompts, n). Place common text before the questions. Group only data approved for the same caller. The reused field counts shared prompt IDs. The cache resets after each group. See the [protocol](../../verified-decoding.md).
 
 **Verified numeric fields.** From the source tree, use FieldPlan in tools/field_plan.py to read integers from fixed-format documents. Supply an approved template and SHA-256 from a trusted channel. Check permissions before reading. The plan returns source offsets and sends only free prompts to the worker. A mismatched document stops the group.
+
+## Local CPU training
+
+With managed accounts, install stratotensor-training from the same server build or use the updated portable kit. Enable Training in Plugins. The server runs one job at a time. Each user can retain eight jobs with two queued or running. The server holds up to 128. Use a local filesystem with POSIX locking. Disabling the plugin pauses active jobs at the last checkpoint, written every 20 steps. After a restore review Jobs and use Resume. Deleting a job leaves derived models and backups intact.

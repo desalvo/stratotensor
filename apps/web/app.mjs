@@ -157,7 +157,26 @@ function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{notic
 function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
 function action(text,fn){const b=el("button",text);b.type="button";b.addEventListener("click",fn);return b;}
 
+$("exact-template").oninput=()=>{$("exact-result").textContent="";};
+$("exact-form").onsubmit=e=>{
+ e.preventDefault();
+ const output=$("exact-result"),template=$("exact-template").value;
+ output.textContent="Checking active documents…";
+ void indexOperation(async call=>{
+  const result=await call("rag-quotes",{template});
+  const hit=result.results?.[0];
+  if(result.mode!=="exact-integer-v1"||result.generated_tokens!==0||!hit)throw Error("Invalid lookup result.");
+  if(hit.status!=="unique")output.textContent=hit.status==="ambiguous"?"Multiple matches. Narrow your document selection.":"No exact match.";
+  else{
+   const source=indexSources.find(s=>s.id===hit.source_id&&s.active&&s.sha256===hit.sha256);
+   if(!source||!Number.isSafeInteger(hit.value)||hit.value<0||hit.text!==template.replace("{value}",String(hit.value)))throw Error("Source changed. Refresh your documents.");
+   output.textContent=hit.value+" · "+hit.text+" · "+source.label+" ("+source.id+") · characters ["+hit.value_start+", "+hit.value_end+") · SHA-256 "+hit.sha256+" · 0 generated tokens";
+  }
+  return "Exact lookup completed.";
+ }).then(()=>{if($("index-status").textContent!=="Exact lookup completed.")output.textContent=$("index-status").textContent;});
+};
 function clearRag(){
+ $("exact-result").textContent="";
  ragHits=[];ragSelection.clear();$("native-rag-results").replaceChildren();
  $("native-rag-status").textContent=indexToken?"Retrieve and select excerpts for the next message.":"Connect in Knowledge first.";
 }
@@ -165,6 +184,7 @@ function knowledgeControls(){
  const connected=indexConfigured&&Boolean(indexToken),busy=indexBusy||nativeBusy;
  $("persistent-knowledge").hidden=!indexConfigured;
  $("persistent-rag").hidden=!indexConfigured||!ragEnabled;
+ $("exact-lookup").hidden=!ragEnabled;
  $("personal-rag").hidden=!managed||!connected||!indexConfigured;
  $("personal-rag").querySelector("h2").textContent=ragEnabled?"My RAG documents":"My MCP documents";
  $("personal-rag").querySelector("p").textContent=mcpEnabled?
@@ -195,6 +215,8 @@ function knowledgeControls(){
  $("native-rag-source").disabled=!connected||busy||!nativeToken;
  $("native-rag-query").disabled=!connected||busy||!nativeToken;
  $("native-rag-search").disabled=!connected||busy||!nativeToken||pending;
+ $("exact-form").querySelector("button").disabled=!connected||busy||pending;
+ if(pending)$("exact-result").textContent="Save the selection before searching.";
  $("native-rag-clear").disabled=busy||!ragHits.length;
  for(const check of $("native-rag-results").querySelectorAll("input"))check.disabled=!connected||busy||!nativeToken;
  $("native-send").disabled=!nativeToken||nativeBusy||nativeBlocked||indexBusy;
@@ -433,7 +455,7 @@ $("nav-toggle").addEventListener("click",()=>setCollapsed(!document.documentElem
 function theme(value){document.documentElement.dataset.theme=value==="light"?"light":"dark";$("appearance").value=document.documentElement.dataset.theme;}
 $("theme").addEventListener("click",()=>{state.settings.appearance=document.documentElement.dataset.theme==="dark"?"light":"dark";theme(state.settings.appearance);save();});
 function render(){
-  $("model-count").textContent=state.catalog.length;$("job-count").textContent=state.jobs.length;
+  $("model-count").textContent=state.catalog.length;if(!identity)$("job-count").textContent=state.jobs.length;
   renderDashboard();
   const catalog=$("catalog");catalog.replaceChildren();if(!state.catalog.length)catalog.append(el("p","No catalog entries."));
   const filter=$("catalog-filter").value.trim().toLowerCase();

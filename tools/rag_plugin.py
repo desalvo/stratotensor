@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Managed retrieval over the active, authorized snapshot of the caller."""
+import hashlib
+import re
 from knowledge_index import query_expression
 import rag_vectors
 
@@ -69,7 +71,6 @@ def quotes(index, queries, permitted, source_id=None):
     One request, one caller-scoped snapshot. No free-form answer, prompt, LLM
     or persistent term cache. A second matching position invalidates a quote.
     """
-    import hashlib
     if type(queries) is not list or not 1 <= len(queries) <= 16:
         raise ValueError("quote batch size")
     bits, masks = {}, []
@@ -83,10 +84,31 @@ def quotes(index, queries, permitted, source_id=None):
             mask |= bits.setdefault(word, 1 << len(bits))
         masks.append(mask)
 
+    matches = [None] * len(queries)
+    for doc, sha, original, fmt, start, record in records(index, permitted, source_id):
+        found = 0
+        for word in rag_vectors.words(record):
+            found |= bits.get(word, 0)
+        if found:
+            for i, mask in enumerate(masks):
+                if found & mask != mask:
+                    continue
+                if matches[i] is not None:
+                    matches[i] = dict(status="ambiguous")
+                elif len(record) > 1200:
+                    matches[i] = dict(status="too_long")
+                else:
+                    matches[i] = dict(status="unique", source_id=doc, sha256=sha,
+                        original_sha256=original, source_format=fmt, start=start,
+                        end=start+len(record), offset_unit="unicode-code-points", text=record)
+    return dict(mode="literal-lines-v1", generated_tokens=0,
+                results=[hit or dict(status="missing") for hit in matches])
+
+
+def records(index, permitted, source_id):
     # Read every matching line, including records that straddle chunk overlaps.
     # Stopping after a top-k ranking could turn conflicting answers into one.
     ids = sorted(x for x in permitted if source_id is None or x == source_id)
-    matches = [None] * len(queries)
     scanned = total = lines = 0
     for doc in ids:
         meta = index.conn.execute(
@@ -126,21 +148,31 @@ def quotes(index, queries, permitted, source_id=None):
             if lines > 65536:
                 raise rag_vectors.Limit("narrow selection")
             record = line.removesuffix("\r")
-            found = 0
-            for word in rag_vectors.words(record):
-                found |= bits.get(word, 0)
-            if found:
-                for i, mask in enumerate(masks):
-                    if found & mask != mask:
-                        continue
-                    if matches[i] is not None:
-                        matches[i] = dict(status="ambiguous")
-                    elif len(record) > 1200:
-                        matches[i] = dict(status="too_long")
-                    else:
-                        matches[i] = dict(status="unique", source_id=doc, sha256=sha,
-                            original_sha256=original, source_format=fmt, start=start,
-                            end=start+len(record), offset_unit="unicode-code-points", text=record)
+            yield doc, sha, original, fmt, start, record
             start += len(line)+1
-    return dict(mode="literal-lines-v1", generated_tokens=0,
-                results=[hit or dict(status="missing") for hit in matches])
+
+
+def integer(index, template, permitted, source_id=None):
+    """Match one exact literal frame around one unsigned integer. No model or user regex."""
+    if not isinstance(template, str) or not 1 <= len(template) <= 180 or template.count("{value}") != 1:
+        raise ValueError("one value marker required")
+    before, after = template.split("{value}")
+    if (not before.strip() or not after.strip() or not before[-1].isspace() or not after[0].isspace()
+            or template != template.strip() or any(ord(c) < 32 or c in "{}" for c in before+after)):
+        raise ValueError("two literal anchors required")
+    pattern = re.compile(r"(?<!\w)" + re.escape(before) + r"(0|[1-9][0-9]{0,14})" +
+                         re.escape(after) + r"(?!\w)")
+    found = None
+    for doc, sha, original, fmt, start, record in records(index, permitted, source_id):
+        # Also count overlapping matches. An ambiguous request never reveals a guessed value.
+        offset = 0
+        while (match := pattern.search(record, offset)) is not None:
+            if found:
+                return dict(mode="exact-integer-v1", generated_tokens=0, results=[dict(status="ambiguous")])
+            offset = match.start()+1
+            found = dict(status="unique", source_id=doc, sha256=sha, original_sha256=original,
+                         source_format=fmt, text=match[0], value=int(match[1]),
+                         start=start+match.start(), end=start+match.end(),
+                         value_start=start+match.start(1), value_end=start+match.end(1),
+                         offset_unit="unicode-code-points")
+    return dict(mode="exact-integer-v1", generated_tokens=0, results=[found or dict(status="missing")])

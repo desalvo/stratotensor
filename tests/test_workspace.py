@@ -58,6 +58,19 @@ class Workspace(unittest.TestCase):
         return self.call(self.b, "sandbox-record", name="reply.txt", question=question,
                          data=base64.b64encode(b"I prefer private replies").decode(), **params)
 
+    def test_exact_read_only_from_active_authorized_documents(self):
+        template = "Station 11 has {value} sensors"
+        def lookup(token):
+            return self.call(token, "rag-quotes", template=template, source_id="stations")["results"][0]
+        self.call(self.a, "sandbox-plugin-set", name="rag", enabled=True)
+        self.call(self.a, "ingest", id="stations", label="Report", text="Station 11 has 28 sensors.")
+        self.assertEqual(lookup(self.a), {"status":"missing"})
+        self.call(self.a, "activate", ids=["stations"])
+        self.assertEqual(lookup(self.a)["value"], 28)
+        self.assertEqual(lookup(self.b), {"status":"missing"})
+        self.call(self.a, "sandbox-plugin-set", name="rag", enabled=False)
+        self.fail(self.a, "rag-quotes", template=template)
+
     def test_memory_boundaries_and_deletion(self):
         self.assertEqual(self.call(self.b, "memory-list")["mode"], "off")
         self.assertNotIn("memory", self.complete("Mi chiamo Bob"))
@@ -133,6 +146,61 @@ class Workspace(unittest.TestCase):
             self.assertEqual(self.complete("My name is Bob")["memory"], "full")
             self.fail(self.b, "memory-save", text="third", kind="topic")
             self.assertEqual(len(self.call(self.b, "memory-list")["items"]), 2)
+
+    def test_training_isolation_disable_and_restart(self):
+        import training_jobs
+        args = dict(name="Private experiment", dataset="abac "*80, mode="scratch", steps=25,
+                    seed=17, tokenizer="char")
+        self.fail(self.b, "training-submit", **args)
+        self.fail(self.b, "sandbox-plugin-set", name="training", enabled=True)
+        self.call(self.a, "sandbox-plugin-set", name="training", enabled=True)
+        for key, value in (("seed", True), ("dataset", "a"*100), ("steps", 2001), ("mode","lora"),
+                           ("tokenizer", "shell"), ("dataset", "too short"), ("uid", 1)):
+            with self.assertRaises(ValueError):
+                self.call(self.b, "training-submit", **{**args, key:value})
+        job = self.call(self.b, "training-submit", **args)
+        self.assertNotIn("dataset", job)
+        ident = job["id"]
+        self.assertEqual(self.call(self.a, "training-list")["jobs"], [])
+        for op in ("cancel", "resume", "checkpoint", "delete"):
+            self.fail(self.a,"training-"+op,id=ident)
+        self.fail(self.a, "training-generate", id=ident, prompt="a", tokens=3)
+        self.fail(self.b, "training-delete", id=ident)
+        self.fail(self.b, "training-generate", id=ident, prompt="a", tokens=3)
+        self.call(self.a, "sandbox-plugin-set", name="training", enabled=False)
+        self.assertEqual(self.call(self.b,"training-list")["jobs"][0]["status"],"paused")
+        self.fail(self.b, "training-resume", id=ident)
+        self.call(self.a, "sandbox-plugin-set", name="training", enabled=True)
+        self.call(self.b, "training-resume", id=ident)
+        with closing(sqlite3.connect(self.path/"knowledge.sqlite3", isolation_level=None)) as db:
+            db.row_factory = sqlite3.Row
+            claimed = training_jobs.claim(db)
+            self.call(self.b, "training-cancel", id=ident)
+            self.call(self.b, "training-resume", id=ident)
+            # Old worker attempts to write after a cancel and requeue.
+            training_jobs.execute(db, claimed)
+            self.assertEqual(self.call(self.b, "training-list")["jobs"][0]["step"],0)
+            self.assertIsNotNone(training_jobs.claim(db))
+        training_jobs.drain(self.path)
+        self.assertEqual(self.call(self.b,"training-list")["jobs"][0]["status"],"paused")
+        self.call(self.b, "training-resume", id=ident)
+        training_jobs.drain(self.path)
+        finished = self.call(self.b,"training-list")["jobs"][0]
+        self.assertEqual((finished["status"],finished["step"]),("completed",25))
+        self.assertNotEqual(finished["sha"],job["sha"])
+        child = {**args,"mode":"qlora","base":ident}
+        self.fail(self.a, "training-submit", **child)
+        self.call(self.b, "training-submit", **child)
+        self.call(self.b, "training-submit", **args)
+        self.fail(self.b, "training-submit", **args)
+        audit = json.dumps(self.call(self.a,"account-audit"))
+        self.assertNotIn("abac", audit)
+        self.assertNotIn("Private experiment", audit)
+        self.call(self.a,"account-disable",name="bob")
+        with closing(sqlite3.connect(self.path/"knowledge.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM training_jobs WHERE status='paused'").fetchone()[0],2)
+            self.call(self.a,"account-remove",name="bob")
+            self.assertEqual(db.execute("SELECT count(*) FROM training_jobs").fetchone()[0],0)
 
     def test_capacity_admission(self):
         def available():

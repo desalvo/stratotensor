@@ -6,7 +6,9 @@
 
 StratoTensor esegue un modello linguistico sul tuo computer o su un server che gestisci direttamente. Dal browser puoi fare una domanda, controllare i brani usati per rispondere e conservare documenti e conversazioni nel tuo account. Lo stesso server si può gestire da terminale. Il progetto è distribuito con licenza [EUPL 1.2](../../LICENSE).
 
-L’**anteprima 0.1.0** è destinata alle prove locali. L’edizione portatile mantiene in memoria un modello e gestisce una generazione alla volta. L’addestramento e l’esecuzione distribuita sono ancora in fase sperimentale. In Studio puoi preparare la configurazione di un addestramento, ma il lavoro non viene ancora eseguito.
+L’**anteprima 0.1.0** è destinata alle prove locali. L’edizione portatile mantiene in memoria un modello di chat e gestisce una generazione alla volta. In un [esperimento separato su CPU](../cpu-training.md#italiano) puoi insegnare a un piccolo Transformer a prevedere il carattere o il byte successivo di un tuo testo. Puoi misurare l’errore su un campione tenuto da parte, provare un completamento e confrontare l’aggiornamento di tutti i pesi con l’adattamento di una base congelata. Il modello di chat rimane invariato.
+
+Se ti serve un numero preciso, puoi leggerlo direttamente dalla fonte. In Chat inserisci una frase letterale come `La stazione 11 ha {value} sensori`. Con RAG abilitato, Studio restituisce il numero e la sua posizione solo se trova una singola corrispondenza nei documenti attivi. Questa operazione non consuma token del modello.
 
 ## Prima conversazione
 

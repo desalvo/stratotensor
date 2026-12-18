@@ -25,3 +25,7 @@ Verify isolation across accounts and shared links, consent changes, deletion dur
 
 ## Current implementation
 The [current handoff](../HANDOFF.md) tracks the portable CPU model, authenticated Studio, personal workspaces and outstanding evidence. [Portable checks](../.handoff/portable.md) include CPU timings and separate numerical failures. Physical GPU execution and a stable accelerator ABI remain open. No RC is designated.
+
+## Training evidence
+
+[Small CPU training](cpu-training.md) covers scratch, continued training, low-rank updates, a frozen 4-bit base, held-out loss, private job controls and restart. The fixed-size reference model only accepts its own checkpoints. Larger models, practical throughput, hardware and distributed runs remain open. Direct RAG integer lookup is separate from the generative quality gate.

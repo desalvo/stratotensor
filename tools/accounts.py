@@ -447,6 +447,7 @@ def administer(db, actor, action, data, providers):
         if action=="disable":
             db.execute("DELETE FROM chat_links WHERE chat IN (SELECT id FROM chats WHERE uid=?)",(uid,))
             db.execute("UPDATE outputs SET access=NULL,share_hash=NULL,expires=NULL WHERE chat IN (SELECT id FROM chats WHERE uid=?)",(uid,))
+            workspace.training_jobs.pause(db, uid)
             db.execute("UPDATE accounts SET status='disabled'  WHERE uid=?",(uid,))
             db.execute("DELETE FROM enabled WHERE uid=?",(uid,))
         if action=="reset-mfa":
@@ -490,13 +491,18 @@ def knowledge(index, actor, action, data):
     if action in ("rag-quotes","mcp-quotes"):
         if not active["rag"] or (action=="mcp-quotes" and not active["mcp"]):
             raise Denied("disabled")
-        fields(data,("queries",),("source_id",))
+        exact = action=="rag-quotes" and "template" in data
+        fields(data,("template",) if exact else ("queries",),("source_id",))
         if "source_id" in data:
             checked_id(data["source_id"])
         plugin = workspace.rag()
         if not hasattr(plugin, "quotes"):
             raise Denied("disabled")
         try:
+            if exact:
+                if not hasattr(plugin, "integer"):
+                    raise Denied("disabled")
+                return plugin.integer(index,data["template"],enabled,data.get("source_id"))
             return plugin.quotes(index,data["queries"],enabled,data.get("source_id"))
         except plugin.rag_vectors.Limit as exc:
             raise Denied("rag-limit") from exc
@@ -639,6 +645,9 @@ def handle(store, action, envelope):
                 if action.startswith("sandbox-"):
                     result=workspace.handle(db,actor,action[8:],data,now)
                     target=data.get("name") if action=="sandbox-lib-quota" else data.get("id") or result.get("id")
+                elif action.startswith("training-"):
+                    result=workspace.training_jobs.handle(db,actor["uid"],action[9:],data,now)
+                    target=result.get("id")
                 elif action.startswith("memory-"):
                     result=personal_memory.handle(db,actor["uid"],action[7:],data,now)
                 elif action=="mcp-auth":

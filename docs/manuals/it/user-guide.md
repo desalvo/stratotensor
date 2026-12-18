@@ -36,7 +36,13 @@ In Knowledge puoi eliminare con Delete i documenti che hai caricato. Se sei ammi
 In Chat apri My RAG documents, spunta le fonti e premi Save selection. Ogni nuovo documento è disattivato anche per chi lo carica. Reload documents aggiorna l’elenco. Cerca e seleziona gli estratti per ogni messaggio. La revoca toglie il documento dalla selezione, ma i messaggi precedenti possono contenerne parti. Usa New conversation per azzerare la cronologia.
 
 ## 6. Training e ottimizzazione
-Training crea bozze locali per LoRA, QLoRA, fine-tuning completo e pretraining fondazionale. Il training da zero specifica architettura, numero di parametri e budget di token, senza richiedere un modello base. Optimization stima la dimensione dei pesi a diverse precisioni. Le stime non includono cache KV e memoria di lavoro; meno bit non garantiscono maggiore velocità. Training e conversione completa dei checkpoint non vengono ancora eseguiti dalla GUI.
+Dopo che l’amministratore ha abilitato Training in Plugins, apri Training, scegli Use example e premi Start CPU training. Jobs mostra l’errore di addestramento e la curva di validazione sull’ultimo quinto del testo, tenuto da parte. Al termine scrivi “alpha ” con lo spazio finale in Sample prefix e premi Generate sample. Per usare i tuoi dati carica un testo UTF-8 di almeno 96 caratteri e al massimo 32 KiB.
+
+Stop job conserva l’ultimo passo salvato. Resume riparte da quel punto. Per confrontare i metodi crea un nuovo lavoro a partire da un tuo checkpoint completato. Continue aggiorna tutti i pesi. LoRA addestra piccoli adattatori sulla base originale o quantizzata. Download checkpoint salva un file JSON privato. Delete job elimina la copia sul server e i dati di addestramento. I modelli derivati e i vecchi backup possono conservare informazioni.
+
+Questo piccolo modello CPU apprende sequenze brevi indipendentemente da Chat. Le configurazioni dei modelli grandi restano bozze locali. Optimization stima la dimensione dei pesi compressi escludendo cache KV e memoria di lavoro.
+
+Per leggere un numero senza generazione attiva le fonti RAG in Chat e salva la selezione. Apri Read a number directly from active documents e trascrivi le parole circostanti, ad esempio La stazione 11 ha {value} sensori. Controlla la frase e la posizione. Se ci sono più corrispondenze, precisa il testo.
 
 ## 7. Artefatti e agenti
 Se il plugin Documents è attivo, premere Export reply sotto una risposta oppure aprire Artifacts e scegliere Export chat. Indicare il titolo e il formato, quindi premere Create document. Scegliere PDF per la stampa, DOCX o ODT per modificare il testo, PPTX o ODP per le diapositive, XLSX o ODS per il foglio di calcolo. Le tabelle delimitate da barre verticali o tabulazioni diventano celle di testo. Le formule restano testo.

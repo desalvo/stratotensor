@@ -19,14 +19,14 @@ case "$generator" in
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_import.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_sheets.py'
       dpkg-deb --contents packages/stratotensor-server_*.deb | grep -F './usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference server studio rag mcp documents; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
+      for component in core inference server studio rag mcp documents training; do dpkg-deb -x packages/stratotensor-"$component"_*.deb "$stage"; done;;
  RPM) for f in packages/*.rpm; do rpm -qpl "$f"; done
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_rpc.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_index.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_import.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_sheets.py'
       rpm -qpl packages/stratotensor-server-*.rpm | grep -Fx '/usr/share/stratotensor/tools/knowledge_web.py'
-      for component in core inference server studio rag mcp documents; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
+      for component in core inference server studio rag mcp documents training; do rpm2cpio packages/stratotensor-"$component"-*.rpm | (cd "$stage" && cpio -idm --quiet); done;;
 esac
 # Exercise both spreadsheet formats using the extracted server and Studio modules.
 installed="$stage/usr/share/stratotensor"
@@ -43,6 +43,10 @@ done
 # Migrate a disposable index with the packaged CLI and verify the initial session.
 test -s "$installed/tools/identity_ldap.py"
 test -s "$installed/tools/personal_memory.py"
+test -s "$installed/tools/training_jobs.py"
+test -s "$installed/tools/tiny_transformer.py"
+test -s "$installed/apps/web/training.mjs"
+python3 -B tests/test_training.py "$installed/tools"
 test -s "$installed/apps/web/accounts.mjs"
 test -s "$installed/apps/web/login.css"
 test -s "$installed/apps/web/login.mjs"

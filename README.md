@@ -6,7 +6,9 @@
 
 StratoTensor runs a language model on your own computer or server. You can ask a question in the browser, check the passages used to answer it and keep your working documents and conversations under your own account. The same server can be operated from a terminal. The project is distributed under the [EUPL 1.2](LICENSE).
 
-The **0.1.0 preview** is designed for local evaluation. The portable edition runs one model and serves one generation at a time. Training and distributed execution are still experimental designs. Creating a training draft in Studio does not launch a job.
+The **0.1.0 preview** is designed for local evaluation. The portable edition keeps one chat model in memory and serves one generation at a time. In a separate [CPU experiment](docs/cpu-training.md), you can teach a small Transformer to predict the next character or byte of your own text. Watch its error on held-out text, try a completion and compare retraining all weights with adapting a frozen checkpoint. The experiment leaves the chat model unchanged.
+
+When a number matters, you can check the original document directly. In Chat, enter a literal phrase such as `Station 11 has {value} sensors`. With RAG enabled, Studio returns the number and its location only if the active documents contain exactly one match. This operation uses no model tokens.
 
 ## Try a conversation
 

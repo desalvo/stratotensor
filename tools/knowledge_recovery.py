@@ -86,6 +86,9 @@ def capture(path, db):
     db.execute("INSERT INTO chunks(chunks) VALUES('integrity-check')")
     # Compact only the copy. Remove obsolete FTS segments and unused pages.
     db.execute("INSERT INTO chunks(chunks) VALUES('rebuild')")
+    if table(db,"training_jobs"):
+        from training_jobs import pause
+        pause(db)
     if table(db,"outputs"):
         from workspace_store import purge
         purge(db, int(time.time()))
@@ -127,6 +130,14 @@ def files(db, result):
         require(not scalar(db, "SELECT EXISTS(SELECT 1 FROM chats c WHERE bytes!=(SELECT coalesce(sum(size),0) FROM outputs WHERE chat=c.id))"))
         require(not scalar(db,"SELECT count(*) FROM outputs WHERE share_hash IS NOT NULL"))
     result.update(sandbox_files=count, sandbox_bytes=size)
+    if table(db, "training_jobs"):
+        from training_jobs import checked
+        require(not scalar(db, "SELECT count(*) FROM training_jobs WHERE status IN ('queued','running')"))
+        cursor = db.execute("SELECT * FROM training_jobs")
+        cursor.row_factory = sqlite3.Row
+        for row in cursor:
+            checked(row)
+        result["training_jobs"] = scalar(db, "SELECT count(*) FROM training_jobs")
     if table(db, "memories"):
         from personal_memory import LIMIT, clean, identifier
         require(table(db, "memory_profiles"))

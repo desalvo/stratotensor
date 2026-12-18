@@ -12,7 +12,7 @@ CPU, GPU and NPU discovery, explicit memory budgets and UMA-aware scheduling. Ta
 Local chat streams responses. Search selected sources including plain text, approved HTTP(S) pages, Office files and PDFs. Combine keywords with local vectors from an English/Italian glossary or a domain vocabulary. With Documents you can turn a reply or conversation into a PDF, editable document, spreadsheet or slide deck in Office or OpenDocument formats.
 
 ## Modular, private, distributed
-Each user has a private 5 GB Library with an adjustable quota. Keep results, reuse them in chat and share files or conversations with revocable links. The server supports local accounts, LDAP, multiple SSO providers, MFA, audit and encrypted backups. Training and media generation are under development.
+Each user has a private 5 GB Library with an adjustable quota. Keep results, reuse them in chat and share files or conversations with revocable links. The server supports local accounts, LDAP, multiple SSO providers, MFA, audit and encrypted backups. You can train a small Transformer locally on sample text and compare its predictions before and after adaptation. Training larger models and generating media remain research goals.
 
 ## Follow development
 https://github.com/desalvo/stratotensor

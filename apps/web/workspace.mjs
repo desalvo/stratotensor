@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {trainingPanel} from "./training.mjs";
 import {citationReview} from "../shared/citations.mjs";
 const $=id=>document.getElementById(id);
 function tag(name,text,cls){
@@ -328,20 +329,22 @@ export function workspace(show,changed){
    $("sandbox-used").textContent=size(p.used)+" used · "+p.removed+" sandboxes cleared.";
   }catch(err){$("sandbox-used").textContent=err.message;}
  };
+ const training=trainingPanel({call:(op,data)=>call(op,data,"training"),show,tag,button,verifiedFile});
  async function plugins(){
   const r=await call("plugins"),out=$("runtime-plugins");out.replaceChildren(tag("h2","Server plugins"));
-  for(const id of ["rag","mcp","documents"]){
-   const a=line(out,id==="documents"?"Documents · PDF, Office, OpenDocument":id.toUpperCase(),!r.installed[id]?"Package missing":r[id]?"Enabled":"Disabled");
+  for(const id of ["rag","mcp","documents","training"]){
+   const a=line(out,id==="documents"?"Documents · PDF, Office, OpenDocument":id==="training"?"Training · small CPU Transformer":id.toUpperCase(),!r.installed[id]?"Package missing":r[id]?"Enabled":"Disabled");
    if(user.role==="admin"&&(r.installed[id]||r[id])){
     const b=button(r[id]?"Disable":"Enable",async()=>{
      await call("plugin-set",{name:id,enabled:!r[id]});await changed();await plugins();
     });b.id="enable-"+id;a.append(b);
    }
   }
-  out.append(tag("p","Knowledge requires RAG or MCP. Documents only exports your conversations. Disabling a plugin preserves documents."));
+  out.append(tag("p","Knowledge requires RAG or MCP. Documents only exports your conversations. Disabling training pauses queued and running jobs at the last saved checkpoint."));
  }
  async function page(id){
   if(!token)return;
+  training.page(id);
   try{
    if(id==="library")await library();
    if(id==="artifacts"){await chats();await files();}
@@ -361,6 +364,7 @@ export function workspace(show,changed){
   },
   async login(key,account){
    token=key;user=account;
+   training.login();
    $("personal-memory").hidden=false;
    await updateMemory();
    $("runtime-plugins").hidden=$("server-files").hidden=$("library-shortcut").hidden=false;

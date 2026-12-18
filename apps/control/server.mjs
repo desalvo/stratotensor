@@ -15,7 +15,7 @@ const run=promisify(execFile);
 const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const staticFiles=new Map([
  ["/web/assets/cover-lab.jpg","../docs/manuals/assets/cover-lab.jpg"],["/web/","web/index.html"],["/web/index.html","web/index.html"],
- ...["style.css","workspace.mjs","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
+ ...["style.css","training.mjs","workspace.mjs","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
  ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs","citations.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={jpg:"image/jpeg",html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
@@ -87,7 +87,7 @@ export function createControlServer({port=8765,activity=null,studio=false,device
   if(req.method!=="GET")return reply(405,{error:"read-only"});
   if(req.url==="/api/v1/status"){
    const runtime=knowledgeProxy?await knowledgeProxy.runtime():{};
-   return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:!!runtime.knowledge,ragConfigured:!!runtime.rag,mcpConfigured:!!runtime.mcp,documentsConfigured:!!runtime.documents,accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:!!runtime.knowledge&&knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:!!runtime.knowledge&&knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
+   return reply(200,{schema:1,version:"0.1.0",mode:"standalone-preview",modelExecution:false,inferenceConfigured:Boolean(proxy),knowledgeConfigured:!!runtime.knowledge,ragConfigured:!!runtime.rag,mcpConfigured:!!runtime.mcp,documentsConfigured:!!runtime.documents,trainingConfigured:!!runtime.training,accountsConfigured:managed,avatarsConfigured:managed&&knowledge.avatars!==false,providers:managed?knowledgeProxy.publicProviders:[],knowledgeWebConfigured:!!runtime.knowledge&&knowledgeProxy?.webEnabled===true,knowledgeSheetsConfigured:!!runtime.knowledge&&knowledgeProxy?.sheetsEnabled===true,clusterConnected:false,studioEnabled:studio,readOnly:!proxy&&!knowledgeProxy});
   }
   if(req.url==="/api/v1/devices"){
    if(managed&&!await knowledgeProxy.authenticate(req))return reply(401,{error:"Unauthorized"});
@@ -120,6 +120,8 @@ export function createControlServer({port=8765,activity=null,studio=false,device
   const timer=setInterval(clean,15*60*1000);
   timer.unref();
   server.once("listening",clean);
+  server.once("listening",knowledgeProxy.wake);
+  server.once("close",knowledgeProxy.stop);
   server.once("close",()=>clearInterval(timer));
  }
  server.maxConnections=32;

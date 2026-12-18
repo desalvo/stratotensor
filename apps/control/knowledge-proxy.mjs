@@ -13,6 +13,7 @@ export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-
 const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
  "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
+ ...["submit","list","cancel","resume","checkpoint","generate","delete"].map(op=>["/api/v1/training/"+op,"training-"+op]),
  ...["list","mode","save","forget","clear"].map(op=>["/api/v1/memory/"+op,"memory-"+op]),
  ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
  ...["export","chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),
@@ -61,6 +62,26 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
    return Buffer.concat(chunks);
   }finally{clearTimeout(timer);}
  }
+ // One local worker drains the persisted FIFO. Never pass model or session credentials.
+ let worker=null,requested=false,stopped=false,failures=0;
+ const training=fileURLToPath(new URL("../../tools/training_jobs.py",import.meta.url));
+ function wake(){
+  if(!accounts||stopped||!existsSync(training))return;
+  if(worker){requested=true;return;}
+  requested=false;
+  worker=spawn(python,["-B",training,store],{shell:false,stdio:"ignore",
+   env:{PATH:"/usr/bin:/bin",PYTHONUTF8:"1",STRATO_AUDIT_DAYS:String(auditDays)}});
+  worker.on("error",()=>{});
+  worker.on("close",code=>{
+   worker=null;
+   if(stopped)return;
+   failures=code===0?0:failures+1;
+   if(requested)wake();
+   else if(failures===1)setTimeout(wake,500).unref();
+   else if(failures>1)console.error("Training worker unavailable. Check the managed store.");
+  });
+ }
+ function stop(){stopped=true;worker?.kill();}
  function invoke(action,body){
   return new Promise((resolve,reject)=>{
    const model=accounts&&action==="rag-search"?{STRATO_RAG_VECTORS:vectorFile,STRATO_RAG_SHA256:vectorSha}:{};
@@ -105,6 +126,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
     }catch{return reply(400,invalid);}
    }
    const result=await invoke(action,body);
+   if(result?.ok&&["training-submit","training-resume"].includes(action))wake();
    if(result?.ok&&action==="sandbox-plugin-set"&&JSON.parse(body).body.name==="mcp")mcpServer=null;
    if(accounts&&result?.ok===false){
     const status={"rag-limit":422,"rag-model":424,"parser-missing":424,"document-limit":422,capacity:507,quota:413,disabled:403,unauthorized:401,forbidden:403,limited:429,missing:404,"last-admin":409,"protected-admin":409,conflict:409,invalid:400}[result.error];
@@ -175,5 +197,5 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   const r=await invoke("sandbox-sweep",Buffer.from("{}"));
   if(!r.ok)throw Error("Sweep failed");
  }
- return {handle,authenticate,sso,runtime,mcp,recall,record,sweep,publicProviders,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
+ return {handle,authenticate,sso,runtime,mcp,wake,stop,recall,record,sweep,publicProviders,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
 }

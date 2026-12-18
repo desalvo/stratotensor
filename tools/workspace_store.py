@@ -11,6 +11,7 @@ import time
 
 import personal_library
 import personal_memory
+import training_jobs
 import account_audit as audit
 
 GB = 1_000_000_000
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS chat_links(chat TEXT PRIMARY KEY REFERENCES chats ON 
 
 
 def install(db):
-    for statement in ";".join((DDL, personal_library.DDL, personal_memory.DDL)).split(";"):
+    for statement in ";".join((DDL, personal_library.DDL, personal_memory.DDL, training_jobs.DDL)).split(";"):
         if statement.strip():
             db.execute(statement)
 
@@ -62,7 +63,8 @@ def documents():
 
 
 def available():
-    return dict(rag=all(importlib.util.find_spec("rag_"+x) is not None for x in ("plugin","vectors")),
+    return dict(training=importlib.util.find_spec("tiny_transformer") is not None,
+                rag=all(importlib.util.find_spec("rag_"+x) is not None for x in ("plugin","vectors")),
                 documents=all(importlib.util.find_spec("document_"+x) is not None
                               for x in ("plugin","office","odf","pdf")),
                 mcp=os.environ.get("STRATO_MCP_AVAILABLE","1") == "1" and
@@ -72,7 +74,7 @@ def available():
 def plugins(db):
     installed = available()
     active = {r[0] for r in db.execute("SELECT name FROM workloads WHERE enabled=1") if installed.get(r[0])}
-    return dict(installed=installed, rag="rag" in active, mcp="mcp" in active,
+    return dict(installed=installed, training="training" in active, rag="rag" in active, mcp="mcp" in active,
                 documents="documents" in active, knowledge=bool(active & {"rag", "mcp"}))
 
 
@@ -181,7 +183,7 @@ def handle(db, actor, action, data, now):
         if action == "plugin-set":
             fields(data, ("name", "enabled"))
             name, enabled = data["name"], data["enabled"]
-            if name not in ("rag", "mcp", "documents") or type(enabled) is not bool:
+            if name not in ("rag", "mcp", "documents", "training") or type(enabled) is not bool:
                 raise ValueError("invalid plugin")
             if enabled:
                 if not available()[name]:
@@ -190,6 +192,8 @@ def handle(db, actor, action, data, now):
                     documents()
                 if name == "rag":
                     rag()
+            if name == "training" and not enabled:
+                training_jobs.pause(db)
             db.execute("INSERT OR REPLACE INTO workloads VALUES(?,?)", (name, int(enabled)))
             return plugins(db)
         if action == "configure":

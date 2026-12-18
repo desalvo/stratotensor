@@ -120,6 +120,32 @@ class Retrieval(unittest.TestCase):
         self.index.delete("page")
         self.assertFalse(self.search("rete","semantic",{"page"})["hits"])
 
+    def test_literal_integer_provenance(self):
+        template = "Station 11 has {value} sensors"
+        def lookup(visible, doc=None):
+            data = rag_plugin.integer(self.index, template, visible, doc)
+            self.assertEqual(data["generated_tokens"], 0)
+            return data["results"][0]
+        for value, order in [(28, range(1,21)), (43, [*range(10,21),*range(1,10)])]:
+            text = " ".join(f"Station {i} has {value if i==11 else 50+i} sensors." for i in order)
+            self.index.ingest("report", "Report", text.encode())
+            self.assertEqual(lookup(set())["status"],"missing")
+            result = lookup({"report"})
+            self.assertEqual(result["value"],value)
+            self.assertEqual(text[result["value_start"]:result["value_end"]],str(value))
+            self.assertEqual(text[result["start"]:result["end"]],result["text"])
+            self.assertEqual(result["sha256"],hashlib.sha256(text.encode()).hexdigest())
+        other = "🌒"+"a"*1183+" Station 11 has 99 sensors"
+        self.index.ingest("other", "Other", other.encode())
+        self.assertEqual(lookup({"report","other"}), {"status":"ambiguous"})
+        self.assertEqual(lookup({"report","other"},"other")["value"],99)
+        for number in ("-7", "99.5", "001", "4e3", "1234567890123456"):
+            self.index.ingest("other", "Other", f"Station 11 has {number} sensors".encode())
+            self.assertEqual(lookup({"other"}), {"status":"missing"})
+        for invalid in ("{value}", "Station {value} {value}", "a{value}b", None):
+            with self.assertRaises(ValueError):
+                rag_plugin.integer(self.index, invalid, {"other"})
+
     def test_batch_quotes(self):
         record = "🌓 Caffè Aster retains backups for 17 days."
         text = "a"*1188+"\r\n"+record+"\r\nAnother entry"

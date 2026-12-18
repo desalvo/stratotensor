@@ -4,13 +4,15 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`f4bfb15e556462cf031e7b1718ab93000dc1778e`](https://github.com/desalvo/stratotensor/commit/f4bfb15e556462cf031e7b1718ab93000dc1778e).
+Baseline source commit: [`484fa561acfe61ece28ba4f746eef7f2cd9ebb71`](https://github.com/desalvo/stratotensor/commit/484fa561acfe61ece28ba4f746eef7f2cd9ebb71).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
 [Personal memory](docs/personal-memory.md) is available in managed Chat and the CLI. It defaults to off. This checkpoint includes per-chat pause, Italian and English preference learning, server-side context selection and backup restore checks. Local suites passed 87 Python and 55 Node tests, with overlapping coverage. All four triggered CI workflows passed. The d1dac3a merge changed only the six PDF publications and their metadata. See [CI scope and validation](docs/HANDOFF.md#personal-memory-and-ci-scope).
 
-Progress remains an estimated 83% of the expanded implementation scope. It does not measure gates passed.
+[Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. The previous checkpoint's local counts are superseded by 93 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
+
+Estimated implementation progress is 86%. The three points since 83% reflect scratch training, checkpoint adaptation and the managed job lifecycle. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 ## Authoritative detailed project records
 - [docs/HANDOFF.md](docs/HANDOFF.md)
@@ -19,6 +21,8 @@ Progress remains an estimated 83% of the expanded implementation scope. It does 
 
 ## Next steps / Prossimi passi
 
+- **ST-14** Qualify larger model adaptation, tokenizer compatibility and real hardware.
+- **ST-11, ST-12, ST-13** Implemented private CPU training, lifecycle controls and source-backed numeric reads.
 - **ST-10** Verified the f4bfb15 Studio, mobile, packaging and documentation workflows.
 - **ST-09** Measure instruction adherence and memory overhead with trained models.
 - **ST-08** Implemented personal memory and recovery.

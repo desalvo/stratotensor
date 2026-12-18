@@ -2,21 +2,21 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "f4bfb15e556462cf031e7b1718ab93000dc1778e",
+  "baseline_source_commit": "484fa561acfe61ece28ba4f746eef7f2cd9ebb71",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Verified opt-in account memory in Studio and CLI, mobile sharing, encrypted restore, extracted AMD64 server and bilingual guides. Personalization quality on trained models remains open.",
-  "progress_percent": 83,
-  "progress_basis": "Carried forward the approximate 83% implementation estimate for the expanded scope. No weighted RC denominator exists. Personal memory adds scope and is tracked independently.",
-  "ci_status": "All four triggered f4bfb15 workflows passed. Studio used the application scope. Native package preview tested DEB and RPM on x86_64 and ARM64 plus OCI. The d1dac3a merge changed only the six PDF publications and metadata. No fresh accelerator tests. This evidence-only update requires no rebuild.",
+  "summary": "Implemented private CPU Transformer training with replay, adapters, Studio and CLI controls plus exact numeric reads from active sources. Added an opt-in trained-model memory panel.",
+  "progress_percent": 86,
+  "progress_basis": "Engineering estimate, starting from 83%. One point each for verified from-scratch CPU training, checkpoint adaptation and managed training lifecycle. No weighted RC denominator exists. Hardware, scale, quality, security and distribution criteria remain.",
+  "ci_status": "93 Python and 56 Node tests passed locally with overlapping coverage. Browser, package and documentation results to be checked at the software revision.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/actions/runs/50344077292",
-    "https://github.com/desalvo/stratotensor/actions/runs/50344077171",
-    "https://github.com/desalvo/stratotensor/actions/runs/50344077061",
-    "https://github.com/desalvo/stratotensor/actions/runs/50344077145",
-    "https://github.com/desalvo/stratotensor/commit/d1dac3aeae7d41d1fa8b747f98b0d95a4429598b",
-    "docs/personal-memory.md"
+    "tests/test_training.py",
+    "apps/control/training.test.mjs",
+    "tests/test_workspace.py",
+    "tests/test_recovery.py",
+    "tests/test_rag.py",
+    "docs/cpu-training.md"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -28,7 +28,8 @@
     ".handoff/lxc-trial.md",
     ".handoff/auto.md",
     ".handoff/portable.md",
-    "docs/personal-memory.md"
+    "docs/personal-memory.md",
+    "docs/cpu-training.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

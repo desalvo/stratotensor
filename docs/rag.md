@@ -119,3 +119,9 @@ The tool uses one existing authorized batch quotation for 1 to 16 patterns. Each
 A second location matching the search terms makes the answer ambiguous even if literal extraction would reject that other line. Results preserve order. Only unique returns a value. Missing, ambiguous, too_long, stale and mismatch omit the number. Invalid arguments, denied access, corrupt evidence or an unavailable backend fail the tool call. Neither a rejected pattern nor a missing value triggers a model fallback. Standalone MCP does not advertise this tool.
 
 Run `node benchmarks/mcp_counts.mjs` from the source root to compare a batch with three independent lookups through an authenticated disposable loopback server. The script checks IDs, source hashes and counts, then alternates order over eight trials. Measure wall time in milliseconds. There are zero generated model tokens.
+
+## Reading an integer verbatim
+
+In managed Chat select and save the active documents. With RAG enabled, open **Read a number directly from active documents**. Use a case-sensitive phrase like `Station 11 has {value} sensors`. The existing managed RAG quotes endpoint also accepts `{"template":"Station 11 has {value} sensors"}` and an optional `source_id`. It matches a single nonnegative decimal integer of up to 15 digits, without leading zeros, between literal anchors separated from the marker by spaces. Phrases cannot cross lines.
+
+The server checks source integrity and scans authorized active text. A unique hit includes its phrase, integer, document ID, SHA-256 and half-open Unicode code point offsets in indexed text. For extracted documents, these positions refer to extracted text. Missing or ambiguous matches return no number. This is a direct lookup with zero generated tokens. Model-based question answering is evaluated separately.
