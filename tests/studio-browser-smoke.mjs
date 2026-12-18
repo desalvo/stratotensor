@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
 import {execFileSync} from "node:child_process";
-import {createServer} from "node:http";
+import {createServer,request} from "node:http";
+import {createServer as createTLS} from "node:https";
+import {readFileSync} from "node:fs";
+import {networkPolicy} from "../apps/control/network.mjs";
 import assert from "node:assert/strict";
 import {mkdtemp,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -217,7 +220,8 @@ try{
  const password="studio-fixture-access";
  execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:accountStore}});
  const probe2=createServer(),accountPort=await listen(probe2);await close(probe2);
- const managed=createControlServer({port:accountPort,studio:true,knowledge:{store:accountStore,accounts:true},
+ const policy=networkPolicy(accountPort,accountStore,{STRATO_TRUSTED_PROXIES:"127.0.0.1"});
+ const managed=createControlServer({network:policy,port:accountPort,studio:true,knowledge:{store:accountStore,accounts:true},
    inference:{port:upstreamPort,token:upstreamToken}});
  await new Promise(r=>managed.listen(accountPort,"127.0.0.1",r));
  try{
@@ -273,6 +277,37 @@ try{
   await page.locator("#group-add button").click();
   await page.locator('[data-group="team"]').waitFor();
   assert.equal(await page.locator('#nav [data-page="knowledge"]').isVisible(),false);
+  await nav("settings");
+  const key=join(root,"proxy.key"),cert=join(root,"proxy.crt");
+  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=127.0.0.1","-keyout",key,"-out",cert],{stdio:"ignore"});
+  const edge=createTLS({key:readFileSync(key),cert:readFileSync(cert)},(req,res)=>{
+   const hop=request({host:"127.0.0.1",port:accountPort,path:req.url,method:req.method,
+    headers:{...req.headers,"x-forwarded-proto":"https"}},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res);});
+   hop.on("error",()=>res.destroy());req.pipe(hop);
+  });
+  const external="https://127.0.0.1:"+await listen(edge);
+  const remote=await browser.newPage({ignoreHTTPSErrors:true});
+  async function saveOrigin(value){
+   await page.locator("#external-origin").fill(value);
+   page.once("dialog",d=>d.accept());
+   const result=page.waitForResponse(r=>r.url().endsWith("/server/network")&&r.request().postDataJSON().origin===value);
+   await page.locator("#network-save").click();
+   assert.equal((await result).status(),200);
+   assert.equal(policy.settings().origin,value);
+  }
+  try{
+   await saveOrigin(external);
+   await remote.goto(external+"/web/");
+   await remote.locator("#account-login[data-ready]").waitFor();
+   await remote.locator("#account-login input[name=name]").fill("admin");
+   await remote.locator("#account-login input[name=password]").fill(password);
+   await remote.locator("#submit-login").click();
+   await remote.locator('#nav [data-page="settings"]').click();
+   await waitUntil(async()=>await remote.locator("#external-origin").inputValue()===external,"HTTPS external name");
+   await saveOrigin("");
+   assert.equal((await remote.request.get(external+"/web/")).status(),403);
+   console.log("Studio browser external origin, HTTPS proxy login and revocation passed");
+  }finally{await remote.close();await close(edge);}
   await nav("plugins");
   await page.locator("#enable-training").click();
   await page.locator("#enable-training").filter({hasText:"Disable"}).waitFor();
@@ -358,6 +393,7 @@ try{
   await page.locator("#native-rag-results input").check();
   await nav("settings");
   assert.equal(await page.locator("#server-settings").isVisible(),false);
+  assert.equal(await page.locator("#network-settings").isVisible(),false);
   await nav("library");
   await page.locator("#library-usage").filter({hasText:"1 GB"}).waitFor();
   await page.locator("#library-upload").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("Rigel is blue.")});

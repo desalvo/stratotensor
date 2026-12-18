@@ -96,3 +96,70 @@ runuser -u stratostudio -- env ROCM_PATH=/opt/rocm /usr/bin/stratotensor-studio 
 Controlla runtime.backend e gpu_projections. Il backend ibrido esegue le proiezioni sulla GPU. La modalità auto può preferire la CPU. La prova hardware è separata dalla generazione dei manuali.
 
 Check runtime.backend and gpu_projections. The hybrid backend offloads projections to the GPU. Auto can prefer CPU. Hardware testing is separate from document generation.
+
+## External name · TLS termination / Terminazione TLS
+
+**Italiano** · Al primo accesso usa il tunnel SSH sopra. Come admin apri Settings → Server · External name e salva l'origine HTTPS pubblica, ad esempio `https://ai.example.org` oppure `https://ai.example.org:8443`. Ometti /web/. Il cambio è immediato per nuove richieste e link di condivisione. Un campo vuoto disabilita l'accesso esterno. Per modificare listener, proxy o certificati usa `/etc/sysconfig/stratotensor-studio` e riavvia il servizio. Durante un aggiornamento verifica anche l'eventuale .rpmnew.
+
+**English** · Start through the SSH tunnel above. As admin open Settings → Server · External name. Save the public HTTPS origin, including any nondefault port, without /web/. New requests and share links use it immediately. Blank disables external access. Edit `/etc/sysconfig/stratotensor-studio` for listener, proxy or certificate changes and restart the service. Check for .rpmnew after upgrades.
+
+### Reverse proxy · IPv4
+
+Example for a separate proxy at 10.20.30.5 / Esempio con proxy separato all'indirizzo 10.20.30.5
+
+```ini
+STRATO_BIND=0.0.0.0
+STRATO_PORT=8765
+STRATO_TRUSTED_PROXIES=10.20.30.5
+```
+
+Per proxy locale imposta **sia** bind **sia** proxy a 127.0.0.1. Limita la porta al proxy anche nel firewall. Usa una rete privata protetta per il collegamento HTTP interno. Pubblica l'intera origine su un host dedicato. Il proxy deve preservare Host (porta inclusa) e Origin, sovrascrivere X-Forwarded-Proto e rimuovere le intestazioni alternative. Specifica solo IP sorgenti realmente fidati, mai una rete condivisa con client.
+
+For a local proxy use 127.0.0.1 for both settings. Restrict the backend port to the proxy at the firewall. Use a protected private network for the HTTP hop. Publish the entire origin on a dedicated host. Preserve Host including any public port and Origin, overwrite X-Forwarded-Proto and strip competing headers. Trust only actual proxy source addresses, never shared client networks.
+
+NGINX · HTTPS virtual host / virtual host HTTPS
+
+```nginx
+location / {
+    proxy_pass http://10.20.30.10:8765;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header X-Forwarded-Port "";
+    proxy_buffering off;
+    proxy_read_timeout 600s;
+}
+```
+
+HAProxy · HTTPS frontend only / solo frontend HTTPS
+
+```haproxy
+backend studio
+    mode http
+    http-request del-header Forwarded
+    http-request del-header X-Forwarded-Host
+    http-request del-header X-Forwarded-Port
+    http-request set-header X-Forwarded-Proto https
+    timeout server 600s
+    server studio1 10.20.30.10:8765 check
+```
+
+### Direct HTTPS / HTTPS diretto
+
+Use instead of the proxy settings. Allow read access to the private key only for root and the service account. Use a matching certificate and specify the public port in the external name. / Usare in alternativa al proxy. Limita la lettura della chiave privata a root e all'utente del servizio. Usa un certificato corrispondente e indica la porta pubblica nel nome esterno.
+
+```ini
+STRATO_BIND=0.0.0.0
+STRATO_ALLOWED_CLIENTS=192.168.10.0/24
+STRATO_TLS_CERT=/etc/stratotensor-tls/fullchain.pem
+STRATO_TLS_KEY=/etc/stratotensor-tls/key.pem
+```
+
+```bash
+systemctl restart stratotensor-studio
+systemctl status stratotensor-studio --no-pager
+```
+
+Recovery / Ripristino · Set `STRATO_EXTERNAL_URL=https://ai.example.org` to override and lock the GUI, or set it empty to deny remote access. Remove the variable to resume the saved setting. For local SSH recovery remove both TLS variables and set STRATO_BIND=127.0.0.1 before restart. / Imposta STRATO_EXTERNAL_URL per forzare l'indirizzo e bloccare il campo oppure lasciala vuota per negare l'accesso remoto. Rimuovi la variabile per riutilizzare il valore salvato. Per ripristinare il tunnel SSH locale rimuovi entrambe le variabili TLS e imposta STRATO_BIND=127.0.0.1 prima del riavvio.
