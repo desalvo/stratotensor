@@ -34,6 +34,8 @@ with a pinned SHA-256. ROCm and the HIP toolchain are optional and external.
 
 %prep
 %setup -q -n StratoTensor
+cp %{SOURCE6} llama-LICENSE
+cp %{SOURCE7} llama-notices.tar.gz
 
 %install
 root=%{buildroot}%{_libexecdir}/stratotensor-studio
@@ -66,7 +68,7 @@ fi
 if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
 
 %files
-%license LICENSE %{SOURCE6} %{SOURCE7}
+%license LICENSE llama-LICENSE llama-notices.tar.gz
 %doc LEGGIMI.md README.md
 %{_libexecdir}/stratotensor-studio
 %{_bindir}/stratotensor-studio

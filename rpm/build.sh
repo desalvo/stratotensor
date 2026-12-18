@@ -25,6 +25,8 @@ before=$(sha256sum "$db" "$secret")
 dnf -qy reinstall "$pkg"
 test "$before" = "$(sha256sum "$db" "$secret")"
 rpm -V stratotensor-studio-server
+rpm -ql stratotensor-studio-server | grep /llama-LICENSE$
+rpm -ql stratotensor-studio-server | grep /llama-notices.tar.gz$
 python3 -IB rpm/test_activation.py
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
