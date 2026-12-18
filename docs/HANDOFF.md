@@ -307,3 +307,9 @@ Added AVX2 balanced digit conversion, shared per-block rotation phases, parallel
 Recovered early.36 at cf6177d58cd6f887da6b3bcae3b64a04502bdca5, tree 065b62f302b05ecee9d6abb40b1820a8113b5b9e. Its paired benchmark 50278392148 on AMD EPYC 7763 achieved a median 1.496x whole-response speedup over early.35 across five extended requests. Only two long outputs matched llama.cpp and both were repetitive.
 
 Added digit16-activation with request-local pre-final residual retrieval, staged rollback and adaptive backoff. Added direct signed word multiplication on narrow Q8 panels only. A wider trial regressed on Q5 and was discarded. CPU comparators now test previous digit16 and digit16-draft alongside current plans. Inspect the eight long cases separately, including source fidelity, syntax and echoes. The source task uses supplied facts. The new fallback is experimental and may slow down generation. Keep serial default. See docs/verified-decoding.md. No tag or production deployment.
+
+## Managed MCP count projection · 18 December 2026
+
+Early.37 code f73b9da29126a8b35836acf74b03fe9500a4ce77, manuals merged at 97d2287730998828bb09481d43105cc84f4a2518. All 13 bootstrap jobs passed. In the first internal benchmark of run 50282345411, activation lookup accepted 22/51 proposals and 7/24 on the three English prose prompts. The median wall-time ratio versus suffix-only was 0.9994. The 135M model missed the requested sourced JSON. Keep the plan opt-in.
+
+Added strato_read_counts on managed MCP only. It delegates to scoped RAG batch quotation and validates exact unsigned integer spans. The local authenticated loopback benchmark returned the expected three values and digests, with a median of 376.82 ms in one batch versus 1097.68 ms for three calls. This is RPC batching, with zero LLM tokens generated. See docs/rag.md. No tag or deployment.

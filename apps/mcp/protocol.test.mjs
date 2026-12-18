@@ -30,3 +30,47 @@ test("actual stdio JSON-RPC framing",()=>{
   const messages=p.stdout.trim().split("\n").map(JSON.parse);
   assert.equal(messages.length,2);assert.equal(messages[1].id,2);assert.equal(messages[1].result.tools.length,3);
 });
+test("managed counts bind exact integer spans to unique approved lines",async()=>{
+  const digest="e".repeat(64),pattern={prefix:"🔭 Aster keeps",suffix:"snapshots."};
+  let calls=0;
+  let records=[];
+  const d=createSession(async()=>{},async(credential,queries)=>{
+    assert.equal(credential,"reader");calls++;
+    assert.deepEqual(queries,records.map(()=>"🔭 Aster keeps snapshots."));
+    return {mode:"literal-lines-v1",generated_tokens:0,results:records};
+  });
+  d(init);d(notification);
+  const tool="strato_read_counts";
+  const call=async patterns=>(await d(req("tools/call",{name:tool,arguments:{patterns}}),"reader")).result;
+  const hit=raw=>{
+    const text=pattern.prefix+" "+raw+" "+pattern.suffix;
+    return {status:"unique",text,source_id:"B",sha256:digest,original_sha256:digest,
+            start:6,end:6+Array.from(text).length,offset_unit:"unicode-code-points"};
+  };
+  records=[hit("43"),hit("0"),hit("9007199254740991")];
+  const r=await call(records.map(()=>({...pattern,sha256:digest})));
+  assert.equal(calls,1);
+  assert.deepEqual(r.structuredContent,JSON.parse(r.content[0].text));
+  assert.equal(r.structuredContent.generated_tokens,0);
+  assert.deepEqual(r.structuredContent.results.map(h=>h.value.count),[43,0,Number.MAX_SAFE_INTEGER]);
+  const h=r.structuredContent.results[0];
+  assert.equal(h.value.source,"B");
+  assert.equal(h.evidence.start,20);assert.equal(h.evidence.end,22);
+  assert.equal(r.content[0].text.includes("Aster"),false);
+  records=["-43","+43"," 43","43 ","4.3","43e2","43\n","9007199254740992","043","4 3","４３","43 or 8"].map(hit);
+  assert.ok((await call(records.map(()=>pattern))).structuredContent.results.every(
+      v=>v.status==="mismatch"&&!Object.hasOwn(v,"value")));
+  records=[hit("43"),{status:"missing"},{status:"ambiguous"},{status:"too_long"}];
+  assert.deepEqual((await call(records.map(()=>({...pattern,sha256:"a".repeat(64)})))).structuredContent.results,
+      ["stale","missing","ambiguous","too_long"].map(status=>({status})));
+  records=[{...hit("42"),end:200}];
+  assert.equal((await call([pattern])).isError,true);
+  const before=calls;
+  for(const p of [[],Array(17).fill(pattern),[{...pattern,prefix:"x\ny"}],[{...pattern,suffix:".*"}],
+                   [{...pattern,sha256:"bad"}],[{...pattern,id:42}],[null]]){
+    assert.equal((await call(p)).isError,true);
+  }
+  assert.equal(calls,before);
+  const local=createSession();local(init);local(notification);
+  assert.equal(local(req("tools/call",{name:tool,arguments:{patterns:[pattern]}})).error.code,-32602);
+});

@@ -210,11 +210,24 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  assert.match(q.result.content[0].text,/turquoise/);
  const batch=async()=> (await (await mcp({method:"tools/call",id:3,params:{
   name:"strato_quote_knowledge",arguments:{queries:["turquoise","missing"]}}},session)).json()).result;
+ const count=async()=> (await (await mcp({method:"tools/call",id:4,params:{
+  name:"strato_read_counts",arguments:{patterns:[{prefix:"Aster keeps",suffix:"snapshots."}]}}},session)).json()).result;
+ assert.equal((await count()).isError,true);
  assert.equal((await batch()).isError,true);
  await request("sandbox/plugin-set",{name:"rag",enabled:true},token);
  assert.equal(JSON.parse((await batch()).content[0].text).results[0].text,"turquoise");
+ await request("knowledge/ingest",{id:"B",label:"Counts",text:"Aster keeps 43 snapshots."},token);
+ await request("knowledge/activate",{ids:["info","B"]},token);
+ const record=(await count()).structuredContent.results[0];
+ assert.deepEqual(record.value,{count:43,source:"B"});
+ assert.equal(record.evidence.start,12);
+ assert.equal(record.evidence.end,14);
+ await request("knowledge/ingest",{id:"copy",label:"Other",text:"Aster keeps 44 snapshots."},token);
+ await request("knowledge/activate",{ids:["info","B","copy"]},token);
+ assert.deepEqual((await count()).structuredContent.results,[{status:"ambiguous"}]);
  await request("knowledge/activate",{ids:[]},token);
  assert.equal(JSON.parse((await batch()).content[0].text).results[0].status,"missing");
+ assert.deepEqual((await count()).structuredContent.results,[{status:"missing"}]);
  await request("sandbox/plugin-set",{name:"mcp",enabled:false},token);
  assert.equal((await mcp(ready,session)).status,404);
  await request("account/disable",{name:"faculty"},token);

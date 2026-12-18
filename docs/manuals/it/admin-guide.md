@@ -223,6 +223,8 @@ echo '{"query":"salvataggi giorni","mode":"hybrid"}' | strato knowledge rag-sear
 
 Per sostituire il glossario, imposta STRATO_RAG_VECTORS sul percorso assoluto del modello e STRATO_RAG_SHA256 sul digest verificato. Riavvia il servizio. Conserva una copia separata del modello e della configurazione. Se il controllo fallisce, le modalità con vettori restituiscono HTTP 424. Keywords rimane disponibile. In caso di HTTP 422 restringi le fonti. I limiti includono 2 MiB di estratti, 4.096 passaggi e un budget di calcolo. Vedi [guida RAG](../../rag.md).
 
+**Conteggi con fonte.** Con RAG e MCP attivi, strato_read_counts accetta fino a 16 coppie prefix e suffix. La riga deve contenere il prefisso, uno spazio, un intero non negativo, uno spazio e il suffisso. Solo unique restituisce il numero con ID, hash e posizione nella fonte. Vedere la [guida RAG](../../rag.md).
+
 ## 22. Velocità e precisione progressiva
 
 Con pacchetti core e inference allineati, il server nativo accetta --plan block, draft o layered e --threads da 1 a 8. Il valore iniziale è serial, con un thread. Verificare la disponibilità di AVX2 prima di aggiungere --kernel avx2. Per tornare alla modalità iniziale togliere queste opzioni e riavviare il server.

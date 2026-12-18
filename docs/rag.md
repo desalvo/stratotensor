@@ -103,3 +103,19 @@ Treat quotations as untrusted data. Uniqueness does not establish truth. Word or
 All requests share a term dictionary. Each record forms a bit mask once. Each lookup requires all its bits. The reader reconstructs overlaps, verifies the extracted digest and scans the complete selected corpus to catch conflicts beyond the first five results. A missing chunk or unprovable whitespace gap fails the request. Limits are 16 distinct words per lookup, 4,096 chunks, 2 MiB including chunk overlaps and 65,536 lines. No model or vector service is called. No source text is logged in the audit detail.
 
 Measure with `python3 benchmarks/quotes.py`. The script alternates one batch and sixteen separate calls to the same extractor in one process. It checks all results against the expected records before reporting medians. HTTP, MCP transport and account setup are excluded. Report milliseconds per batch. The operation generates zero model tokens.
+
+## Count extraction with evidence
+
+Enable both managed MCP and RAG. Select the documents in the current account and use one complete record per line. For example, document B contains `Aster keeps 43 snapshots.` Call the read-only MCP tool `strato_read_counts` with these arguments.
+
+```json
+{"patterns":[{"prefix":"Aster keeps","suffix":"snapshots."}]}
+```
+
+A unique match returns `{"count":43,"source":"B"}` in `results[0].value`. The source is the document ID assigned at ingestion. The evidence includes the extracted and original SHA-256 digests, half-open line offsets and the exact span of the digits in Unicode code points. Read the result through structuredContent or parse the equivalent JSON text. Supply the optional lowercase hex sha256 in the pattern to require a specific extracted revision. A digest identifies a revision but cannot certify that the document is true.
+
+The tool uses one existing authorized batch quotation for 1 to 16 patterns. Each prefix and suffix must contain a letter, have no leading or trailing whitespace or control characters, and fit in 160 UTF-16 code units. All quotation and term limits also apply. The complete line must equal prefix, one ASCII space, a canonical nonnegative decimal integer no greater than 9007199254740991, one ASCII space and suffix. Capitalization and punctuation matter. The anchors are literal strings. There are no user regular expressions, calculations or model calls.
+
+A second location matching the search terms makes the answer ambiguous even if literal extraction would reject that other line. Results preserve order. Only unique returns a value. Missing, ambiguous, too_long, stale and mismatch omit the number. Invalid arguments, denied access, corrupt evidence or an unavailable backend fail the tool call. Neither a rejected pattern nor a missing value triggers a model fallback. Standalone MCP does not advertise this tool.
+
+Run `node benchmarks/mcp_counts.mjs` from the source root to compare a batch with three independent lookups through an authenticated disposable loopback server. The script checks IDs, source hashes and counts, then alternates order over eight trials. Measure wall time in milliseconds. There are zero generated model tokens.
