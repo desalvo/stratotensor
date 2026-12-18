@@ -272,7 +272,7 @@ int main(int argc,char** argv){
                      <<"}\n";
             return 0;
         }
-        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|" STRATO_GPU_NAME "] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=1..8] [--" STRATO_GPU_NAME "-device=N --" STRATO_GPU_NAME "-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
+        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|" STRATO_GPU_NAME "] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=N] [--" STRATO_GPU_NAME "-device=N --" STRATO_GPU_NAME "-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -316,7 +316,7 @@ int main(int argc,char** argv){
                 if(plan!="serial"&&plan!="draft"&&plan!="block"&&plan!="layered"&&plan!="digit8"&&plan!="digit16"&&plan!="digit16-draft"&&plan!="digit16-activation")throw std::invalid_argument("invalid CPU plan");
             }else if(option.starts_with("--threads=")&&!threads_set&&packed){
                 threads_set=true;threads=parse(option.substr(10));
-                if(!threads||threads>8)throw std::invalid_argument("threads must be 1..8");
+                if(!threads||threads>strato::row_team_limit())throw std::invalid_argument("invalid thread count");
             }else if(option.starts_with("--" STRATO_GPU_NAME "-device=")&&!hip_device_set){
                 hip_device_set=true;hip_device=parse(option.substr(option.find('=')+1));
             }else if(option.starts_with("--" STRATO_GPU_NAME "-budget-mib=")&&!hip_budget_set){

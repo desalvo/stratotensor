@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Opt-in local text providers. No user-controlled destinations or redirects."""
+import http.client
+import json
+import os
+import re
+import time
+
+from reference_service import BadRequest, Unavailable
+
+
+class LocalProvider:
+    def __init__(self, kind, base):
+        match = re.fullmatch(r"http://127\.0\.0\.1:(\d{1,5})(/(?:api/)?v1)/?", base)
+        if not match or not 1 <= int(match[1]) <= 65535:
+            raise ValueError(f"Invalid {kind} loopback base URL")
+        self.kind, self.port, self.path = kind, int(match[1]), match[2]
+
+    def request(self, suffix, body=None):
+        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=180 if body else 3)
+        try:
+            link.request("POST" if body else "GET", self.path + suffix,
+                         json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})
+            response = link.getresponse()
+            if response.status != 200:
+                raise Unavailable("provider rejected request")
+            raw = response.read(1048577)
+            if len(raw) > 1048576:
+                raise Unavailable("provider reply too large")
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError
+            return data
+        except (ValueError, RecursionError, OSError, http.client.HTTPException) as exc:
+            raise Unavailable("local provider unavailable") from exc
+        finally:
+            link.close()
+
+    def inventory(self):
+        lemonade = self.kind == "lemonade"
+        data = self.request("/health" if lemonade else "/models")
+        rows = data.get("all_models_loaded" if lemonade else "data")
+        if not isinstance(rows, list):
+            raise Unavailable("invalid local model inventory")
+        result = {}
+        for row in rows[:128]:
+            if not isinstance(row, dict):
+                continue
+            name = row.get("model_name" if lemonade else "id")
+            if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/+-]{0,159}", name):
+                continue
+            device = "provider"
+            if lemonade:
+                device = row.get("device")
+                if (row.get("type") != "llm" or row.get("loaded") is not True
+                        or row.get("backend_alive") is not True or not isinstance(device, str)
+                        or not re.fullmatch(r"(cpu|gpu|npu)(\|(cpu|gpu|npu)){0,2}", device)):
+                    continue
+            result[name] = self.kind + ":" + device
+        return result
+
+    def complete(self, name, device, messages, budget):
+        if self.inventory().get(name) != device:
+            raise Unavailable("requested model or device unavailable")
+        start = time.monotonic()
+        result = self.request("/chat/completions", dict(model=name, messages=messages,
+                              max_tokens=budget, stream=False, temperature=0))
+        seconds = time.monotonic() - start
+        if self.inventory().get(name) != device or result.get("model") != name:
+            raise Unavailable("provider model or device changed")
+        try:
+            choice = result["choices"][0]
+            text, reason = choice["message"]["content"], choice["finish_reason"]
+            count, prompt = result["usage"]["completion_tokens"], result["usage"]["prompt_tokens"]
+            if (not isinstance(text, str) or not text or len(text.encode()) > 65536
+                    or type(count) is not int or not 1 <= count <= budget
+                    or type(prompt) is not int or not 1 <= prompt <= 1048576
+                    or reason not in ("stop", "length") or reason == "length" and count != budget):
+                raise ValueError
+        except (ValueError, TypeError, IndexError, KeyError) as exc:
+            raise Unavailable("invalid provider response or missing usage") from exc
+        return dict(text=text, finish_reason="eos" if reason == "stop" else "length",
+                    prompt_tokens=prompt, native_generated_tokens=count, seconds=seconds)
+
+
+def configured():
+    result = {}
+    for kind in ("lemonade", "openai"):
+        base = os.environ.get("STRATO_" + kind.upper() + "_BASE")
+        if base:
+            result[kind] = LocalProvider(kind, base)
+    return result
+
+
+class ProviderModel:
+    def __init__(self, provider, name, backend, messages):
+        self.provider, self.name, self.backend = provider, name, backend
+        self.messages = messages
+
+    def complete(self, messages, budget):
+        return self.provider.complete(self.name, self.backend, messages, budget)
+
+    def stream(self, operation, prompt, n, emit, cancelled):
+        if operation != "chatml" or not self.messages:
+            raise BadRequest("chat messages required")
+        result = self.complete(self.messages, n)
+        text = result.pop("text")
+        if cancelled.is_set():
+            result["finish_reason"] = "cancelled"
+            text = ""
+        emit(dict(type="completion", text=text, generated_tokens=result["native_generated_tokens"]))
+        return result

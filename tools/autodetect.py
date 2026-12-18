@@ -208,7 +208,7 @@ def check_projection(rows, api, arch, ordinal):
         raise ValueError("GPU projection test mismatch")
 
 
-def select(root, cache, report, requested, factory, *, evidence=None):
+def select(root, cache, report, requested, factory, *, evidence=None, qualified=None):
     targets = [tuple(t) for t in report["candidates"] if requested in ("auto", t[0])]
     if not targets and requested not in ("auto", "cpu"):
         raise ValueError(f"No supported {requested} device detected. Check permissions and runtime.")
@@ -237,6 +237,8 @@ def select(root, cache, report, requested, factory, *, evidence=None):
             target = (api, arch, ordinal, folder/"decoder")
             _, elapsed, stats = profile(factory, target, reference)
             trials.append((target, elapsed))
+            if qualified is not None:
+                qualified.append(target)
             entry.update(stats, status="passed", reduction_percent=round(100*(1-elapsed/cpu), 2))
             log.append(f"{arch} #{ordinal} {elapsed*1000:.1f} ms")
         except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

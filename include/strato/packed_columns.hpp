@@ -8,6 +8,11 @@
 #include <atomic>
 
 namespace strato {
+// Keep the existing portable 1..8 decoder profiles valid on small CI machines.
+// Studio additionally restricts requests to the CPUs available to its process.
+inline std::size_t row_team_limit() noexcept {
+    return std::max<std::size_t>(8, cpu_threads());
+}
 // Single submitting thread. Each row, including its reduction, has exactly
 // one owner. A failed projection joins every reader before propagating errors.
 class RowTeam {
@@ -76,7 +81,7 @@ class RowTeam {
     }
 public:
     explicit RowTeam(std::size_t count,[[maybe_unused]] bool low_latency=false){
-        if(!count||count>8)throw std::invalid_argument("CPU threads must be 1..8");
+        if(!count||count>row_team_limit())throw std::invalid_argument("CPU thread count out of range");
         try{
 #if defined(STRATO_X86_TARGETS) && defined(__cpp_lib_atomic_wait)
             if(low_latency&&count==2){

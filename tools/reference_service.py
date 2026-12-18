@@ -29,6 +29,31 @@ MAX_STREAM = 8 * 1024 * 1024
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 
 
+def cpu_limit():
+    """Logical CPUs available to the process, including affinity and cgroup quotas."""
+    limit = os.cpu_count() or 1
+    if hasattr(os, "sched_getaffinity"):
+        limit = min(limit, len(os.sched_getaffinity(0)))
+    root = Path("/sys/fs/cgroup")
+    try:
+        group = next(row[3:] for row in Path("/proc/self/cgroup").read_text().splitlines()
+                     if row.startswith("0::"))
+        folder = (root / group.lstrip("/")).resolve()
+        if not folder.is_relative_to(root) or not folder.exists():
+            folder = root
+        while True:
+            if (folder / "cpu.max").is_file():
+                quota, period = (folder / "cpu.max").read_text().split()
+                if quota != "max" and int(period) > 0:
+                    limit = min(limit, (int(quota) + int(period) - 1) // int(period))
+            if folder == root:
+                break
+            folder = folder.parent
+    except (OSError, ValueError, StopIteration):
+        pass
+    return max(1, limit)
+
+
 class BadRequest(ValueError):
     pass
 
@@ -266,7 +291,7 @@ class ResidentModel:
                             f"--{kernel}-budget-mib=512"]
         else:
             backend_args = packed_args(packed, kernel, hip_device, hip_budget_mib)
-        if type(threads) is not int or not 1 <= threads <= 8:
+        if type(threads) is not int or not 1 <= threads <= max(8, cpu_limit()):
             raise ValueError("invalid CPU thread count")
         if plan is not None:
             if plan != "digit16" or not packed or kernel == "hip":
@@ -513,7 +538,7 @@ def create_server(engine, token, port, models=None):
                         raise Unavailable("stream limit")
                     self.wfile.write(data)
                     self.wfile.flush()
-                    if event["type"] == "token":
+                    if event["type"] in ("token", "completion"):
                         count = event["generated_tokens"]
                 except OSError:
                     disconnected = True
@@ -587,8 +612,8 @@ def create_server(engine, token, port, models=None):
                         with state_lock:
                             active[rid] = cancelled
                         try:
-                            selected = models.select(profile) if profile is not None else engine
-                            if models is not None:
+                            selected = models.select(profile, data.get("messages")) if profile is not None else engine
+                            if models is not None and profile is None:
                                 models.current = selected
                             self.stream_response(rid, args, cancelled, selected)
                         except OSError:

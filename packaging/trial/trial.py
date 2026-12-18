@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from activity import Meter, nodes
 from autodetect import detect, select as pick_backend
 from packed_options import HIP_FIELDS, CUDA_FIELDS
-from reference_service import ResidentModel, create_server, pack_messages, Unavailable
+from reference_service import cpu_limit, ResidentModel, create_server, pack_messages, Unavailable
 
 MODEL = "SmolLM2-135M-Instruct-Q4_K_M.gguf"
 SHA = "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"
@@ -92,6 +92,9 @@ def publish_activity(child, engine, stop, observer, models):
     while engine.alive and not stop.is_set():
         try:
             current = models.current if models else engine
+            if current is None:
+                stop.wait(1)
+                continue
             if current is not active:
                 meter = Meter(current.worker.process.pid)
                 info = receipt(current.worker.ready_info)
@@ -237,7 +240,7 @@ def main():
     parser.add_argument("--observe-pid", type=int, help="Show separate counters for your own Linux process")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--threads", type=int, choices=range(1, 9))
+    parser.add_argument("--threads", type=int, choices=range(1, cpu_limit() + 1))
     args = parser.parse_args()
     if args.detect:
         print(json.dumps(detect(), indent=2))
@@ -275,10 +278,12 @@ def main():
     def factory(target, path=model, digest=SHA, threads=None):
         binary = target[3] if target else decoder
         options = dict(gpu_target=target[:3]) if target else dict(
-            kernel="avx2" if kernels["avx2"] else "scalar", plan="digit16", threads=threads or args.threads or 2)
+            kernel="avx2" if kernels["avx2"] else "scalar", plan="digit16", threads=threads or args.threads or min(2, cpu_limit()))
         return ResidentModel(path, digest, BIN, binary, context=512, timeout=180, **options)
     probe = {} if args.self_test else None
-    selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe)
+    qualified = []
+    selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe,
+                                    qualified=qualified)
     with factory(selected) as engine:
         engine.hardware, engine.decision = hardware, reason
         if not args.self_test:
@@ -292,8 +297,8 @@ def main():
             store = (Path(temp) if args.self_test else state) / "studio"
             password = initialize(store, args.self_test)
             from studio_models import StudioModels
-            models = StudioModels(state, engine, lambda path, sha, n: factory(selected, path, sha, n),
-                                  0 if selected else (args.threads or 2))
+            models = StudioModels(state, engine, factory, args.threads or min(2, cpu_limit()),
+                                  selected, qualified, hardware)
             with studio(engine, node, store, args.port, observer, models) as child:
                 if args.self_test:
                     smoke(args.port, password, engine.worker.ready_info, probe)

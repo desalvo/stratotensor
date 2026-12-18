@@ -124,8 +124,8 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
       if(!models)return reply(404,invalid);
       const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));
       if(!identity.ok)return reply(401,{error:"Unauthorized"});
-      if(!["list","benchmark","download"].includes(data.action))return reply(400,invalid);
-      if(data.action==="download"&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
+      if(!["list","benchmark","download","import"].includes(data.action))return reply(400,invalid);
+      if(["download","import"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
       return await models(data,reply);
      }
      if(action==="server-network"){

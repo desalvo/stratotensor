@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from reference_service import BadRequest, Unavailable, pack_messages
+from reference_service import BadRequest, Unavailable, pack_messages, cpu_limit
 
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
 MODELS = {
@@ -15,8 +15,20 @@ MODELS = {
 }
 
 
+from studio_import import install, installed
+from studio_providers import configured, ProviderModel
+
+
+def label(target):
+    return ":".join(map(str, target[:3])) if target else "cpu"
+
+
 class StudioModels:
-    def __init__(self, state, primary, factory, threads):
+    def __init__(self, state, primary, factory, threads, selected=None, qualified=(), hardware=None):
+        self.devices = {"cpu": None, **{label(t): t for t in qualified}}
+        self.default_device = label(selected)
+        self.hardware = hardware or {}
+        self.providers = configured()
         self.state, self.primary, self.factory = state, primary, factory
         self.threads = threads
         self.extra = self.key = None
@@ -29,10 +41,25 @@ class StudioModels:
         self.current = self.primary
 
     def catalog(self):
-        return dict(default=DEFAULT, threads=self.threads, models=[
-            dict(id=name, installed=name == DEFAULT or (self.state / (name + ".gguf")).is_file(),
-                 sha256=digest, source="bartowski/SmolLM2-" + size + "-Instruct-GGUF")
-            for name, (size, digest) in MODELS.items()])
+        native = [dict(id=name, installed=name == DEFAULT or (self.state / (name + ".gguf")).is_file(),
+                       sha256=digest, source="bartowski/SmolLM2-" + size + "-Instruct-GGUF")
+                  for name, (size, digest) in MODELS.items()]
+        native.extend(dict(meta, installed=True) for meta in installed(self.state))
+        for item in native:
+            item["devices"] = list(self.devices)
+        warnings = []
+        for kind, provider in self.providers.items():
+            try:
+                rows = provider.inventory()
+                if not rows:
+                    warnings.append(kind + " · no eligible models")
+                native.extend(dict(id=kind + "/" + name, installed=True, provider=kind,
+                                   devices=[device]) for name, device in rows.items())
+            except Unavailable:
+                warnings.append(kind + " · unavailable")
+        return dict(default=DEFAULT, threads=self.threads, maxThreads=cpu_limit(), models=native,
+                    defaultDevice=self.default_device, warnings=warnings,
+                    detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
 
     def download(self, name):
         if not isinstance(name, str) or name not in MODELS or name == DEFAULT:
@@ -52,27 +79,42 @@ class StudioModels:
             path.replace(dest)
         return self.catalog()
 
-    def select(self, profile):
-        if not isinstance(profile, dict) or set(profile) != {"model", "threads"}:
+    def select(self, profile, messages=None):
+        if not isinstance(profile, dict) or set(profile) not in ({"model", "threads"}, {"model", "threads", "device"}):
             raise BadRequest("invalid profile")
         name, threads = profile["model"], profile["threads"]
-        if not isinstance(name, str) or name not in MODELS or type(threads) is not int:
+        device = profile.get("device", self.default_device)
+        if not isinstance(name, str) or type(threads) is not int or not isinstance(device, str):
             raise BadRequest("invalid model")
-        if not (1 <= threads <= 8 if self.threads else threads == 0):
+        if not (1 <= threads <= cpu_limit() if device == "cpu" else threads == 0):
             raise BadRequest("invalid threads")
-        if name == DEFAULT and threads == self.threads:
+        kind, _, model = name.partition("/")
+        if kind in self.providers and device.startswith(kind + ":"):
+            self.current = None
+            return ProviderModel(self.providers[kind], model, device, messages)
+        if device not in self.devices:
+            raise BadRequest("device unavailable")
+        if name == DEFAULT and device == self.default_device and threads == (self.threads if device == "cpu" else 0):
             self.current = self.primary
             return self.primary
-        if self.key != (name, threads) or not self.extra.alive:
-            path = self.primary.model if name == DEFAULT else self.state / (name + ".gguf")
+        if self.key != (name, threads, device) or not self.extra.alive:
+            if name in MODELS:
+                digest = MODELS[name][1]
+                path = self.primary.model if name == DEFAULT else self.state / (name + ".gguf")
+            else:
+                meta = next((m for m in installed(self.state) if m["id"] == name), None)
+                if not meta:
+                    raise BadRequest("unknown model")
+                digest = meta["sha256"]
+                path = self.state / ("hf-" + digest) / "model.gguf"
             if not path.is_file():
                 raise BadRequest("install model first")
             self.close()
             try:
-                self.extra = self.factory(path, MODELS[name][1], threads)
+                self.extra = self.factory(self.devices[device], path, digest, threads)
             except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
                 raise Unavailable("model load failed") from exc
-            self.key = (name, threads)
+            self.key = (name, threads, device)
         self.current = self.extra
         return self.extra
 
@@ -81,16 +123,30 @@ class StudioModels:
             raise BadRequest("invalid model request")
         if data == {"action": "list"}:
             return self.catalog()
+        if data.get("action") == "import" and set(data) == {"action", "repo", "revision", "file"}:
+            install(self.state, self.factory, data["repo"], data["revision"], data["file"])
+            return self.catalog()
         if data.get("action") == "download" and set(data) == {"action", "model"}:
             return self.download(data["model"])
         if data.get("action") != "benchmark" or set(data) != {"action", "profile"}:
             raise BadRequest("invalid model operation")
         worker = self.select(data["profile"])
-        prompt = pack_messages([{"role": "system", "content": "You are a helpful assistant."},
-                                {"role": "user", "content": "Count from one to fifty in English."}])
-        result = worker.generate("chatml", prompt, 32)
-        tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]
+        messages = [dict(role="system", content="You are a helpful assistant."),
+                    dict(role="user", content="Count from one to fifty in English.")]
+        profile = dict(device=self.default_device)
+        profile.update(data["profile"])
+        if isinstance(worker, ProviderModel):
+            result = worker.complete(messages, 32)
+            tokens, seconds = result["native_generated_tokens"], result["seconds"]
+            backend, timing = worker.backend, "provider round trip"
+        else:
+            result = worker.generate("chatml", pack_messages(messages), 32)
+            tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]
+            backend, timing = worker.worker.ready_info["backend"], "native prefill + generation"
+            if profile["device"] != "cpu" and not result.get("gpu_projections", 0) > 0:
+                raise Unavailable("no GPU execution evidence")
         if not seconds > 0:
             raise Unavailable("timer unavailable")
-        return dict(**data["profile"], backend=worker.worker.ready_info["backend"], tokens=tokens,
+        return dict(**profile, backend=backend, timing=timing, tokens=tokens,
+                    gpuProjections=result.get("gpu_projections", 0),
                     promptTokens=result["prompt_tokens"], seconds=seconds, rate=tokens / seconds)

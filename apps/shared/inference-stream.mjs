@@ -7,7 +7,7 @@ export const validRequestId=id=>typeof id==="string"&&/^[0-9a-f]{32}$/.test(id);
 const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()=>{}}){
  if(!validRequestId(requestId)||!int(maxTokens,1,256))throw Error("Invalid stream request");
- const decoder=new TextDecoder("utf-8",{fatal:true}),encoder=new TextEncoder();let size=0,pending="",started=false,count=0,terminal=null,lastText="";
+ const decoder=new TextDecoder("utf-8",{fatal:true}),encoder=new TextEncoder();let size=0,pending="",started=false,aggregate=false,count=0,terminal=null,lastText="";
  async function line(raw){
   if(!raw||encoder.encode(raw).byteLength>MAX_LINE||terminal)throw Error("Invalid stream framing");
   const x=JSON.parse(raw);
@@ -16,14 +16,17 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
    started=true;await onEvent({type:"start",request_id:requestId});return;
   }
   if(!started)throw Error("Missing stream start");
-  if(x.type==="token"&&x.generated_tokens===count+1&&int(x.generated_tokens,1,maxTokens)&&int(x.token_id,0,999999)&&typeof x.text==="string"){
+  if(x.type==="completion"&&!count&&int(x.generated_tokens,1,maxTokens)&&typeof x.text==="string"){
+   aggregate=true;count=x.generated_tokens;lastText=x.text;await onEvent({type:"completion",generated_tokens:count,text:lastText});return;
+  }
+  if(!aggregate&&x.type==="token"&&x.generated_tokens===count+1&&int(x.generated_tokens,1,maxTokens)&&int(x.token_id,0,999999)&&typeof x.text==="string"){
    count++;lastText=x.text;await onEvent({type:"token",token_id:x.token_id,generated_tokens:count,text:x.text});return;
   }
   if(x.type==="error"&&["invalid or unsupported generation request","inference unavailable"].includes(x.error)){
    terminal={type:"error",error:x.error};return;
   }
   if(x.type==="done"&&["length","eos","cancelled"].includes(x.finish_reason)&&x.generated_tokens===count&&
-     int(x.native_generated_tokens,1,maxTokens)&&int(x.prompt_tokens,1,4096)&&Number.isFinite(x.seconds)&&x.seconds>=0&&
+     int(x.native_generated_tokens,1,maxTokens)&&int(x.prompt_tokens,1,aggregate?1048576:4096)&&Number.isFinite(x.seconds)&&x.seconds>=0&&
      (x.finish_reason==="cancelled"?x.native_generated_tokens>=count&&x.native_generated_tokens<=count+1:
       count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens))){
    terminal={type:"done",...(x.storage_error===true?{storage_error:true}:{}),

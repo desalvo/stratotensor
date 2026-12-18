@@ -21,7 +21,7 @@ const upstream=createServer(async(req,res)=>{
  const data=JSON.parse(body);
  if(req.url==="/v1/models"){
   res.setHeader("Content-Type","application/json");
-  return res.end(JSON.stringify(data.action==="list"?{default:"test",threads:2,models:[{id:"test",installed:true,source:"test/model"}]}:
+  return res.end(JSON.stringify(data.action==="list"?{default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"}]}:
     {...data.profile,tokens:8,seconds:2,promptTokens:6,rate:4}));
  }
  if(req.url==="/v1/cancel"){
@@ -256,9 +256,11 @@ try{
   assert.ok(await page.locator("#overview").isVisible());
   await nav("models");
   await page.locator("#engine-list button").filter({hasText:"New chat"}).click();
-  await page.selectOption("#chat-threads","3");
+  await page.selectOption("#chat-threads","12");
   await page.click("#chat-benchmark");
-  assert.equal(await page.inputValue("#bench-threads"),"3");
+  assert.equal(await page.inputValue("#bench-threads"),"12");
+  await page.selectOption("#bench-device","hip:gfx1151:0");
+  assert.equal(await page.isVisible("#bench-threads"),false);
   await page.click("#run-benchmark");
   await page.locator("#bench-result").filter({hasText:"4.00 tokens/s"}).waitFor();
   await nav("accounts");

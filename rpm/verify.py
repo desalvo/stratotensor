@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Exercise the installed launcher as its service user with model selection and benchmark checks."""
 import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
 import os
 from pathlib import Path
 import subprocess
@@ -27,8 +29,36 @@ def post(url, body):
         return json.load(response)
 
 
+class Fixture(BaseHTTPRequestHandler):
+    def send(self, data):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+
+    def do_GET(self):
+        if self.path == "/v1/models":
+            self.send(dict(data=[dict(id="text")]))
+        else:
+            assert self.path == "/v1/health"
+            self.send(dict(all_models_loaded=[dict(type="llm", model_name="test", device=self.server.device,
+                                                   loaded=True, backend_alive=True)]))
+
+    def do_POST(self):
+        assert self.path == "/v1/chat/completions"
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert data["messages"][-1]["role"] == "user"
+        if self.server.switch:
+            self.server.device = "cpu"
+        self.send(dict(model=data["model"], choices=[dict(message=dict(content="Hello"), finish_reason="stop")],
+                       usage=dict(prompt_tokens=7, completion_tokens=2)))
+
+
+fixture = HTTPServer(("127.0.0.1", 0), Fixture)
+fixture.device, fixture.switch = "npu", False
+provider = f"http://127.0.0.1:{fixture.server_port}/v1"
+threading.Thread(target=fixture.serve_forever, daemon=True).start()
 server = subprocess.Popen(["/usr/bin/stratotensor-studio", "--download", "--backend", "cpu", "--port", "8765"],
-                          env=dict(os.environ, STRATO_BIND="0.0.0.0", STRATO_TRUSTED_PROXIES="127.0.0.1"))
+                          env=dict(os.environ, STRATO_LEMONADE_BASE=provider, STRATO_OPENAI_BASE=provider, STRATO_BIND="0.0.0.0", STRATO_TRUSTED_PROXIES="127.0.0.1"))
 try:
     for _ in range(180):
         assert server.poll() is None
@@ -81,16 +111,27 @@ try:
     print("Administrator external name, TLS offload and origin rejection passed")
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
-    assert catalog["threads"] == 2 and len(catalog["models"]) == 3
+    assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 5
+    def reject(data, status):
+        try:
+            post(route, data)
+        except urllib.error.HTTPError as error:
+            assert error.code == status, error.code
+        else:
+            raise AssertionError("invalid operation accepted")
+    reject(dict(action="benchmark", profile=dict(model=catalog["default"], threads=catalog["maxThreads"] + 1)), 400)
+    reject(dict(action="import", repo="org/model", revision="a"*40, file="../invalid.gguf"), 400)
     for i, item in enumerate(catalog["models"]):
         name = item["id"]
         if not item["installed"]:
             print("Installing", name, flush=True)
             result = post(route, dict(action="download", model=name))
             assert result["models"][i]["installed"]
-        profile = dict(model=name, threads=i+1)
+        device = item["devices"][0]
+        threads = (catalog["maxThreads"] if i == 0 else min(i+1, catalog["maxThreads"])) if device == "cpu" else 0
+        profile = dict(model=name, threads=threads, device=device)
         result = post(route, dict(action="benchmark", profile=profile))
-        assert result["threads"] == i+1 and result["model"] == name
+        assert result["threads"] == threads and result["device"] == device and result["model"] == name
         assert result["tokens"] > 0 and result["rate"] == result["tokens"] / result["seconds"]
         payload = dict(messages=[{"role": "system", "content": "Be concise."}] + body["messages"], max_new_tokens=8, profile=profile,
                        request_id="1" * 32)
@@ -99,7 +140,19 @@ try:
         with urllib.request.urlopen(req, timeout=245) as stream:
             events = [json.loads(line) for line in stream]
         assert events[-1]["type"] == "done" and events[-1]["generated_tokens"] > 0
-        print("Verified benchmark and streamed chat", name, i+1, "threads", flush=True)
+        if item.get("provider"):
+            assert events[1] == dict(type="completion", text="Hello", generated_tokens=2)
+        print("Verified benchmark and streamed chat", name, device, threads, "threads", flush=True)
+    imported = post(route, dict(action="import", repo="bartowski/SmolLM2-135M-Instruct-GGUF",
+                                revision="70aea55455e563ba7fd0deac27af1c27ee4d8e85",
+                                file=catalog["default"] + ".gguf"))
+    model = next(m for m in imported["models"] if m["id"].startswith("hf/"))
+    assert model["sha256"] == catalog["models"][0]["sha256"]
+    assert post(route, dict(action="benchmark", profile=dict(model=model["id"], device="cpu", threads=1)))["rate"] > 0
+    print("Verified revision-pinned Hugging Face import and benchmark", flush=True)
+    fixture.switch = True
+    reject(dict(action="benchmark", profile=dict(model="lemonade/test", device="lemonade:npu", threads=0)), 503)
+    print("Rejected simulated NPU to CPU switch", flush=True)
     answer = post("/api/chat", body)
     assert answer["done"] and answer["message"]["content"] and answer["eval_count"] > 0
     print("Installed Studio, authentication and CPU chat passed")

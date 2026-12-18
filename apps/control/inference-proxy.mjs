@@ -125,7 +125,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    });
    let answer="";
    const terminal=await readInferenceStream(incoming,{requestId,maxTokens,onEvent:event=>{
-    if(event.type==="token")answer=event.text;
+    if(event.type==="token"||event.type==="completion")answer=event.text;
     if(!adapter)return write(event);
     if(abandoned||event.type!=="token")return;
     const delta=adapter.delta(answer);

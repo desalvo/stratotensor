@@ -283,7 +283,15 @@ void columns(){
     try{team.rows(200,1024,[](auto first,auto){if(first)throw std::overflow_error("test");});check(false);}
     catch(const std::overflow_error&){}
     team.rows(200,1024,[](auto,auto){});
-    try{RowTeam too_many(9);check(false);}catch(const std::invalid_argument&){}
+    if(row_team_limit()>=9){
+        RowTeam wide(9);
+        std::vector<int> hits(1024);
+        wide.rows(hits.size(),1024,[&](auto lo,auto hi){
+            for(auto i=lo;i<hi;++i)++hits[i];
+        });
+        for(auto hit:hits)check(hit==1);
+    }
+    try{RowTeam too_many(row_team_limit()+1);check(false);}catch(const std::invalid_argument&){}
 }
 }
 int main(){
