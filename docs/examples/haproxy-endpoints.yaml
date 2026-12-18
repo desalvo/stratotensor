@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: EUPL-1.2
+# HAProxy Ingress (haproxy-ingress.github.io), TLS terminated at the controller.
+# Adapt address, host, TLS Secret and class. See ../kubernetes-haproxy.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stratotensor
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stratotensor-external
+  namespace: stratotensor
+  labels:
+    app.kubernetes.io/name: stratotensor-studio
+    app.kubernetes.io/component: external-backend
+spec:
+  type: ClusterIP
+  # External backend, deliberately no selector.
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8765
+      targetPort: 8765
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: stratotensor-external
+  namespace: stratotensor
+  labels:
+    app.kubernetes.io/name: stratotensor-studio
+    app.kubernetes.io/component: external-backend
+subsets:
+  - addresses:
+      - ip: 192.168.1.1
+    ports:
+      - name: http
+        protocol: TCP
+        port: 8765
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: stratotensor-web
+  namespace: stratotensor
+  annotations:
+    haproxy-ingress.github.io/ssl-redirect: "true"
+    haproxy-ingress.github.io/timeout-server: "600s"
+    # Requires controller-approved backend snippets. Never trust client protocol headers.
+    haproxy-ingress.github.io/config-backend: |
+      http-request del-header Forwarded
+      http-request del-header X-Forwarded-Host
+      http-request del-header X-Forwarded-Port
+      http-request del-header X-Forwarded-Proto
+      http-request set-header X-Forwarded-Proto https if { ssl_fc }
+spec:
+  ingressClassName: haproxy
+  tls:
+    - hosts: [stratotensor.example.com]
+      secretName: stratotensor-tls
+  rules:
+    - host: stratotensor.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: stratotensor-external
+                port:
+                  name: http
