@@ -228,3 +228,5 @@ To replace the glossary, set STRATO_RAG_VECTORS to the absolute model path and S
 With matching core and inference packages the native server accepts --plan block, draft or layered and --threads from 1 to 8. The default is serial on one thread. Check AVX2 availability before adding --kernel avx2. To revert, remove these options and restart the server.
 
 Block shares weights across four prompt positions. Draft also verifies continuations drawn from the current request. Layered adds a 4-bit vocabulary index and uses the original weights for every remaining contender. This requires extra memory. Compare timings and tokens with the same model and thread count. Streaming retains one token per credit. These experimental plans are CPU only.
+
+For approximate CPU inference try --plan digit16 or --plan digit8 on quantized models. Both compile an extra copy of the integer weight codes at startup. Digit16 retains a second digit for the rounding residual. Either plan can change the response. Check index_bytes, first-token latency, decode rate and generated IDs against block with the same thread count. Restart with serial to revert.

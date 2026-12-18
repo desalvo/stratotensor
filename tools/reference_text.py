@@ -19,7 +19,7 @@ def main():
     parser.add_argument("--new-tokens", type=int, default=16)
     parser.add_argument("--packed", action="store_true", help="retain GGML packed weight storage")
     parser.add_argument("--packed-kernel", choices=["scalar", "avx2", "hip"], help="explicit packed kernel; default scalar")
-    parser.add_argument("--plan",choices=["serial","block","draft","layered"])
+    parser.add_argument("--plan",choices=["serial","block","draft","layered","digit8","digit16"])
     parser.add_argument("--threads",type=int)
     parser.add_argument("--hip-device", type=int)
     parser.add_argument("--hip-budget-mib", type=int)

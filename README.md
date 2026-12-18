@@ -5,7 +5,7 @@ EUPL-1.2 open-source research engine for hardware-aware inference, RAG and train
 
 ## Experimental CPU decoding
 
-The packed worker can share weight reads across prompt positions, verify proposed continuations against the original model and progressively refine vocabulary scores. The [operator guide and evaluation protocol](docs/verified-decoding.md) describe block, draft and layered modes, memory costs and limits. Serial remains the default.
+The packed worker can share weight reads across prompt positions, verify proposed continuations against the original model and progressively refine vocabulary scores. The [operator guide and evaluation protocol](docs/verified-decoding.md) describe block, draft and layered modes, memory costs and limits. Experimental digit8 and digit16 plans compile integer weight panels for approximate inference and can change outputs. Serial remains the default.
 
 ## Manuals and brochures
 

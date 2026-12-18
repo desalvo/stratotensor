@@ -95,7 +95,7 @@ class Resident {
     }
 public:
     explicit Resident(const ModelConfig& cfg):context_(cfg.context),timeout_(cfg.timeout),kernel_(cfg.kernel),plan_(cfg.plan),threads_(cfg.threads){
-        if((plan_!="serial"&&plan_!="block"&&plan_!="draft"&&plan_!="layered")||
+        if((plan_!="serial"&&plan_!="block"&&plan_!="draft"&&plan_!="layered"&&plan_!="digit8"&&plan_!="digit16")||
            !threads_||threads_>8||(plan_=="serial"&&threads_!=1))throw Invalid("CPU plan");
         if(context_<2||context_>4096||timeout_<1||timeout_>600||(kernel_!="scalar"&&kernel_!="avx2"))throw Invalid("model configuration");
         auto end=Clock::now()+std::chrono::seconds(timeout_);

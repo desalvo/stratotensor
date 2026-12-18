@@ -49,6 +49,32 @@ The separate gfx1151 HIP path now reduces 128 partial sums with a single shared-
 
 ## Measurements and lineage
 
-Use `python3 benchmarks/verified_decode.py MODEL SHA256 RUST_BIN_DIR DECODER` after building the release binaries. The harness keeps five copies resident, warms each, rotates the order and reports three trials per case. It enforces token identity across plans, separates prompt time from subsequent tokens per second and retains the raw samples. Use the same thread count to isolate speculation and the precision stage. The optional --llama switch assumes the pinned local llama.cpp server from benchmarks/hosted_cpu.sh. It records external token IDs and server timings separately. Compare the same outputs and timing boundaries. Internal pipe and external HTTP wall times have different overheads. A shared-host sample does not establish a hardware ranking.
+Use `python3 benchmarks/verified_decode.py MODEL SHA256 RUST_BIN_DIR DECODER` after building the release binaries. The harness keeps seven copies resident, warms each, rotates the order and reports three trials per case. It enforces token identity across the five reference configurations, separates prompt time from subsequent tokens per second and retains the raw samples. Use the same thread count to isolate speculation and the precision stage. The optional --llama switch assumes the pinned local llama.cpp server from benchmarks/hosted_cpu.sh. It records external token IDs and server timings separately. Compare the same outputs and timing boundaries. Internal pipe and external HTTP wall times have different overheads. A shared-host sample does not establish a hardware ranking.
 
 The design draws on [speculative decoding](https://arxiv.org/abs/2211.17192), [REST](https://arxiv.org/abs/2311.08252) and [SuffixDecoding](https://arxiv.org/abs/2411.04975). The experiment here couples recovery after a changed token, exact early rejection by a small competing set and per-row precision refinement in one packed decoder. No third-party implementation, extra runtime dependency or global novelty claim is included.
+
+## New experiment with integer projections
+
+The [previous full CPU run](https://github.com/desalvo/stratotensor/actions/runs/50183584595) on SmolLM2-135M-Instruct Q4_K_M measured 8.77, 8.77 and 8.65 decode tokens/s for block on two threads. Draft accepted 0 of 0, 1 of 3 and 0 of 9 proposals respectively. The three inputs were open, excerpt and pattern. Excerpt actually elicited an acknowledgment. Prompt matching alone gives little leverage on these cases.
+
+Two optional plans now compile weights once at startup and work even when no suffix repeats. Try this command after checking AVX2 support.
+
+```sh
+printf '%s' 'The capital of Italy is' | python3 tools/reference_text.py model.gguf \
+  --rust-bin rust/strato-model/target/release --decoder build/strato-decode \
+  --packed --packed-kernel avx2 --plan digit16 --threads 2 --new-tokens 24
+```
+
+The native server accepts `--plan digit16 --kernel avx2 --threads 2`. Substitute digit8 for a lower precision comparison. The scalar implementation is a portable check. Restart with serial to revert. Both plans are approximate, including prefill and cache contents. They retain the same one-token streaming credit contract. Neither speculates nor silently retries using another model.
+
+### Weight layout and activation representation
+
+At load time, transpose groups of four adjacent features from eight rows into each 32-byte vector. Keep the integer codes, signs, group scales and affine offsets of GGML Q4_0, Q4_1, Q5_0, Q5_1, Q8_0 and Q4_K through Q6_K. Use groups of 16 for Q6_K and 32 otherwise. A tied vocabulary uses one panel and the original embedding lookup. Unconverted float matrices still use the existing projection. Reject a model with no eligible matrices. This version trades memory for simpler inner loops. Additional payload is one byte per weight plus four bytes per group, eight for affine groups, padding rows up to a multiple of eight. The worker reports this as index_bytes. The 1 GiB limit includes original weights, compiled payload and KV, excluding transient buffers and allocator overhead.
+
+For each activation group, let M be its maximum absolute value. A zero group contributes zero. digit8 uses round(127x/M). digit16 rounds 32258x/M to an integer v, then expresses it as 254h + l with both digits between −127 and 127. Round halfway away from zero. The same weight vector feeds both dot products before advancing to the next four features. The two integer sums recombine before conversion to FP32. For affine groups add the offset times the original group sum. This keeps the offset term independent of digit rounding. This is a signed fixed-point representation with 64,517 levels, distinct from IEEE FP16.
+
+The AVX2 path transfers weight signs to signed digits so even a weight of −128 is valid. Two products fit int16 and four are widened to int32. The maximum absolute combined dot is 32 × 128 × 32,258, below 2³¹. Each group is converted to float separately. Rounding in the activation, affine reconstruction, float conversion and accumulation can change the winning token. This method offers no exact greedy guarantee. The scope differs from [LLM.int8()](https://arxiv.org/abs/2208.07339), which isolates outliers. Here both digits cover every coordinate. No upstream implementation is included.
+
+### Reading the evidence
+
+The harness now runs seven resident workers. It still requires exact agreement from all five earlier configurations. For digit8 and digit16 inspect common_prefix, same_tokens, generated, text and raw IDs. It checks repeatability and computes each rate using that plan's actual output length. The ratio to block2 is omitted on any token difference. Decode excludes the first token. Wall throughput includes prefill. Compare external timings separately, including output IDs, EOS conventions and thread count. Identical short sequences do not establish numerical equivalence on other prompts. Evaluate larger held-out corpora, perplexity, long context, physical devices and memory bandwidth before changing defaults.

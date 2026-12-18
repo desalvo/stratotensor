@@ -3,6 +3,8 @@
 #include "strato/decoder.hpp"
 #include "strato/layered_head.hpp"
 #include <memory>
+#include <unordered_map>
+#include "strato/digit_panel.hpp"
 #include "strato/verified_draft.hpp"
 
 namespace strato {
@@ -10,6 +12,17 @@ class PackedPlan {
     RowTeam team_;
     std::unique_ptr<LayeredHead> index_;
     const PackedDecoder* bound_=nullptr;
+    std::unordered_map<const PackedMatrix*,DigitPanel> panels_;
+    bool fine_=false,simd_=false;
+    std::size_t panel_bytes_=0;
+    Columns project(const PackedMatrix& w,const Columns& x){
+        if(!panels_.empty()){
+            auto it=panels_.find(&w);
+            if(it!=panels_.end())return fine_?it->second.project<true>(x,team_,simd_):
+                it->second.project<false>(x,team_,simd_);
+        }
+        return project_columns(w,x,team_);
+    }
     using Ids=Alignment::Ids;
     static constexpr auto none=std::numeric_limits<std::size_t>::max();
     const PackedMatrix& head(const PackedDecoder& d)const{
@@ -18,7 +31,7 @@ class PackedPlan {
     Ids winners(const PackedMatrix& w,Columns& states,PlanStats& stats){
         Ids ids;
         if(!index_){
-            for(const auto& row:project_columns(w,states,team_))ids.push_back(greedy_token(row));
+            for(const auto& row:project(w,states))ids.push_back(greedy_token(row));
         }else{
             for(auto& col:states){
                 Columns one;
@@ -41,8 +54,8 @@ class PackedPlan {
             auto& cache=d.caches_[i];
             Columns norm;
             for(auto& col:x)norm.push_back(rmsnorm(col,layer.attention_norm,s.epsilon));
-            auto k=project_columns(layer.k,norm,team_);
-            auto v=project_columns(layer.v,norm,team_);
+            auto k=project(layer.k,norm);
+            auto v=project(layer.v,norm);
             const bool last=prefill&&i+1==s.layers;
             const auto skip=last?tokens.size()-(final?1:0):0;
             if(skip){
@@ -50,7 +63,7 @@ class PackedPlan {
                 norm.erase(norm.begin(),norm.begin()+static_cast<std::ptrdiff_t>(skip));
             }
             Columns attention;
-            if(!norm.empty())attention=project_columns(layer.q,norm,team_);
+            if(!norm.empty())attention=project(layer.q,norm);
             for(std::size_t t=0;t<tokens.size();++t){
                 const auto p=d.position_+t;
                 cache.append(rope(k[t],s.kv_heads,dim,dim,p,s.theta,s.interleaved_rope),v[t]);
@@ -59,15 +72,15 @@ class PackedPlan {
                 q=cache.decode(rope(q,s.heads,dim,dim,p,s.theta,s.interleaved_rope),s.heads);
             }
             if(x.empty())break;
-            auto projected=project_columns(layer.o,attention,team_);
+            auto projected=project(layer.o,attention);
             for(std::size_t t=0;t<x.size();++t){
                 d.residual(x[t],projected[t]);
                 norm[t]=rmsnorm(x[t],layer.ff_norm,s.epsilon);
             }
-            auto gates=project_columns(layer.gate,norm,team_);
-            const auto up=project_columns(layer.up,norm,team_);
+            auto gates=project(layer.gate,norm);
+            const auto up=project(layer.up,norm);
             for(std::size_t t=0;t<x.size();++t)gates[t]=swiglu(gates[t],up[t]);
-            auto down=project_columns(layer.down,gates,team_);
+            auto down=project(layer.down,gates);
             for(std::size_t t=0;t<x.size();++t)d.residual(x[t],down[t]);
         }
         d.position_+=tokens.size();
@@ -100,15 +113,36 @@ class PackedPlan {
 public:
     explicit PackedPlan(std::size_t threads):team_(threads){}
     void build_index(const PackedDecoder& d,std::size_t budget,bool simd){
-        if(index_)throw std::logic_error("index already built");
+        if(bound_)throw std::logic_error("index already built");
         index_=std::make_unique<LayeredHead>(head(d),team_,budget,simd);
         bound_=&d;
     }
-    std::size_t index_bytes()const{return index_?index_->bytes():0;}
+    void compile(const PackedDecoder& d,std::size_t budget,bool fine,bool simd){
+        if(bound_)throw std::logic_error("already compiled");
+        decltype(panels_) compiled;
+        std::size_t bytes=0;
+        auto add=[&](const PackedMatrix& m){
+            if(!DigitPanel::supports(m.ggml_type()))return;
+            auto [it,inserted]=compiled.try_emplace(&m,m,budget-bytes);
+            if(inserted)bytes+=it->second.bytes();
+        };
+        for(auto& l:d.weights_.layers){
+            add(l.q);add(l.k);add(l.v);add(l.o);add(l.gate);add(l.up);add(l.down);
+        }
+        add(head(d));
+        if(compiled.empty())throw std::invalid_argument("no eligible quantized matrices");
+        panels_=std::move(compiled);
+        panel_bytes_=bytes;
+        fine_=fine;
+        simd_=simd;
+        bound_=&d;
+    }
+    std::size_t index_bytes()const{return index_?index_->bytes():panel_bytes_;}
     Ids generate(PackedDecoder& d,std::span<const std::size_t> prompt,std::size_t count,
                  std::size_t eos,bool draft,PlanStats& stats,
                  const std::function<bool(std::size_t)>& emit={}){
         stats={};
+        if(draft&&!panels_.empty())throw std::invalid_argument("draft requires reference projections");
         if(bound_&&bound_!=&d)throw std::invalid_argument("index belongs to another decoder");
         if(prompt.empty()||prompt.size()>d.shape_.context||count>d.shape_.context-prompt.size())
             throw std::length_error("generation exceeds context");

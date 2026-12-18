@@ -66,6 +66,48 @@ void sequences(){
     alignment.observe(3,2,stats);
     check(stats.bridges==1&&stats.bridge_accepts==1);
 }
+void digits(){
+    RowTeam team(2);
+    std::mt19937 gen(9135);
+    for(auto type:{2u,3u,6u,7u,8u,12u,13u,14u}){
+        constexpr std::size_t rows=259,cols=512;
+        auto layout=ggml_layout(type);
+        std::vector<std::uint8_t> data(PackedMatrix::required_bytes(rows,cols,type));
+        for(auto& b:data)b=static_cast<std::uint8_t>(gen());
+        for(std::size_t j=0;j<data.size();j+=layout.bytes){
+            auto pos=j+(type==14?208:0);
+            data[pos+1]=static_cast<std::uint8_t>(28+gen()%14);
+            if(type==3||type==7||type==12||type==13)data[pos+3]=28;
+            if(type==8&&j<cols/32*layout.bytes)std::fill_n(data.data()+j+2,32,128);
+        }
+        PackedMatrix m(rows,cols,type,std::move(data));
+        DigitPanel panel(m,1<<20);
+        try{DigitPanel bad(m,panel.bytes()-1);check(false);}catch(const std::length_error&){}
+        Columns input;
+        for(int n=0;n<4;++n){
+            auto& x=input.emplace_back(cols);
+            for(auto& v:x)v=n==0?0.0f:n==1?-1.0f:static_cast<float>(static_cast<int>(gen()%2001)-1000)/103;
+            auto coarse=panel.project<false>(input,team,false);
+            auto fine=panel.project<true>(input,team,false);
+            if(packed_kernel_supported(PackedKernel::avx2)){
+                check(coarse==panel.project<false>(input,team,true));
+                check(fine==panel.project<true>(input,team,true));
+            }
+            const auto ref=m.matvec(x);
+            double norm=0,err8=0,err16=0;
+            for(std::size_t r=0;r<rows;++r){
+                norm+=double(ref[r])*ref[r];
+                err8+=std::pow(ref[r]-coarse.back()[r],2);
+                err16+=std::pow(ref[r]-fine.back()[r],2);
+            }
+            check(err8<=0.0004*norm&&err16<=1e-8*norm);
+            if(n>=2)check(err16*1000<err8);
+        }
+        input.back()[0]=std::numeric_limits<float>::infinity();
+        try{panel.project<true>(input,team,false);check(false);}catch(const std::invalid_argument&){}
+        try{panel.project<false>({{1}},team,false);check(false);}catch(const std::invalid_argument&){}
+    }
+}
 void columns(){
     std::mt19937 gen(192);
     RowTeam team(2);
@@ -106,7 +148,7 @@ void columns(){
 }
 int main(){
     try{
-        columns();sequences();
+        columns();digits();sequences();
         std::cout<<"Packed plans: causal prefill, verified continuations, rewind, exact screening and row teams passed\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

@@ -23,7 +23,7 @@ CASES = {
                 "for seventeen days after each observation and checks their integrity every Friday morning."),
     "pattern": "Continue this sequence in the same format: A=1, B=2, C=3, D=4, E=5, F=6,",
 }
-PLANS = [("serial",1),("block",1),("block",2),("draft",2),("layered",2)]
+PLANS = [("serial",1),("block",1),("block",2),("draft",2),("layered",2),("digit8",2),("digit16",2)]
 BUDGET = 24
 
 
@@ -44,19 +44,25 @@ def measure(workers,cases,external,repeats):
         reference=None
         order=list(workers)
         for rep in range(repeats):
-            rotated=order[rep:]+order[:rep]
+            offset=(rep*len(order)//repeats)%len(order)
+            rotated=order[offset:]+order[:offset]
             for k in rotated:
                 begin=time.perf_counter()
                 row=workers[k].generate(ids,BUDGET)
                 row["wall_seconds"]=time.perf_counter()-begin
-                if reference is None:
+                approx=workers[k].ready_info["plan"] in ("digit8","digit16")
+                if approx and not row["index_bytes"]:
+                    raise RuntimeError("missing digit panels")
+                if samples[k] and row["tokens"]!=samples[k][0]["tokens"]:
+                    raise RuntimeError(f"nondeterministic output on {name} with {k}")
+                if not approx and reference is None:
                     reference=row["tokens"]
-                if row["tokens"]!=reference:
+                if not approx and row["tokens"]!=reference:
                     raise RuntimeError(f"token mismatch on {name} with {k}")
                 if row["accepted"]>row["proposed"] or row["refined_rows"]>row["screened_rows"]:
                     raise RuntimeError("counter mismatch")
-                if len(reference)>1:
-                    row["decode_tps"]=(len(reference)-1)/row["decode_seconds"]
+                if len(row["tokens"])>1:
+                    row["decode_tps"]=(len(row["tokens"])-1)/row["decode_seconds"]
                 samples[k].append(row)
             if external:
                 comparison.append(llama(ids))
@@ -66,8 +72,16 @@ def measure(workers,cases,external,repeats):
                 "wall_seconds","first_token_seconds","decode_seconds","prefill_and_generate_seconds",
                 "proposed","accepted","decode_blocks","prefill_blocks","bridges","bridge_accepts",
                 "probe_rejections","pruned_heads","screened_rows","refined_rows","index_bytes")}
-            if len(reference)>1:
+            actual=rows[0]["tokens"]
+            prefix=next((i for i,(a,b) in enumerate(zip(actual,reference)) if a!=b),min(len(actual),len(reference)))
+            summary[key].update(generated=len(actual),same_tokens=actual==reference,common_prefix=prefix,
+                                approximate=workers[key].ready_info["plan"] in ("digit8","digit16"),
+                                wall_tps=median(len(actual)/r["wall_seconds"] for r in rows))
+            if len(actual)>1:
                 summary[key]["decode_tps"]=median(r["decode_tps"] for r in rows)
+        for key,stats in summary.items():
+            if stats["same_tokens"] and "decode_tps" in stats:
+                stats["same_output_ratio_to_block2"]=stats["decode_tps"]/summary["block2"]["decode_tps"]
         results[name]=dict(prompt_ids=ids,output_ids=reference,summary=summary,runs=samples,
             llama_cpp=comparison,external_same_tokens=all(r["tokens"]==reference for r in comparison) if external else None)
         print(name,len(ids),len(reference),[(k,round(v.get("decode_tps",0),2)) for k,v in summary.items()],
@@ -114,12 +128,15 @@ def main():
             ready=worker.ready_info
             if (ready["plan"],ready["threads"],ready["packed_kernel"])!=(plan,n,kernel):
                 raise RuntimeError("plan mismatch")
-            workers[plan+str(n)]=worker
+            workers[plan+("-" if plan.startswith("digit") else "")+str(n)]=worker
             worker.generate(cases["open"][:4],2)
         if args.llama:
             llama(cases["open"][:4])
         results=measure(workers,cases,args.llama,args.repeats)
         for row in results.values():
+            for k,summary in row["summary"].items():
+                ids=row["runs"][k][0]["tokens"]
+                summary["text"]=tokenizer("decode"," ".join(map(str,ids)).encode("ascii")).decode("utf8","replace")
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),

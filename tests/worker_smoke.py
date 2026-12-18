@@ -25,12 +25,31 @@ def fixture(path, packed=False):
     path.write_bytes(content)
 
 
+def digit_worker(decoder,ref):
+    # A tied Q8_0 head and FP32 fallback projections in the same decoder.
+    width=32
+    data=bytearray(b"STRDEC2\0"+struct.pack("<7I2fI",8,width,1,1,width,1,16,10000.0,1e-5,1))
+    data.extend(struct.pack("<I",8))
+    for i in range(8):
+        data.extend(struct.pack("<e32b",0.125,*[-128 if i==j else 0 for j in range(width)]))
+    for n in [1,1,width,width,width,width,1,width,width,width]:
+        data.extend(struct.pack("<I",0)+struct.pack("<f",float(n==1))*(n*width))
+    ref.write_bytes(data)
+    for plan in ("digit8","digit16"):
+        with closing(Worker([decoder,str(ref),"--worker","--plan="+plan,"--threads=2"],16,10)) as w:
+            assert w.ready_info["index_bytes"]==288
+            assert w.generate([1,2,3,4,5],7)["tokens"]==[5]*7
+            assert w.stream([2],5,lambda ids:len(ids)<2)["tokens"]==[2,2]
+            assert w.generate([6],3)["tokens"]==[6]*3
+
+
 def main():
     if len(sys.argv)!=2:
         raise SystemExit("usage: worker_smoke.py DECODER")
     decoder=str(Path(sys.argv[1]).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         ref=Path(tmp)/"tiny.bin"
+        digit_worker(decoder,ref)
         for packed in (False,True):
             fixture(ref,packed)
             opts=["--packed-kernel=scalar"] if packed else []
@@ -48,7 +67,7 @@ def main():
                         assert stopped["cancelled"] and stopped["tokens"]==[1]*3
                         assert stopped["proposed"]==0 and stopped["decode_blocks"]==2
                         assert probe.generate([3],3)["tokens"]==[3]*3
-                for extra in (["--plan=wrong"],["--plan=draft","--threads=9"],["--threads=2"],
+                for extra in (["--plan=digit8"],["--plan=digit16"],["--plan=wrong"],["--plan=draft","--threads=9"],["--threads=2"],
                               ["--plan=draft","--plan=layered"],["--plan=block","--threads=0"]):
                     assert subprocess.run([*command,*extra],input=b"",capture_output=True,timeout=10).returncode
             # Semantic failures recover, while frames exceeding the fixed cap terminate.
