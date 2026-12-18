@@ -2,21 +2,23 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "b2cceb32fbfd3b7d0e873c4a99cdd404cede12c4",
+  "baseline_source_commit": "a3ada462dbf1f3c3fcc0e335bce569467b0697bf",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Verified standalone Studio Server EL10 x86_64 RPM with CPU inference, authenticated chat and optional HIP sources.",
+  "summary": "Published verified Rocky Studio Server RPM and SHA-256 to server-packages-early. Fresh installs initialize admin as stratostudio and request automatic startup under live systemd.",
   "progress_percent": 88,
   "progress_basis": "Implementation estimate 87 to 88 for tested external text chat. No weighted RC denominator. Report done tasks separately by counting status=done over all .handoff/tasks.json entries. Documents earn no implementation points.",
-  "ci_status": "Bootstrap and Studio RPM workflows passed at b2cceb32fbfd3b7d0e873c4a99cdd404cede12c4. Rocky 10.3 container DNF install, rpm -V, non-root detection, UI, HTTP 401, login and CPU chat passed. Unit syntax verified offline. No live systemd, Rocky 10.2 LXC, GPU or benchmark runs.",
+  "ci_status": "Bootstrap and early Studio RPM CI passed on a3ada462dbf1f3c3fcc0e335bce569467b0697bf. Fresh DNF install, root-only initial credential, reinstall preservation, login, CPU chat, credential removal and asset readback passed. No live systemd, GPU, signing or performance runs.",
   "evidence": [
     "rpm/README.md",
+    "rpm/initialize.py",
     "rpm/stratotensor-studio-server.spec",
     "rpm/verify.py",
     ".github/workflows/studio-rpm.yml",
-    "https://github.com/desalvo/stratotensor/actions/runs/50361120692",
-    "https://github.com/desalvo/stratotensor/actions/runs/50361120746"
+    "https://github.com/desalvo/stratotensor/actions/runs/50368599521",
+    "https://github.com/desalvo/stratotensor/actions/runs/50368599770",
+    "https://github.com/desalvo/stratotensor/releases/tag/server-packages-early"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",

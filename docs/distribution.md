@@ -1,6 +1,10 @@
 # Distribution and update channels
 
-## Current state
+## Integrated Rocky Linux 10 Studio Server
+
+[Early RPM assets](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) are published with SHA-256 after install and application checks. See [Studio Server installation](../rpm/README.md). These development packages are unsigned. The signed DNF feed remains a separate milestone. The legacy component preview below uses a different service and package layout.
+
+## Component preview
 GitHub Pages is configured by the administrator to use GitHub Actions. Native package preview CI builds separate core/server/studio/mcp/rag/documents/inference RPM and DEB artifacts on Linux amd64/arm64; OCI smoke builds a non-root CLI container. These are development artifacts; the new inference component bundles the native service and Rust model tools, with exact core version dependency and package extraction smoke. New artifacts are pending CI qualification. RPMs built on Ubuntu are not qualified for Rocky Linux 10; native EL10 builds and install tests are required. Proxmox rootfs template design is documented under packaging/proxmox, not yet generated.
 
 ## Channels

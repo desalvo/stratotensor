@@ -215,5 +215,20 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50361120692",
       "https://github.com/desalvo/stratotensor/actions/runs/50361120746"
     ]
+  },
+  {
+    "id": "ST-21",
+    "title": "Initialize admin during DNF install, preserve existing data and publish tested RPMs to GitHub early prerelease",
+    "status": "done",
+    "evidence": [
+      "rpm/README.md",
+      "rpm/initialize.py",
+      "rpm/stratotensor-studio-server.spec",
+      "rpm/verify.py",
+      ".github/workflows/studio-rpm.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/50368599521",
+      "https://github.com/desalvo/stratotensor/actions/runs/50368599770",
+      "https://github.com/desalvo/stratotensor/releases/tag/server-packages-early"
+    ]
   }
 ]
