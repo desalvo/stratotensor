@@ -24,6 +24,7 @@ before=$(sha256sum "$db" "$secret")
 dnf -qy reinstall "$pkg"
 test "$before" = "$(sha256sum "$db" "$secret")"
 rpm -V stratotensor-studio-server
+python3 -IB rpm/test_activation.py
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
 rm "$secret"

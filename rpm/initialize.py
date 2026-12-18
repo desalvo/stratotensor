@@ -48,7 +48,7 @@ def install():
                "-IB", str(ROOT / "initialize.py")]
     status = subprocess.run(command + ["check"], stdin=subprocess.DEVNULL).returncode
     if status == 0:
-        return
+        return False
     if status != 10:
         raise SystemExit("Studio state check failed. Existing data left untouched.")
     directory = SECRET.parent.lstat()
@@ -62,11 +62,29 @@ def install():
         os.fsync(output.fileno())
     subprocess.run(command + ["create"], input=password.encode("ascii"), check=True)
     print("Studio admin initialized. See", SECRET, "as root. Change password and remove file.")
+    return True
+
+
+def activate(created, count, live):
+    # Image installs must not contact the host service manager. An upgrade
+    # or reinstall must not undo the operator's decision to stop a service.
+    if not live:
+        print("No running systemd. On booted host: systemctl enable --now stratotensor-studio")
+        return
+    try:
+        subprocess.run(["/usr/bin/systemctl", "daemon-reload"], check=True)
+        if created and count == "1":
+            subprocess.run(["/usr/bin/systemctl", "--no-block", "enable", "--now",
+                            "stratotensor-studio.service"], check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print("Studio installed. Check systemd before starting manually:", error, file=sys.stderr)
 
 
 if __name__ == "__main__":
     os.umask(0o077)
     if os.getuid() == 0:
-        install()
+        created = install()
+        if len(sys.argv) == 2:
+            activate(created, sys.argv[1], Path("/run/systemd/system").is_dir())
     else:
         initialize()

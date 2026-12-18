@@ -15,6 +15,7 @@ Requires: python3 >= 3.11
 Requires: nodejs >= 20
 Requires: /usr/bin/curl
 Requires: systemd
+Requires(post): systemd
 Requires(post): /usr/sbin/runuser
 Requires(post): python3 >= 3.11
 Requires(pre): shadow-utils
@@ -48,8 +49,7 @@ fi
 test "$(id -u stratostudio)" != 0 && test "$(id -gn stratostudio)" = stratostudio && test "$(getent passwd stratostudio | cut -d: -f6)" = /var/lib/stratotensor-studio || exit 1
 
 %post
-/usr/bin/python3 -IB %{_libexecdir}/stratotensor-studio/initialize.py || exit 1
-if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
+/usr/bin/python3 -IB %{_libexecdir}/stratotensor-studio/initialize.py "$1" || exit 1
 
 %preun
 if test "$1" -eq 0 && test -d /run/systemd/system; then

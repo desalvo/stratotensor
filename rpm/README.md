@@ -16,13 +16,13 @@ Unsigned early package for evaluation. This is separate from the older read-only
 sha256sum -c stratotensor-studio-server-*.rpm.sha256
 dnf install ./stratotensor-studio-server-*.x86_64.rpm
 cat /etc/stratotensor-studio/initial-admin-password
-systemctl enable --now stratotensor-studio
+systemctl status stratotensor-studio --no-pager
 journalctl -u stratotensor-studio -n 40 --no-pager
 ```
 
-Al primo avvio viene scaricato e verificato SmolLM2-135M-Instruct Q4_K_M. Il pacchetto crea il database e una password casuale di admin alla prima installazione. Leggila da un terminale privato come root. Dopo il primo accesso cambiala in Account, verifica il nuovo accesso e rimuovi il file iniziale con il comando sotto. Per aggiornare usa dnf install con il nuovo RPM e salta il comando cat. Un database esistente viene conservato, anche se il file della password iniziale è già stato eliminato. Dal Mac apri il tunnel seguente e poi visita http://127.0.0.1:8765/web/. Il modello, le chat e gli account sono in /var/lib/stratotensor-studio/.stratotensor-trial. I dati locali sono in chiaro e restano dopo la disinstallazione. Proteggi questa directory. Prima degli aggiornamenti esegui un backup. Riavvia il servizio dopo un aggiornamento. [Client esterni](../docs/ollama.md).
+Su una nuova installazione con systemd attivo, DNF abilita il servizio al boot e ne richiede subito l’avvio in background. Al primo avvio viene scaricato e verificato SmolLM2-135M-Instruct Q4_K_M. Il pacchetto crea il database e una password casuale di admin alla prima installazione. Leggila da un terminale privato come root. Dopo il primo accesso cambiala in Account, verifica il nuovo accesso e rimuovi il file iniziale con il comando sotto. Per aggiornare usa dnf install con il nuovo RPM e salta il comando cat. Un database esistente viene conservato, anche se il file della password iniziale è già stato eliminato. Dal Mac apri il tunnel seguente e poi visita http://127.0.0.1:8765/web/. Il modello, le chat e gli account sono in /var/lib/stratotensor-studio/.stratotensor-trial. I dati locali sono in chiaro e restano dopo la disinstallazione. Proteggi questa directory. Prima degli aggiornamenti esegui un backup. Riavvia il servizio dopo un aggiornamento. [Client esterni](../docs/ollama.md).
 
-First start downloads and verifies SmolLM2-135M-Instruct Q4_K_M. The RPM initializes a new database with a random admin password on first installation. Read it as root in a private terminal. Change it in Account, verify the new login and remove the initial file with the command below. Upgrade with dnf install on the newer RPM, skipping cat. Existing accounts are preserved even after deletion of the initial password file. From the client open this tunnel and visit http://127.0.0.1:8765/web/. Local plaintext data under /var/lib/stratotensor-studio/.stratotensor-trial survives removal. Protect this directory, back it up before upgrades and restart the service after upgrading. [External clients](../docs/ollama.md).
+A fresh install with a running systemd enables the service at boot and requests immediate background startup. First start downloads and verifies SmolLM2-135M-Instruct Q4_K_M. The RPM initializes a new database with a random admin password on first installation. Read it as root in a private terminal. Change it in Account, verify the new login and remove the initial file with the command below. Upgrade with dnf install on the newer RPM, skipping cat. Existing accounts are preserved even after deletion of the initial password file. From the client open this tunnel and visit http://127.0.0.1:8765/web/. Local plaintext data under /var/lib/stratotensor-studio/.stratotensor-trial survives removal. Protect this directory, back it up before upgrades and restart the service after upgrading. [External clients](../docs/ollama.md).
 
 ```bash
 ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@server
@@ -34,9 +34,9 @@ Dopo aver verificato la nuova password / After verifying the new password
 rm -- /etc/stratotensor-studio/initial-admin-password
 ```
 
-Se l’inizializzazione fallisce, controlla il database e il file iniziale prima di riprovare. Non eliminare dati esistenti. Se necessario ripristina il backup. Il pacchetto non avvia il download durante la transazione DNF.
+Se l’inizializzazione fallisce, controlla il database e il file iniziale prima di riprovare. Non eliminare dati esistenti. Se necessario ripristina il backup. Il servizio scarica il modello in modo asincrono. DNF può terminare prima che il server sia pronto. Per installazioni offline o servizi disabilitati usa systemctl enable --now stratotensor-studio sul sistema avviato.
 
-If initialization fails, inspect the database and credential file before retrying. Preserve existing data and restore from backup if required. The package does not start the model download during the DNF transaction.
+If initialization fails, inspect the database and credential file before retrying. Preserve existing data and restore from backup if required. The service downloads the model asynchronously. DNF may finish before the server is ready. For offline installations or disabled services use systemctl enable --now stratotensor-studio on the running host.
 
 ## HIP · Radeon 8060S
 

@@ -6,7 +6,7 @@ import subprocess
 
 APP = re.compile(
     r"(?:apps/(?:control|shared|web|cluster|mcp)/.+|docs/.+|\.handoff/.+|"
-    r"rpm/(?:initialize\.py|README\.md|build\.sh|stratotensor-studio(?:-server\.spec|\.service)?|studio\.conf|verify\.py)|"
+    r"rpm/(?:test_activation\.py|initialize\.py|README\.md|build\.sh|stratotensor-studio(?:-server\.spec|\.service)?|studio\.conf|verify\.py)|"
     r"README\.md|HANDOFF\.md|tests/studio-browser-smoke\.mjs|tests/personalization_panel\.py|"
     r"tests/test_(?:recovery|accounts|workspace|ci_scope|training|rag)\.py|"
     r"tools/(?:personal_library|personal_memory|accounts|training_jobs|tiny_transformer|rag_plugin|render-manuals|render-architecture|architecture-index|knowledge_recovery|workspace_store)\.py|"
