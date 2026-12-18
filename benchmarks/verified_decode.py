@@ -248,17 +248,31 @@ def main():
                 if not ids or len(ids)+long_decode.LIMIT>context:
                     raise RuntimeError("extended prompt length")
                 extra[name]=ids
-            cmd=[args.decoder,ref,"--worker","--packed-kernel="+kernel,"--plan=digit16-draft","--threads=2"]
-            if eos is not None:
-                cmd.append("--eos="+str(eos))
-            worker=Worker(cmd,context,180)
-            stack.callback(worker.close)
-            if worker.ready_info["plan"]!="digit16-draft":
-                raise RuntimeError("draft plan mismatch")
-            worker.generate(cases["open"][:4],2)
-            extended=long_decode.compare(dict(workers,**{long_decode.DRAFT:worker}),extra,
-                                         llama if args.llama else None,eos)
-            extended["draft_init"]=worker.ready_info
+            group=dict(workers)
+            for key,exe,plan in ((long_decode.DRAFT,args.decoder,"digit16-draft"),
+                                 (long_decode.PRIOR_DRAFT,args.previous,"digit16-draft"),
+                                 (long_decode.ACT,args.decoder,"digit16-activation")):
+                cmd=[exe,ref,"--worker","--packed-kernel="+kernel,"--plan="+plan,"--threads=2"]
+                if eos is not None:
+                    cmd.append("--eos="+str(eos))
+                worker=Worker(cmd,context,180)
+                stack.callback(worker.close)
+                if (worker.ready_info["plan"],worker.ready_info["threads"])!=(plan,2):
+                    raise RuntimeError("draft plan mismatch")
+                worker.generate(cases["open"][:4],2)
+                group[key]=worker
+            extended=long_decode.compare(group,extra,llama if args.llama else None,eos)
+            extended["draft_init"]=group[long_decode.DRAFT].ready_info
+            extended["activation_init"]=group[long_decode.ACT].ready_info
+            for name,row in extended["cases"].items():
+                row["diagnostics"]={}
+                for key in (long_decode.ACT,"llama.cpp"):
+                    if key not in row["runs"]:
+                        continue
+                    tokens=row["runs"][key][0]["tokens"]
+                    visible=tokens[:-1] if tokens[-1]==eos else tokens
+                    text=tokenizer("decode"," ".join(map(str,visible)).encode("ascii")).decode("utf8","replace") if visible else ""
+                    row["diagnostics"][key]=dict(text=text,**long_decode.diagnostics(name,row["prompt_ids"],tokens,text))
         for row in results.values():
             for k,summary in row["summary"].items():
                 ids=row["runs"][k][0]["tokens"]

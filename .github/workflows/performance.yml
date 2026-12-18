@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: c7bc3cb68566ff770e1ea228c9e741feff34835a
+          ref: cf6177d58cd6f887da6b3bcae3b64a04502bdca5
           path: previous
           persist-credentials: false
       - run: |
@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: c7bc3cb68566ff770e1ea228c9e741feff34835a
+          ref: cf6177d58cd6f887da6b3bcae3b64a04502bdca5
           path: previous
           persist-credentials: false
       - run: |

@@ -83,6 +83,17 @@ def consensus_worker(decoder,ref):
             stopped=w.stream([7]*14,12,lambda ids:len(ids)<3)
             assert stopped["cancelled"] and stopped["tokens"]==[7]*3 and not stopped["proposed"]
             assert w.generate([8]*23,5)["tokens"]==[8]*5
+        cmd[3]="--plan=digit16-activation"
+        with closing(Worker(cmd,79,15)) as w:
+            # Matching single-token contexts, without any three-token
+            # suffix match. Verify both a hit and a forced correction.
+            for target in [8,7,8]:
+                row=w.generate([7,3,7,4,7] if target==7 else [7,7,target,2,7],3)
+                assert row["tokens"]==[7]*3 and row["activation_proposed"]>=1,(target,row)
+                assert (row["activation_accepted"]>0)==(target==7)
+            row=w.stream([7,7,7,2,7],8,lambda ids:len(ids)<3)
+            assert row["cancelled"] and not row["activation_proposed"] and not row["proposed"]
+            assert w.generate([7,7,8,2,7],2)["tokens"]==[7,7]
         with closing(Worker(cmd+["--eos=9"],79,15)) as w:
             assert w.generate([9]*13,52)["tokens"]==[9]
 

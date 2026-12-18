@@ -4,6 +4,7 @@
 
 namespace strato {
 struct PlanStats {
+    std::size_t activation_proposed=0,activation_accepted=0;
     std::size_t screened=0,refined=0;
     std::size_t prefill_blocks=0,decode_blocks=0,proposed=0,accepted=0;
     std::size_t rejected_by_probe=0,bridges=0,bridge_accepts=0,pruned_heads=0;

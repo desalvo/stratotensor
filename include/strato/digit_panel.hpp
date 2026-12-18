@@ -24,6 +24,7 @@ class DigitPanel {
     struct Prepared {
         std::vector<Digits> digits;
         std::size_t width=0;
+        bool words=false;
     };
 #ifdef STRATO_X86_TARGETS
     __attribute__((target("avx2,no-fma"))) static __m128i quant4(const float* x,__m256d inv){
@@ -33,7 +34,7 @@ class DigitPanel {
     }
     template<bool fine>
     __attribute__((target("avx2,no-fma"))) static void encode_block(
-            const float* x,std::size_t width,Digits& a,double factor){
+            const float* x,std::size_t width,Digits& a,double factor,bool words){
         // Keep the scalar multiply and rounding in binary64. For each
         // eight-value half, packs_epi32 must join consecutive features.
         const auto inv=_mm256_set1_pd(factor);
@@ -44,6 +45,15 @@ class DigitPanel {
             const auto v=_mm256_set_m128i(v1,v0);
             sums=_mm256_add_epi32(sums,_mm256_madd_epi16(v,_mm256_set1_epi16(1)));
             if constexpr(fine){
+                if(words){
+                    // Even and odd pairs in the original Q8 lane layout.
+                    const auto perm=_mm256_setr_epi8(0,1,4,5,8,9,12,13,2,3,6,7,10,11,14,15,
+                                                      0,1,4,5,8,9,12,13,2,3,6,7,10,11,14,15);
+                    const auto planes=_mm256_permute4x64_epi64(_mm256_shuffle_epi8(v,perm),0xd8);
+                    _mm_storeu_si128(reinterpret_cast<__m128i*>(a.high+j),_mm256_castsi256_si128(planes));
+                    _mm_storeu_si128(reinterpret_cast<__m128i*>(a.low+j),_mm256_extracti128_si256(planes,1));
+                    continue;
+                }
                 // For n=abs(v)+127 <= 32385, floor(n/254) equals
                 // (n*33027)>>23. The reciprocal error is below 1/254.
                 const auto n=_mm256_add_epi16(_mm256_abs_epi16(v),_mm256_set1_epi16(127));
@@ -61,7 +71,7 @@ class DigitPanel {
         a.correction=_mm_cvtsi128_si32(_mm_add_epi32(sum,_mm_srli_si128(sum,4)));
     }
 #endif
-    template<bool fine> static Digits encode(const float* x,std::size_t width,[[maybe_unused]] bool simd){
+    template<bool fine> static Digits encode(const float* x,std::size_t width,[[maybe_unused]] bool simd,[[maybe_unused]] bool words){
         Digits a;
         float peak=0;
         for(std::size_t i=0;i<width;++i){
@@ -75,7 +85,7 @@ class DigitPanel {
         const double inv=(127*base)/double(peak);
         if(!a.step||!std::isfinite(a.sum))throw std::overflow_error("digit scale");
 #ifdef STRATO_X86_TARGETS
-        if(simd){encode_block<fine>(x,width,a,inv);return a;}
+        if(simd){encode_block<fine>(x,width,a,inv,words);return a;}
 #endif
         for(std::size_t i=0;i<width;++i){
             const int v=static_cast<int>(x[i]*inv+(x[i]<0?-0.5:0.5));
@@ -278,6 +288,41 @@ class DigitPanel {
             for(std::size_t t=0;t<N;++t)_mm256_storeu_ps(out[t].data()+8*tile,accum[t]);
         }
     }
+    // AVX2: four stored byte codes and four signed word activations
+    // per output lane. The largest signed sum is 32 * 128 * 32258.
+    // Keep scale/offset order identical to the digit reference.
+    template<std::size_t N>
+    __attribute__((target("avx2,no-fma"))) void word_dot(
+            const Digits* input,Columns& out,std::size_t first,std::size_t last)const{
+        for(auto tile=first;tile<last;++tile){
+            __m256 accum[N]{};
+            for(std::size_t g=0;g<groups_;++g){
+                const auto index=tile*groups_+g;
+                const auto* w=codes_.data()+index*256;
+                const auto* src=input+g*N;
+                __m256i sums[N]{};
+                for(int i=0;i<32;i+=4){
+                    auto q=_mm256_loadu_si256(reinterpret_cast<const __m256i*>(w+i*8));
+                    auto even=_mm256_srai_epi16(_mm256_slli_epi16(q,8),8);
+                    auto odd=_mm256_srai_epi16(q,8);
+                    for(std::size_t t=0;t<N;++t){
+                        int a,b;
+                        std::memcpy(&a,src[t].high+i,4);
+                        std::memcpy(&b,src[t].low+i,4);
+                        auto u=_mm256_madd_epi16(even,_mm256_set1_epi32(a));
+                        auto v=_mm256_madd_epi16(odd,_mm256_set1_epi32(b));
+                        sums[t]=_mm256_add_epi32(sums[t],_mm256_add_epi32(u,v));
+                    }
+                }
+                auto scale=_mm256_loadu_ps(scales_.data()+8*index);
+                for(std::size_t t=0;t<N;++t){
+                    auto v=_mm256_mul_ps(_mm256_cvtepi32_ps(sums[t]),_mm256_set1_ps(src[t].step));
+                    accum[t]=_mm256_add_ps(accum[t],_mm256_mul_ps(scale,v));
+                }
+            }
+            for(std::size_t t=0;t<N;++t)_mm256_storeu_ps(out[t].data()+8*tile,accum[t]);
+        }
+    }
     // Each lane owns one output row. Unsigned codes multiply signed
     // activation bytes. Subtract the group zero point once, after merging
     // both digits. Even 32 * 255 * 32258 fits in a signed 32-bit lane.
@@ -344,10 +389,15 @@ class DigitPanel {
     template<bool fine,std::size_t N>
     Columns run(const Columns& x,RowTeam& team,bool simd,Prepared& scratch)const{
         auto& input=scratch.digits;
-        if(scratch.width!=width_||input.size()!=groups_*N){
+        const bool words=fine&&simd&&lanes_==8&&bits_==8;
+#ifndef STRATO_X86_TARGETS
+        if(words)throw std::invalid_argument("AVX2 unavailable");
+#endif
+        if(scratch.words!=words||scratch.width!=width_||input.size()!=groups_*N){
             input.resize(groups_*N);
             for(std::size_t g=0;g<groups_;++g)for(std::size_t t=0;t<N;++t)
-                input[g*N+t]=encode<fine>(x[t].data()+g*width_,width_,simd);
+                input[g*N+t]=encode<fine>(x[t].data()+g*width_,width_,simd,words);
+            scratch.words=words;
             scratch.width=width_;
         }
         auto tiles=scales_.size()/(groups_*lanes_);
@@ -361,6 +411,7 @@ class DigitPanel {
                 else wide_dot<8,fine,N>(input.data(),out,first,last);
                 return;
             }
+            if(words){word_dot<N>(input.data(),out,first,last);return;}
             if(simd&&bits_==4){sweep4<fine,N>(input.data(),out,first,last);return;}
             if(simd&&bits_==5){sweep<5,fine,N>(input.data(),out,first,last);return;}
             if(simd&&bits_==6){sweep<6,fine,N>(input.data(),out,first,last);return;}

@@ -5,7 +5,7 @@
 #include <memory>
 #include <unordered_map>
 #include "strato/digit_panel.hpp"
-#include "strato/verified_draft.hpp"
+#include "strato/activation_draft.hpp"
 
 namespace strato {
 class PackedPlan {
@@ -52,7 +52,8 @@ class PackedPlan {
     }
     // Process a causal diagonal, layer by layer. All known prompt positions
     // except the last end at the final K/V, with no vocabulary projection.
-    Columns advance(PackedDecoder& d,std::span<const std::size_t> tokens,bool prefill,bool final){
+    Columns advance(PackedDecoder& d,std::span<const std::size_t> tokens,bool prefill,bool final,
+                    ActivationDraft* predictor=nullptr){
         const auto& s=d.shape_;
         const auto dim=s.hidden/s.heads;
         Columns x;
@@ -71,6 +72,7 @@ class PackedPlan {
             return rope(col,heads,dim,dim,p,s.theta,s.interleaved_rope,row);
         };
         for(std::size_t i=0;i<s.layers;++i){
+            if(predictor&&i+1==s.layers)for(const auto& col:x)predictor->stage(col);
             const auto& layer=d.weights_.layers[i];
             auto& cache=d.caches_[i];
             Columns norm;
@@ -215,9 +217,10 @@ public:
     }
     Ids generate(PackedDecoder& d,std::span<const std::size_t> prompt,std::size_t count,
                  std::size_t eos,bool draft,PlanStats& stats,
-                 const std::function<bool(std::size_t)>& emit={}){
+                 const std::function<bool(std::size_t)>& emit={},bool activation=false){
         stats={};
         const bool consensus=draft&&!panels_.empty();
+        if(activation&&!consensus)throw std::invalid_argument("activation requires draft");
         if(consensus&&!fine_)throw std::invalid_argument("digit draft requires digit16");
         if(bound_&&bound_!=&d)throw std::invalid_argument("index belongs to another decoder");
         if(prompt.empty()||prompt.size()>d.shape_.context||count>d.shape_.context-prompt.size())
@@ -229,12 +232,14 @@ public:
             Ids history(prompt.begin(),prompt.end()),out;
             Alignment align;
             ConsensusDraft candidates;
+            auto predictor=activation?std::make_unique<ActivationDraft>():nullptr;
             const auto& w=head(d);
             const bool wide=prefill_==8&&panels_.contains(&w)&&w.rows()<=65536;
             Columns states;
             for(std::size_t pos=0;pos<prompt.size();){
                 const auto width=chunk(prompt.size()-pos);
-                states=advance(d,prompt.subspan(pos,width),true,pos+width==prompt.size());
+                states=advance(d,prompt.subspan(pos,width),true,pos+width==prompt.size(),predictor.get());
+                if(predictor)predictor->commit(width);
                 pos+=width;
                 ++stats.prefill_blocks;
             }
@@ -248,10 +253,11 @@ public:
                 // First input is the last verified token. An N-position
                 // sweep can commit N tokens including a correction or bonus.
                 const auto start=d.position_;
-                const auto block=consensus?candidates.propose(history,count-out.size(),eos,stats,wide):
+                auto block=consensus?candidates.propose(history,count-out.size(),eos,stats,wide):
                     draft?align.propose(history,count-out.size(),eos,stats):Ids{out.back()};
+                const bool latent=predictor&&predictor->propose(history,count-out.size(),block,stats);
                 ++stats.decode_blocks;
-                states=advance(d,block,false,false);
+                states=advance(d,block,false,false,predictor.get());
                 if(!consensus)probe(w,states,block,history,eos,stats);
                 const auto verified=winners(w,states,stats);
                 std::size_t used=0,matched=0;
@@ -268,7 +274,11 @@ public:
                     d.position_=start+used;
                     for(auto& cache:d.caches_)cache.rewind(d.position_);
                 }
-                if(consensus)candidates.observe(block.size()-1,matched,stats);
+                if(predictor)predictor->commit(used);
+                if(latent){
+                    predictor->observe(matched!=0,stats);
+                    stats.accepted+=matched;
+                }else if(consensus)candidates.observe(block.size()-1,matched,stats);
                 else align.observe(block.size()-1,matched,stats);
                 if(!more)break;
             }

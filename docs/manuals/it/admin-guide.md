@@ -240,3 +240,7 @@ Con i piani digit e il selettore avx2, prefill_width indica il numero massimo di
 Nei piani digit con SIMD la cache raggruppa otto chiavi adiacenti nello stesso spazio di memoria. Le richieste lunghe possono suddividere tra i thread il lavoro sulle posizioni del prompt o, durante la generazione, sulle teste di attenzione. Non occorrono nuove opzioni. Per misurare la latenza usare lo stesso contesto e lo stesso numero di thread.
 
 Per testi ripetitivi provare --plan digit16-draft sul server nativo. Il piano propone continuazioni ricavate dalla richiesta corrente e le verifica con digit16. Se i frammenti precedenti suggeriscono parole diverse, usa soltanto la parte comune. Controllare i contatori proposed e accepted nel worker e il tempo della risposta completa. Con testo poco ripetitivo la verifica può rallentare la risposta. Lo streaming mantiene una sola posizione per autorizzazione. Per disattivare le proposte tornare a digit16.
+
+### Proposte dalle attivazioni
+
+Sul server CPU provare --plan digit16-activation con --kernel avx2 --threads 2. Quando il suffisso non suggerisce una continuazione, il motore cerca stati interni simili nelle ultime 256 posizioni della richiesta. Digit16 verifica il token proposto. Confrontare activation_proposed, activation_accepted e durata totale con digit16-draft. Le proposte errate possono rallentare la risposta. Lo streaming disattiva entrambe le forme di previsione. I vettori temporanei occupano 132 KiB per richiesta e non vengono riutilizzati in altre richieste.

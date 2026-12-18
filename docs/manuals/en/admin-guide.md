@@ -240,3 +240,7 @@ With digit plans and the avx2 selector, prefill_width reports the maximum number
 With SIMD digit plans the cache groups eight adjacent keys within the existing memory budget. Long requests can distribute prompt positions or, during generation, attention heads across threads. No additional settings are required. Keep context size and thread count fixed when measuring latency.
 
 For repetitive text try --plan digit16-draft on the native server. It proposes continuations from the active request and checks them with digit16. When matching passages disagree, it uses only the common part. Check the worker counters proposed and accepted alongside total response time. Speculation can slow down irregular text. Streaming still processes one position per credit. Select digit16 to disable proposals.
+
+### Activation-guided proposals
+
+On the CPU server try --plan digit16-activation with --kernel avx2 --threads 2. When suffix matching finds no continuation, the engine looks for similar internal states in the last 256 positions of this request. Digit16 verifies the proposed token. Compare activation_proposed, activation_accepted and total latency with digit16-draft. Misses can increase latency. Streaming disables both proposal paths. Temporary vectors occupy 132 KiB per request and are never reused across requests.

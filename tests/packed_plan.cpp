@@ -10,6 +10,38 @@ namespace {
 using namespace strato;
 using Ids=Alignment::Ids;
 void check(bool v){if(!v)throw std::runtime_error("packed plan mismatch");}
+void activation(){
+    PlanStats stats;
+    const std::array<float,2> x{1,0},y{0,1};
+    ActivationDraft predictor;
+    // The second state in this trial block was rejected.
+    predictor.stage(x);predictor.stage(y);predictor.commit(1);
+    predictor.stage(y);predictor.stage(x);predictor.commit(2);
+    Ids block{5};
+    check(predictor.propose({4,5,7,5},2,block,stats)&&block==Ids({5,7}));
+    predictor.observe(false,stats);
+    block={5};
+    for(int i=0;i<2;++i)check(!predictor.propose({4,5,7,5},2,block,stats));
+    check(!predictor.propose({4,5,7,5},1,block,stats));
+    check(predictor.propose({4,5,7,5},2,block,stats));
+    predictor.observe(true,stats);
+    check(stats.activation_proposed==2&&stats.activation_accepted==1);
+    ActivationDraft shifted;
+    for(int i=0;i<5;++i)shifted.stage(i%2?y:x);
+    shifted.commit(5);
+    block={9};
+    check(!shifted.propose({1,3,7,4,8,9},2,block,stats));
+    check(shifted.propose({1,3,7,4,7,9},2,block,stats)&&block.back()==7);
+    ActivationDraft wrapped;
+    for(int i=0;i<40;++i){
+        for(int j=0;j<8;++j)wrapped.stage(i?y:x);
+        wrapped.commit(8);
+    }
+    wrapped.stage(x);wrapped.commit(1);block={5};
+    check(!wrapped.propose(Ids(322,5),2,block,stats));
+    try{wrapped.commit(1);check(false);}catch(const std::logic_error&){}
+    try{wrapped.propose(Ids(2,5),2,block,stats);check(false);}catch(const std::logic_error&){}
+}
 void consensus(){
     ConsensusDraft predictor;
     PlanStats stats;
@@ -256,7 +288,7 @@ void columns(){
 }
 int main(){
     try{
-        consensus();scores();columns();handoff();digits();sequences();
+        activation();consensus();scores();columns();handoff();digits();sequences();
         std::cout<<"Packed plans: causal prefill, verified continuations, rewind, exact screening and row teams passed\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
