@@ -55,6 +55,28 @@ def digit_worker(decoder,ref):
             assert w.generate([6],3)["tokens"]==[6]*3
 
 
+def branches(w):
+    # Interleave two subtrees, a strict prefix, an exact duplicate and
+    # a sibling that agrees with part of a previous generated output.
+    prompts=[[6,7,8],[1,2,9],[6,7],[1,2,3],[6,7,8],[1,2,3,3,4],[1],[6,7,8,2]]
+    for share in [True,False,True]:
+        rows=w.branches(prompts,9,share=share)["branches"]
+        assert [x["tokens"] for x in rows]==[[ids[-1]]*9 for ids in prompts]
+        assert [x["reused"] for x in rows]==([2,2,0,1,2,3,0,3] if share else [0]*8)
+    for frame in [b"fork 1 1 0",b"fork 1 2 1 3",b"fork 1 1 1 99",b"fork 256 16",
+                  b"fork 2 0",b"fork 2 17",b"fork 3 1 1 1 1",b"separate 1 1 1 -1"]:
+        assert "error" in w.read(5,frame+b"\n")
+    for group,n in [([],1),([[1]]*17,1),([[1]]*16,65),([[False]],2),([[7]],0),([[3]*77],3)]:
+        try:
+            w.branches(group,n)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid branch accepted")
+    assert w.generate([6,7,8],3)["tokens"]==[8]*3
+    assert w.branches([[1,2],[1,3]],1)["branches"][0]["reused"]==0
+
+
 def consensus_worker(decoder,ref):
     # Every token maps to itself. Repeated trajectories, a mismatching
     # continuation and a non-multiple of eight all have known answers.
@@ -73,6 +95,7 @@ def consensus_worker(decoder,ref):
     for kernel in ["scalar"]+(["avx2"] if caps["avx2"] else []):
         cmd=[decoder,str(ref),"--worker","--plan=digit16-draft","--threads=2","--packed-kernel="+kernel]
         with closing(Worker(cmd,79,15)) as w:
+            branches(w)
             row=w.generate([6]*13,62)
             assert row["tokens"]==[6]*62 and row["accepted"]==row["proposed"]>0
             assert row["decode_blocks"]<=(10 if kernel=="avx2" else 17)
@@ -96,6 +119,11 @@ def consensus_worker(decoder,ref):
             assert w.generate([7,7,8,2,7],2)["tokens"]==[7,7]
         with closing(Worker(cmd+["--eos=9"],79,15)) as w:
             assert w.generate([9]*13,52)["tokens"]==[9]
+            assert "error" in w.read(5,b"fork 1 1 1 9\n")
+        cmd[3]="--plan=digit16"
+        with closing(Worker(cmd+["--eos=9"],79,15)) as w:
+            rows=w.branches([[3,4,9],[3,4,1]],5)["branches"]
+            assert rows[0]["tokens"]==[9] and rows[1]["tokens"]==[1]*5
 
 
 def main():

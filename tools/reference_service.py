@@ -193,6 +193,41 @@ class Worker:
             self.close()
             raise
 
+    def branches(self, prompts, n, *, share=True):
+        """One principal, model and request only. No state persists after return."""
+        vocab = self.ready_info["vocab"]
+        if (self.ready_info.get("branches") is not True or type(share) is not bool
+                or type(n) is not int or not 1 <= n <= 256
+                or type(prompts) is not list or not 1 <= len(prompts) <= 16
+                or len(prompts)*n > 1024
+                or not all(valid_ids(ids, self.ready_info["context"]-n, vocab) for ids in prompts)):
+            raise ValueError("invalid branch group")
+        fields = ["fork" if share else "separate", n, len(prompts)]
+        for ids in prompts:
+            fields.extend([len(ids), *ids])
+        frame = (" ".join(map(str, fields)) + "\n").encode("ascii")
+        if len(frame)>65537:
+            raise ValueError("branch frame too large")
+        try:
+            obj = self.read(self.timeout, frame)
+            rows = obj.get("branches")
+            if (not isinstance(rows, list) or len(rows)!=len(prompts)
+                    or type(obj.get("seconds")) not in (float,int)
+                    or not math.isfinite(obj["seconds"]) or obj["seconds"]<0):
+                raise Unavailable("invalid branch response")
+            for ids, row in zip(prompts, rows):
+                if (not isinstance(row, dict) or not valid_ids(row.get("tokens"), n, vocab)
+                        or any(type(row.get(k)) is not int or row[k]<0 for k in
+                               ("reused","accepted","decode_blocks","prefill_blocks"))
+                        or row["reused"]>=len(ids) or (not share and row["reused"])
+                        or not 1<=row["prefill_blocks"]<=len(ids)-row["reused"]
+                        or row["accepted"]+row["decode_blocks"]!=len(row["tokens"])-1):
+                    raise Unavailable("invalid branch result")
+            return obj
+        except (OSError, Unavailable):
+            self.close()
+            raise Unavailable("worker unavailable") from None
+
     def generate(self, ids, n):
         if not self.alive:
             raise Unavailable("worker unavailable")

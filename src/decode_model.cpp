@@ -152,9 +152,11 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
         emit_result(backend,resident?0.0:load,seconds,weights,cache,result,resident,cancelled,first,stats);
     };
     if(!worker){request(prompt,count,false);return;}
+    const bool branches=backend.plan=="digit16"||backend.plan=="digit16-draft";
     std::cout<<"{\"protocol\":\"STRWORK1\",\"ready\":true,\"context\":"<<s.context
              <<",\"streaming\":true,\"vocab\":"<<s.vocab<<",\"load_seconds\":"<<load
              <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache<<',';
+    std::cout<<"\"branches\":"<<(branches?"true":"false")<<',';
     backend_fields(backend);std::cout<<"}\n"<<std::flush;
     // One bounded ASCII request per line: NEW_TOKENS PROMPT_ID ... .
     // Oversized/unterminated frames are fatal; semantic errors are isolated.
@@ -170,6 +172,43 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
             std::istringstream fields(line);
             std::string field;
             if(!(fields>>field))throw std::invalid_argument("empty request");
+            if(field=="fork"||field=="separate"){
+                if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
+                    if(!branches||!plan)throw std::invalid_argument("unsupported plan");
+                    const bool share=field=="fork";
+                    auto number=[&](){
+                        if(!(fields>>field))throw std::invalid_argument("incomplete group");
+                        return parse(field);
+                    };
+                    const auto limit=number(),size=number();
+                    if(!limit||limit>256||limit>=s.context||!size||size>16||limit*size>1024)
+                        throw std::length_error("branch limits");
+                    std::vector<std::vector<std::size_t>> prompts(size);
+                    for(auto& ids:prompts){
+                        const auto length=number();
+                        if(!length||length>s.context-limit)throw std::length_error("branch context");
+                        for(std::size_t j=0;j<length;++j)ids.push_back(number());
+                    }
+                    if(fields>>field)throw std::invalid_argument("trailing branch fields");
+                    const auto start=Clock::now();
+                    const auto rows=plan->branches(decoder,prompts,limit,eos,backend.plan=="digit16-draft",share);
+                    const auto elapsed=std::chrono::duration<double>(Clock::now()-start).count();
+                    std::ostringstream result;
+                    result<<"{\"seconds\":"<<elapsed<<",\"branches\":[";
+                    for(std::size_t j=0;j<size;++j){
+                        const auto& row=rows[j];
+                        if(j)result<<',';
+                        result<<"{\"reused\":"<<row.reused<<",\"prefill_blocks\":"<<row.stats.prefill_blocks
+                              <<",\"decode_blocks\":"<<row.stats.decode_blocks<<",\"accepted\":"<<row.stats.accepted
+                              <<",\"tokens\":[";
+                        for(std::size_t i=0;i<row.tokens.size();++i)result<<(i?",":"")<<row.tokens[i];
+                        result<<"]}";
+                    }
+                    std::cout<<result.str()<<"]}\n"<<std::flush;
+                    line.clear();
+                    continue;
+                }else throw std::invalid_argument("unsupported decoder");
+            }
             streaming=field=="stream";
             if(streaming&&!(fields>>field))throw std::invalid_argument("missing stream budget");
             const auto n=parse(field);

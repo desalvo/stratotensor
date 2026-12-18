@@ -116,8 +116,11 @@ private:
             auto consume=[&](std::size_t t,double score){
                 score*=scale;
                 const auto* value=values_.data()+t*stride_+base;
-                const double next=std::max(maximum,score);
-                const double old=std::exp(maximum-next), weight=std::exp(score-next);
+                // One argument is exactly zero after subtracting the max.
+                const bool rises=score>maximum;
+                const double next=rises?score:maximum;
+                const double factor=std::exp(rises?maximum-score:score-maximum);
+                const double old=rises?factor:1.0,weight=rises?1.0:factor;
                 mass=mass*old+weight;
 #ifdef STRATO_X86_TARGETS
                 if(tiled_)accumulate(acc.data(),value,dim_,old,weight);

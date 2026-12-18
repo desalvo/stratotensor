@@ -50,6 +50,12 @@ class PackedPlan {
         }
         return ids;
     }
+    // Each column owns its own RMS reduction. Keep its scalar ordering
+    // and only parallelize independent positions of sufficiently large blocks.
+    template<class F> void columns(std::size_t n,std::size_t width,F fn){
+        if(simd_&&n>=4&&n*width>=2048)team_.rows(n,65536,fn,4);
+        else fn(0,n);
+    }
     // Process a causal diagonal, layer by layer. All known prompt positions
     // except the last end at the final K/V, with no vocabulary projection.
     Columns advance(PackedDecoder& d,std::span<const std::size_t> tokens,bool prefill,bool final,
@@ -75,8 +81,10 @@ class PackedPlan {
             if(predictor&&i+1==s.layers)for(const auto& col:x)predictor->stage(col);
             const auto& layer=d.weights_.layers[i];
             auto& cache=d.caches_[i];
-            Columns norm;
-            for(auto& col:x)norm.push_back(rmsnorm(col,layer.attention_norm,s.epsilon));
+            Columns norm(x.size());
+            columns(x.size(),s.hidden,[&](std::size_t first,std::size_t end){
+                for(auto t=first;t<end;++t)norm[t]=rmsnorm(x[t],layer.attention_norm,s.epsilon);
+            });
             DigitPanel::Prepared attention_input;
             auto k=project(layer.k,norm,attention_input);
             auto v=project(layer.v,norm,attention_input);
@@ -114,15 +122,17 @@ class PackedPlan {
             else attend(0,attention.size());
             if(x.empty())break;
             auto projected=project(layer.o,attention);
-            for(std::size_t t=0;t<x.size();++t){
-                d.residual(x[t],projected[t]);
-                norm[t]=rmsnorm(x[t],layer.ff_norm,s.epsilon);
-            }
+            columns(x.size(),s.hidden,[&](std::size_t first,std::size_t end){
+                for(auto t=first;t<end;++t){
+                    d.residual(x[t],projected[t]);
+                    norm[t]=rmsnorm(x[t],layer.ff_norm,s.epsilon);
+                }
+            });
             DigitPanel::Prepared ff_input;
             auto gates=project(layer.gate,norm,ff_input);
             const auto up=project(layer.up,norm,ff_input);
             auto activate=[&](std::size_t first,std::size_t end){
-                for(auto t=first;t<end;++t)gates[t]=swiglu(gates[t],up[t]);
+                for(auto t=first;t<end;++t)swiglu_inplace(gates[t],up[t]);
             };
             if(simd_&&x.size()>=2&&s.ff>=512)team_.rows(x.size(),65536,activate,2);
             else activate(0,x.size());
@@ -218,6 +228,54 @@ public:
     Ids generate(PackedDecoder& d,std::span<const std::size_t> prompt,std::size_t count,
                  std::size_t eos,bool draft,PlanStats& stats,
                  const std::function<bool(std::size_t)>& emit={},bool activation=false){
+        return continue_prompt(d,prompt,count,eos,draft,stats,emit,activation,0);
+    }
+    struct Branch {
+        Ids tokens;
+        std::size_t reused=0;
+        PlanStats stats;
+    };
+    // A single caller and a single, self-contained group. Lexicographic
+    // order visits every prefix subtree contiguously, so the previous
+    // branch alone holds the complete prefix required by the next one.
+    std::vector<Branch> branches(PackedDecoder& d,const std::vector<Ids>& prompts,
+                                 std::size_t count,std::size_t eos,bool draft,bool share=true){
+        d.reset();
+        try{
+            if(prompts.empty()||prompts.size()>16||!count||count>256||prompts.size()*count>1024)
+                throw std::length_error("branch limits");
+            if(bound_!=&d||!fine_)throw std::invalid_argument("branches require digit16");
+            std::vector<std::size_t> order;
+            for(const auto& ids:prompts){
+                if(ids.empty()||ids.size()>d.shape_.context||count>d.shape_.context-ids.size())
+                    throw std::length_error("branch context");
+                for(auto id:ids)if(id>=d.shape_.vocab)throw std::out_of_range("branch ID");
+                order.push_back(order.size());
+            }
+            std::stable_sort(order.begin(),order.end(),[&](auto a,auto b){return prompts[a]<prompts[b];});
+            std::vector<Branch> replies(prompts.size());
+            const Ids* prior=nullptr;
+            for(auto i:order){
+                const auto& ids=prompts[i];
+                auto& row=replies[i];
+                auto& keep=row.reused;
+                if(share&&prior){
+                    // Never reuse generated positions. Replay the last
+                    // prompt token even on an exact duplicate to get logits.
+                    const auto limit=std::min(prior->size(),ids.size()-1);
+                    while(keep<limit&&ids[keep]==(*prior)[keep])++keep;
+                }
+                row.tokens=continue_prompt(d,ids,count,eos,draft,row.stats,{},false,keep);
+                prior=&ids;
+            }
+            d.reset();
+            return replies;
+        }catch(...){d.reset();throw;}
+    }
+private:
+    Ids continue_prompt(PackedDecoder& d,std::span<const std::size_t> prompt,std::size_t count,
+                std::size_t eos,bool draft,PlanStats& stats,
+                const std::function<bool(std::size_t)>& emit,bool activation,std::size_t keep){
         stats={};
         const bool consensus=draft&&!panels_.empty();
         if(activation&&!consensus)throw std::invalid_argument("activation requires draft");
@@ -226,7 +284,12 @@ public:
         if(prompt.empty()||prompt.size()>d.shape_.context||count>d.shape_.context-prompt.size())
             throw std::length_error("generation exceeds context");
         for(auto t:prompt)if(t>=d.shape_.vocab)throw std::out_of_range("invalid prompt token");
-        d.reset();
+        if(!keep)d.reset();
+        else{
+            if(keep>=prompt.size()||keep>d.position_||activation)throw std::logic_error("invalid branch");
+            for(auto& cache:d.caches_)cache.rewind(keep);
+            d.position_=keep;
+        }
         if(!count)return {};
         try{
             Ids history(prompt.begin(),prompt.end()),out;
@@ -236,7 +299,7 @@ public:
             const auto& w=head(d);
             const bool wide=prefill_==8&&panels_.contains(&w)&&w.rows()<=65536;
             Columns states;
-            for(std::size_t pos=0;pos<prompt.size();){
+            for(std::size_t pos=keep;pos<prompt.size();){
                 const auto width=chunk(prompt.size()-pos);
                 states=advance(d,prompt.subspan(pos,width),true,pos+width==prompt.size(),predictor.get());
                 if(predictor)predictor->commit(width);

@@ -18,6 +18,7 @@ from reference_service import Worker, snapshot_model
 from chat_messages import pack_messages
 from chat_parity import request
 import long_decode
+import prefix_groups
 
 CASES = {
     "open": "Explain why leaves are green in simple terms.",
@@ -75,11 +76,11 @@ def inventory(path):
     return totals
 
 
-def llama(ids,limit=BUDGET):
+def llama(ids,limit=BUDGET,cache=False):
     start=time.perf_counter()
     row=request("completion",{"prompt":ids,"n_predict":limit,"temperature":0.0,"top_k":1,
         "top_p":1.0,"min_p":0.0,"repeat_penalty":1.0,"presence_penalty":0.0,
-        "frequency_penalty":0.0,"cache_prompt":False,"stream":False,"return_tokens":True})
+        "frequency_penalty":0.0,"cache_prompt":cache,"stream":False,"return_tokens":True})
     elapsed=time.perf_counter()-start
     return dict(tokens=row["tokens"],wall_seconds=elapsed,timings=row.get("timings",{}))
 
@@ -187,6 +188,7 @@ def main():
     parser.add_argument("--llama",action="store_true",help="also measure pinned loopback llama.cpp on port 8080")
     parser.add_argument("--repeats",type=int,default=3,choices=range(3,21))
     parser.add_argument("--panels-only",action="store_true",help="compare block and digit plans on six prompts")
+    parser.add_argument("--forks",action="store_true",help="measure request-local prefix groups instead of extended prompts")
     parser.add_argument("--previous",type=Path,help="paired regression against the previous resident executable")
     args=parser.parse_args()
     context=256 if args.previous else 128
@@ -239,7 +241,20 @@ def main():
             longer = (cases["policy"]*6)[:192]
             latency = single_token(workers,dict(cases,long192=longer),args.repeats,args.llama)
         extended = None
-        if args.previous:
+        branches = None
+        if args.forks:
+            if not args.previous or not args.panels_only:
+                raise ValueError("use --previous and --panels-only for fork comparisons")
+            def encode(text):
+                packed=pack_messages([{"role":"system","content":"You are a helpful assistant."},
+                                      {"role":"user","content":text}])
+                return list(map(int,tokenizer("chatml",packed).split()))
+            inputs=prefix_groups.groups(encode)
+            if any(not ids or len(ids)+n>context for prompts,n in inputs.values() for ids in prompts):
+                raise ValueError("branch prompt length")
+            branches=prefix_groups.compare(workers["digit16-2"],workers["previous-digit16-2"],
+                                           inputs,llama if args.llama else None)
+        elif args.previous:
             extra = {}
             for name,text in long_decode.PROMPTS.items():
                 prompt=pack_messages([{"role":"system","content":"You are a helpful assistant."},
@@ -280,7 +295,7 @@ def main():
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
-            inventory=profile,context=context,single_token=latency,extended=extended,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
+            inventory=profile,context=context,single_token=latency,extended=extended,branches=branches,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
             prompts=prompts,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
             initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))
 

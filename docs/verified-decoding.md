@@ -159,3 +159,21 @@ The ring and eight pending sketches occupy 132 KiB of float payload per active r
 On narrow AVX2 Q8 panels, use the signed 16-bit integers directly, pairing even and odd coordinates with the original byte layout. Because the maximum group sum in magnitude is 32 × 128 × 32258, signed 32-bit accumulation suffices. Input preparation checks the scratch representation as well as its width. Other types and the AVX-512 VNNI path retain the prior encoding.
 
 The extended benchmark now compares both earlier plans, both updated plans and the activation variant on eight prompts. The paired job also runs llama.cpp. Check the activation-specific acceptance and the latency against the current suffix-only plan. Separate an exact prompt echo, repeated windows, Python syntax and function presence from generation speed. The source test requires exactly the requested count and source letter in a JSON object with unique keys. It tests a supplied context and excludes retrieval latency. Generated code is never executed. A valid syntax tree alone does not establish correctness.
+
+## One request with multiple prompt branches
+
+Use the packed resident worker with digit16 or digit16-draft for multiple questions about a common document. Keep stable instructions and excerpts at the beginning, followed by the question. Tokenize each complete prompt independently. The operator must assemble a group for a single authorized caller and snapshot. Do not mix tenants or access scopes. Never include a document the caller cannot read.
+
+The worker handshake advertises `branches: true` on these plans. In tools/reference_service.py, `worker.branches(prompts, n)` accepts a list of complete ID lists and a shared maximum number of new tokens per branch. Inspect each entry in the returned branches array in original input order. For an independent control use `share=False`. This interface is local and nonstreaming. No new public HTTP or MCP endpoint is exposed.
+
+The wire form is one ASCII line with fork, a generation limit, the number of prompts, then a length and its IDs for each prompt. Replace fork with separate to retain ordering, framing and the model while disabling reuse. For example, on a model with at least 11 vocabulary entries and sufficient context, send
+
+```text
+fork 4 3 5 1 4 6 8 9 4 1 4 6 2 5 1 4 6 8 10
+```
+
+The example visits the second, first and third prompts. It returns reuse counts 3, 0 and 4 in caller order. A group has 1–16 nonempty prompts, 1–256 generated IDs per prompt and at most 1024 requested output IDs in total. Each prompt plus its budget must fit the context. The existing 65536-byte frame cap applies before the newline. Invalid groups publish no partial results. A malformed or truncated transport can require restarting the worker.
+
+Sorting by token sequence visits each prefix subtree contiguously. The immediate predecessor therefore has the longest available shared prefix. All layers rewind in place to the last common prompt position. The decoder always replays at least the last input token for scoring. It never keeps a previous completion, copies an answer or compares hashes to decide equality. Each branch has fresh draft state. One KV allocation covers the longest branch. Successful completion and failures both clear the cache before another group. This reduces repeated prompt work but does not reduce the sequential depth of an unrelated completion.
+
+Use `bash benchmarks/hosted_cpu.sh --paired /path/to/previous/strato-decode --forks` for focused CPU tests. This selects grouped prompts in place of the long-generation suite. The single-token control, short generations and fixed-prefix audit remain. Both engines visit prompts in the same order within each group. The first llama.cpp call has caching disabled. Subsequent calls enable it, and each cache count is recorded. StratoTensor uses one pipe frame, while the external engine uses one HTTP call per branch. Compare fork with separate for the effect of reuse alone. Compare output IDs before interpreting engine ratios. Group throughput includes all new IDs and the time for all prompts. It is not single-stream decoding speed.

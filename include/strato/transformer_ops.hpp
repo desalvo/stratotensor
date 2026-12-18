@@ -36,18 +36,23 @@ inline std::vector<float> rope(std::span<const float> x,std::size_t heads,
     }
     return out;
 }
-inline std::vector<float> swiglu(std::span<const float> gate,std::span<const float> up) {
+inline void swiglu_inplace(std::span<float> gate,std::span<const float> up) {
     if(gate.empty() || gate.size()!=up.size()) throw std::invalid_argument("invalid SwiGLU shape");
-    std::vector<float> out(gate.size());
+
     for(std::size_t i=0;i<gate.size();++i) {
         const double g=gate[i],u=up[i];
         if(!std::isfinite(g)||!std::isfinite(u)) throw std::invalid_argument("nonfinite SwiGLU input");
-        const double sigmoid=g>=0?1/(1+std::exp(-g)):std::exp(g)/(1+std::exp(g));
+        const double z=std::exp(-std::abs(g));
+        const double sigmoid=(g>=0?1.0:z)/(1.0+z);
         const double value=g*sigmoid*u;
         if(!std::isfinite(value)||std::abs(value)>std::numeric_limits<float>::max())
             throw std::overflow_error("SwiGLU output out of range");
-        out[i]=static_cast<float>(value);
+        gate[i]=static_cast<float>(value);
     }
+}
+inline std::vector<float> swiglu(std::span<const float> gate,std::span<const float> up) {
+    std::vector<float> out(gate.begin(),gate.end());
+    swiglu_inplace(out,up);
     return out;
 }
 inline std::size_t greedy_token(std::span<const float> logits) {

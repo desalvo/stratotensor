@@ -323,6 +323,23 @@ class DigitPanel {
             for(std::size_t t=0;t<N;++t)_mm256_storeu_ps(out[t].data()+8*tile,accum[t]);
         }
     }
+    // One four-byte activation word is common to the sixteen output
+    // lanes. Use the memory broadcast form to avoid a temporary ZMM
+    // register for every dot product of a multi-position panel.
+    __attribute__((target("avx512f,avx512bw,avx512vnni")))
+    static inline __m512i dot_word(__m512i sum,__m512i code,const std::int8_t* src){
+#if defined(__x86_64__) && defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
+        using Bytes=unsigned char[4];
+        const auto& bytes=*reinterpret_cast<const Bytes*>(src);
+        __asm__("vpdpbusd {%2%{1to16%}, %1, %0|%0, %1, %2%{1to16%}}"
+                : "+v"(sum) : "v"(code), "m"(bytes));
+        return sum;
+#else
+        int word;
+        std::memcpy(&word,src,4);
+        return _mm512_dpbusd_epi32(sum,code,_mm512_set1_epi32(word));
+#endif
+    }
     // Each lane owns one output row. Unsigned codes multiply signed
     // activation bytes. Subtract the group zero point once, after merging
     // both digits. Even 32 * 255 * 32258 fits in a signed 32-bit lane.
@@ -362,13 +379,8 @@ class DigitPanel {
                         }
                     }
                     for(std::size_t t=0;t<N;++t){
-                        int word;
-                        std::memcpy(&word,src[t].high+4*i,4);
-                        high[t]=_mm512_dpbusd_epi32(high[t],code,_mm512_set1_epi32(word));
-                        if constexpr(fine){
-                            std::memcpy(&word,src[t].low+4*i,4);
-                            low[t]=_mm512_dpbusd_epi32(low[t],code,_mm512_set1_epi32(word));
-                        }
+                        high[t]=dot_word(high[t],code,src[t].high+4*i);
+                        if constexpr(fine)low[t]=dot_word(low[t],code,src[t].low+4*i);
                     }
                 }
                 const auto scale=_mm512_loadu_ps(scales_.data()+16*index);

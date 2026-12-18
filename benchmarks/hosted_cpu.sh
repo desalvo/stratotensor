@@ -4,6 +4,8 @@
 set -euo pipefail
 export LC_ALL=C
 root="$(pwd)"
+mode=()
+if [[ "${3:-}" == "--forks" ]]; then mode=(--forks); fi
 work="$(mktemp -d)"
 llama_pid=""
 ollama_pid=""
@@ -37,7 +39,7 @@ if [[ "${1:-}" == "--panels-only" ]]; then
   fi
   python3 "$root/benchmarks/verified_decode.py" "$work/model.gguf" "$model_sha" \
     "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
-    --panels-only "${extra[@]}" > "$root/benchmark-results/packed-panels.json"
+    --panels-only "${extra[@]}" "${mode[@]}" > "$root/benchmark-results/packed-panels.json"
   python3 "$root/benchmarks/precision.py" "$work/model.gguf" "$model_sha" \
     "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
     > "$root/benchmark-results/precision.json"
@@ -121,7 +123,7 @@ wait_http http://127.0.0.1:8080/health "$llama_pid"
 if [[ "${1:-}" == "--paired" ]]; then
   python3 "$root/benchmarks/verified_decode.py" "$work/model.gguf" "$model_sha" \
     "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
-    --panels-only --previous "$2" --llama --repeats 6 > "$root/benchmark-results/paired.json"
+    --panels-only --previous "$2" --llama --repeats 6 "${mode[@]}" > "$root/benchmark-results/paired.json"
   python3 "$root/benchmarks/precision.py" "$work/model.gguf" "$model_sha" \
     "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
     > "$root/benchmark-results/precision.json"
