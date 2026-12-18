@@ -42,7 +42,7 @@ context=4096
 native=OFF
 jobs=2
 if [[ "${1:-}" == "--paired" ]]; then
-  context=128
+  context=256
   native=ON
   jobs=3
   test -x "$2"
@@ -117,6 +117,9 @@ if [[ "${1:-}" == "--paired" ]]; then
   python3 "$root/benchmarks/verified_decode.py" "$work/model.gguf" "$model_sha" \
     "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
     --panels-only --previous "$2" --llama --repeats 6 > "$root/benchmark-results/paired.json"
+  python3 "$root/benchmarks/precision.py" "$work/model.gguf" "$model_sha" \
+    "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
+    > "$root/benchmark-results/precision.json"
   exit 0
 fi
 export OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$work/models" OLLAMA_NO_CLOUD=1

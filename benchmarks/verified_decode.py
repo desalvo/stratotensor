@@ -74,13 +74,44 @@ def inventory(path):
     return totals
 
 
-def llama(ids):
+def llama(ids,limit=BUDGET):
     start=time.perf_counter()
-    row=request("completion",{"prompt":ids,"n_predict":BUDGET,"temperature":0.0,"top_k":1,
+    row=request("completion",{"prompt":ids,"n_predict":limit,"temperature":0.0,"top_k":1,
         "top_p":1.0,"min_p":0.0,"repeat_penalty":1.0,"presence_penalty":0.0,
         "frequency_penalty":0.0,"cache_prompt":False,"stream":False,"return_tokens":True})
     elapsed=time.perf_counter()-start
     return dict(tokens=row["tokens"],wall_seconds=elapsed,timings=row.get("timings",{}))
+
+
+def single_token(workers,cases,repeats):
+    """Client-side wall time for one returned token. Includes pipe or HTTP overhead."""
+    keys = ["digit16-2","previous-digit16-2","llama.cpp"]
+    measurements = {}
+    for name,ids in cases.items():
+        rows = {k:[] for k in keys}
+        for rep in range(repeats):
+            offset = rep%len(keys)
+            for key in keys[offset:]+keys[:offset]:
+                if key=="llama.cpp":
+                    sample = llama(ids,1)
+                    t = sample["timings"]
+                    if t["cache_n"] or t["prompt_n"]!=len(ids):
+                        raise RuntimeError("single-token prompt mismatch")
+                else:
+                    start = time.perf_counter()
+                    response = workers[key].generate(ids,1)
+                    sample = dict(wall_seconds=time.perf_counter()-start,tokens=response["tokens"],
+                                  prefill_blocks=response["prefill_blocks"])
+                if len(sample["tokens"])!=1 or sample["wall_seconds"]<=0:
+                    raise RuntimeError("expected one token")
+                rows[key].append(sample)
+        first = rows[keys[0]][0]["tokens"]
+        if any(s["tokens"]!=first for k in keys[:2] for s in rows[k]):
+            raise RuntimeError("changed first ID")
+        measurements[name] = dict(prompt_ids=ids,runs=rows,
+            external_same_tokens=all(s["tokens"]==first for s in rows["llama.cpp"]),
+            median_ms={k:median(s["wall_seconds"]*1000 for s in rows[k]) for k in keys})
+    return measurements
 
 
 def measure(workers,cases,external,repeats):
@@ -157,6 +188,7 @@ def main():
     parser.add_argument("--panels-only",action="store_true",help="compare block and digit plans on six prompts")
     parser.add_argument("--previous",type=Path,help="paired regression against the previous resident executable")
     args=parser.parse_args()
+    context=256 if args.previous else 128
     plans=[("block",2),("digit8",2),("digit16",2)] if args.panels_only else PLANS
     prompts={**CASES,**EXTRA_CASES} if args.panels_only else CASES
     caps=json.loads(subprocess.check_output([args.decoder,"--packed-kernels"],timeout=20))
@@ -171,12 +203,12 @@ def main():
             prompt=pack_messages([{"role":"system","content":"You are a helpful assistant."},
                                   {"role":"user","content":text}])
             ids=list(map(int,tokenizer("chatml",prompt).split()))
-            if not ids or len(ids)+BUDGET>128:
+            if not ids or len(ids)+BUDGET>context:
                 raise RuntimeError("prompt length")
             cases[name]=ids
         ref=Path(tmp)/"decoder.bin"
         with ref.open("xb") as out:
-            subprocess.run([args.rust_bin/"strato-export-decoder",model,"128","--packed"],
+            subprocess.run([args.rust_bin/"strato-export-decoder",model,str(context),"--packed"],
                            stdout=out,timeout=180,check=True)
         eos=json.loads(tokenizer("info"))["eos"]
         profile=inventory(ref)
@@ -188,7 +220,7 @@ def main():
             cmd=[executable,ref,"--worker","--packed-kernel="+kernel,"--plan="+plan,"--threads="+str(n)]
             if eos is not None:
                 cmd.append("--eos="+str(eos))
-            worker=Worker(cmd,128,180)
+            worker=Worker(cmd,context,180)
             stack.callback(worker.close)
             ready=worker.ready_info
             if (ready["plan"],ready["threads"],ready["packed_kernel"])!=(plan,n,kernel):
@@ -200,6 +232,11 @@ def main():
         if args.llama:
             llama(cases["open"][:4])
         results=measure(workers,cases,args.llama,args.repeats)
+        latency = {}
+        if args.previous and args.llama:
+            # One longer, fixed prompt from the same existing IDs. No prefix cache.
+            longer = (cases["policy"]*6)[:192]
+            latency = single_token(workers,dict(cases,long192=longer),args.repeats)
         for row in results.values():
             for k,summary in row["summary"].items():
                 ids=row["runs"][k][0]["tokens"]
@@ -207,7 +244,7 @@ def main():
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
-            inventory=profile,context=128,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
+            inventory=profile,context=context,single_token=latency,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
             prompts=prompts,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
             initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))
 

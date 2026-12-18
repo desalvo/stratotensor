@@ -14,12 +14,20 @@ class PackedPlan {
     const PackedDecoder* bound_=nullptr;
     std::unordered_map<const PackedMatrix*,DigitPanel> panels_;
     bool fine_=false,simd_=false;
-    std::size_t panel_bytes_=0;
+    std::size_t panel_bytes_=0,prefill_=4;
+    bool vnni_=false;
+    std::size_t chunk(std::size_t remaining)const{
+        return remaining>=prefill_?prefill_:std::min<std::size_t>(remaining,4);
+    }
     Columns project(const PackedMatrix& w,const Columns& x){
+        DigitPanel::Prepared scratch;
+        return project(w,x,scratch);
+    }
+    Columns project(const PackedMatrix& w,const Columns& x,DigitPanel::Prepared& scratch){
         if(!panels_.empty()){
             auto it=panels_.find(&w);
-            if(it!=panels_.end())return fine_?it->second.project<true>(x,team_,simd_):
-                it->second.project<false>(x,team_,simd_);
+            if(it!=panels_.end())return fine_?it->second.apply<true>(x,team_,simd_,scratch):
+                it->second.apply<false>(x,team_,simd_,scratch);
         }
         return project_columns(w,x,team_);
     }
@@ -54,16 +62,18 @@ class PackedPlan {
             auto& cache=d.caches_[i];
             Columns norm;
             for(auto& col:x)norm.push_back(rmsnorm(col,layer.attention_norm,s.epsilon));
-            auto k=project(layer.k,norm);
-            auto v=project(layer.v,norm);
+            DigitPanel::Prepared attention_input;
+            auto k=project(layer.k,norm,attention_input);
+            auto v=project(layer.v,norm,attention_input);
             const bool last=prefill&&i+1==s.layers;
             const auto skip=last?tokens.size()-(final?1:0):0;
             if(skip){
+                attention_input.width=0;
                 x.erase(x.begin(),x.begin()+static_cast<std::ptrdiff_t>(skip));
                 norm.erase(norm.begin(),norm.begin()+static_cast<std::ptrdiff_t>(skip));
             }
             Columns attention;
-            if(!norm.empty())attention=project(layer.q,norm);
+            if(!norm.empty())attention=project(layer.q,norm,attention_input);
             for(std::size_t t=0;t<tokens.size();++t){
                 const auto p=d.position_+t;
                 cache.append(rope(k[t],s.kv_heads,dim,dim,p,s.theta,s.interleaved_rope),v[t]);
@@ -77,8 +87,9 @@ class PackedPlan {
                 d.residual(x[t],projected[t]);
                 norm[t]=rmsnorm(x[t],layer.ff_norm,s.epsilon);
             }
-            auto gates=project(layer.gate,norm);
-            const auto up=project(layer.up,norm);
+            DigitPanel::Prepared ff_input;
+            auto gates=project(layer.gate,norm,ff_input);
+            const auto up=project(layer.up,norm,ff_input);
             for(std::size_t t=0;t<x.size();++t)gates[t]=swiglu(gates[t],up[t]);
             auto down=project(layer.down,gates);
             for(std::size_t t=0;t<x.size();++t)d.residual(x[t],down[t]);
@@ -121,22 +132,31 @@ public:
         if(bound_)throw std::logic_error("already compiled");
         decltype(panels_) compiled;
         std::size_t bytes=0;
+        bool complete=true,wide=false;
         auto add=[&](const PackedMatrix& m){
-            if(!DigitPanel::supports(m.ggml_type()))return;
-            auto [it,inserted]=compiled.try_emplace(&m,m,budget-bytes);
+            if(!DigitPanel::supports(m.ggml_type())){complete=false;return;}
+            auto [it,inserted]=compiled.try_emplace(&m,m,budget-bytes,simd&&DigitPanel::has_vnni());
+            wide|=it->second.wide();
             if(inserted)bytes+=it->second.bytes();
         };
         for(auto& l:d.weights_.layers){
             add(l.q);add(l.k);add(l.v);add(l.o);add(l.gate);add(l.up);add(l.down);
         }
+        // Bound extra transient memory independently of the context length.
+        // Mixed layers keep four positions for the ordinary matrix path.
+        const bool eight=complete&&simd&&d.shape_.hidden<=4096&&d.shape_.ff<=16384;
         add(head(d));
         if(compiled.empty())throw std::invalid_argument("no eligible quantized matrices");
         panels_=std::move(compiled);
         panel_bytes_=bytes;
+        prefill_=eight?8:4;
+        vnni_=wide;
         fine_=fine;
         simd_=simd;
         bound_=&d;
     }
+    std::size_t prefill_width()const{return prefill_;}
+    bool uses_vnni()const{return vnni_;}
     std::size_t index_bytes()const{return index_?index_->bytes():panel_bytes_;}
     // Emit one row per supplied prefix, bypassing argmax and EOS. All
     // positions use causal attention, including prompt-interior logits.
@@ -147,8 +167,12 @@ public:
         for(auto id:tokens)if(id>=d.shape_.vocab)throw std::out_of_range("scoring token");
         d.reset();
         try{
-            for(std::size_t pos=0;pos<tokens.size();pos+=4){
-                auto block=tokens.subspan(pos,std::min<std::size_t>(4,tokens.size()-pos));
+            for(std::size_t pos=0;pos<tokens.size();){
+                const auto n=tokens.size()-pos;
+                const auto width=panels_.contains(&head(d))&&d.shape_.vocab<=65536?
+                    chunk(n):std::min<std::size_t>(4,n);
+                auto block=tokens.subspan(pos,width);
+                pos+=width;
                 auto states=advance(d,block,false,false);
                 auto logits=project(head(d),states);
                 for(auto& row:logits)sink(row);
@@ -171,9 +195,10 @@ public:
             Ids history(prompt.begin(),prompt.end()),out;
             Alignment align;
             Columns states;
-            for(std::size_t pos=0;pos<prompt.size();pos+=4){
-                const auto width=std::min<std::size_t>(4,prompt.size()-pos);
+            for(std::size_t pos=0;pos<prompt.size();){
+                const auto width=chunk(prompt.size()-pos);
                 states=advance(d,prompt.subspan(pos,width),true,pos+width==prompt.size());
+                pos+=width;
                 ++stats.prefill_blocks;
             }
             const auto& w=head(d);

@@ -162,6 +162,34 @@ void digits(){
             check(err8<=0.0004*norm&&err16<=1e-8*norm);
             if(n>=2)check(err16*1000<err8);
         }
+        // The two panels contain identical matrices in different lane orders.
+        // Test the portable reader even on hosts without VNNI.
+        auto payload=m.payload();
+        PackedMatrix aligned(256,cols,type,std::vector<std::uint8_t>(
+            payload.begin(),payload.begin()+PackedMatrix::required_bytes(256,cols,type)));
+        DigitPanel narrow(aligned,1<<20),wide(aligned,1<<20,true);
+        check(wide.wide()&&!narrow.wide()&&wide.bytes()==narrow.bytes());
+        for(int i=0;i<4;++i){
+            auto& col=input.emplace_back(cols);
+            for(auto& v:col)v=i==0?1.0f:float(int(gen()%8193)-4096)/4096;
+        }
+        for(const auto n:{1u,2u,3u,4u,8u}){
+            Columns test(input.begin(),input.begin()+n);
+            auto coarse=narrow.project<false>(test,team,false);
+            auto fine=narrow.project<true>(test,team,false);
+            check(coarse==wide.project<false>(test,team,false));
+            check(fine==wide.project<true>(test,team,false));
+            if(packed_kernel_supported(PackedKernel::avx2)){
+                check(coarse==narrow.project<false>(test,team,true));
+                check(fine==narrow.project<true>(test,team,true));
+            }
+            if(DigitPanel::has_vnni()){
+                check(coarse==wide.project<false>(test,team,true));
+                check(fine==wide.project<true>(test,team,true));
+            }else{
+                try{wide.project<true>(test,team,true);check(false);}catch(const std::invalid_argument&){}
+            }
+        }
         input.back()[0]=std::numeric_limits<float>::infinity();
         try{panel.project<true>(input,team,false);check(false);}catch(const std::invalid_argument&){}
         try{panel.project<false>({{1}},team,false);check(false);}catch(const std::invalid_argument&){}

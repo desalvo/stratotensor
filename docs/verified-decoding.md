@@ -104,7 +104,7 @@ To compare with an earlier release, build the previous strato-decode in Release 
 bash benchmarks/hosted_cpu.sh --paired /absolute/path/to/previous-build/strato-decode
 ```
 
-The [paired-ci] main push job uses dd32419 as its baseline. Both workers and the pinned llama.cpp server run on the same host, with two threads each, a requested 128-token context and identical ChatML prompt IDs. This comparison enables native CPU optimizations for llama.cpp. Check the server log for context padding. There are six rotating orders of six serially tested configurations per prompt. It checks the ID sequence of each digit plan against its previous version, and reports agreement with block separately. Decode excludes the first token. External server timing uses its own definition. Compare whole-request wall times for matched IDs, bearing in mind pipe versus HTTP transport. Inspect raw IDs, token counts and cache statistics for each run. These are exploratory CPU data.
+The [paired-ci] main push job uses e412d49 (early.33) as its baseline. Both workers and the pinned llama.cpp server run on the same host, with two threads each, a requested 256-token context and identical ChatML prompt IDs. This comparison enables native CPU optimizations for llama.cpp. Check the server log for context padding. There are six rotating orders of six serially tested configurations per prompt. It checks the ID sequence of each digit plan against its previous version, and reports agreement with block separately. Decode excludes the first token. External server timing uses its own definition. Compare whole-request wall times for matched IDs, bearing in mind pipe versus HTTP transport. Inspect raw IDs, token counts and cache statistics for each run. These are exploratory CPU data.
 
 ### Comparing full distributions
 
@@ -119,3 +119,13 @@ Omit the kernel flag for scalar execution. The CPU audit uses two threads. It fe
 STRSCORE1 reports top-1 changes and the first differing prefix length (zero if none), maximum absolute logit difference, mean and maximum KL divergence from block to candidate, and both mean negative log likelihoods for the observed tokens. Logarithms are natural. A close match to block measures approximation error against this quantized reference. It cannot establish task accuracy or equality on free generation.
 
 The panel job also runs benchmarks/precision.py outside the timing loop. The four short fixed inputs cover Italian, English, source code and repeated records. The summary weights each scored position equally. Keep per-input results, since the longest sample has the most influence.
+
+### Wider prompt processing and shared inputs
+
+On digit8 and digit16 with the AVX2 selector, eligible models advance eight positions per prompt block. A tail uses up to four positions at a time. Every transformer projection must have a digit panel, hidden size at most 4096 and FFN size at most 16384. Mixed layers and scalar execution keep four positions. The output head only sees the final prompt position. The precision audit uses eight only when the head is compiled and the vocabulary fits 65536 rows. Each attention cache appends keys and values in sequence before serving its corresponding query.
+
+K, V and Q share an encoded input when their group widths match. Gate and up share a separate input. Changing width or cutting down to the last position invalidates the reuse. These buffers are local to the layer and request. The resident handshake reports prefill_width and digit_vnni.
+
+On compatible x86 GNU/Clang hosts the AVX2 digit path can additionally use AVX-512F/BW/VNNI. Matrices divisible into sixteen rows use sixteen lanes per tile. Others retain eight. For Q8 the unsigned dot operand is biased by 128 and corrected once per group. No change in panel bytes or radix. Both panel representations can be checked against the portable integer path. No speculative advance while streaming.
+
+The paired job also measures complete one-token requests, with six rotating repeats per prompt and a separate 192-ID stress input. It measures the time from submitting IDs to receiving the full result with the same client clock. This includes local HTTP or pipe overhead and terminal framing. It excludes model load and tokenization. Keep these measurements separate from internal first-token time and streaming latency.

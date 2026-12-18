@@ -4,12 +4,12 @@
 #include <cstring>
 
 namespace strato {
-// Compile eight output rows into lane-major groups of four input features.
+// Compile eight or sixteen output rows into lane-major groups of four input features.
 // Keep the original integer codebook (including affine zero offsets).
 // A panel is an optional additional view, never serialized or shared by users.
 class DigitPanel {
     std::size_t rows_,cols_,width_,groups_;
-    std::size_t stride_;
+    std::size_t stride_,lanes_;
     int bits_,zero_;
     std::vector<std::uint8_t> codes_;
     std::vector<float> scales_,offsets_;
@@ -17,6 +17,13 @@ class DigitPanel {
         std::int8_t high[32]{},low[32]{};
         float step=0,sum=0;
         int correction=0;
+    };
+    // A scratch object has one owner and binds to one immutable input.
+    // Reuse is private to the plan and limited to sibling projections.
+    friend class PackedPlan;
+    struct Prepared {
+        std::vector<Digits> digits;
+        std::size_t width=0;
     };
     template<bool fine> static Digits encode(const float* x,std::size_t width){
         Digits a;
@@ -44,17 +51,17 @@ class DigitPanel {
         auto type=m.ggml_type();
         auto l=ggml_layout(type);
         const auto* b=m.payload().data()+((row*cols_+col)/l.width)*l.bytes;
-        auto lane=row%8;
-        auto dst=group*8+lane;
-        auto* codes=codes_.data()+group*8*stride_+lane*4;
+        auto lane=row%lanes_;
+        auto dst=group*lanes_+lane;
+        auto* codes=codes_.data()+group*lanes_*stride_+lane*4;
         auto put=[&](std::size_t i,int value){
             if(bits_<8){
                 const int code=value+zero_;
-                codes[(i/8)*32+i%4]|=static_cast<std::uint8_t>((code&15)<<((i%8/4)*4));
-                // One 32-byte plane contains the high bits of eight rows.
-                if(bits_>4)codes[width_*4+i%4]|=static_cast<std::uint8_t>(
+                codes[(i/8)*lanes_*4+i%4]|=static_cast<std::uint8_t>((code&15)<<((i%8/4)*4));
+                // One plane contains the high bits of all rows in a tile.
+                if(bits_>4)codes[width_*(lanes_/2)+i%4]|=static_cast<std::uint8_t>(
                     (code>>4)<<((i/4)*(bits_-4)));
-            }else codes[(i/4)*32+i%4]=static_cast<std::uint8_t>(value);
+            }else codes[(i/4)*lanes_*4+i%4]=static_cast<std::uint8_t>(value);
         };
         if(type==2||type==8){
             scales_[dst]=ggml_half(b);
@@ -232,16 +239,89 @@ class DigitPanel {
             for(std::size_t t=0;t<N;++t)_mm256_storeu_ps(out[t].data()+8*tile,accum[t]);
         }
     }
+    // Each lane owns one output row. Unsigned codes multiply signed
+    // activation bytes. Subtract the group zero point once, after merging
+    // both digits. Even 32 * 255 * 32258 fits in a signed 32-bit lane.
+    template<int bits,bool fine,std::size_t N>
+    __attribute__((target("avx512f,avx512bw,avx512vnni")))
+#ifndef __clang__
+    __attribute__((optimize("fp-contract=off")))
+#endif
+    void wide_dot(const Digits* input,Columns& out,std::size_t first,std::size_t last)const{
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+        constexpr int chunks=bits==6?4:8;
+        constexpr int stride=bits==8?512:bits==6?192:bits==5?320:256;
+        for(auto tile=first;tile<last;++tile){
+            __m512 accum[N]{};
+            for(std::size_t g=0;g<groups_;++g){
+                const auto index=tile*groups_+g;
+                const auto* w=codes_.data()+index*stride;
+                const auto* src=input+g*N;
+                __m512i high[N]{},low[N]{};
+                __m512i top{};
+                if constexpr(bits==5||bits==6)top=_mm512_loadu_si512(w+stride-64);
+                for(int i=0;i<chunks;++i){
+                    __m512i code;
+                    if constexpr(bits==8){
+                        code=_mm512_xor_si512(_mm512_loadu_si512(w+i*64),_mm512_set1_epi8(-128));
+                    }else{
+                        code=_mm512_loadu_si512(w+(i/2)*64);
+                        if(i%2)code=_mm512_srli_epi16(code,4);
+                        code=_mm512_and_si512(code,_mm512_set1_epi8(15));
+                        if constexpr(bits>4){
+                            const auto plane=_mm512_and_si512(top,_mm512_set1_epi8(bits==5?1:3));
+                            code=_mm512_or_si512(code,_mm512_slli_epi16(plane,4));
+                            // Mask each byte after shifting to discard any spill.
+                            top=_mm512_srli_epi16(top,bits-4);
+                        }
+                    }
+                    for(std::size_t t=0;t<N;++t){
+                        int word;
+                        std::memcpy(&word,src[t].high+4*i,4);
+                        high[t]=_mm512_dpbusd_epi32(high[t],code,_mm512_set1_epi32(word));
+                        if constexpr(fine){
+                            std::memcpy(&word,src[t].low+4*i,4);
+                            low[t]=_mm512_dpbusd_epi32(low[t],code,_mm512_set1_epi32(word));
+                        }
+                    }
+                }
+                const auto scale=_mm512_loadu_ps(scales_.data()+16*index);
+                for(std::size_t t=0;t<N;++t){
+                    auto dot=high[t];
+                    if constexpr(fine)dot=_mm512_add_epi32(low[t],_mm512_mullo_epi32(dot,_mm512_set1_epi32(254)));
+                    dot=_mm512_sub_epi32(dot,_mm512_set1_epi32((bits==8?128:zero_)*src[t].correction));
+                    auto v=_mm512_mul_ps(_mm512_maskz_cvtepi32_ps(0xffff,dot),_mm512_set1_ps(src[t].step));
+                    accum[t]=_mm512_add_ps(accum[t],_mm512_mul_ps(scale,v));
+                    if(!offsets_.empty())accum[t]=_mm512_add_ps(accum[t],_mm512_mul_ps(
+                        _mm512_loadu_ps(offsets_.data()+16*index),_mm512_set1_ps(src[t].sum)));
+                }
+            }
+            for(std::size_t t=0;t<N;++t)_mm512_storeu_ps(out[t].data()+16*tile,accum[t]);
+        }
+    }
 #endif
     template<bool fine,std::size_t N>
-    Columns run(const Columns& x,RowTeam& team,bool simd)const{
-        std::vector<Digits> input(groups_*N);
-        for(std::size_t g=0;g<groups_;++g)for(std::size_t t=0;t<N;++t)
-            input[g*N+t]=encode<fine>(x[t].data()+g*width_,width_);
-        auto tiles=scales_.size()/(groups_*8);
-        Columns out(N,std::vector<float>(tiles*8));
-        team.rows(tiles,cols_*8,[&](std::size_t first,std::size_t last){
+    Columns run(const Columns& x,RowTeam& team,bool simd,Prepared& scratch)const{
+        auto& input=scratch.digits;
+        if(scratch.width!=width_||input.size()!=groups_*N){
+            input.resize(groups_*N);
+            for(std::size_t g=0;g<groups_;++g)for(std::size_t t=0;t<N;++t)
+                input[g*N+t]=encode<fine>(x[t].data()+g*width_,width_);
+            scratch.width=width_;
+        }
+        auto tiles=scales_.size()/(groups_*lanes_);
+        Columns out(N,std::vector<float>(tiles*lanes_));
+        team.rows(tiles,cols_*lanes_,[&](std::size_t first,std::size_t last){
 #ifdef STRATO_X86_TARGETS
+            if(simd&&lanes_==16){
+                if(bits_==4)wide_dot<4,fine,N>(input.data(),out,first,last);
+                else if(bits_==5)wide_dot<5,fine,N>(input.data(),out,first,last);
+                else if(bits_==6)wide_dot<6,fine,N>(input.data(),out,first,last);
+                else wide_dot<8,fine,N>(input.data(),out,first,last);
+                return;
+            }
             if(simd&&bits_==4){sweep4<fine,N>(input.data(),out,first,last);return;}
             if(simd&&bits_==5){sweep<5,fine,N>(input.data(),out,first,last);return;}
             if(simd&&bits_==6){sweep<6,fine,N>(input.data(),out,first,last);return;}
@@ -249,20 +329,20 @@ class DigitPanel {
 #else
             (void)simd;
 #endif
-            for(auto r=first*8;r<last*8;++r){
+            for(auto r=first*lanes_;r<last*lanes_;++r){
                 for(std::size_t g=0;g<groups_;++g){
-                    auto index=(r/8)*groups_+g;
-                    auto dst=index*8+r%8;
-                    auto* w=codes_.data()+index*8*stride_+r%8*4;
+                    auto index=(r/lanes_)*groups_+g;
+                    auto dst=index*lanes_+r%lanes_;
+                    auto* w=codes_.data()+index*lanes_*stride_+r%lanes_*4;
                     for(std::size_t t=0;t<N;++t){
                         const auto& a=input[g*N+t];
                         int dot=0;
                         for(std::size_t i=0;i<width_;++i){
                             int code;
-                            if(bits_==8)code=signed_byte(w[(i/4)*32+i%4]);
+                            if(bits_==8)code=signed_byte(w[(i/4)*lanes_*4+i%4]);
                             else{
-                                code=(w[(i/8)*32+i%4]>>((i%8/4)*4))&15;
-                                if(bits_>4)code+=16*((w[width_*4+i%4]>>((i/4)*(bits_-4)))&(bits_==5?1:3));
+                                code=(w[(i/8)*lanes_*4+i%4]>>((i%8/4)*4))&15;
+                                if(bits_>4)code+=16*((w[width_*(lanes_/2)+i%4]>>((i/4)*(bits_-4)))&(bits_==5?1:3));
                                 code-=zero_;
                             }
                             dot+=code*(fine?254*a.high[i]+a.low[i]:a.high[i]);
@@ -281,10 +361,21 @@ class DigitPanel {
     }
 public:
     static bool supports(std::uint32_t t){return t==2||t==3||t==6||t==7||t==8||t==12||t==13||t==14;}
-    DigitPanel(const PackedMatrix& m,std::size_t budget):
+    static bool has_vnni(){
+#ifdef STRATO_X86_TARGETS
+        return kernel_supported(Kernel::avx512)&&__builtin_cpu_supports("avx512bw")&&
+            __builtin_cpu_supports("avx512vnni");
+#else
+        return false;
+#endif
+    }
+    bool wide()const{return lanes_==16;}
+    DigitPanel(const PackedMatrix& m,std::size_t budget,bool wide=false):
         rows_(m.rows()),cols_(m.cols()),width_(m.ggml_type()==14?16:32),groups_(cols_/width_){
         if(!supports(m.ggml_type())||m.empty())throw std::invalid_argument("digit matrix");
-        auto n=checked_product((rows_-1)/8+1,checked_product(8,groups_));
+        // Do not introduce any extra row padding on narrow matrices.
+        lanes_=wide&&rows_%16==0?16:8;
+        auto n=checked_product((rows_-1)/lanes_+1,checked_product(lanes_,groups_));
         const bool affine=m.ggml_type()==3||m.ggml_type()==7||m.ggml_type()==12||m.ggml_type()==13;
         auto type=m.ggml_type();
         bits_=type==8?8:type==14?6:(type==6||type==7||type==13)?5:4;
@@ -296,20 +387,27 @@ public:
         scales_.resize(n);
         if(affine)offsets_.resize(n);
         for(std::size_t r=0;r<rows_;++r)for(std::size_t g=0;g<groups_;++g)
-            pack(m,r,g*width_,r/8*groups_+g);
+            pack(m,r,g*width_,r/lanes_*groups_+g);
     }
     std::size_t bytes()const{return codes_.size()+sizeof(float)*(scales_.size()+offsets_.size());}
     template<bool fine> Columns project(const Columns& x,RowTeam& team,bool simd)const{
+        Prepared scratch;
+        return apply<fine>(x,team,simd,scratch);
+    }
+private:
+    template<bool fine> Columns apply(const Columns& x,RowTeam& team,bool simd,Prepared& scratch)const{
+        if(simd&&wide()&&!has_vnni())throw std::invalid_argument("VNNI unavailable");
         if(simd&&!packed_kernel_supported(PackedKernel::avx2))throw std::invalid_argument("AVX2 unavailable");
         for(auto& col:x){
             if(col.size()!=cols_)throw std::invalid_argument("digit width");
             for(float v:col)if(!std::isfinite(v))throw std::invalid_argument("digit input");
         }
         switch(x.size()){
-            case 1:return run<fine,1>(x,team,simd);
-            case 2:return run<fine,2>(x,team,simd);
-            case 3:return run<fine,3>(x,team,simd);
-            case 4:return run<fine,4>(x,team,simd);
+            case 1:return run<fine,1>(x,team,simd,scratch);
+            case 2:return run<fine,2>(x,team,simd,scratch);
+            case 3:return run<fine,3>(x,team,simd,scratch);
+            case 4:return run<fine,4>(x,team,simd,scratch);
+            case 8:return run<fine,8>(x,team,simd,scratch);
             default:throw std::invalid_argument("digit columns");
         }
     }

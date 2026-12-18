@@ -54,7 +54,8 @@ std::size_t parse(std::string_view s){
     return n;
 }
 struct ExecutionBackend {
-    bool packed=false,hip=false;
+    bool packed=false,hip=false,vnni=false;
+    std::size_t prefill_width=1;
     std::string_view plan="serial";
     std::size_t threads=1,index_bytes=0;
     strato::PackedKernel kernel=strato::PackedKernel::scalar;
@@ -68,6 +69,7 @@ void backend_fields(const ExecutionBackend& backend){
     else if(backend.packed)std::cout<<'"'<<strato::packed_kernel_name(backend.kernel)<<'"';
     else std::cout<<"null";
     std::cout<<",\"plan\":\""<<backend.plan<<"\",\"threads\":"<<backend.threads<<",\"index_bytes\":"<<backend.index_bytes;
+    std::cout<<",\"prefill_width\":"<<backend.prefill_width<<",\"digit_vnni\":"<<(backend.vnni?"true":"false");
     std::cout<<",\"device_weight_payload_bytes\":"<<backend.device_weights
              <<",\"device_workspace_bytes\":"<<backend.device_workspace
              <<",\"device_budget_bytes\":"<<backend.device_budget;
@@ -105,7 +107,11 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
             plan->compile(decoder,budget-cache-weights,backend.plan=="digit16",backend.kernel==strato::PackedKernel::avx2);
         if(backend.plan=="layered")plan->build_index(decoder,budget-cache-weights,backend.kernel==strato::PackedKernel::avx2);
     }
-    if(plan)backend.index_bytes=plan->index_bytes();
+    if(plan){
+        backend.index_bytes=plan->index_bytes();
+        backend.prefill_width=plan->prefill_width();
+        backend.vnni=plan->uses_vnni();
+    }
     const auto load=std::chrono::duration<double>(Clock::now()-begin).count();
     auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident,bool streaming=false){
         const auto start=Clock::now();
