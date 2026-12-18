@@ -4,12 +4,13 @@
 set -euo pipefail
 cd /src
 [[ $1 =~ ^[0-9]+$ ]]
-dnf -qy install rpm-build python3 nodejs systemd shadow-utils util-linux-core
+dnf -qy install rpm-build python3 nodejs systemd shadow-utils util-linux-core gcc-c++ make cmake tar gzip
 cat /etc/rocky-release
 top=/tmp/studio-build
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 cp out/StratoTensor-auto-linux-x86_64.tar.gz "$top/SOURCES/studio.tar.gz"
 cp rpm/{stratotensor-studio.service,stratotensor-studio,studio.conf,initialize.py} "$top/SOURCES/"
+bash rpm/build-provider.sh "$top/SOURCES"
 rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/stratotensor-studio-server.spec
 pkg=$(find "$top/RPMS" -name 'stratotensor-studio-server-*.rpm' -print -quit)
 rpm -K "$pkg"

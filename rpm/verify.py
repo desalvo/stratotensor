@@ -111,7 +111,8 @@ try:
     print("Administrator external name, TLS offload and origin rejection passed")
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
-    assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 5
+    assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 7
+    assert sum(m.get("runtime") == "llama.cpp-cpu" for m in catalog["models"]) == 2
     def reject(data, status):
         try:
             post(route, data)
@@ -140,6 +141,10 @@ try:
         with urllib.request.urlopen(req, timeout=245) as stream:
             events = [json.loads(line) for line in stream]
         assert events[-1]["type"] == "done" and events[-1]["generated_tokens"] > 0
+        if item.get("runtime") == "llama.cpp-cpu":
+            assert events[1]["type"] == "completion" and events[1]["text"].strip()
+            assert result["backend"] == "llama.cpp-cpu" and result["gpuProjections"] == 0
+            print("Real Qwen CPU run", name, result["tokens"], "tokens", result["rate"], "tokens/s", flush=True)
         if item.get("provider"):
             assert events[1] == dict(type="completion", text="Hello", generated_tokens=2)
         print("Verified benchmark and streamed chat", name, device, threads, "threads", flush=True)

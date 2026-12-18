@@ -51,6 +51,7 @@ export function serverModels(show,reset,active){
    const info=document.createElement("div"),name=document.createElement("strong"),status=document.createElement("small");
    name.textContent=model.id;name.style.overflowWrap="anywhere";
    status.textContent=model.installed?(model.provider?"Provider · ":"Installed · ")+model.devices.join(", "):admin?"Available from Hugging Face":"Ask an administrator to install";
+   if(model.runtime)status.textContent+=" · "+model.runtime+" (included)";
    info.append(name,status);row.append(info);
    const actions=document.createElement("div");actions.className="actions";
    const button=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=fn;actions.append(b);};

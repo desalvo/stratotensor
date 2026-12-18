@@ -16,8 +16,11 @@ class LocalProvider:
             raise ValueError(f"Invalid {kind} loopback base URL")
         self.kind, self.port, self.path = kind, int(match[1]), match[2]
 
+    def connection(self, timeout):
+        return http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+
     def request(self, suffix, body=None):
-        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=180 if body else 3)
+        link = self.connection(180 if body else 3)
         try:
             link.request("POST" if body else "GET", self.path + suffix,
                          json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})

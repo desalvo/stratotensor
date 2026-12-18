@@ -3,7 +3,8 @@ Name: stratotensor-studio-server
 Version: 0.1.0
 Release: 0.early.%{sequence}%{?dist}
 Summary: Local StratoTensor Studio with authenticated chat and optional HIP
-License: EUPL-1.2
+License: EUPL-1.2 AND MIT AND BSD-2-Clause AND Apache-2.0
+Provides: bundled(llama.cpp) = 13414
 URL: https://github.com/desalvo/stratotensor
 ExclusiveArch: x86_64
 Source0: studio.tar.gz
@@ -11,6 +12,9 @@ Source1: stratotensor-studio.service
 Source2: stratotensor-studio
 Source3: studio.conf
 Source4: initialize.py
+Source5: llama-server
+Source6: llama-LICENSE
+Source7: llama-notices.tar.gz
 Requires: python3 >= 3.11
 Requires: nodejs >= 20
 Requires: /usr/bin/curl
@@ -24,7 +28,8 @@ Requires(pre): /usr/bin/getent
 
 %description
 Self-contained development build for Rocky Linux 10. Runs Studio and its
-resident worker as a dedicated account. The model is fetched on first start
+resident worker as a dedicated account. Includes a private llama.cpp CPU
+provider for Qwen over a Unix socket. The model is fetched on first start
 with a pinned SHA-256. ROCm and the HIP toolchain are optional and external.
 
 %prep
@@ -34,6 +39,7 @@ with a pinned SHA-256. ROCm and the HIP toolchain are optional and external.
 root=%{buildroot}%{_libexecdir}/stratotensor-studio
 mkdir -p "$root"
 cp -a apps bin docs native tools COMMIT trial.py "$root"/
+install -m755 %{SOURCE5} "$root/llama-server"
 install -m644 %{SOURCE4} "$root/initialize.py"
 install -dm700 %{buildroot}/etc/stratotensor-studio
 install -Dm755 %{SOURCE2} %{buildroot}%{_bindir}/stratotensor-studio
@@ -60,7 +66,7 @@ fi
 if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
 
 %files
-%license LICENSE
+%license LICENSE %{SOURCE6} %{SOURCE7}
 %doc LEGGIMI.md README.md
 %{_libexecdir}/stratotensor-studio
 %{_bindir}/stratotensor-studio

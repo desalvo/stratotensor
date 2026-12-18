@@ -17,6 +17,7 @@ MODELS = {
 
 from studio_import import install, installed
 from studio_providers import configured, ProviderModel
+from studio_bundled import BACKEND, BINARY, WEIGHTS, Bundled
 
 
 def label(target):
@@ -47,6 +48,10 @@ class StudioModels:
         native.extend(dict(meta, installed=True) for meta in installed(self.state))
         for item in native:
             item["devices"] = list(self.devices)
+        if BINARY.is_file():
+            native.extend(dict(id=name, installed=(self.state / (name + ".gguf")).is_file(),
+                               source=source, sha256=digest, devices=["cpu"], runtime=BACKEND)
+                          for name, (source, _, digest) in WEIGHTS.items())
         warnings = []
         for kind, provider in self.providers.items():
             try:
@@ -62,15 +67,23 @@ class StudioModels:
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
 
     def download(self, name):
-        if not isinstance(name, str) or name not in MODELS or name == DEFAULT:
+        if not isinstance(name, str) or name == DEFAULT:
             raise BadRequest("unknown model")
-        size, expected = MODELS[name]
+        if name in WEIGHTS and BINARY.is_file():
+            source, filename, expected = WEIGHTS[name]
+            maximum = 1024**3
+        elif name in MODELS:
+            size, expected = MODELS[name]
+            source, filename = f"bartowski/SmolLM2-{size}-Instruct-GGUF", name + ".gguf"
+            maximum = 300000000
+        else:
+            raise BadRequest("unknown model")
         dest = self.state / (name + ".gguf")
-        url = f"https://huggingface.co/bartowski/SmolLM2-{size}-Instruct-GGUF/resolve/main/{name}.gguf"
+        url = f"https://huggingface.co/{source}/resolve/main/{filename}"
         with tempfile.TemporaryDirectory(dir=self.state) as tmp:
             path = Path(tmp) / "download"
             subprocess.run(["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
-                            "--max-time", "180", "--max-filesize", "300000000", "-o", str(path), url],
+                            "--max-time", "180", "--max-filesize", str(maximum), "-o", str(path), url],
                            check=True, timeout=190)
             with path.open("rb") as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
@@ -88,6 +101,15 @@ class StudioModels:
             raise BadRequest("invalid model")
         if not (1 <= threads <= cpu_limit() if device == "cpu" else threads == 0):
             raise BadRequest("invalid threads")
+        if name in WEIGHTS and BINARY.is_file():
+            if device != "cpu" or not (self.state / (name + ".gguf")).is_file():
+                raise BadRequest("requires installed CPU model")
+            if self.key != (name, threads, device) or not self.extra.alive:
+                self.close()
+                self.extra = Bundled(self.state, name, threads)
+                self.key = (name, threads, device)
+            self.current = None
+            return ProviderModel(self.extra, name, BACKEND, messages)
         kind, _, model = name.partition("/")
         if kind in self.providers and device.startswith(kind + ":"):
             self.current = None
@@ -138,7 +160,8 @@ class StudioModels:
         if isinstance(worker, ProviderModel):
             result = worker.complete(messages, 32)
             tokens, seconds = result["native_generated_tokens"], result["seconds"]
-            backend, timing = worker.backend, "provider round trip"
+            backend = worker.backend
+            timing = "llama.cpp CPU + local API" if backend == BACKEND else "provider round trip"
         else:
             result = worker.generate("chatml", pack_messages(messages), 32)
             tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]

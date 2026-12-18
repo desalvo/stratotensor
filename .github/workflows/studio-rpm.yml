@@ -13,7 +13,7 @@ permissions:
 jobs:
   el10:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 35
     outputs:
       digest: ${{ steps.verify.outputs.digest }}
     steps:
@@ -26,6 +26,13 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2 --target strato-decode strato-devices
           python3 -B packaging/trial/build.py
+      - name: Fetch pinned llama.cpp b13414 for the private CPU provider
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ggml-org/llama.cpp
+          ref: ce8635e3eeda898d63529232e5c8da116b92b875
+          path: out/llama.cpp
+          persist-credentials: false
       - name: Build, install and test packaged server
         run: |
           mkdir result
