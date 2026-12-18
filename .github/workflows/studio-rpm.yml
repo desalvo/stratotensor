@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Studio RPM on Rocky 10
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['rpm/**', '.github/workflows/studio-rpm.yml']
+permissions:
+  contents: read
+jobs:
+  el10:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Assemble x86_64 Studio
+        run: |
+          cargo build --manifest-path rust/strato-model/Cargo.toml --release --locked --offline --bins
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2 --target strato-decode strato-devices
+          python3 -B packaging/trial/build.py
+      - name: Build, install and test packaged server
+        run: |
+          mkdir result
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" \
+            quay.io/rockylinux/rockylinux:10 bash /src/rpm/build.sh "$GITHUB_RUN_NUMBER"
+          (cd result && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: studio-server-el10-x86_64
+          path: result/
+          if-no-files-found: error

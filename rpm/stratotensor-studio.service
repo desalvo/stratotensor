@@ -1,0 +1,24 @@
+[Unit]
+Description=StratoTensor Studio local inference and chat
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
+
+[Service]
+Type=simple
+User=stratostudio
+Group=stratostudio
+EnvironmentFile=/etc/sysconfig/stratotensor-studio
+ExecStart=/usr/bin/stratotensor-studio --download --backend ${STRATO_BACKEND} --port ${STRATO_PORT}
+StateDirectory=stratotensor-studio
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-abnormal
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

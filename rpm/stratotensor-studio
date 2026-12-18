@@ -1,0 +1,12 @@
+#!/bin/bash
+# SPDX-License-Identifier: EUPL-1.2
+set -eu
+if [[ $EUID -eq 0 || $(id -un) != stratostudio ]]; then
+    echo "Use runuser -u stratostudio -- /usr/bin/stratotensor-studio ..." >&2
+    exit 1
+fi
+umask 077
+export HOME=/var/lib/stratotensor-studio
+export PATH=/usr/bin:/bin
+cd /usr/libexec/stratotensor-studio
+exec /usr/bin/python3 -IB trial.py --no-browser "$@"

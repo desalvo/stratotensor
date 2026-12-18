@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: EUPL-1.2
+Name: stratotensor-studio-server
+Version: 0.1.0
+Release: 0.early.%{sequence}%{?dist}
+Summary: Local StratoTensor Studio with authenticated chat and optional HIP
+License: EUPL-1.2
+URL: https://github.com/desalvo/stratotensor
+ExclusiveArch: x86_64
+Source0: studio.tar.gz
+Source1: stratotensor-studio.service
+Source2: stratotensor-studio
+Source3: studio.conf
+Requires: python3 >= 3.11
+Requires: nodejs >= 20
+Requires: /usr/bin/curl
+Requires: systemd
+Requires(pre): shadow-utils
+Requires(pre): /usr/bin/getent
+%global debug_package %{nil}
+
+%description
+Self-contained development build for Rocky Linux 10. Runs Studio and its
+resident worker as a dedicated account. The model is fetched on first start
+with a pinned SHA-256. ROCm and the HIP toolchain are optional and external.
+
+%prep
+%setup -q -n StratoTensor
+
+%install
+root=%{buildroot}%{_libexecdir}/stratotensor-studio
+mkdir -p "$root"
+cp -a apps bin docs native tools COMMIT trial.py "$root"/
+install -Dm755 %{SOURCE2} %{buildroot}%{_bindir}/stratotensor-studio
+install -Dm644 %{SOURCE1} %{buildroot}/usr/lib/systemd/system/stratotensor-studio.service
+install -Dm644 %{SOURCE3} %{buildroot}/etc/sysconfig/stratotensor-studio
+install -dm700 %{buildroot}/var/lib/stratotensor-studio
+
+%pre
+getent group stratostudio >/dev/null || groupadd -r stratostudio || exit 1
+if ! getent passwd stratostudio >/dev/null; then
+    useradd -r -M -g stratostudio -d /var/lib/stratotensor-studio -s /sbin/nologin stratostudio || exit 1
+fi
+test "$(id -u stratostudio)" != 0 && test "$(id -gn stratostudio)" = stratostudio && test "$(getent passwd stratostudio | cut -d: -f6)" = /var/lib/stratotensor-studio || exit 1
+
+%post
+if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
+
+%preun
+if test "$1" -eq 0 && test -d /run/systemd/system; then
+    systemctl disable --now stratotensor-studio.service || :
+fi
+
+%postun
+if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
+
+%files
+%license LICENSE
+%doc LEGGIMI.md README.md
+%{_libexecdir}/stratotensor-studio
+%{_bindir}/stratotensor-studio
+/usr/lib/systemd/system/stratotensor-studio.service
+%config(noreplace) /etc/sysconfig/stratotensor-studio
+%dir %attr(0700,stratostudio,stratostudio) /var/lib/stratotensor-studio
