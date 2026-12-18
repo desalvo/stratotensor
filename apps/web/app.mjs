@@ -35,7 +35,14 @@ const accounts=accountPanel(async(token,user)=>{
  }
  await refreshDevices();
  if(indexConfigured)await reloadPersonal();
- if(first)show("overview");
+ if(first){
+  if(inferenceEnabled){
+   $("chat-profile").after($("resident-chat"));
+   $("quick-chat").textContent="Open chat ↑";
+   $("quick-prompt").placeholder="Write a message for your selected model…";
+  }
+  show("overview");
+ }
  await storage.login(token,user);
  if(first&&inferenceEnabled)void engines.login(token,user);
 });
@@ -549,7 +556,7 @@ function renderDeployment(){
 }
 $("header-channel").addEventListener("change",()=>{state.deployment.channel=$("header-channel").value;save();notice("Local channel preference saved; no update applied.");});
 $("save-cluster").addEventListener("click",()=>{state.deployment.mode=$("cluster-mode").value;save();notice("Deployment preference saved locally; no cluster joined.");});
-$("quick-chat").addEventListener("click",()=>{$("prompt").value=$("quick-prompt").value;show("chat");$("prompt").focus();});
+$("quick-chat").addEventListener("click",()=>{const target=$(managed&&inferenceEnabled?"native-prompt":"prompt");target.value=$("quick-prompt").value;show("chat");target.focus();});
 document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click",()=>{show("models");$("source").value=b.dataset.source;request++;sourceNote();}));
 document.querySelectorAll("[data-training]").forEach(b=>b.addEventListener("click",()=>{show("training");const method=$("method");if([...method.options].some(o=>o.value===b.dataset.training)){method.value=b.dataset.training;method.dispatchEvent(new Event("change"));}}));
 function renderActivity(a){

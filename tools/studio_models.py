@@ -86,7 +86,8 @@ class StudioModels:
         if data.get("action") != "benchmark" or set(data) != {"action", "profile"}:
             raise BadRequest("invalid model operation")
         worker = self.select(data["profile"])
-        prompt = pack_messages([{"role": "user", "content": "Count from one to fifty in English."}])
+        prompt = pack_messages([{"role": "system", "content": "You are a helpful assistant."},
+                                {"role": "user", "content": "Count from one to fifty in English."}])
         result = worker.generate("chatml", prompt, 32)
         tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]
         if not seconds > 0:
