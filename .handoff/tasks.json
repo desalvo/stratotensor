@@ -202,5 +202,18 @@
       "https://github.com/desalvo/stratotensor/commit/ba050e1d29b1d771334813fc6d37979d4fc7883f",
       "https://desalvo.github.io/stratotensor/"
     ]
+  },
+  {
+    "id": "ST-20",
+    "title": "Build and verify integrated Studio Server RPM on Rocky 10 x86_64",
+    "status": "done",
+    "evidence": [
+      "rpm/README.md",
+      "rpm/stratotensor-studio-server.spec",
+      "rpm/verify.py",
+      ".github/workflows/studio-rpm.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/50361120692",
+      "https://github.com/desalvo/stratotensor/actions/runs/50361120746"
+    ]
   }
 ]

@@ -2,25 +2,21 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "dd623637e013d50882bdbd0851200623f75ba9e2",
+  "baseline_source_commit": "b2cceb32fbfd3b7d0e873c4a99cdd404cede12c4",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Verified external Studio chat and reflowed IT/EN publications on GitHub Pages.",
+  "summary": "Verified standalone Studio Server EL10 x86_64 RPM with CPU inference, authenticated chat and optional HIP sources.",
   "progress_percent": 88,
   "progress_basis": "Implementation estimate 87 to 88 for tested external text chat. No weighted RC denominator. Report done tasks separately by counting status=done over all .handoff/tasks.json entries. Documents earn no implementation points.",
-  "ci_status": "Local 95 Python and 61 Node passes with overlap. Matching JSON and NDJSON on a synthetic CPU Q4 fixture. Scoped Bootstrap and Documentation passed on dd623637e013d50882bdbd0851200623f75ba9e2. PDF merge ba050e1d29b1d771334813fc6d37979d4fc7883f. No new performance runs, native builds or physical accelerator checks.",
+  "ci_status": "Bootstrap and Studio RPM workflows passed at b2cceb32fbfd3b7d0e873c4a99cdd404cede12c4. Rocky 10.3 container DNF install, rpm -V, non-root detection, UI, HTTP 401, login and CPU chat passed. Unit syntax verified offline. No live systemd, Rocky 10.2 LXC, GPU or benchmark runs.",
   "evidence": [
-    "apps/control/ollama.mjs",
-    "apps/control/inference-proxy.test.mjs",
-    "apps/control/memory.test.mjs",
-    "docs/ollama.md",
-    "tools/render-manuals.py",
-    "tools/render-architecture.py",
-    "https://github.com/desalvo/stratotensor/actions/runs/50356626169",
-    "https://github.com/desalvo/stratotensor/actions/runs/50356626177",
-    "https://github.com/desalvo/stratotensor/commit/ba050e1d29b1d771334813fc6d37979d4fc7883f",
-    "https://desalvo.github.io/stratotensor/"
+    "rpm/README.md",
+    "rpm/stratotensor-studio-server.spec",
+    "rpm/verify.py",
+    ".github/workflows/studio-rpm.yml",
+    "https://github.com/desalvo/stratotensor/actions/runs/50361120692",
+    "https://github.com/desalvo/stratotensor/actions/runs/50361120746"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -37,7 +33,8 @@
     ".handoff/cpu-training.md",
     ".handoff/personalization.md",
     "docs/manuals/architecture/README.md",
-    "docs/ollama.md"
+    "docs/ollama.md",
+    "rpm/README.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }
