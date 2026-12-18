@@ -76,8 +76,12 @@ public:
         size_=keep;
     }
     void reset() noexcept {
-        std::fill(keys_.begin(),keys_.end(),0.0f);
-        std::fill(values_.begin(),values_.end(),0.0f);
+        // Unused storage starts at zero and rewind erases rejected rows.
+        // Tiled keys can touch the whole last eight-position stripe.
+        const auto padding=tiled_?(8-size_%8)%8:0;
+        const auto touched=size_+std::min(capacity_-size_,padding);
+        std::fill_n(keys_.data(),touched*stride_,0.0f);
+        std::fill_n(values_.data(),size_*stride_,0.0f);
         size_=0;
     }
     // Query attends to all currently cached tokens, including current token

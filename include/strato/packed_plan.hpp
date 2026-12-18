@@ -83,7 +83,7 @@ class PackedPlan {
             auto& cache=d.caches_[i];
             Columns norm(x.size());
             columns(x.size(),s.hidden,[&](std::size_t first,std::size_t end){
-                for(auto t=first;t<end;++t)norm[t]=rmsnorm(x[t],layer.attention_norm,s.epsilon);
+                for(auto t=first;t<end;++t)norm[t]=packed_ops::normalize(x[t],layer.attention_norm,s.epsilon,simd_);
             });
             DigitPanel::Prepared attention_input;
             auto k=project(layer.k,norm,attention_input);
@@ -125,14 +125,14 @@ class PackedPlan {
             columns(x.size(),s.hidden,[&](std::size_t first,std::size_t end){
                 for(auto t=first;t<end;++t){
                     d.residual(x[t],projected[t]);
-                    norm[t]=rmsnorm(x[t],layer.ff_norm,s.epsilon);
+                    norm[t]=packed_ops::normalize(x[t],layer.ff_norm,s.epsilon,simd_);
                 }
             });
             DigitPanel::Prepared ff_input;
             auto gates=project(layer.gate,norm,ff_input);
             const auto up=project(layer.up,norm,ff_input);
             auto activate=[&](std::size_t first,std::size_t end){
-                for(auto t=first;t<end;++t)swiglu_inplace(gates[t],up[t]);
+                for(auto t=first;t<end;++t)packed_ops::activate(gates[t],up[t],simd_);
             };
             if(simd_&&x.size()>=2&&s.ff>=512)team_.rows(x.size(),65536,activate,2);
             else activate(0,x.size());
@@ -174,6 +174,7 @@ public:
         bound_=&d;
     }
     void compile(const PackedDecoder& d,std::size_t budget,bool fine,bool simd){
+        if(simd&&!packed_kernel_supported(PackedKernel::avx2))throw std::invalid_argument("AVX2 unavailable");
         if(bound_)throw std::logic_error("already compiled");
         decltype(panels_) compiled;
         std::size_t bytes=0;

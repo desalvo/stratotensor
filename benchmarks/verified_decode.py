@@ -19,6 +19,7 @@ from chat_messages import pack_messages
 from chat_parity import request
 import long_decode
 import prefix_groups
+import field_trial
 
 CASES = {
     "open": "Explain why leaves are green in simple terms.",
@@ -242,6 +243,7 @@ def main():
             latency = single_token(workers,dict(cases,long192=longer),args.repeats,args.llama)
         extended = None
         branches = None
+        fields = None
         if args.forks:
             if not args.previous or not args.panels_only:
                 raise ValueError("use --previous and --panels-only for fork comparisons")
@@ -254,6 +256,11 @@ def main():
                 raise ValueError("branch prompt length")
             branches=prefix_groups.compare(workers["digit16-2"],workers["previous-digit16-2"],
                                            inputs,llama if args.llama else None)
+            def visible_text(ids):
+                visible=[t for t in ids if t!=eos]
+                raw=" ".join(map(str,visible)).encode("ascii")
+                return tokenizer("decode",raw).decode("utf8","replace") if visible else ""
+            fields=field_trial.trial(workers["digit16-2"],encode,visible_text)
         elif args.previous:
             extra = {}
             for name,text in long_decode.PROMPTS.items():
@@ -295,7 +302,7 @@ def main():
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
-            inventory=profile,context=context,single_token=latency,extended=extended,branches=branches,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
+            inventory=profile,context=context,single_token=latency,extended=extended,branches=branches,fields=fields,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
             prompts=prompts,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
             initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))
 
