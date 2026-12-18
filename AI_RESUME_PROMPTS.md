@@ -1,0 +1,13 @@
+# AI resume prompts / Prompt per riprendere
+
+## ChatGPT (IT)
+
+> Riprendi lo sviluppo di https://github.com/desalvo/stratotensor dal ramo di lavoro autorizzato (attualmente `main`). GitHub è l'unica source of truth: verifica la punta remota e leggi AGENTS.md, HANDOFF.md, .handoff/PROTOCOL.md, state.json, tasks.json e history.jsonl e i documenti collegati. Analizza diff, commit, PR e CI dall'ultimo checkpoint, anche se ha lavorato Claude. Sincronizza la copia corrente `StratoTensor-HANDOFF-GitHub.md` in Libreria da GitHub. Prosegui con il prossimo blocco concordato, esegui verifiche reali e aggiorna codice, documentazione IT/EN, backlog, stato, Handoff e cronologia. Valida con python3 .handoff/validate.py, usa un commit cumulativo inglese monoriga, pubblica solo sul ramo autorizzato e verifica lo SHA remoto. Aggiorna nuovamente la copia in Libreria. Non fare merge, tag, release, deploy o force push senza autorizzazione. Segnala limiti, CI e prossimi passi.
+
+## Claude / other AI (IT)
+
+> Riprendi lo sviluppo di https://github.com/desalvo/stratotensor dal ramo di lavoro autorizzato (attualmente `main`). Leggi CLAUDE.md, AGENTS.md e tutti i file UAHP indicati. GitHub è l'unica source of truth, non la cronologia della conversazione. Verifica HEAD remoto, diff, PR, CI, istruzioni e modifiche dell'AI precedente; prosegui solo dopo aver riconciliato lo stato. Aggiorna codice, Handoff, stato JSON, backlog, cronologia, decisioni ed evidenze sullo stesso ramo; valida il protocollo, pubblica solo se autorizzato e verifica lo SHA remoto. Non usare credenziali della Libreria ChatGPT: se non accessibile, dichiara che ChatGPT aggiornerà il backup alla prossima sessione. Non fare merge, tag, release, deploy o force push non autorizzati. Restituisci ramo, SHA, verifiche e prossimi passi.
+
+## English (any AI)
+
+> Resume https://github.com/desalvo/stratotensor on the owner-authorized working branch (currently `main`). GitHub is the sole source of truth. Read AGENTS.md, CLAUDE.md, HANDOFF.md and .handoff/PROTOCOL.md, state, tasks, history and linked files. Inspect latest remote HEAD, diff, PRs and exact-source CI first. Reconcile previous AI work, implement the next agreed scope, run real tests, and update code, bilingual docs, handoff, state, backlog and history. Validate with python3 .handoff/validate.py; use a one-line cumulative English commit and authorized non-force push only. Verify remote SHA. In ChatGPT refresh the stable Library backup before and after the session; otherwise defer and report. Never merge, tag, release, deploy or force-push without explicit authorization. Report evidence, limitations and next steps.

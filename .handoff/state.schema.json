@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UAHP state v1.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "repository",
+    "work_branch",
+    "baseline_source_commit",
+    "status",
+    "updated_at",
+    "last_agent",
+    "summary",
+    "progress_percent",
+    "progress_basis",
+    "ci_status",
+    "evidence",
+    "detail_paths",
+    "library_backup_filename"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "work_branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "baseline_source_commit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "source_import_pending"
+      ]
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "last_agent": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "progress_percent": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "progress_basis": {
+      "type": "string"
+    },
+    "ci_status": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "detail_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "library_backup_filename": {
+      "type": "string"
+    }
+  }
+}

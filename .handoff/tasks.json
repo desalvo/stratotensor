@@ -1,0 +1,14 @@
+[
+  {
+    "id": "ST-01",
+    "title": "Continue exact-source CPU paired/panel/fork benchmarks, correctness and latency.",
+    "status": "pending",
+    "evidence": []
+  },
+  {
+    "id": "ST-02",
+    "title": "Qualify larger models, gfx1151 physical GPU, energy and remaining RC gates.",
+    "status": "pending",
+    "evidence": []
+  }
+]

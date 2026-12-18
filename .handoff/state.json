@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "repository": "desalvo/stratotensor",
+  "work_branch": "main",
+  "baseline_source_commit": "55bbc4fd163c64f3be9083dcb2bff07e6067dd16",
+  "status": "active",
+  "updated_at": "2026-12-18",
+  "last_agent": "ChatGPT",
+  "summary": "Development / early; see current handoff for qualification.",
+  "progress_percent": 83,
+  "progress_basis": "Approximate implementation estimate (not a test or RC percentage)",
+  "ci_status": "Not re-run by protocol-only migration; inspect exact source and current run(s).",
+  "evidence": [
+    "https://github.com/desalvo/stratotensor/commit/55bbc4fd163c64f3be9083dcb2bff07e6067dd16"
+  ],
+  "detail_paths": [
+    "docs/HANDOFF.md",
+    "docs/ROADMAP.md",
+    "docs/rc-criteria.md"
+  ],
+  "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
+}

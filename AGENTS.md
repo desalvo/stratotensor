@@ -1,0 +1,5 @@
+# Shared AI contributor instructions (UAHP v1.0)
+
+Read [the protocol](.handoff/PROTOCOL.md), [HANDOFF.md](HANDOFF.md), [.handoff/state.json](.handoff/state.json), [.handoff/tasks.json](.handoff/tasks.json), [.handoff/history.jsonl](.handoff/history.jsonl) and the project documents referenced there before any work. All AI models and human contributors use the same GitHub-first workflow, with a non-authoritative versioned ChatGPT Library backup. Follow local security, licensing, confidentiality, branch and release constraints; owner authorization is required for pushes, merges, releases and deployments. Update the handoff and validate it at every checkpoint. No release or progress claim solely from documentation.
+
+IT: GitHub unica fonte autorevole. Inizia sempre dal ramo autorizzato e SHA remoto, verifica le differenze, CI, backlog e Handoff; aggiorna tutto a ogni checkpoint. La sola copia corrente in Libreria è di sicurezza, mai autorevole; aggiornala in ChatGPT da GitHub. Claude deve aggiornare GitHub e segnalare l'eventuale sincronizzazione Libreria differita. Nessun segreto o pubblicazione non autorizzata.
