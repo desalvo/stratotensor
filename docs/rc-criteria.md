@@ -19,5 +19,9 @@ No RC tag is permitted until the required functionality and evidence exist. The 
 - Cluster mode: three-node validation, arbitrary healthy gateway and global state, network-aware training/inference/RAG/MCP, partition/failover safety, low-bandwidth tests and on-demand/scheduled encrypted export and restore. See docs/cluster.md.
 - Self-hosted GPU/NPU runners require explicit setup, isolation and trusted code only.
 
+## Personalization checks
+
+Verify isolation across accounts and shared links, consent changes, deletion during inference, backup recovery, prompt budgets and response quality on a trained model. [Personal memory](personal-memory.md) documents the local rules and their limits.
+
 ## Current implementation
-CPU reference math, normalized exact retrieval, Linux sysfs device inventory, scheduler memory reservation and release, causal GQA/RMSNorm, bounded FP32 single-layer KV cache and unit tests. The scheduler selects only explicitly executable devices with measured profiles; synthetic test profiles are not benchmark data. No stable accelerator ABI or physical GPU execution yet. All other requirements remain open. No tag or release published.
+The [current handoff](../HANDOFF.md) tracks the portable CPU model, authenticated Studio, personal workspaces and outstanding evidence. [Portable checks](../.handoff/portable.md) include CPU timings and separate numerical failures. Physical GPU execution and a stable accelerator ABI remain open. No RC is designated.

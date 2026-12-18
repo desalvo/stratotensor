@@ -328,11 +328,21 @@ try{
   await page.locator("#library-upload").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("Rigel is blue.")});
   await page.getByRole("button",{name:"Use in chat"}).click();
   await page.locator("#workspace-dialog button").filter({hasText:"Attach"}).click();
+  await page.locator("#memory-details summary").click();
+  assert.equal(await page.locator("#memory-mode").inputValue(),"off");
+  await page.locator("#memory-text").fill("Private Polaris preference");
+  await page.locator("#memory-kind").selectOption("preference");
+  await page.locator("#memory-save").click();
+  await page.locator("#memory-list strong").filter({hasText:"Polaris"}).waitFor();
+  await page.locator("#memory-mode").selectOption("adaptive");
+  await page.locator("#memory-status").filter({hasText:"Adaptive"}).waitFor();
   await page.locator("#native-prompt").fill("Managed test");
   await page.locator("#native-send").click();
   await page.locator("#native-history button").filter({hasText:"Save to Library"}).click();
   await page.locator("#native-history small").filter({hasText:"Saved"}).waitFor();
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Rigel is blue."));
+  assert.ok(turns.at(-1).messages.at(-1).content.includes("Private Polaris preference"));
+  assert.ok(!turns.at(-1).messages[0].content.includes("Polaris"));
   assert.ok(turns.at(-1).messages.at(-1).content.includes("[S1] " + JSON.stringify("Sirius is bright")));
   await page.locator("#native-history .citation-review.unknown").filter({hasText:"Unknown reference [S2]"}).waitFor();
   assert.ok(!turns.at(-1).messages.at(-1).content.includes("[S2]"));
@@ -391,6 +401,7 @@ try{
     assert.equal(await viewer.locator("#workspace-body button").filter({hasText:/docx|pdf/}).count(),0);
     await viewer.locator("#workspace-body .citation-review.unknown").filter({hasText:"Unknown reference [S2]"}).waitFor();
     const sharedText=await viewer.locator("#workspace-body").textContent();
+    assert.ok(!sharedText.includes("Polaris"));
     assert.ok(sharedText.includes("Managed test")&&!sharedText.includes("Rigel is blue.")&&!sharedText.includes("Sirius is bright"));
     await actions.getByRole("button",{name:"Revoke "+mode+" link"}).click();
     await actions.getByRole("button",{name:"Revoke "+mode+" link"}).waitFor({state:"detached"});
@@ -401,6 +412,35 @@ try{
    }finally{await viewer.close();}
   }
   console.log("Mobile share smoke passed for authenticated and public chat links, citation warnings, revocation and attachment exclusion.");
+  await nav("chat");
+  await page.setViewportSize({width:390,height:844});
+  const sendFresh=async prompt=>{
+   await page.locator("#native-reset").click();
+   await page.locator("#native-prompt").fill(prompt);
+   await page.locator("#native-send").click();
+   await turnsReady(2);
+   return turns.at(-1).messages.at(-1).content;
+  };
+  await page.locator("#memory-pause").click();
+  await page.locator("#native-prompt").fill("Mi chiamo Tito");
+  await page.locator("#native-send").click();await turnsReady(4);
+  assert.equal(turns.at(-1).messages.at(-1).content,"Mi chiamo Tito");
+  await sendFresh("Preferisco risposte brevi.");
+  await page.locator("#memory-list strong").filter({hasText:"risposte brevi"}).waitFor();
+  assert.equal(await page.locator("#memory-list strong").count(),2);
+  assert.match(await sendFresh("What time is it?"),/risposte brevi/);
+  const learned=page.locator("#memory-list .workspace-row").filter({hasText:"risposte brevi"});
+  await learned.getByText("Edit").click();
+  await page.locator("#memory-text").fill("Concise responses");
+  await page.locator("#memory-save").click();
+  await page.locator("#memory-list strong").filter({hasText:"Concise"}).waitFor();
+  assert.match(await sendFresh("Another question"),/Concise responses/);
+  page.once("dialog",dialog=>dialog.accept());
+  await page.locator("#memory-clear").click();
+  await page.locator("#memory-status").filter({hasText:"Off · 0"}).waitFor();
+  assert.equal(await sendFresh("After deletion"),"After deletion");
+  assert.doesNotMatch(JSON.stringify(await page.context().storageState()),/Polaris|risposte brevi|Concise responses/);
+  console.log("Personal memory smoke passed across new chats, pause, edit, deletion, RAG and mobile sharing.");
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
   console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
  }finally{await close(managed);}

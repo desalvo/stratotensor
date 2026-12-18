@@ -4,9 +4,11 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`dd325b16f7758f89be8f943a725a9f77d5f1bdd7`](https://github.com/desalvo/stratotensor/commit/dd325b16f7758f89be8f943a725a9f77d5f1bdd7).
+Baseline source commit: [`c42e260ea74a68e5692566f1108b02270fa83df6`](https://github.com/desalvo/stratotensor/commit/c42e260ea74a68e5692566f1108b02270fa83df6).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
+
+[Personal memory](docs/personal-memory.md) is available in managed Chat and the CLI. It defaults to off. This checkpoint includes per-chat pause, Italian and English preference learning, server-side context selection and backup restore checks. Local suites passed 87 Python and 55 Node tests, with overlapping coverage. See [CI scope and validation](docs/HANDOFF.md#personal-memory-and-ci-scope).
 
 Progress remains an estimated 83% of the expanded implementation scope. It does not measure gates passed.
 
@@ -16,6 +18,10 @@ Progress remains an estimated 83% of the expanded implementation scope. It does 
 - [docs/rc-criteria.md](docs/rc-criteria.md)
 
 ## Next steps / Prossimi passi
+
+- **ST-10** Check exact-commit Studio, packaging and documentation runs before relying on artifacts.
+- **ST-09** Measure instruction adherence and memory overhead with trained models.
+- **ST-08** Implemented personal memory and recovery.
 - **ST-05:** Repeat the user service restart on an unprivileged Proxmox CT with gfx1151.
 - **ST-06:** Exercise automatic selection on Ryzen 9 7940HS, Strix Halo, DGX Spark and confirm NPU counters.
 - **ST-04:** Completed extracted Studio tests on Linux x86_64, ARM64, Rocky 10.3 and macOS 15.

@@ -4,7 +4,15 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packaging/**','apps/**','tools/knowledge*.py','src/**','include/**','rust/**','tests/native_server_smoke.py','CMakeLists.txt','.github/workflows/package-preview.yml']
+    paths:
+      - 'packaging/**'
+      - 'src/**'
+      - 'include/**'
+      - 'rust/**'
+      - 'tests/native_server_smoke.py'
+      - 'tests/package_documents.py'
+      - 'CMakeLists.txt'
+      - '.github/workflows/package-preview.yml'
 permissions:
   contents: read
 concurrency:
@@ -16,7 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        generator: [DEB, RPM]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -24,10 +31,18 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev cpio libssl-dev
-      - run: bash packaging/build-preview.sh "${{ matrix.generator }}"
+      # Reuse the native build on each architecture. Each format still runs
+      # its own extraction, service, document and recovery checks.
+      - run: bash packaging/build-preview.sh DEB && mv packages deb-dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: preview-${{ matrix.os }}-${{ matrix.generator }}
+          name: preview-${{ matrix.os }}-DEB
+          path: deb-dist/
+          retention-days: 10
+      - run: bash packaging/build-preview.sh RPM
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: preview-${{ matrix.os }}-RPM
           path: packages/
           retention-days: 10
   oci:

@@ -78,8 +78,11 @@ export function createControlServer({port=8765,activity=null,studio=false,device
    if(managed&&!session)return reply(401,{error:"Unauthorized"});
    const chat=req.headers["x-strato-chat"];
    if(chat!==undefined&&(!managed||!(/^[a-f0-9]{32}$/).test(chat)))return reply(400,{error:"Invalid chat"});
-   const save=managed?async (text,question,excerpts)=>knowledgeProxy.record(session,chat,"reply-"+Date.now()+".txt",text,question,excerpts):null;
-   return await proxy.handle(req,res,reply,session,save);
+   const mode=req.headers["x-strato-memory"];
+   if(mode!==undefined&&(!managed||!["manual","adaptive"].includes(mode)))return reply(400,{error:"Invalid memory mode"});
+   const recall=mode?query=>knowledgeProxy.recall(session,mode,query):null;
+   const save=managed?async (text,question,excerpts,learn)=>knowledgeProxy.record(session,chat,"reply-"+Date.now()+".txt",text,question,excerpts,learn):null;
+   return await proxy.handle(req,res,reply,session,save,recall);
   }
   if(req.method!=="GET")return reply(405,{error:"read-only"});
   if(req.url==="/api/v1/status"){

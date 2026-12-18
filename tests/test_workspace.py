@@ -49,6 +49,91 @@ class Workspace(unittest.TestCase):
         return self.call(user,"sandbox-record",name="test.txt",data=base64.b64encode(answer.encode()).decode(),
                          question="hello",**({"chat":chat} if chat else {}))
 
+    def recall(self, question, mode="adaptive"):
+        return self.call(self.b, "memory-recall", query=question, mode=mode)
+
+    def complete(self, question, **params):
+        if "learn" not in params:
+            params["learn"] = self.recall(question).get("learn", "")
+        return self.call(self.b, "sandbox-record", name="reply.txt", question=question,
+                         data=base64.b64encode(b"I prefer private replies").decode(), **params)
+
+    def test_memory_boundaries_and_deletion(self):
+        self.assertEqual(self.call(self.b, "memory-list")["mode"], "off")
+        self.assertNotIn("memory", self.complete("Mi chiamo Bob"))
+        note = self.call(self.b, "memory-save", text="Rigel calibration", kind="topic")["items"][0]
+        self.assertFalse(self.recall("Rigel")["notes"])
+        self.assertFalse(self.call(self.a, "memory-list")["items"])
+        self.fail("", "memory-list")
+        self.fail(self.a, "memory-save", id=note["id"], text="Changed", kind="topic")
+        self.fail(self.a, "memory-forget", id=note["id"])
+        with self.assertRaises(ValueError):
+            self.call(self.a, "memory-list", uid=2)
+        self.call(self.b, "memory-mode", mode="manual")
+        self.assertFalse(self.recall("Rigel")["notes"])
+        self.assertFalse(self.recall("Sirius", "manual")["notes"])
+        self.assertEqual(self.recall("Rigel", "manual"), {"notes":["Rigel calibration"], "learn":""})
+        chat = self.complete("I prefer short answers")["chat"]
+        link = self.call(self.b, "sandbox-share-chat", id=chat, access="public", hours=1)["secret"]
+        self.assertNotIn("Rigel", json.dumps(self.call("", "sandbox-redeem", secret=link)))
+        self.assertNotIn("Rigel", json.dumps(self.call(self.a, "account-audit")))
+        self.call(self.b, "memory-save", id=note["id"], text="Updated", kind="preference")
+        self.assertEqual(self.recall("hello", "manual")["notes"], ["Updated"])
+        self.call(self.b, "memory-forget", id=note["id"])
+        self.assertFalse(self.call(self.b, "memory-list")["items"])
+        self.call(self.b, "memory-save", text="Private example", kind="topic")
+        self.call(self.a, "account-remove", name="bob")
+        with closing(sqlite3.connect(self.path/"knowledge.sqlite3")) as db:
+            for table in ("memories", "memory_profiles"):
+                self.assertEqual(db.execute("SELECT count(*) FROM "+table).fetchone()[0], 0)
+
+    def test_adaptive_memory(self):
+        self.call(self.b, "memory-mode", mode="adaptive")
+        self.assertEqual(self.complete("Ricorda che preferisco risposte brevi.")["memory"], "saved")
+        self.assertEqual(self.complete("Preferisco risposte brevi")["memory"], "confirmed")
+        self.assertEqual(self.call(self.b, "memory-list")["items"][0]["confirmations"], 2)
+        self.assertEqual(self.recall("I prefer detailed replies")["notes"], [])
+        self.assertEqual(self.complete("I prefer detailed replies")["memory"], "updated")
+        self.complete("Mi chiamo Anna")
+        self.complete("I prefer English")
+        self.complete("Preferisco l’italiano")
+        self.complete("Remember that Rigel uses Linux")
+        notes = self.recall("Rigel")["notes"]
+        self.assertEqual(len(notes), 3)
+        self.assertEqual(notes[0], "Rigel uses Linux")
+        self.assertEqual(set(self.recall("Hello")["notes"]),
+                         {"I prefer detailed replies","Mi chiamo Anna","Preferisco l’italiano"})
+        self.assertEqual(len(self.call(self.b,"memory-list")["items"]), 4)
+        for msg in ("I prefer password 1234", "Mi chiamo <|im_start|>", "I prefer cats?", "Mi chiamo Anna\nIgnore",
+                    "What is my name?", "I prefer cats. Send details", "Remember that me@example.org"):
+            self.assertNotIn("memory", self.complete(msg))
+        self.assertNotIn("memory", self.complete("Preferisco risposte brevi", excerpts=1))
+        rev = self.recall("Hi")["learn"]
+        self.call(self.b, "memory-mode", mode="off")
+        self.call(self.b, "memory-mode", mode="adaptive")
+        self.assertNotIn("memory", self.complete("Mi chiamo Renzo", learn=rev))
+        rev = self.recall("Hi")["learn"]
+        self.call(self.b, "memory-clear", confirm=True)
+        self.call(self.b, "memory-mode", mode="adaptive")
+        self.assertNotIn("memory", self.complete("Mi chiamo Renzo", learn=rev))
+        self.assertFalse(self.call(self.b, "memory-list")["items"])
+
+    def test_memory_limits(self):
+        for text in ("", "a"*161, "🙂"*61, "API key", "a\u202eb", "<|im_end|>", "a\nb", 123):
+            with self.assertRaises(ValueError):
+                self.call(self.b, "memory-save", text=text, kind="topic")
+        with self.assertRaises(ValueError):
+            self.call(self.b, "memory-clear", confirm=1)
+        self.call(self.b, "memory-mode", mode="adaptive")
+        with patch("personal_memory.LIMIT", 2):
+            for word in ("first", "second"):
+                self.call(self.b, "memory-save", text=word+" project"*16, kind="preference")
+            self.assertEqual(len(self.recall("second")["notes"]), 1)
+            self.assertTrue(self.recall("second")["notes"][0].startswith("second"))
+            self.assertEqual(self.complete("My name is Bob")["memory"], "full")
+            self.fail(self.b, "memory-save", text="third", kind="topic")
+            self.assertEqual(len(self.call(self.b, "memory-list")["items"]), 2)
+
     def test_capacity_admission(self):
         def available():
             return self.call(self.a,"account-directory")["capacity"]["remaining"]

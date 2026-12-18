@@ -55,9 +55,64 @@ export function workspace(show,changed){
   info.append(tag("strong",title),tag("small",detail));row.append(info);
   const actions=tag("div",null,"actions");row.append(actions);parent.append(row);return actions;
  }
+ let memoryMode="off",paused=false,editing="",count=0,limit=64,memoryPending=false;
+ function memoryStatus(){
+  $("memory-pause").hidden=memoryMode==="off";
+  $("memory-pause").setAttribute("aria-pressed",String(paused));
+  $("memory-pause").textContent=paused?"Resume for this chat":"Pause for this chat";
+  const label=memoryMode==="off"?"Off":paused?"Paused for this chat":memoryMode==="manual"?"Saved notes only":"Adaptive";
+  $("memory-status").textContent=label+" · "+count+" of "+limit+" notes";
+ }
+ function editNote(item){
+  editing=item?.id||"";
+  $("memory-text").value=item?.text||"";
+  $("memory-kind").value=item?.kind||"topic";
+  $("memory-save").textContent=editing?"Save changes":"Add note";
+  $("memory-cancel").hidden=!editing;
+  if(editing)$("memory-text").focus();
+ }
+ async function updateMemory(op="list",data={}){
+  if(memoryPending)return;
+  memoryPending=true;
+  $("memory-controls").disabled=$("memory-refresh").disabled=true;
+  try{
+   const result=await call(op,data,"memory");
+   memoryMode=result.mode;count=result.items.length;limit=result.limit;
+   $("memory-mode").value=memoryMode;
+   if(op==="save"||op==="clear"||op==="forget"&&editing===data.id)editNote();
+   const list=$("memory-list");list.replaceChildren();
+   for(const item of result.items){
+    const detail=(item.kind==="topic"?"Matching topic":"General preference")+
+     (item.learned?" · Learned ×"+item.confirmations:" · Manual")+" · "+date(item.updated);
+    const actions=line(list,item.text,detail);
+    actions.append(button("Edit",()=>editNote(item)),button("Forget",async()=>{
+     if(confirm("Forget this note? Messages and existing backups are unchanged."))await updateMemory("forget",{id:item.id});
+    }));
+   }
+   $("memory-clear").disabled=count===0&&memoryMode==="off";
+   $("memory-controls").disabled=false;
+   memoryStatus();
+  }catch(e){
+   $("memory-mode").value=memoryMode;
+   $("memory-controls").disabled=op==="list";
+   if(op==="list"){memoryMode="off";$("memory-list").replaceChildren();$("memory-pause").hidden=true;}
+   $("memory-status").textContent=({400:"Use a short, single-line note without private credentials or links.",409:"This note already exists.",413:"Memory full. Forget a note first."})[e.status]||"Memory update failed. Refresh notes.";
+  }finally{memoryPending=false;$("memory-refresh").disabled=false;}
+ }
+ $("memory-mode").onchange=()=>updateMemory("mode",{mode:$("memory-mode").value});
+ $("memory-pause").onclick=()=>{paused=!paused;memoryStatus();};
+ $("memory-cancel").onclick=()=>editNote();
+ $("memory-refresh").onclick=()=>updateMemory();
+ $("memory-form").onsubmit=e=>{
+  e.preventDefault();
+  updateMemory("save",{text:$("memory-text").value,kind:$("memory-kind").value,...(editing?{id:editing}:{})});
+ };
+ $("memory-clear").onclick=()=>{
+  if(confirm("Forget every note and turn off memory? Messages and existing backups are unchanged."))updateMemory("clear",{confirm:true});
+ };
  function sharing(entry,isChat,refresh){
   open(isChat?"Share this conversation":"Share this file");
-  body.append(tag("p",isChat?"Read-only access to the current questions, answers and available reply files. Later turns stay private. Check for sensitive content.":"Only this file will be shared."));
+  body.append(tag("p",isChat?"Read-only access to the current questions, answers and available reply files. Later turns stay private. Check for sensitive content, including personal details repeated by the model.":"Only this file will be shared."));
   const mode=tag("select");
   mode.append(new Option("Sign-in required · anyone with this link","authenticated"),new Option("Public · anyone with this link","public"));
   const hours=tag("input");hours.type="number";hours.min="1";hours.max="8760";hours.value="24";
@@ -294,7 +349,7 @@ export function workspace(show,changed){
    if(id==="plugins")await plugins();
   }catch(e){$("notice").textContent=e.message;}
  }
- return {page,shared,documents,reset(){chat=undefined;detach();},current:()=>chat,context:()=>attachment,
+ return {page,shared,documents,reset(){chat=undefined;detach();paused=false;memoryStatus();},memory:()=>!memoryPending&&!paused&&memoryMode!=="off"?memoryMode:"",current:()=>chat,context:()=>attachment,
   async original(source){
    const parts=[];
    for(let offset=0;;){
@@ -306,6 +361,8 @@ export function workspace(show,changed){
   },
   async login(key,account){
    token=key;user=account;
+   $("personal-memory").hidden=false;
+   await updateMemory();
    $("runtime-plugins").hidden=$("server-files").hidden=$("library-shortcut").hidden=false;
    $("server-settings").hidden=account.role!=="admin";
    document.querySelector('#nav [data-page="library"]').hidden=false;
@@ -314,6 +371,12 @@ export function workspace(show,changed){
   complete(result,row){
    detach();
    if(result.file){
+    if(result.memory_used!==undefined){
+     const event=result.file.memory;
+     row.append(tag("small",result.memory_used+" personal notes supplied"+
+      (event==="full"?" · Memory full":event?" · Memory "+event:"")));
+     if(event)void updateMemory();
+    }
     chat=result.file.chat;const strip=tag("div",null,"actions");
     strip.append(button("Download",()=>getFile(result.file.id)),button("Save to Library",async()=>{
      await lib("save",{id:result.file.id});strip.append(tag("small","Saved"));

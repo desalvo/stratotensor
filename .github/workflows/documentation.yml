@@ -3,7 +3,16 @@ name: Documentation preview
 on:
   push:
     branches: [main]
-    paths: ['apps/web/**','apps/shared/**','docs/**','tools/capture-studio.sh','tools/render-manuals.py','tools/render-brochures-docx.py','tools/publish-pdf.sh','.github/workflows/documentation.yml']
+    paths:
+      - 'apps/web/**'
+      - 'apps/shared/**'
+      - 'docs/manuals/**'
+      - '!docs/manuals/pdf/**'
+      - 'tools/capture-studio.sh'
+      - 'tools/render-manuals.py'
+      - 'tools/render-brochures-docx.py'
+      - 'tools/publish-pdf.sh'
+      - '.github/workflows/documentation.yml'
   workflow_dispatch:
 permissions:
   contents: read

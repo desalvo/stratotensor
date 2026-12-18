@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Skip native matrices only on narrowly recognized application-only pushes."""
+import os
+import re
+import subprocess
+
+APP = re.compile(
+    r"(?:apps/(?:control|shared|web|cluster|mcp)/.+|docs/.+|\.handoff/.+|"
+    r"README\.md|HANDOFF\.md|tests/studio-browser-smoke\.mjs|"
+    r"tests/test_(?:recovery|accounts|workspace|ci_scope)\.py|"
+    r"tools/(?:personal_library|personal_memory|accounts|knowledge_recovery|workspace_store)\.py|"
+    r"packaging/(?:preview\.cmake|build-preview\.sh)|"
+    r"\.github/(?:ci_scope\.py|workflows/(?:ci|performance|package-preview|repository-test|documentation)\.yml))"
+)
+
+
+def scope(event, before):
+    if event != "push" or not re.fullmatch("[a-f0-9]{40}", before):
+        return "full"
+    diff = subprocess.run(["git", "diff", "--no-renames", "--name-only", "-z", before, "HEAD", "--"],
+                          capture_output=True)
+    if diff.returncode or not diff.stdout:
+        return "full"
+    paths = diff.stdout.rstrip(b"\0").split(b"\0")
+    return "studio" if all(APP.fullmatch(os.fsdecode(path)) for path in paths) else "full"
+
+
+if __name__ == "__main__":
+    print("scope=" + scope(os.environ["GITHUB_EVENT_NAME"], os.environ.get("BEFORE", "")))

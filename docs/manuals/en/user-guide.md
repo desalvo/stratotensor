@@ -89,3 +89,9 @@ Inspect the text and source. The cosine score measures vector similarity. A high
 Studio flags missing references and numbers outside the supplied range. If there is only one excerpt, [S2] has no corresponding source. Check the content even when the numbers match. New saved and shared conversations also display the checks. Downloads preserve the original answer without the warnings.
 
 If the vocabulary misses your terms, try Keywords. Use Search in to narrow the selection. Changing the method or editing the query clears pending excerpts.
+
+## 14. Personal memory
+
+In Chat, open Personal memory and choose Manage memory. The default is Off. Use saved notes only applies existing notes. Adaptive can also remember a short statement such as “I prefer brief replies” after a completed text turn. Start a new conversation to try it. The count beneath the answer tells you how many notes the model received.
+
+Use Matching topic for project details and General preference for recurring choices. Edit or forget a note from the list. Pause for this chat skips recall and learning on later turns. New conversation resets that pause. Forget all and turn off clears the notes. Chat history and older backups remain separate. Keep secrets out of messages. Review replies for personal details before sharing them.

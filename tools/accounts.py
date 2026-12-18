@@ -4,6 +4,7 @@
 import argparse
 import account_audit as audit
 import workspace_store as workspace
+import personal_memory
 import personal_library
 import base64
 import getpass
@@ -638,6 +639,8 @@ def handle(store, action, envelope):
                 if action.startswith("sandbox-"):
                     result=workspace.handle(db,actor,action[8:],data,now)
                     target=data.get("name") if action=="sandbox-lib-quota" else data.get("id") or result.get("id")
+                elif action.startswith("memory-"):
+                    result=personal_memory.handle(db,actor["uid"],action[7:],data,now)
                 elif action=="mcp-auth":
                     fields(data)
                     if not workspace.plugins(db)["mcp"]:

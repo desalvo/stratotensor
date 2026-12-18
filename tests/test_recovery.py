@@ -54,6 +54,8 @@ class Recovery(unittest.TestCase):
         self.call(root, "account-approve", name="anna")
         self.call(root, "account-group-add", name="physics", members=["anna"])
         reader = self.call("", "login", name="anna", password=self.password)["token"]
+        self.call(reader, "memory-mode", mode="manual")
+        self.call(reader, "memory-save", text="Personal observatory", kind="topic")
         self.call(root, "ingest", id="note", label="Report", text="Telescope data")
         self.call(root, "ingest", id="second", label="Private", text="Invisible")
         self.call(root, "share", id="note", audience="selected", groups=["physics"], users=[])
@@ -63,7 +65,7 @@ class Recovery(unittest.TestCase):
         self.call(reader, "account-mfa-start", password=self.password)
         captured = self.run_cli("backup", self.key, self.archive)
         raw = self.archive.read_bytes()
-        for value in (b"SQLite format", b"Telescope data", secret.encode(), b"physics"):
+        for value in (b"SQLite format", b"Telescope data", secret.encode(), b"physics", b"Personal observatory"):
             self.assertNotIn(value, raw)
         self.assertEqual(captured["sha256"], hashlib.sha256(raw).hexdigest())
         self.assertEqual(captured["users"], 2)
@@ -87,6 +89,9 @@ class Recovery(unittest.TestCase):
                          otp=accounts.totp(secret, int(time.time())//30+1))["token"]
         self.assertTrue(self.call(root, "account-audit", action="recovery-restore")["events"])
         reader = self.call("", "login", name="anna", password=self.password)["token"]
+        self.assertFalse(self.call(root, "memory-list")["items"])
+        self.assertEqual(self.call(reader, "memory-recall", query="observatory", mode="manual")["notes"],
+                         ["Personal observatory"])
         self.assertEqual([x["id"] for x in self.call(reader, "list")["sources"]], ["note"])
         self.assertEqual(self.call(reader, "rag-search", query="Telescope")["hits"][0]["text"], "Telescope data")
         self.assertTrue(self.run_cli("compare", self.key, self.archive)["continuity"])

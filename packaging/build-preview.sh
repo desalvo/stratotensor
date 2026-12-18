@@ -42,6 +42,7 @@ assert hits and all("Torino" in h["text"] and "[cached]" in h["text"] and h["sou
 done
 # Migrate a disposable index with the packaged CLI and verify the initial session.
 test -s "$installed/tools/identity_ldap.py"
+test -s "$installed/tools/personal_memory.py"
 test -s "$installed/apps/web/accounts.mjs"
 test -s "$installed/apps/web/login.css"
 test -s "$installed/apps/web/login.mjs"

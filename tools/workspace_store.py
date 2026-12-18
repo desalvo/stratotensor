@@ -10,6 +10,7 @@ import secrets
 import time
 
 import personal_library
+import personal_memory
 import account_audit as audit
 
 GB = 1_000_000_000
@@ -41,7 +42,7 @@ CREATE TABLE IF NOT EXISTS chat_links(chat TEXT PRIMARY KEY REFERENCES chats ON 
 
 
 def install(db):
-    for statement in (DDL+personal_library.DDL).split(";"):
+    for statement in ";".join((DDL, personal_library.DDL, personal_memory.DDL)).split(";"):
         if statement.strip():
             db.execute(statement)
 
@@ -267,7 +268,7 @@ def handle(db, actor, action, data, now):
             (uid, before, chat, chat)).fetchall()
         return dict(files=[dict(r) for r in rows[:50]], before=rows[49]["cursor"] if len(rows)>50 else None)
     if action == "record":
-        fields(data, ("name", "data"), ("chat","question","excerpts"))
+        fields(data, ("name", "data"), ("chat","question","excerpts","learn"))
         if "excerpts" in data and (type(data["excerpts"]) is not int or not 1<=data["excerpts"]<=3):
             raise ValueError("invalid excerpt count")
         name = data["name"]
@@ -293,7 +294,12 @@ def handle(db, actor, action, data, now):
         if "excerpts" in data:
             db.execute("INSERT INTO turn_context VALUES(?,?)",(cursor.lastrowid,data["excerpts"]))
         purge(db, now)
-        return dict(**file_info(one(db, "SELECT * FROM outputs WHERE id=?", (ident,))), turn=cursor.lastrowid)
+        result = dict(**file_info(one(db, "SELECT * FROM outputs WHERE id=?", (ident,))), turn=cursor.lastrowid)
+        if "learn" in data and "excerpts" not in data:
+            event = personal_memory.learn(db, uid, data["learn"], question, now)
+            if event:
+                result["memory"] = event
+        return result
     fields(data, ("id","access","hours") if action=="share" else ("id",))
     ident = identifier(data["id"])
     row = one(db, "SELECT f.* FROM outputs f JOIN chats c ON c.id=f.chat WHERE f.id=? AND c.uid=?", (ident,uid))

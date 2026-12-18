@@ -127,6 +127,13 @@ def files(db, result):
         require(not scalar(db, "SELECT EXISTS(SELECT 1 FROM chats c WHERE bytes!=(SELECT coalesce(sum(size),0) FROM outputs WHERE chat=c.id))"))
         require(not scalar(db,"SELECT count(*) FROM outputs WHERE share_hash IS NOT NULL"))
     result.update(sandbox_files=count, sandbox_bytes=size)
+    if table(db, "memories"):
+        from personal_memory import LIMIT, clean, identifier
+        require(table(db, "memory_profiles"))
+        require(not db.execute("SELECT 1 FROM memories GROUP BY uid HAVING count(*)>?", (LIMIT,)).fetchone())
+        for ident, text in db.execute("SELECT id,text FROM memories"):
+            require(identifier(ident) == ident and clean(text) == text, "Invalid personal memory")
+        result["memories"] = scalar(db, "SELECT count(*) FROM memories")
     if table(db,"turn_context"):
         require(not scalar(db, """SELECT EXISTS(SELECT 1 FROM turn_context
             WHERE typeof(excerpts)!='integer' OR excerpts NOT BETWEEN 1 AND 3)"""), "Invalid excerpt count")

@@ -1,5 +1,8 @@
 # 0.1.0 roadmap
-Status: source bootstrap; acceptance tests pending. No performance claims.
+The 0.1.0 preview has a resident CPU model and measured [CPU comparisons](../.handoff/early.40.md). Full acceptance remains open.
+
+- [x] Opt-in account memory across chats with editable preferences, bounded topic selection, per-conversation pause, CLI management and encrypted backup round trip.
+- [ ] Evaluate adherence to personal preferences with trained models, conflicting instructions, longer conversations and fixed quality probes. Measure retrieval overhead separately from prefill.
 - [ ] Foundation: secure CI, EUPL, SSDLC, reproducible builds, policy.
 - [ ] Headless server and CLI, optional independently versioned plugins for all capabilities, GUI separately packaged, dynamic registry, dependency and lifecycle management, isolation, signed updates for core and plugins with independent stable/early-release channels. Preview signed plugin CLI and opt-in update timer exist. Native Linux C++ resident HTTP service source candidate added; hosted synthetic and pinned real-model parity passed; standard packaging pending.
 - [ ] Hardware discovery, bandwidth probes, CPU/GPU/NPU memory accounting.

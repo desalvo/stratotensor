@@ -4,7 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packaging/**','apps/control/**','tools/knowledge*.py','src/**','include/**','rust/**','tests/native_server_smoke.py','CMakeLists.txt','.github/workflows/repository-test.yml']
+    paths:
+      - 'packaging/repositories/**'
+      - 'CMakeLists.txt'
+      - 'packaging/update-policy.example.json'
 permissions:
   contents: read
 concurrency:

@@ -89,3 +89,9 @@ Verifica il testo e la provenienza. Il valore cosine misura la somiglianza tra v
 Studio segnala l'assenza di riferimenti o numeri che non corrispondono agli estratti inviati. Con un solo estratto, per esempio, [S2] è un riferimento inesistente. Il testo originale resta invariato. Il controllo riguarda i numeri, quindi verifica anche il contenuto. Gli avvisi compaiono anche nelle nuove conversazioni salvate e condivise. I file scaricati mantengono il testo originale senza gli avvisi.
 
 Se il sistema non riconosce i termini, prova Keywords. Per ridurre la selezione usa Search in. Se cambi metodo o modifichi la ricerca, seleziona di nuovo gli estratti.
+
+## 14. Memoria personale
+
+In Chat apri Personal memory e scegli Manage memory. La memoria parte disattivata. Use saved notes only applica le note già salvate. Adaptive può anche ricordare brevi dichiarazioni come «Preferisco risposte brevi» dopo una risposta completa. Avvia una nuova conversazione per provare. Sotto la risposta trovi il numero di note ricevute dal modello.
+
+Scegli Matching topic per i dettagli di un progetto e General preference per una preferenza ricorrente. Dall’elenco puoi correggere o eliminare una nota. Pause for this chat sospende lettura e apprendimento dai messaggi successivi fino alla nuova conversazione. Forget all and turn off elimina tutte le note e disattiva la memoria. La cronologia e i backup precedenti restano separati. Evita dati riservati e rileggi le risposte prima di condividerle.

@@ -13,6 +13,7 @@ export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-
 const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
  "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
+ ...["list","mode","save","forget","clear"].map(op=>["/api/v1/memory/"+op,"memory-"+op]),
  ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
  ...["export","chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),
  ...operations.map(op=>["/api/v1/account/"+op,op==="login"?op:"account-"+op]),
@@ -165,13 +166,14 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
   }
   mcpServer.emit("request",req,res);
  }
- async function record(key,chat,name,content,question,excerpts){
+ function recall(key,mode,query){return internal(key,"memory-recall",{mode,query});}
+ async function record(key,chat,name,content,question,excerpts,learn){
   const data=Buffer.from(content).toString("base64");
-  return internal(key,"sandbox-record",{name,data,question,...(excerpts?{excerpts}:{}),...(chat?{chat}:{})});
+  return internal(key,"sandbox-record",{name,data,question,...(learn?{learn}:{}),...(excerpts?{excerpts}:{}),...(chat?{chat}:{})});
  }
  async function sweep(){
   const r=await invoke("sandbox-sweep",Buffer.from("{}"));
   if(!r.ok)throw Error("Sweep failed");
  }
- return {handle,authenticate,sso,runtime,mcp,record,sweep,publicProviders,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
+ return {handle,authenticate,sso,runtime,mcp,recall,record,sweep,publicProviders,webEnabled:Boolean(webHosts),sheetsEnabled:sheets};
 }

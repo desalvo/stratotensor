@@ -10,7 +10,24 @@ concurrency:
   group: bootstrap-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      suite: ${{ steps.detect.outputs.scope }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 -B tests/test_ci_scope.py
+      - id: detect
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 -B .github/ci_scope.py >> "$GITHUB_OUTPUT"
   build:
+    needs: scope
+    if: needs.scope.outputs.suite == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +42,8 @@ jobs:
       - run: cmake --build build --config Release --parallel 2
       - run: ctest --test-dir build -C Release --output-on-failure
   sanitizer:
+    needs: scope
+    if: needs.scope.outputs.suite == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -35,6 +54,8 @@ jobs:
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
   rust-ffi:
+    needs: scope
+    if: needs.scope.outputs.suite == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -62,6 +83,8 @@ jobs:
           python3 tests/native_server_smoke.py build/strato-native-server build/strato-decode rust/strato-model/target/release
 
   model-parser:
+    needs: scope
+    if: needs.scope.outputs.suite == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -87,19 +110,32 @@ jobs:
           STRATO_PLAYWRIGHT_MODULE="$RUNNER_TEMP/strato-browser-test/node_modules/playwright/index.mjs" STRATO_CHROME="$(command -v google-chrome || command -v chromium)" node tests/studio-browser-smoke.mjs
   bootstrap-gate:
     if: always()
-    needs: [build, sanitizer, rust-ffi, model-parser, studio]
+    needs: [scope, build, sanitizer, rust-ffi, model-parser, studio]
     runs-on: ubuntu-24.04
     steps:
       - env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          SUITE: ${{ needs.scope.outputs.suite }}
           BUILD: ${{ needs.build.result }}
           SANITIZER: ${{ needs.sanitizer.result }}
           RUST_FFI: ${{ needs.rust-ffi.result }}
           MODEL_PARSER: ${{ needs.model-parser.result }}
           STUDIO: ${{ needs.studio.result }}
-        run: test "$BUILD" = success && test "$SANITIZER" = success && test "$RUST_FFI" = success && test "$MODEL_PARSER" = success && test "$STUDIO" = success
+        run: |
+          set -eu
+          test "$SCOPE_RESULT" = success
+          test "$STUDIO" = success
+          case "$SUITE" in
+            full) expected=success ;;
+            studio) expected=skipped ;;
+            *) exit 1 ;;
+          esac
+          for outcome in "$BUILD" "$SANITIZER" "$RUST_FFI" "$MODEL_PARSER"; do
+            test "$outcome" = "$expected"
+          done
   handoff:
     needs: [bootstrap-gate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && needs.bootstrap-gate.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

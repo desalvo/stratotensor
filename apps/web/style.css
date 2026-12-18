@@ -75,3 +75,10 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 
 .citation-review{font-size:.92em;line-height:1.5;border-inline-start:3px solid var(--line);padding:.5rem .75rem;overflow-wrap:anywhere}
 .citation-review.unknown,.citation-review.missing{border-color:#d9932f;background:rgba(222,152,42,.12);color:var(--ink)}
+#personal-memory summary{cursor:pointer;color:var(--accent);font-weight:600}
+#personal-memory fieldset{border:0;min-width:0;padding:1rem 0;margin:0}
+#personal-memory .actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end}
+#memory-form{margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:1rem}
+#memory-list{max-height:22rem;overflow:auto;overflow-wrap:anywhere}
+#memory-pause[aria-pressed=true]{border-color:var(--accent)}
+#personal-memory .card-title{flex-wrap:wrap}

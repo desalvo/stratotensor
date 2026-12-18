@@ -70,5 +70,34 @@
     "title": "Qualify a real NPU model workload and backend against CPU reference before enabling NPU dispatch.",
     "status": "pending",
     "evidence": []
+  },
+  {
+    "id": "ST-08",
+    "title": "Implement isolated account memory, adaptive preference updates, user controls, CLI and encrypted recovery.",
+    "status": "done",
+    "evidence": [
+      "tests/test_workspace.py",
+      "tests/test_recovery.py",
+      "apps/control/memory.test.mjs",
+      "docs/personal-memory.md"
+    ]
+  },
+  {
+    "id": "ST-09",
+    "title": "Measure memory overhead and preference adherence on trained models, including corrections and context exhaustion.",
+    "status": "pending",
+    "evidence": [
+      "docs/rc-criteria.md"
+    ]
+  },
+  {
+    "id": "ST-10",
+    "title": "Verify selective Studio CI, mobile browser flows and extracted preview packages at the new checkpoint.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/ci_scope.py",
+      "tests/test_ci_scope.py",
+      "tests/studio-browser-smoke.mjs"
+    ]
   }
 ]

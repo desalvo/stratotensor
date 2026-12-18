@@ -51,7 +51,7 @@ async function main(){
     const {transfer}=await import("./transfer.mjs");
     console.log(JSON.stringify(await transfer(cmd,sub,id,channel)));return;
   }
-  if(cmd==="account"||cmd==="knowledge"||cmd==="sandbox"||cmd==="library"){
+  if(cmd==="account"||cmd==="knowledge"||cmd==="sandbox"||cmd==="library"||cmd==="memory"){
     const path="/api/v1/"+cmd+"/"+sub;
     if((!preset&&args.length!==2)||!managedRoutes.has(path)&&!knowledgeRoutes.has(path)){
       const ops=[...managedRoutes.keys(),...knowledgeRoutes.keys()].filter(x=>x.startsWith("/api/v1/"+cmd+"/")).map(x=>x.split("/").pop());
@@ -102,6 +102,14 @@ async function main(){
       if(!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)throw Error("Invalid stream ID or budget");
       streamOptions={requestId:data.request_id,maxTokens:data.max_new_tokens};
       body=Buffer.from(JSON.stringify(data));
+    }
+    if(process.env.STRATO_MEMORY&&["generate","stream"].includes(sub)){
+      const mode=process.env.STRATO_MEMORY;
+      if(!["off","manual","adaptive"].includes(mode))throw Error("Invalid STRATO_MEMORY");
+      if(mode!=="off"){
+        if(!process.env.STRATO_SESSION)throw Error("Personal memory requires STRATO_SESSION");
+        headers["X-Strato-Memory"]=mode;
+      }
     }
     if(process.env.STRATO_CHAT&&["generate","stream"].includes(sub)){
       if(!/^[a-f0-9]{32}$/.test(process.env.STRATO_CHAT))throw Error("Invalid STRATO_CHAT");

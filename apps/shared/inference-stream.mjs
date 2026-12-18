@@ -28,6 +28,8 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
       count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens))){
    terminal={type:"done",...(x.storage_error===true?{storage_error:true}:{}),
     ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat,...(Number.isSafeInteger(x.file.turn)&&x.file.turn>0?{turn:x.file.turn}:{})}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};
+   if(x.finish_reason!=="cancelled"&&int(x.memory_used,0,3))terminal.memory_used=x.memory_used;
+   if(terminal.file&&["saved","updated","confirmed","full"].includes(x.file.memory))terminal.file.memory=x.file.memory;
    if(x.finish_reason!=="cancelled"&&int(x.citation_review?.supplied,1,3))
     terminal.citation_review=citationReview(lastText,x.citation_review.supplied);
    return;

@@ -3,6 +3,16 @@ name: Comparative performance
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'rust/**'
+      - 'benchmarks/**'
+      - 'CMakeLists.txt'
+      - 'tools/reference_service.py'
+      - 'tools/packed_options.py'
+      - 'tools/chat_messages.py'
+      - '.github/workflows/performance.yml'
   pull_request:
   workflow_dispatch:
     inputs:

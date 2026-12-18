@@ -125,9 +125,9 @@ $("native-send").addEventListener("click",async()=>{
    text=event.text;answerRow.lastChild.textContent=text||"(Awaiting text)";
    $("native-history").scrollTop=$("native-history").scrollHeight;
    if(!nativeStopping)$("native-status").textContent=event.generated_tokens+" tokens generated…";
-  },storage.current());
+  },storage.current(),storage.memory());
   if(epoch!==nativeEpoch)return;
-  if(terminal.type==="error")throw Error(terminal.error==="invalid or unsupported generation request"?"Unsupported request or model context exceeded.":"Local inference unavailable.");
+  if(terminal.type==="error")throw Error(terminal.error==="invalid or unsupported generation request"?"Unsupported request or model context exceeded. Shorten the chat or pause personal memory.":"Local inference unavailable.");
   if(terminal.finish_reason==="cancelled"){
    $("native-status").textContent="Generation stopped; incomplete reply discarded. You can resend or edit your message.";
    return;

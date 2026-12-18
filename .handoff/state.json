@@ -2,21 +2,22 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "dd325b16f7758f89be8f943a725a9f77d5f1bdd7",
+  "baseline_source_commit": "c42e260ea74a68e5692566f1108b02270fa83df6",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Verified dd325b1 portable CPU, macOS RAG and user restart. ARM64 latency fell 66.7–80.4% on three paired prompts with identical IDs. Both revisions failed both numeric tasks.",
+  "summary": "Opt-in personal memory for managed Studio and CLI conversations, isolated private notes, adaptive Italian and English rules, backup round trip and bilingual usage and performance guides. Application pushes select relevant checks.",
   "progress_percent": 83,
-  "progress_basis": "Approximate implementation estimate (not a test or RC percentage)",
-  "ci_status": "All six dd325b1 workflows passed. dea7f42 merged only the six PDF publications and metadata. No GPU or NPU execution qualification.",
+  "progress_basis": "Carried forward the approximate 83% implementation estimate for the expanded scope. No weighted RC denominator exists. Personal memory adds scope and is tracked independently.",
+  "ci_status": "Six dd325b1 workflows passed. The c42e260 handoff-only push had a cancelled macOS build before runner assignment. Local checks for this checkpoint passed. Inspect exact-commit Studio browser, native packaging and documentation runs after push.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/actions/runs/50331539014",
-    "https://github.com/desalvo/stratotensor/actions/runs/50331538946",
-    "https://github.com/desalvo/stratotensor/actions/runs/50331539059",
-    "https://github.com/desalvo/stratotensor/actions/runs/50331538977",
-    "https://github.com/desalvo/stratotensor/actions/runs/50331539043",
-    "https://github.com/desalvo/stratotensor/actions/runs/50331539055"
+    "tests/test_workspace.py",
+    "tests/test_recovery.py",
+    "apps/control/memory.test.mjs",
+    "tests/studio-browser-smoke.mjs",
+    "tests/test_ci_scope.py",
+    "https://github.com/desalvo/stratotensor/actions/runs/50334788029",
+    "https://github.com/desalvo/stratotensor/actions/runs/50331539043"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -27,7 +28,8 @@
     "packaging/trial/LEGGIMI.md",
     ".handoff/lxc-trial.md",
     ".handoff/auto.md",
-    ".handoff/portable.md"
+    ".handoff/portable.md",
+    "docs/personal-memory.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }
