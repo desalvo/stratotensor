@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Small, offline fixtures for the real multi-file installer."""
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from qwen_download import LARGE, Downloads, ready, verified_path, Unavailable
+
+
+class Shards(unittest.TestCase):
+    def test_catalog(self):
+        for name, (_, parts) in LARGE.items():
+            self.assertEqual(len(parts), 3 if name.startswith("Qwen4-") else 1)
+            for i, (filename, digest, size) in enumerate(parts, 1):
+                suffix = f"-{i:05}-of-00003" if len(parts) == 3 else ""
+                self.assertEqual(filename, name + suffix + ".gguf")
+                self.assertRegex(digest, r"^[0-9a-f]{64}$")
+                self.assertGreater(size, 0)
+
+    def test_resume_and_reject(self):
+        name = "Qwen4-35B-A3B-Q4_K_M"
+        files = {f: f.encode() for f, _, _ in LARGE[name][1]}
+        parts = [(f, hashlib.sha256(b).hexdigest(), len(b)) for f, b in files.items()]
+        calls = []
+
+        def fetch(cmd, **kwargs):
+            path = Path(cmd[cmd.index("--output") + 1])
+            calls.append(path.name)
+            body = files[path.name]
+            if len(calls) == 2:
+                path.write_bytes(body[:5])
+                return subprocess.CompletedProcess(cmd, 18)
+            if len(calls) == 3:
+                self.assertIn("--continue-at", cmd)
+                self.assertEqual(path.read_bytes(), body[:5])
+            path.write_bytes(b"bad" if len(calls) == 4 else body)
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(LARGE, {name: ("test/test", parts)}), \
+                patch("qwen_download.subprocess.run", side_effect=fetch):
+            root = Path(tmp)
+            for expected in ["failed", "failed", "done"]:
+                downloads = Downloads(root)
+                downloads.start(name)
+                downloads.thread.join(timeout=3)
+                self.assertEqual(downloads.status()["status"], expected)
+                self.assertEqual(ready(root, name), expected == "done")
+            self.assertEqual(len(calls), 5)
+            first = verified_path(root, name)
+            self.assertEqual(first.name, parts[0][0])
+            first.chmod(0o600)
+            first.write_bytes(b"altered")
+            with self.assertRaises(Unavailable):
+                verified_path(root, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

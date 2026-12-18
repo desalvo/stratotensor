@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Qwen CPU comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['benchmarks/qwen/**', '.github/workflows/qwen-comparison.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -IB benchmarks/qwen/test_downloads.py
+      - name: Fetch last tested main RPM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow studio-rpm.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run download "$run" -n studio-server-el10-x86_64 -D package
+          (cd package && sha256sum -c SHA256SUMS)
+      - name: Verify Ollama v0.40.24 for comparison only
+        run: |
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 -o ollama.tar.zst https://github.com/ollama/ollama/releases/download/v0.40.24/ollama-linux-amd64.tar.zst
+          echo "0c19ca9dd31b1c942442ddbe2eb901a9961ee55d127e3d0828f34cb4beef2245  ollama.tar.zst" | sha256sum -c -
+          mkdir ollama
+          tar --zstd -xf ollama.tar.zst -C ollama
+          rm ollama.tar.zst
+      - name: Run real single-user CPU trials
+        run: |
+          mkdir results
+          docker run --rm -v "$PWD/package:/packages:ro" -v "$PWD/ollama:/opt/ollama:ro" \
+            -v "$PWD/benchmarks/qwen:/bench:ro" -v "$PWD/results:/results" \
+            quay.io/rockylinux/rockylinux:10 bash -euc '
+            dnf -qy install /packages/*.rpm util-linux-core
+            rpm -q stratotensor-studio-server
+            runuser -u stratostudio -- env PATH=/opt/ollama/bin:/usr/bin:/bin HOME=/var/lib/stratotensor-studio python3 -IB /bench/compare.py
+            cp /tmp/qwen.json /results/
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qwen-cpu-raw
+          path: results/qwen.json
+          if-no-files-found: error
