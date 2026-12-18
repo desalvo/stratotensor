@@ -1,5 +1,5 @@
 {
-  "commit": "f616ac5fc7064cdf853424568daeaf20da007d77",
+  "commit": "a22d4ba56da79bd78ea85e12365aec11147dbaf0",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -30,7 +30,7 @@
     "apps/control/plugins.test.mjs": "eb0ed8f252f0445f8571e87951a0e565ca9d30d79527c80a0bff136d5a28dd47",
     "apps/control/recovery.mjs": "3e4dfa3648f078a117a8992f1e588386a19f65c43acd6ac679fb3472af66c636",
     "apps/control/recovery.test.mjs": "a20e551c6f36e749cda301c6254af2b756b45790925470f70ab079ce35328d6e",
-    "apps/control/server.mjs": "19672e6c7f5df4ed63ed85bc6ea5e2f0519ec7bd1ab1c088b0b0163b9512c427",
+    "apps/control/server.mjs": "41a80c20100cb682672f2f0829613d2110904d3d1282f15467cfb4e3c0052597",
     "apps/control/server.test.mjs": "9fb452e4d89a58c0f028e69543af7e5c2e820a754ef1491421ac2ac936a6a9dd",
     "apps/control/training.test.mjs": "dfc3b33e411b146f736870150d2793ef6861906db11256a76b380f7dc968811b",
     "apps/control/transfer.mjs": "7e57bfea62cf761d7ca0c067f594e04b82a8bcc0eb30ee2a0d1bbc77110f518b",
@@ -217,14 +217,15 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "docs/SECURITY.md",
-    "docs/manuals/architecture/chapters.json"
+    "apps/control/server.mjs"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
-    "architecture": [],
+    "architecture": [
+      "apps/control/server.mjs"
+    ],
     "hardware": [],
     "inference": [],
     "quant": [],
@@ -236,9 +237,7 @@
     "cluster": [],
     "innovation": [],
     "benchmark": [],
-    "security": [
-      "docs/SECURITY.md"
-    ],
+    "security": [],
     "deployment": [],
     "engineering": []
   }
