@@ -13,6 +13,7 @@ export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-
 const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
  "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
+ ["/api/v1/server/models","server-models"],
  ["/api/v1/server/network","server-network"],
  ...["submit","list","cancel","resume","checkpoint","generate","delete"].map(op=>["/api/v1/training/"+op,"training-"+op]),
  ...["list","mode","save","forget","clear"].map(op=>["/api/v1/memory/"+op,"memory-"+op]),
@@ -27,7 +28,7 @@ const invalid={error:"Invalid or rejected knowledge request."};
 const secret=/^[0-9a-f]{64}$/;
 const host=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function createKnowledgeProxy({network=null,store,token,python="/usr/bin/python3",webHosts="",sheets=false,rag=false,accounts=false,vectorFile="",vectorSha="",providers={},auditDays=365,avatars=true}){
+export function createKnowledgeProxy({network=null,models=null,store,token,python="/usr/bin/python3",webHosts="",sheets=false,rag=false,accounts=false,vectorFile="",vectorSha="",providers={},auditDays=365,avatars=true}){
  if(typeof sheets!=="boolean"||typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof accounts!=="boolean"||(accounts?token!==undefined:typeof token!=="string"||!secret.test(token)))throw Error("Invalid knowledge configuration");
  if(typeof webHosts!=="string"||webHosts.length>4096||(webHosts&&(webHosts.split(",").length>32||webHosts.split(",").some(x=>!host.test(x)))))throw Error("Invalid web host allowlist");
  if(!Number.isInteger(auditDays)||auditDays<1||auditDays>3650||typeof avatars!=="boolean")throw Error("Invalid account policy");
@@ -119,6 +120,14 @@ export function createKnowledgeProxy({network=null,store,token,python="/usr/bin/
     try{
      const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));
      if(!data||Array.isArray(data)||typeof data!=="object")return reply(400,invalid);
+     if(action==="server-models"){
+      if(!models)return reply(404,invalid);
+      const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));
+      if(!identity.ok)return reply(401,{error:"Unauthorized"});
+      if(!["list","benchmark","download"].includes(data.action))return reply(400,invalid);
+      if(data.action==="download"&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
+      return await models(data,reply);
+     }
      if(action==="server-network"){
       if(!network)return reply(404,invalid);
       const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));

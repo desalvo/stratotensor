@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {citationReview} from "../shared/citations.mjs";
+import {serverModels} from "./server-models.mjs";
 import {workspace} from "./workspace.mjs";
 import {accountPanel} from "./accounts.mjs";
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
@@ -24,7 +25,9 @@ const storage=workspace(show,async()=>{
  clearRag();await refreshDevices();if(indexConfigured)await reloadPersonal();
 });
 let managed=false,identity=null,inferenceEnabled=false;
+const engines=serverModels(show,nativeReset,()=>nativeBusy);
 const accounts=accountPanel(async(token,user)=>{
+ const first=!identity;
  identity=user;indexToken=token;indexEpoch++;
  if(inferenceEnabled){
   nativeToken=token;nativeControls();
@@ -32,7 +35,9 @@ const accounts=accountPanel(async(token,user)=>{
  }
  await refreshDevices();
  if(indexConfigured)await reloadPersonal();
+ if(first)show("overview");
  await storage.login(token,user);
+ if(first&&inferenceEnabled)void engines.login(token,user);
 });
 async function reloadPersonal(ids){
  await indexOperation(async call=>{
@@ -59,6 +64,7 @@ function nativeControls(){
  for(const id of ["native-credential","native-connect"])$(id).disabled=connected||nativeBusy;
  $("native-prompt").disabled=!connected||nativeBusy||nativeBlocked;
  $("native-send").disabled=!connected||nativeBusy||nativeBlocked||indexBusy;
+ $("chat-engine").disabled=$("chat-threads").disabled=nativeBusy;
  $("native-budget").disabled=nativeBusy;
  $("native-reset").disabled=!connected||nativeBusy;
  $("native-disconnect").disabled=nativeBusy||!connected;
@@ -99,6 +105,8 @@ $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
  const prompt=$("native-prompt").value;
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=conversationRequest(nativeHistory,rag.prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
+ const selected=engines.selected();
+ if(selected)body.profile=selected;
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
  nativeRequestId=crypto.randomUUID().replaceAll("-","");nativeControls();
  $("native-status").textContent="Starting local generation…";
@@ -142,7 +150,7 @@ $("native-send").addEventListener("click",async()=>{
   nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:text});committed=true;
   $("native-prompt").value="";clearRag();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
-  $("native-status").textContent=terminal.generated_tokens+" generated tokens · "+terminal.seconds.toFixed(2)+" s streamed elapsed · "+terminal.finish_reason+(nativeBlocked?". Start a new conversation.":"");
+  $("native-status").textContent=terminal.generated_tokens+" generated tokens · "+terminal.seconds.toFixed(2)+" s · "+(terminal.seconds>0?(terminal.generated_tokens/terminal.seconds).toFixed(2)+" tokens/s · ":"")+terminal.finish_reason+(nativeBlocked?". Start a new conversation.":"");
  }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
  finally{
   if(!committed){userRow.remove();answerRow.remove();}
@@ -471,8 +479,8 @@ function sourceNote(){const s=sources[$("source").value];$("source-note").textCo
 let request=0;
 $("source").addEventListener("change",()=>{request++;sourceNote();});
 async function fetchJson(url){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(url,{credentials:"omit",referrerPolicy:"no-referrer",signal:controller.signal});if(!r.ok)throw new Error("HTTP "+r.status);const reader=r.body?.getReader();if(!reader)throw new Error("Missing response");const chunks=[];let total=0;try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>4*1024*1024)throw new Error("Response too large");chunks.push(value);}}finally{await reader.cancel();}const data=new Uint8Array(total);let pos=0;for(const chunk of chunks){data.set(chunk,pos);pos+=chunk.byteLength;}return JSON.parse(new TextDecoder().decode(data));}finally{clearTimeout(timeout);}}
-async function files(model,container){try{container.replaceChildren(el("p","Loading file list…"));const data=await fetchJson(hfFilesUrl(model.id));container.replaceChildren();if(data.private||data.gated)throw new Error("Private or gated downloads require future authenticated support.");const names=Array.isArray(data.siblings)?data.siblings.map(x=>x.rfilename).filter(x=>typeof x==="string"&&/\.(gguf|safetensors)$/i.test(x)).slice(0,100):[];if(!names.length)container.append(el("p","No supported model files listed."));for(const name of names){let url;try{url=hfDownloadUrl(model.id,data.sha,name);}catch{continue;}const row=el("div",undefined,"entry");row.append(el("span",name),action("Download",()=>{if(confirm("Open browser download? Review license and model card first. Files are not verified or installed.")){const a=link("Download",url);a.click();}}),action("Save reference",()=>addModel({id:model.id+"@"+data.sha+"/"+name,name:model.id+" / "+name,source:"Hugging Face",format:name.split(".").pop(),revision:data.sha})));container.append(row);}}catch(err){container.replaceChildren(el("p","File listing unavailable: "+err.message));}}
-$("search-form").addEventListener("submit",async e=>{e.preventDefault();const n=++request,s=sources[$("source").value],q=$("query").value.trim(),out=$("results");out.replaceChildren();if(s.mode==="local"){for(const m of state.catalog.filter(x=>x.name.toLowerCase().includes(q.toLowerCase())))out.append(el("p",m.name+" · "+m.format));if(!out.childNodes.length)out.append(el("p","No matching references."));return;}if(s.mode==="external"){const url=new URL(s.url);if($("source").value==="ollama"&&q)url.searchParams.set("q",q);out.append(el("p","Continue browsing the official catalog."),link("Open "+s.name+" ↗",url));return;}if(s.mode!=="api")return;out.append(el("p","Loading public models…"));try{const data=await fetchJson(hfSearchUrl(q,$("format").value,$("sort").value));if(n!==request)return;if(!Array.isArray(data))throw new Error("Unexpected catalog response");out.replaceChildren();for(const m of data.slice(0,30).map(normalizeModel).filter(Boolean)){const row=el("div",undefined,"entry"),info=el("div"),buttons=el("div",undefined,"actions"),fileList=el("div");info.append(el("strong",m.id),el("small",m.task+" · License: "+m.license+" · "+(m.downloads??"Unknown")+" downloads"+(m.gated?" · Gated":"")));buttons.append(link("Model card",hfRepoUrl(m.id)),action("Files",()=>files(m,fileList)));row.append(info,buttons);out.append(row,fileList);}if(!out.childNodes.length)out.append(el("p","No matching models."));}catch(err){if(n===request)out.replaceChildren(el("p","Search unavailable: "+err.message));}});
+async function files(model,container){try{container.replaceChildren(el("p","Loading file list…"));const data=await fetchJson(hfFilesUrl(model.id));container.replaceChildren();if(data.private||data.gated)throw new Error("Private or gated downloads require future authenticated support.");const names=Array.isArray(data.siblings)?data.siblings.map(x=>x.rfilename).filter(x=>typeof x==="string"&&/\.(gguf|safetensors)$/i.test(x)).slice(0,100):[];if(!names.length)container.append(el("p","No supported model files listed."));for(const name of names){let url;try{url=hfDownloadUrl(model.id,data.sha,name);}catch{continue;}const row=el("div",undefined,"entry");row.append(el("span",name),action("Download to device",()=>{if(confirm("Open browser download? Review license and model card first. Files are not verified or installed.")){const a=link("Download",url);a.click();}}),action("Save reference",()=>addModel({id:model.id+"@"+data.sha+"/"+name,name:model.id+" / "+name,source:"Hugging Face",format:name.split(".").pop(),revision:data.sha})));container.append(row);}}catch(err){container.replaceChildren(el("p","File listing unavailable: "+err.message));}}
+$("search-form").addEventListener("submit",async e=>{e.preventDefault();const n=++request,s=sources[$("source").value],q=$("query").value.trim(),out=$("results");out.replaceChildren();if(s.mode==="local"){for(const m of state.catalog.filter(x=>x.name.toLowerCase().includes(q.toLowerCase())))out.append(el("p",m.name+" · "+m.format));if(!out.childNodes.length)out.append(el("p","No matching references."));return;}if(s.mode==="external"){const url=new URL(s.url);if($("source").value==="ollama"&&q)url.searchParams.set("q",q);out.append(el("p","Continue browsing the official catalog."),link("Open "+s.name+" ↗",url));return;}if(s.mode!=="api")return;out.append(el("p","Loading public models…"));try{const data=await fetchJson(hfSearchUrl(q,$("format").value,$("sort").value));if(n!==request)return;if(!Array.isArray(data))throw new Error("Unexpected catalog response");out.replaceChildren();for(const m of data.slice(0,30).map(normalizeModel).filter(Boolean)){const row=el("div",undefined,"entry"),info=el("div"),buttons=el("div",undefined,"actions"),fileList=el("div");info.append(el("strong",m.id),el("small",m.task+" · License: "+m.license+" · "+(m.downloads??"Unknown")+" downloads"+(m.gated?" · Gated":"")));buttons.append(link("Model card",hfRepoUrl(m.id)),action("Files & downloads",()=>files(m,fileList)));row.append(info,buttons);out.append(row,fileList);}if(!out.childNodes.length)out.append(el("p","No matching models."));}catch(err){if(n===request)out.replaceChildren(el("p","Search unavailable: "+err.message));}});
 $("train-form").addEventListener("submit",e=>{e.preventDefault();if(!$("train-form").reportValidity()||state.jobs.length>=100)return;const scratch=$("method").value==="Foundation pretraining from scratch";if(!scratch&&!$("train-model").value){notice("Select a base model.");return;}state.jobs.push({name:$("job-name").value,model:scratch?null:$("train-model").value,method:$("method").value,scratch:scratch?{architecture:$("scratch-architecture").value,parameterMillions:Number($("scratch-params").value),tokenMillions:Number($("scratch-tokens").value),initialization:"random"}:null,dataset:$("dataset").value,epochs:Number($("epochs").value),batch:Number($("batch").value),lr:Number($("lr").value),rank:Number($("rank").value)});save();render();notice("Training draft saved locally.");});
 $("reset-chat").addEventListener("click",()=>{$("prompt").value="";chatFiles=[];$("chat-plan").replaceChildren();renderWorkflows();notice("Draft cleared.");});
 $("settings-form").addEventListener("submit",e=>{e.preventDefault();state.settings={appearance:$("appearance").value,backend:$("backend").value,memory:Number($("memory").value),context:Number($("context").value),source:$("default-source").value,responseProfile:state.settings.responseProfile||"balanced"};theme(state.settings.appearance);$("source").value=state.settings.source;request++;sourceNote();save();notice("Preferences saved locally; not applied to runtime.");});

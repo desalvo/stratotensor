@@ -389,7 +389,7 @@ class ResidentModel:
         self.close()
 
 
-def create_server(engine, token, port):
+def create_server(engine, token, port, models=None):
     # Explicit high-entropy secret, no browser/CORS or unauthenticated routes.
     if not re.fullmatch(r"[0-9a-f]{64}", token):
         raise ValueError("require a 32-byte token encoded as lowercase hex")
@@ -488,7 +488,7 @@ def create_server(engine, token, port):
             except (ValueError, RecursionError, TypeError) as error:
                 raise BadRequest("invalid request ID") from error
 
-        def stream_response(self, rid, args, cancelled):
+        def stream_response(self, rid, args, cancelled, selected):
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Cache-Control", "no-store")
@@ -523,7 +523,7 @@ def create_server(engine, token, port):
             if disconnected:
                 return
             try:
-                result = engine.stream(*args, emit, cancelled)
+                result = selected.stream(*args, emit, cancelled)
                 emit({"type": "done", **result, "generated_tokens": count})
             except BadRequest:
                 emit({"type": "error", "error": "invalid or unsupported generation request"})
@@ -535,6 +535,21 @@ def create_server(engine, token, port):
 
         def do_POST(self):
             if not self.authorized():
+                return
+            if models is not None and self.path == "/v1/models":
+                try:
+                    data = json.loads(self.read_body(), object_pairs_hook=unique_object)
+                    if not generation_lock.acquire(blocking=False):
+                        self.reply(429, {"error": "inference busy"})
+                        return
+                    try:
+                        self.reply(200, models.run(data))
+                    finally:
+                        generation_lock.release()
+                except (ValueError, RecursionError):
+                    self.reply(400, {"error": "invalid model request"})
+                except (OSError, Unavailable, subprocess.SubprocessError):
+                    self.reply(503, {"error": "model operation failed"})
                 return
             if self.path not in ("/v1/generate", "/v1/stream", "/v1/cancel"):
                 self.reply(404, {"error": "not found"})
@@ -555,6 +570,11 @@ def create_server(engine, token, port):
                         self.reply(202 if event is not None else 409,
                                    {"accepted": event is not None})
                         return
+                    profile = None
+                    if models is not None and "profile" in data:
+                        profile = data.pop("profile")
+                        if not isinstance(profile, dict):
+                            raise BadRequest("invalid profile")
                     args = parse_request(json.dumps(data, ensure_ascii=True).encode("ascii"))
                 if not generation_lock.acquire(blocking=False):
                     self.reply(429, {"error": "inference busy"})
@@ -567,8 +587,11 @@ def create_server(engine, token, port):
                         with state_lock:
                             active[rid] = cancelled
                         try:
-                            self.stream_response(rid, args, cancelled)
-                        except (OSError, Unavailable):
+                            selected = models.select(profile) if profile is not None else engine
+                            if models is not None:
+                                models.current = selected
+                            self.stream_response(rid, args, cancelled, selected)
+                        except OSError:
                             cancelled.set()
                         finally:
                             with state_lock:

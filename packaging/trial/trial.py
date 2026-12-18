@@ -87,13 +87,17 @@ def initialize(store, test):
         return password
 
 
-def publish_activity(child, engine, stop, observer):
-    meter = Meter(engine.worker.process.pid)
-    info = receipt(engine.worker.ready_info)
+def publish_activity(child, engine, stop, observer, models):
+    active = None
     while engine.alive and not stop.is_set():
         try:
+            current = models.current if models else engine
+            if current is not active:
+                meter = Meter(current.worker.process.pid)
+                info = receipt(current.worker.ready_info)
+                active = current
             frame = dict(runtime=info, hardware=getattr(engine, "hardware", None),
-                         decision=getattr(engine, "decision", ""), worker=meter.sample(), nodes=nodes(), last=engine.last_generation,
+                         decision=getattr(engine, "decision", ""), worker=meter.sample(), nodes=nodes(), last=current.last_generation,
                          external=observer.sample() if observer else None)
             child.stdin.write(json.dumps(frame) + "\n")
             child.stdin.flush()
@@ -103,9 +107,9 @@ def publish_activity(child, engine, stop, observer):
 
 
 @contextmanager
-def studio(engine, node, store, port, observer=None):
+def studio(engine, node, store, port, observer=None, models=None):
     secret = secrets.token_hex(32)
-    with create_server(engine, secret, 0) as backend:
+    with create_server(engine, secret, 0, models) as backend:
         thread = threading.Thread(target=backend.serve_forever, daemon=True)
         thread.start()
         env = dict(PATH=os.environ["PATH"], STRATO_PORT=str(port), STRATO_INFERENCE="1",
@@ -123,7 +127,7 @@ def studio(engine, node, store, port, observer=None):
             with subprocess.Popen([node, "apps/control/server.mjs"], env=env, cwd=ROOT,
                                   stderr=subprocess.PIPE, stdin=subprocess.PIPE, text=True) as child:
                 stop = threading.Event()
-                publisher = threading.Thread(target=publish_activity, args=(child, engine, stop, observer), daemon=True)
+                publisher = threading.Thread(target=publish_activity, args=(child, engine, stop, observer, models), daemon=True)
                 try:
                     ready = select.select([child.stderr], [], [], 15)[0]
                     if not ready or child.stderr.readline().strip() != f"StratoTensor control preview on {label}:{port}":
@@ -143,6 +147,8 @@ def studio(engine, node, store, port, observer=None):
         finally:
             backend.shutdown()
             thread.join()
+            if models:
+                models.close()
 
 
 def conversation(prompt):
@@ -266,11 +272,11 @@ def main():
     decoder = BIN / "strato-decode"
     kernels = json.loads(subprocess.check_output([decoder, "--packed-kernels"]))
     model = model_path(state, args)
-    def factory(target):
+    def factory(target, path=model, digest=SHA, threads=None):
         binary = target[3] if target else decoder
         options = dict(gpu_target=target[:3]) if target else dict(
-            kernel="avx2" if kernels["avx2"] else "scalar", plan="digit16", threads=args.threads or 2)
-        return ResidentModel(model, SHA, BIN, binary, context=512, timeout=180, **options)
+            kernel="avx2" if kernels["avx2"] else "scalar", plan="digit16", threads=threads or args.threads or 2)
+        return ResidentModel(path, digest, BIN, binary, context=512, timeout=180, **options)
     probe = {} if args.self_test else None
     selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe)
     with factory(selected) as engine:
@@ -285,7 +291,10 @@ def main():
         with tempfile.TemporaryDirectory(dir=state) as temp:
             store = (Path(temp) if args.self_test else state) / "studio"
             password = initialize(store, args.self_test)
-            with studio(engine, node, store, args.port, observer) as child:
+            from studio_models import StudioModels
+            models = StudioModels(state, engine, lambda path, sha, n: factory(selected, path, sha, n),
+                                  0 if selected else (args.threads or 2))
+            with studio(engine, node, store, args.port, observer, models) as child:
                 if args.self_test:
                     smoke(args.port, password, engine.worker.ready_info, probe)
                     return

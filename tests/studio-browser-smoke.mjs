@@ -19,6 +19,11 @@ const upstream=createServer(async(req,res)=>{
  if(req.url==="/health"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({ready:true,mode:"resident-reference"}));}
  let body="";for await(const chunk of req)body+=chunk;
  const data=JSON.parse(body);
+ if(req.url==="/v1/models"){
+  res.setHeader("Content-Type","application/json");
+  return res.end(JSON.stringify(data.action==="list"?{default:"test",threads:2,models:[{id:"test",installed:true,source:"test/model"}]}:
+    {...data.profile,tokens:8,seconds:2,promptTokens:6,rate:4}));
+ }
  if(req.url==="/v1/cancel"){
   assert.equal(data.request_id,active);res.writeHead(202,{"Content-Type":"application/json"});res.end('{"accepted":true}');stop();return;
  }
@@ -236,7 +241,7 @@ try{
   const nav=id=>page.locator('#nav [data-page="'+id+'"]').click();
   await page.locator("#account-login[data-ready]").waitFor();
   await page.locator("#login-language").selectOption("it");
-  assert.equal(await page.locator("#login-title").textContent(),"Accedi a Studio");
+  assert.equal(await page.locator("#login-title").textContent(),"Accedi a StratoTensor Studio");
   assert.equal(await page.locator(".shell").isVisible(),false);
   assert.equal(await page.locator("#privacy-link").getAttribute("href"),"policies.html#privacy-it");
   await page.locator("#toggle-otp").click();
@@ -244,10 +249,19 @@ try{
   await page.locator("#toggle-otp").click();
   await page.setViewportSize({width:390,height:844});
   await page.locator("#login-language").selectOption("en");
-  assert.equal(await page.locator("#login-title").textContent(),"Sign in to Studio");
+  assert.equal(await page.locator("#login-title").textContent(),"Sign in to StratoTensor Studio");
   assert.ok(await page.locator("#submit-login").isVisible());
   await page.setViewportSize({width:1440,height:1000});
   await login("admin");
+  assert.ok(await page.locator("#overview").isVisible());
+  await nav("models");
+  await page.locator("#engine-list button").filter({hasText:"New chat"}).click();
+  await page.selectOption("#chat-threads","3");
+  await page.click("#chat-benchmark");
+  assert.equal(await page.inputValue("#bench-threads"),"3");
+  await page.click("#run-benchmark");
+  await page.locator("#bench-result").filter({hasText:"4.00 tokens/s"}).waitFor();
+  await nav("accounts");
   assert.equal(await page.locator("#sign-in").isVisible(),false);
   assert.equal(await page.locator("#account-name").textContent(),"admin");
   await page.locator('[data-user="admin"] summary').click();
@@ -334,6 +348,7 @@ try{
   await page.getByRole("button",{name:"Sign out"}).click();
   await page.locator("#account-login[data-ready]").waitFor();
   await login("reader");
+  assert.ok(await page.locator("#overview").isVisible());
   assert.equal(await page.locator("#directory").count(),0);
   await nav("knowledge");
   assert.equal(await page.locator("#index-sources button").count(),0);

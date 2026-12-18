@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Exercise the installed launcher as its service user without a benchmark."""
+"""Exercise the installed launcher as its service user with model selection and benchmark checks."""
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,7 @@ def post(url, body):
     if token:
         headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(base + url, json.dumps(body).encode(), headers)
-    with urllib.request.urlopen(req, timeout=100) as response:
+    with urllib.request.urlopen(req, timeout=250) as response:
         return json.load(response)
 
 
@@ -79,6 +79,27 @@ try:
         assert error.code == 403
     assert post(endpoint, dict(origin=""))["origin"] == ""
     print("Administrator external name, TLS offload and origin rejection passed")
+    route = "/api/v1/server/models"
+    catalog = post(route, {"action": "list"})
+    assert catalog["threads"] == 2 and len(catalog["models"]) == 3
+    for i, item in enumerate(catalog["models"]):
+        name = item["id"]
+        if not item["installed"]:
+            print("Installing", name, flush=True)
+            result = post(route, dict(action="download", model=name))
+            assert result["models"][i]["installed"]
+        profile = dict(model=name, threads=i+1)
+        result = post(route, dict(action="benchmark", profile=profile))
+        assert result["threads"] == i+1 and result["model"] == name
+        assert result["tokens"] > 0 and result["rate"] == result["tokens"] / result["seconds"]
+        payload = dict(messages=body["messages"], max_new_tokens=8, profile=profile,
+                       request_id="1" * 32)
+        req = urllib.request.Request(base + "/api/v1/inference/stream", json.dumps(payload).encode(),
+                                     {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+        with urllib.request.urlopen(req, timeout=245) as stream:
+            events = [json.loads(line) for line in stream]
+        assert events[-1]["type"] == "done" and events[-1]["generated_tokens"] > 0
+        print("Verified benchmark and streamed chat", name, i+1, "threads", flush=True)
     answer = post("/api/chat", body)
     assert answer["done"] and answer["message"]["content"] and answer["eval_count"] > 0
     print("Installed Studio, authentication and CPU chat passed")

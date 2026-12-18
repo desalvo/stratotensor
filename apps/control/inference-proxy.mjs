@@ -109,6 +109,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     clearTimeout(timer);incoming.destroy();memory.used=0;
     incoming=await connect(body);
    }
+   if(incoming.statusCode===503){incoming.destroy();return reply(503,unavailable);}
    if(incoming.statusCode===400||incoming.statusCode===429){
     incoming.destroy();
     return reply(incoming.statusCode,{error:incoming.statusCode===429?"Inference busy":"Unsupported request"});
@@ -233,5 +234,14 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    return reply(503,unavailable);
   }finally{activeStream=null;busy=false;}
  }
- return {handle};
+ async function models(data,reply){
+  if(busy||uncertain)return reply(429,{error:"Inference unavailable"});
+  busy=true;
+  try{
+   const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)));
+   return r.status===200?reply(200,r.data):reply([400,429].includes(r.status)?r.status:503,unavailable);
+  }catch{return reply(503,unavailable);}
+  finally{busy=false;}
+ }
+ return {handle,models};
 }
