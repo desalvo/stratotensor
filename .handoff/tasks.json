@@ -22,5 +22,19 @@
     "evidence": [
       "https://github.com/desalvo/stratotensor/actions/runs/50294004052"
     ]
+  },
+  {
+    "id": "ST-04",
+    "title": "Verify portable Studio generation and RAG on Linux, Rocky 10 and macOS.",
+    "status": "in_progress",
+    "evidence": [
+      "packaging/trial/README.md"
+    ]
+  },
+  {
+    "id": "ST-05",
+    "title": "Exercise user service restart and hybrid HIP on physical gfx1151 in Proxmox LXC.",
+    "status": "pending",
+    "evidence": []
   }
 ]

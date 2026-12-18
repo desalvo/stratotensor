@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Portable Studio trial
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['packaging/trial/**', '.github/workflows/trial.yml']
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and pack
+        run: |
+          cargo build --manifest-path rust/strato-model/Cargo.toml --release --locked --offline --bins
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2 --target strato-decode strato-devices
+          python3.12 packaging/trial/build.py
+      - name: Run extracted trial with pinned weights
+        run: |
+          mkdir -p "$RUNNER_TEMP/clean trial" "$RUNNER_TEMP/demo"
+          tar -xzf out/*.tar.gz -C "$RUNNER_TEMP/clean trial"
+          out="$PWD/out"
+          cd "$RUNNER_TEMP/clean trial/StratoTensor"
+          export HOME="$RUNNER_TEMP/demo"
+          python3.12 -IB trial.py --self-test --download | tee "$out/tested.json"
+          python3.12 -IB trial.py --ask 'What is the capital of France?' | tee "$out/answer.txt"
+          test -s "$out/tested.json" && grep -q '[[:alnum:]]' "$out/answer.txt"
+          test ! -e "$HOME/.stratotensor-trial/studio"
+        shell: bash
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trial-${{ matrix.os }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 10
+      - name: Exercise extracted Linux kit on Rocky 10
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          model=$(find "$RUNNER_TEMP/demo" -name '*.gguf' -type f -print -quit)
+          docker run --rm -v "$RUNNER_TEMP/clean trial/StratoTensor:/kit:ro" -v "$model:/model.gguf:ro" \
+            quay.io/rockylinux/rockylinux:10 bash -ec '
+              dnf -q -y install python3 nodejs >&2
+              cat /etc/rocky-release >&2
+              cd /kit
+              ./Start.command --self-test --model /model.gguf' | tee rocky.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          name: rocky-10
+          path: rocky.json
+          retention-days: 10

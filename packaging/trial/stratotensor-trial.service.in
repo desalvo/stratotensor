@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: EUPL-1.2
+[Unit]
+Description=StratoTensor private Studio trial
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/opt/stratotensor-trial
+ExecStart=/usr/bin/python3 -IB trial.py --no-browser --backend @BACKEND@
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

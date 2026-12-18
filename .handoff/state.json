@@ -2,29 +2,25 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "55bbc4fd163c64f3be9083dcb2bff07e6067dd16",
+  "baseline_source_commit": "d6710c318a1e9a557cf12edbc3c9877fcc39c0d6",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Verified early.40 CPU and field trials against early.39. Physical GPU, energy and larger trained models remain open.",
+  "summary": "Added Studio CPU trial and Linux server with explicit hybrid HIP option. Local synthetic test passed.",
   "progress_percent": 83,
   "progress_basis": "Approximate implementation estimate (not a test or RC percentage)",
-  "ci_status": "Bootstrap and comparative CI passed on 55bbc4f. Five workflows passed on c112162. Physical jobs skipped.",
+  "ci_status": "Bootstrap and comparative CI passed on d6710c3. Portable workflows pending.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/commit/55bbc4fd163c64f3be9083dcb2bff07e6067dd16",
-    "https://github.com/desalvo/stratotensor/actions/runs/50294004052",
-    "https://github.com/desalvo/stratotensor/actions/runs/50294004096",
-    "https://github.com/desalvo/stratotensor/actions/runs/50293320655",
-    "https://github.com/desalvo/stratotensor/actions/runs/50293320666",
-    "https://github.com/desalvo/stratotensor/actions/runs/50293320677",
-    "https://github.com/desalvo/stratotensor/actions/runs/50293320631",
-    "https://github.com/desalvo/stratotensor/actions/runs/50293320649"
+    "https://github.com/desalvo/stratotensor/actions/runs/50296085244",
+    "https://github.com/desalvo/stratotensor/actions/runs/50296085178"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
     "docs/ROADMAP.md",
     "docs/rc-criteria.md",
-    ".handoff/early.40.md"
+    ".handoff/early.40.md",
+    "packaging/trial/README.md",
+    "packaging/trial/LEGGIMI.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

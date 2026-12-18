@@ -247,10 +247,19 @@ class Worker:
 class ResidentModel:
     """Snapshot and verify a single operator-selected model; export/load once."""
     def __init__(self, model, expected_sha, rust_bin, decoder, context=128,
-                 packed=True, kernel="scalar", timeout=120, hip_device=None, hip_budget_mib=None):
+                 packed=True, kernel="scalar", timeout=120, hip_device=None, hip_budget_mib=None,
+                 *, plan=None, threads=1):
         if not 2 <= context <= 4096:
             raise ValueError("invalid resident model options")
         backend_args = packed_args(packed, kernel, hip_device, hip_budget_mib)
+        if type(threads) is not int or not 1 <= threads <= 8:
+            raise ValueError("invalid CPU thread count")
+        if plan is not None:
+            if plan != "digit16" or not packed or kernel == "hip":
+                raise ValueError("digit16 requires packed CPU")
+            backend_args.extend(["--plan=digit16", f"--threads={threads}"])
+        elif threads != 1:
+            raise ValueError("threads require an explicit CPU plan")
         if not 1 <= timeout <= 600:
             raise ValueError("invalid timeout")
         self.context, self.timeout = context, timeout
@@ -278,6 +287,9 @@ class ResidentModel:
                 command.append("--eos=" + str(eos))
             command.extend(backend_args)
             self.worker = Worker(command, context, timeout)
+            if plan is not None and (self.worker.ready_info.get("plan") != plan
+                                     or self.worker.ready_info.get("threads") != threads):
+                raise ValueError("worker CPU configuration mismatch")
             if kernel == "hip":
                 verify_hip_result(self.worker.ready_info, hip_device, hip_budget_mib)
             self.eos = eos

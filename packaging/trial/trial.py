@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Run the extracted StratoTensor trial, with no system services."""
+import argparse
+from contextlib import contextmanager
+import getpass
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import platform
+import secrets
+import select
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import webbrowser
+
+if sys.version_info < (3, 11):
+    sys.exit("Install Python 3.11 or newer and run python3 -IB trial.py")
+ROOT = Path(__file__).resolve().parent
+BIN = ROOT / "bin"
+sys.path.insert(0, str(ROOT / "tools"))
+from packed_options import HIP_FIELDS
+from reference_service import ResidentModel, create_server, pack_messages, Unavailable
+
+MODEL = "SmolLM2-135M-Instruct-Q4_K_M.gguf"
+SHA = "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"
+URL = ("https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/"
+       "70aea55455e563ba7fd0deac27af1c27ee4d8e85/" + MODEL)
+
+
+def private(path):
+    path.mkdir(mode=0o700, exist_ok=True)
+    s = path.lstat()
+    if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o077:
+        raise ValueError(f"Expected a private directory (0700) owned by you at {path}")
+
+
+def model_path(state, args):
+    if args.model:
+        return args.model.expanduser().resolve(strict=True)
+    path = state / MODEL
+    if path.exists():
+        return path
+    if not args.download:
+        if not sys.stdin.isatty() or input(f"Download {MODEL} from Hugging Face? [y/s/N] ").strip().lower() not in ("y", "s"):
+            raise ValueError("Use --download or --model PATH for the pinned GGUF")
+    with tempfile.TemporaryDirectory(dir=state) as work:
+        tmp = Path(work) / "download"
+        subprocess.run(["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                        "--retry", "2", "--max-time", "300", "--max-filesize", "180000000",
+                        "-o", str(tmp), URL], check=True)
+        with tmp.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != SHA:
+                raise ValueError("Model SHA-256 mismatch. Download discarded.")
+        tmp.replace(path)
+    return path
+
+
+def initialize(store, test):
+    from accounts import bootstrap
+    if store.exists():
+        private(store)
+        if not (store / "knowledge.sqlite3").is_file():
+            raise ValueError(f"Missing database in {store}. Restore the account store before startup.")
+        return
+    if test:
+        password = secrets.token_hex(24)
+    else:
+        if not sys.stdin.isatty():
+            raise ValueError("Use an interactive terminal to create the admin account")
+        password = getpass.getpass("New local admin password (12+ characters): ")
+        if len(password) < 12 or password != getpass.getpass("Repeat password: "):
+            raise ValueError("Short password or confirmation mismatch")
+    with tempfile.TemporaryDirectory(dir=store.parent) as temp:
+        new = Path(temp) / "store"
+        bootstrap(new, "admin", password)
+        new.rename(store)
+    if test:
+        return password
+
+
+@contextmanager
+def studio(engine, node, store, port):
+    secret = secrets.token_hex(32)
+    with create_server(engine, secret, 0) as backend:
+        thread = threading.Thread(target=backend.serve_forever, daemon=True)
+        thread.start()
+        env = dict(PATH=os.environ["PATH"], STRATO_PORT=str(port), STRATO_INFERENCE="1",
+                   STRATO_REFERENCE_PORT=str(backend.server_port), STRATO_REFERENCE_TOKEN=secret,
+                   STRATO_STUDIO="1", STRATO_ACCOUNTS="1", STRATO_KNOWLEDGE_PYTHON=sys.executable,
+                   STRATO_KNOWLEDGE_STORE=str(store), STRATO_GRAVATAR="0",
+                   STRATO_DEVICE_BINARY=str(BIN / "strato-devices"))
+        try:
+            with subprocess.Popen([node, "apps/control/server.mjs"], env=env, cwd=ROOT,
+                                  stderr=subprocess.PIPE, text=True) as child:
+                try:
+                    ready = select.select([child.stderr], [], [], 15)[0]
+                    if not ready or child.stderr.readline().strip() != f"StratoTensor control preview on loopback:{port}":
+                        raise RuntimeError(f"Studio startup failed. Check Node.js or try --port {port+1}")
+                    yield child
+                finally:
+                    if child.poll() is None:
+                        child.terminate()
+                        try:
+                            child.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            child.kill()
+        finally:
+            backend.shutdown()
+            thread.join()
+
+
+def conversation(prompt):
+    return [{"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": prompt}]
+
+
+def smoke(port, password, info):
+    token = None
+
+    def request(path, data=None, expected=200):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=100)
+        try:
+            conn.request("GET" if data is None else "POST", path,
+                         None if data is None else json.dumps(data), headers)
+            response = conn.getresponse()
+            body = response.read()
+            if response.status != expected:
+                raise RuntimeError(f"{path} returned {response.status}")
+            return body if data is None or expected != 200 else json.loads(body)
+        finally:
+            conn.close()
+
+    if b"data-login" not in request("/web/"):
+        raise RuntimeError("Login page missing")
+    request("/web/assets/cover-lab.jpg")
+    api = "/api/v1/"
+    payload = dict(messages=conversation("What is the capital of Italy?"), max_new_tokens=24)
+    request(api + "inference/generate", payload, 401)
+    token = request(api + "account/login", dict(name="admin", password=password))["token"]
+    request(api + "sandbox/plugin-set", dict(name="rag", enabled=True))
+    request(api + "knowledge/ingest", dict(id="sample", label="Example", text="turquoise"))
+    request(api + "knowledge/activate", dict(ids=["sample"]))
+    quote = request(api + "knowledge/rag-quotes", dict(queries=["turquoise", "purple"]))
+    if (quote["generated_tokens"] != 0 or quote["results"][0]["text"] != "turquoise"
+            or quote["results"][1]["status"] != "missing"):
+        raise RuntimeError("Quote or abstention failed")
+    result = request(api + "inference/generate", payload)
+    if not result["text"].strip() or not 1 <= result["generated_tokens"] <= 24:
+        raise RuntimeError("Invalid generated answer")
+    print(json.dumps(dict(commit=(ROOT / "COMMIT").read_text().strip(), sha256=SHA,
+                          platform=platform.platform(), python=platform.python_version(),
+                          checks=["login-page", "anonymous-denied", "login", "ingestion",
+                                  "exact-quote", "missing-quote", "chatml"],
+                          runtime=receipt(info),
+                          answer={k: result[k] for k in ("text", "generated_tokens", "prompt_tokens",
+                                                         "seconds", "finish_reason")}), indent=2))
+
+
+def receipt(info):
+    fields = ("backend", "packed_kernel", "plan", "threads", "context")
+    if info["backend"] == "hip-ggml-hybrid-reference":
+        fields += HIP_FIELDS
+    return {key: info[key] for key in fields}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--model", type=Path, help="Local copy of " + MODEL)
+    source.add_argument("--download", action="store_true", help="Fetch pinned GGUF if missing")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--self-test", action="store_true", help="Test Studio in an isolated store")
+    mode.add_argument("--initialize", action="store_true", help="Prepare the admin account")
+    parser.add_argument("--backend", choices=("cpu", "hip"), default="cpu")
+    mode.add_argument("--ask", help="Generate one answer in the terminal without Studio")
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--threads", type=int, choices=range(1, 9))
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65535:
+        parser.error("Use port 1024..65535")
+    os.umask(0o077)
+    state = Path.home() / ".stratotensor-trial"
+    private(state)
+    if args.ask is None:
+        node = shutil.which("node")
+        if not node or int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 20:
+            parser.error("Studio needs Node.js 20+ (or use --ask)")
+        if not hasattr(hashlib, "scrypt"):
+            parser.error("Studio requires Python with OpenSSL scrypt support")
+    if args.initialize:
+        initialize(state / "studio", False)
+        return
+    if args.backend == "hip":
+        if args.threads is not None:
+            parser.error("--threads applies to CPU only")
+        decoder = BIN / "strato-decode-hip"
+        if not decoder.is_file():
+            parser.error("Build HIP on gfx1151 Linux with ./server.sh test hip")
+        options = dict(kernel="hip", hip_device=0, hip_budget_mib=512)
+    else:
+        decoder = BIN / "strato-decode"
+        kernels = json.loads(subprocess.check_output([decoder, "--packed-kernels"]))
+        options = dict(kernel="avx2" if kernels["avx2"] else "scalar",
+                       plan="digit16", threads=args.threads or 2)
+    model = model_path(state, args)
+    with ResidentModel(model, SHA, BIN, decoder, context=512, timeout=180, **options) as engine:
+        if not args.self_test:
+            print(json.dumps(receipt(engine.worker.ready_info)), file=sys.stderr, flush=True)
+        if args.ask is not None:
+            result = engine.generate("chatml", pack_messages(conversation(args.ask)), 96)
+            print("".join(c for c in result["text"] if c.isprintable() or c in "\n\t"))
+            return
+        with tempfile.TemporaryDirectory(dir=state) as temp:
+            store = (Path(temp) if args.self_test else state) / "studio"
+            password = initialize(store, args.self_test)
+            with studio(engine, node, store, args.port) as child:
+                if args.self_test:
+                    smoke(args.port, password, engine.worker.ready_info)
+                    return
+                url = f"http://127.0.0.1:{args.port}/web/"
+                print(f"StratoTensor Studio • {url} • admin • Ctrl+C to stop", flush=True)
+                if not args.no_browser:
+                    webbrowser.open(url)
+                while engine.alive:
+                    try:
+                        child.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        continue
+                    raise RuntimeError("Studio stopped unexpectedly")
+                raise RuntimeError("Decoder stopped unexpectedly")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, Unavailable) as exc:
+        sys.exit(f"StratoTensor: {exc}")
