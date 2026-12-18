@@ -363,5 +363,26 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50406101094",
       "https://github.com/desalvo/stratotensor/actions/runs/50406320046"
     ]
+  },
+  {
+    "id": "ST-29",
+    "title": "Select large Qwen variants, test real Qwen4 text generation and compare identical large-model weights across local providers including vLLM",
+    "status": "in_progress",
+    "evidence": [
+      "tools/qwen_catalog.py",
+      "tools/qwen_download.py",
+      "apps/web/server-models.mjs",
+      "benchmarks/qwen/compare.py",
+      "benchmarks/qwen/test_downloads.py",
+      "rpm/README.md",
+      "docs/accelerators.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50407778367",
+      "https://github.com/desalvo/stratotensor/actions/runs/50407778368",
+      "https://github.com/desalvo/stratotensor/actions/runs/50408446373",
+      "https://github.com/desalvo/stratotensor/actions/runs/50408579299",
+      "https://github.com/desalvo/stratotensor/actions/runs/50408813767",
+      "https://github.com/desalvo/stratotensor/actions/runs/50408499061",
+      "https://github.com/desalvo/stratotensor/actions/runs/50408498985"
+    ]
   }
 ]

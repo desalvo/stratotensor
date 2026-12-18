@@ -170,7 +170,70 @@ systemctl status stratotensor-studio --no-pager
 
 Recovery / Ripristino · Set `STRATO_EXTERNAL_URL=https://ai.example.org` to override and lock the GUI, or set it empty to deny remote access. Remove the variable to resume the saved setting. For local SSH recovery remove both TLS variables and set STRATO_BIND=127.0.0.1 before restart. / Imposta STRATO_EXTERNAL_URL per forzare l'indirizzo e bloccare il campo oppure lasciala vuota per negare l'accesso remoto. Rimuovi la variabile per riutilizzare il valore salvato. Per ripristinare il tunnel SSH locale rimuovi entrambe le variabili TLS e imposta STRATO_BIND=127.0.0.1 prima del riavvio.
 
-## Qwen · Rocky 10 x86_64 · early.11
+## Qwen · Rocky 10 x86_64 · early.12
+
+Come amministratore, apri **Models → Server models → Qwen model & size**, scegli **Quantization** e controlla i GB indicati. Verifica la licenza del modello nel repository collegato qui sotto. **Download to server** installa la variante per tutti gli utenti. Con i modelli grandi puoi chiudere il browser. Per riprendere dopo un’interruzione seleziona di nuovo la stessa variante. Usa **Refresh** per aggiornare lo stato. Tutti i file devono superare la verifica SHA-256 prima che appaiano **New chat** e **Benchmark**.
+
+As administrator, open **Models → Server models → Qwen model & size**, choose **Quantization** and check the displayed GB estimate. Review the license in the linked repository. **Download to server** installs the variant for all users. Large downloads run in the background. Close the browser if needed. After an interruption reselect the same variant to resume. Use **Refresh** to check progress. Every file must pass SHA-256 verification before **New chat** and **Benchmark** become available.
+
+| Model | Quantization | Approx. GB | Files |
+| --- | --- | ---: | ---: |
+| [Qwen3 1.7B](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) | Q8_0 | 1.83 | 1 |
+| [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) | Q4_K_M / Q8_0 | 2.50 / 4.28 | 1 |
+| [Qwen3 8B](https://huggingface.co/Qwen/Qwen3-8B-GGUF) | Q4_K_M / Q8_0 | 5.03 / 8.71 | 1 |
+| [Qwen3 14B](https://huggingface.co/Qwen/Qwen3-14B-GGUF) | Q4_K_M / Q8_0 | 9.0 / 15.7 | 1 |
+| [Qwen3 32B](https://huggingface.co/Qwen/Qwen3-32B-GGUF) | Q4_K_M / Q8_0 | 19.8 / 34.8 | 1 |
+| [Qwen4 35B-A3B](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF) | Q2_K / Q4_K_M / Q8_0 | 27.9 / 32.9 / 49.0 | 3 |
+
+Le dimensioni sono stime del download. Riserva RAM per pesi, cache e sistema operativo. Per i modelli grandi il servizio controlla lo spazio prima del trasferimento, conserva le parti nella directory privata di stato e verifica i file prima del caricamento. La prima richiesta può essere lenta. Il limite di 1 GiB resta per l’importazione generica del decoder nativo. Il catalogo Qwen usa llama.cpp su CPU e supporta testo. Qwen4 è sperimentale. Restano da provare le tre varianti su un host con memoria sufficiente.
+
+Sizes are approximate downloads. Allow RAM for weights, caches and the OS. For these models Studio checks free space, keeps resumable partial files in private service storage and checks all digests again before loading. Initial requests can be slow. The generic native decoder import retains its 1 GiB limit. Catalog Qwen uses llama.cpp on CPU for text. The three Qwen4 variants are experimental pending execution on a sufficiently large host. See [filenames and hashes](../tools/qwen_catalog.py).
+
+### Confronto tra motori / Engine comparison
+
+Per confrontare un provider già installato nello stesso spazio di rete, abilita solo le righe necessarie in /etc/sysconfig/stratotensor-studio e riavvia stratotensor-studio. Sono indirizzi di esempio per servizi fidati. Non esporre le porte sull’Ingress. La selezione di un modello esterno per la chat invia al provider anche il contesto della conversazione.
+
+To compare a separately installed local provider in the same network namespace, enable the relevant lines in /etc/sysconfig/stratotensor-studio and restart stratotensor-studio. These are sample ports for trusted services. Keep the ports private. Using a provider for chat also sends conversation context to that service.
+
+```ini
+STRATO_OLLAMA_BASE=http://127.0.0.1:11434/v1
+STRATO_LLAMACPP_BASE=http://127.0.0.1:8080/v1
+STRATO_VLLM_BASE=http://127.0.0.1:8000/v1
+```
+
+1. Usa **Models → Server models → Refresh**. In **Benchmarks** scegli il modello di Studio, il dispositivo e i thread. In **Compare with another engine** indica il modello dello stesso tipo sul secondo servizio.
+2. Verifica pesi, quantizzazione, template, contesto, numero di thread e dispositivo su entrambi i servizi. Scegli **Compare engines**. Ogni motore esegue un riscaldamento e tre prove alternate. La GUI mostra la mediana dei token/s. La velocità relativa è la prima mediana divisa per la seconda. Con durate non confrontabili o conteggi diversi il rapporto viene omesso.
+3. Il motore incluso è già llama.cpp. Il confronto con un processo llama.cpp esterno misura due configurazioni dello stesso motore. I risultati non isolano la velocità dei kernel.
+
+Run **Models → Server models → Refresh**. Under **Benchmarks** select the Studio model, device and thread count. Under **Compare with another engine** choose the corresponding model on the second service. Match weights, quantization, chat template, context, threads and device independently. Click **Compare engines** for one warmup and three alternating trials per engine. The GUI shows median output tokens/s and the first median divided by the second when both use API timing, all runs reach 32 tokens and prompt counts agree. Equal counts cannot establish identical weights or prompts. The bundled engine is itself llama.cpp. Comparing it to a standalone llama.cpp server measures serving configurations and includes API time.
+
+Ollama uses /v1/models for discovery and /api/chat for generation. Standalone llama.cpp and vLLM use /v1/models and /v1/chat/completions. Configure the provider to return the same model ID and usage counters. The test asks Qwen providers to turn off thinking. Verify that your model and template accept that option. No third-party provider port is opened by Studio.
+
+### Confronto riproducibile / Reproducible comparison
+
+[Workflow](../.github/workflows/qwen-comparison.yml) · [Benchmark](../benchmarks/qwen/compare.py) · [Artifacts](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml)
+
+La prova su Rocky 10 usa il GGUF di Qwen3 4B Q4_K_M per tutte e tre le configurazioni, su un solo host. Il file qwen.json contiene i conteggi e le durate di ogni prova. Nel JSON ratioToStudio indica la velocità del motore divisa per quella di Studio. Per confrontare i modelli più grandi usa la GUI sull’host con memoria adeguata.
+
+The Rocky 10 trial uses the same Qwen3 4B Q4_K_M GGUF across three serving paths on one host. The qwen.json artifact records per-run counts and elapsed times. Its ratioToStudio field divides each engine's rate by the Studio rate. Use the GUI on an appropriately sized host for larger models.
+
+### Qwen3 4B Q4_K_M · Rocky 10 x86_64 · early.12
+
+[Run 50408499061](https://github.com/desalvo/stratotensor/actions/runs/50408499061) · [Raw results](https://github.com/desalvo/stratotensor/actions/runs/50408499061/artifacts/17275584142)
+
+All runs used the same GGUF (SHA-256 `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5`), a four-thread CPU setting, context 4096, one warmup, three rotating trials, 31 reported input tokens and 32 generated tokens per request. Elapsed time covers the local API after loading. The same text and token counts do not guarantee identical templates, generated sequences or cache behavior.
+
+| Serving path | Trial 1 tok/s | Trial 2 tok/s | Trial 3 tok/s | Median tok/s | Relative to Studio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Studio with bundled llama.cpp b13414 | 7.165 | 7.081 | 7.042 | 7.081 | 1.000× |
+| Standalone llama.cpp b13414 | 6.791 | 7.215 | 7.029 | 7.029 | 0.993× |
+| Ollama v0.40.24 | 7.884 | 7.873 | 7.668 | 7.873 | 1.112× |
+
+Le prove usano lo stesso GGUF e lo stesso host CPU con quattro thread. Per ogni motore è stato escluso un riscaldamento. Ogni richiesta ha riportato 31 token in ingresso e 32 generati. Le misure di Studio e llama.cpp si sovrappongono. La mediana di Ollama supera quella di Studio dell’11,2% in questa prova. Template e cache possono differire. Il confronto non consente di prevedere le prestazioni di Qwen4 o di un altro host.
+
+vLLM was tested with an API fixture only. Its [GGUF support](https://docs.vllm.ai/en/stable/features/quantization/gguf/) requires a separate compatible plugin. Do not mix results obtained with different weights or quantizations in a same-file comparison.
+
+## Qwen · Base models from early.11
 
 L’RPM firmato stratotensor-studio-server installa automaticamente il motore CPU llama.cpp. Per i due modelli qui sotto lascia disattivate le variabili STRATO_OPENAI_BASE e STRATO_LEMONADE_BASE se non usi già provider esterni. Non servono chiavi API. Le richieste restano sul server. L’installazione dei pesi richiede HTTPS verso Hugging Face e i relativi server di distribuzione.
 
@@ -204,7 +267,7 @@ python3 docs/examples/benchmark-studio.py --user admin --model Qwen3-0.6B-Q8_0 -
 
 The [Rocky build](build-provider.sh) compiles [llama.cpp b13414](https://github.com/ggml-org/llama.cpp/tree/ce8635e3eeda898d63529232e5c8da116b92b875) from the exact Git revision in the [RPM workflow](../.github/workflows/studio-rpm.yml). Upstream MIT text and a vendor source archive preserving third-party notices ship under the RPM license directory. See `rpm -ql stratotensor-studio-server`. The two official Qwen cards identify Apache-2.0 weights. We download them only after an administrator chooses to install them. Any digest change requires a new review. The RPM contains no model weights.
 
-The child process uses a private Unix socket, a single slot, 4096 tokens of context and CPU execution. Studio still limits input and output at the application layer. The private chat completions API is OpenAI-compatible. It neither contacts OpenAI nor publishes a new API port. The existing external /api/chat route keeps its default model. Optional standalone Lemonade, other providers, device drivers and NPU runtimes remain separate. The bundled engine is enabled only for the two listed files. The generic Hugging Face import continues to test the native decoder.
+The child process uses a private Unix socket, a single slot, 4096 tokens of context and CPU execution. Studio still limits input and output at the application layer. The private chat completions API is OpenAI-compatible. It neither contacts OpenAI nor publishes a new API port. The existing external /api/chat route keeps its default model. Optional standalone Lemonade, other providers, device drivers and NPU runtimes remain separate. The bundled engine is enabled for the curated entries above. The generic Hugging Face import continues to test the native decoder.
 
 ### Test EL10 / EL10 check
 

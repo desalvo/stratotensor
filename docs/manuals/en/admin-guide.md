@@ -25,7 +25,7 @@ curl http://127.0.0.1:8765/api/v1/devices
 For Studio, install its matching package, create a root-owned /etc/stratotensor/server.env with STRATO_STUDIO=1 and restart the service. Use loopback access or SSH port forwarding. Do not publish the unauthenticated endpoint. A detected GPU/NPU is not proof of an executable backend.
 
 ## 4. Models and numerical reference
-Studio keeps SmolLM2 and one extra worker on demand. The RPM includes llama.cpp for Qwen on CPU. Only administrators download weights from Hugging Face. Allow space for a temporary copy. Studio starts the worker on a private Unix socket. In /etc/sysconfig/stratotensor-studio use STRATO_BACKEND=auto to test HIP and CUDA for native models. For external Lemonade set STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1 and restart stratotensor-studio. CPU threads follow affinity and cgroup v2 quotas. Ollama-compatible chat uses the default model.
+Studio keeps SmolLM2 and one extra worker on demand. The RPM includes llama.cpp for Qwen on CPU. In /etc/sysconfig/stratotensor-studio set STRATO_BACKEND=auto for HIP and CUDA on native models. For local providers set STRATO_LEMONADE_BASE, STRATO_OLLAMA_BASE, STRATO_LLAMACPP_BASE or STRATO_VLLM_BASE to a base such as http://127.0.0.1:8000/v1 and restart stratotensor-studio. Local threads respect affinity and cgroup v2 quotas. Ollama-compatible chat uses the default model.
 
 Inspect a locally acquired, immutable GGUF file:
 ```sh

@@ -1,8 +1,8 @@
 # Heterogeneous accelerator roadmap (candidate evaluation)
 
-## Studio early.11 execution paths
+## Studio early.12 execution paths
 
-- The [Rocky 10 Studio RPM](../rpm/README.md) includes an on-demand CPU provider for the catalog entries Qwen2.5 0.5B Instruct Q4_K_M and Qwen3 0.6B Q8_0. The execution backend is llama.cpp-cpu. It uses a private socket, one slot and the requested CPU thread count for both prompt and generation. Its reported throughput includes the local API round trip after worker startup. No NPU or GPU execution is attributed to these entries.
+- The [Rocky 10 Studio RPM](../rpm/README.md) includes an on-demand CPU provider for the curated Qwen2.5, Qwen3 and Qwen4 text entries. The large models use pinned files in private service storage, verified on load. See the [catalog](../tools/qwen_catalog.py) for every digest. The execution backend is llama.cpp-cpu. It uses a private socket, one slot and the requested CPU thread count for both prompt and generation. Its reported throughput includes the local API round trip after worker startup. No NPU or GPU execution is attributed to these entries.
 
 - CPU thread selection follows the service's logical CPUs, affinity and cgroup v2 quota. The default remains at most two.
 - The native hybrid worker can offload projections to HIP on gfx1151 or gfx1103 on Linux x86_64, or CUDA on GB10 sm_121 on Linux ARM64. The Studio RPM targets x86_64. Use the ARM64 trial for GB10. Auto checks up to eight candidates on the default weights. Startup compares generated IDs against CPU across three inputs and tests projection formats. Each native GPU benchmark also requires positive GPU projection counts for the selected model. A different model may exceed the 512 MiB device budget or fail to load. The startup comparison does not certify other weights.
@@ -37,3 +37,15 @@ First-party code EUPL-1.2. Audit pinned versions and transitive dependencies, fi
 - https://docs.kernel.org/next/accel/rocket/index.html
 - https://github.com/tenstorrent/tt-metal
 - https://www.coral.withgoogle.com/docs/edgetpu/models-intro
+
+## Engineering decision · native plugins and serving overhead
+
+Keep the compatibility worker while qualifying a native implementation. A Studio benchmark of Qwen through the bundled worker measures llama.cpp and the local API. It does not measure a StratoTensor Qwen decoder. The protocol is separate from the kernels.
+
+| Candidate | Potential benefit | Required measurement |
+| --- | --- | --- |
+| Native Qwen plugin using StratoTensor CPU and GPU kernels | Reuse resident weights and KV state, stream tokens directly, expose native cancellation and counters | Match tokenization, chat template, context, position encoding, attention and expert routing first. Compare output correctness, prefill, time to first token, decode, peak memory and cancellation latency. |
+| Direct plugin using the upstream inference library | Avoid the socket and JSON boundary, retain model compatibility | Hold engine revision and quantization fixed, compare with the current isolated worker, account for loss of process isolation. |
+| Device plugin alongside Lemonade | Select a supported compiled graph, track device memory and refuse unreported fallback | Compare end-to-end runs on the target device, verify actual execution with independent driver counters and track transfers and energy. Keep driver, firmware and model license checks separate. |
+
+For a single interactive client, measure warm latency before replacing a process boundary. For concurrent clients, separately measure aggregate tokens/s, queue time and tail latency under the same arrival pattern. Single-request figures cannot establish a vLLM throughput advantage. A device plugin still needs a compatible runtime, drivers and kernels. Reimplementing service management alone provides no evidence of faster inference.

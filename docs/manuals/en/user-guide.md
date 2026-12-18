@@ -5,7 +5,7 @@
 StratoTensor is an EUPL-1.2 research platform for inference, RAG, optimization and training. Studio is a web preview for desktop and mobile browsers. Native mobile apps are planned.
 
 ## 2. Open Studio
-With stratotensor-studio-server early.11 or later, open http://127.0.0.1:8765/ or the HTTPS site provided by your administrator. Sign in to open Overview. SmolLM2-135M Q4_K_M is ready after first startup. The Rocky 10 x86_64 package also includes the Qwen CPU runtime.
+With stratotensor-studio-server early.12 or later, open http://127.0.0.1:8765/ or the HTTPS site provided by your administrator. Sign in to open Overview. SmolLM2-135M Q4_K_M is ready after first startup. The Rocky 10 x86_64 package also includes the Qwen CPU runtime.
 
 Static layout preview without inference
 From the repository, with Python 3 installed:
@@ -18,11 +18,11 @@ Open http://127.0.0.1:8765/web/. This static preview has no authentication and m
 Overview summarizes model references, training and MCP drafts and connection status. Open the sidebar to switch views and use Settings to choose a theme. A dash or an offline indicator means telemetry is unavailable.
 
 ## 4. Models
-In Models → Server models check the license on the Model card. For Qwen2.5 0.5B Instruct or Qwen3 0.6B use Download to server as an administrator. Wait for SHA-256 verification and select New chat or Benchmark. For other compatible native GGUF files up to 1 GiB use Discover models → Files & downloads → Install on server. Download to device saves a browser copy.
+In Models → Server models the administrator chooses Qwen model & size and Quantization. Check the license, disk space and RAM. Download to server transfers large models in the background. Select the same variant again to resume. Qwen4 35B-A3B requires three files. After verification choose New chat or Benchmark. Download to device saves a browser copy.
 
 In Chat choose Model, Device and, on CPU, one to all threads available to the service. Start with New chat. Local providers receive conversation history, memory, attachments and excerpts included in the prompt. Check the destination before confirming. The provider returns the text in one response.
 
-Benchmark this model copies your choices to Benchmarks. Run benchmark generates up to 32 tokens on a fixed prompt. Native speed includes prefill and generation. Provider timing includes the API round trip. Lemonade reports the device. Repeat with the same model and method. The page retains ten results until reload.
+Benchmark this model copies the selections to Benchmarks. Run benchmark generates up to 32 tokens. Compare with another engine compares two medians after warmup. Match weights and quantization. Provider timings include the API call. Check the device and thread count on each server.
 
 ## 5. Chat and knowledge
 Multimodal drafts stay in the browser. In Knowledge, only single-operator mode needs a separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).
