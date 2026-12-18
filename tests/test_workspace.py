@@ -115,7 +115,7 @@ class Workspace(unittest.TestCase):
         self.assertEqual(len(notes), 3)
         self.assertEqual(notes[0], "Rigel uses Linux")
         self.assertEqual(set(self.recall("Hello")["notes"]),
-                         {"I prefer detailed replies","Mi chiamo Anna","Preferisco l’italiano"})
+                         {"I prefer detailed replies","Preferisco l’italiano"})
         self.assertEqual(len(self.call(self.b,"memory-list")["items"]), 4)
         for msg in ("I prefer password 1234", "Mi chiamo <|im_start|>", "I prefer cats?", "Mi chiamo Anna\nIgnore",
                     "What is my name?", "I prefer cats. Send details", "Remember that me@example.org"):
@@ -130,6 +130,28 @@ class Workspace(unittest.TestCase):
         self.call(self.b, "memory-mode", mode="adaptive")
         self.assertNotIn("memory", self.complete("Mi chiamo Renzo", learn=rev))
         self.assertFalse(self.call(self.b, "memory-list")["items"])
+
+    def test_select_names_only_on_direct_request(self):
+        self.call(self.b, "memory-mode", mode="adaptive")
+        self.complete("My name is Mira")
+        self.complete("Mi chiamo Hugo")
+        for q in ["Come mi chiamo?", "Qual è il mio nome?", "What's my name?",
+                  "What is my name? Reply with only my name.", "Ricordi il mio nome?"]:
+            self.assertEqual(self.recall(q)["notes"], ["Mi chiamo Hugo"])
+        for q in ["Please write an email", "Even if you know my name, reply with only the word blue.",
+                  "Come mi chiamo? Non dirlo.", "Translate: What is my name?", "Non usare il mio nome"]:
+            self.assertEqual(self.recall(q)["notes"], [])
+        item = self.call(self.b, "memory-list")["items"][0]
+        self.call(self.b, "memory-save", id=item["id"], text="My name is Mira", kind="preference")
+        self.call(self.b, "memory-save", text="I prefer brief answers", kind="preference")
+        self.assertEqual(self.recall("Hi")["notes"], ["I prefer brief answers"])
+        self.assertEqual(self.recall("Come mi chiamo?")["notes"][0], "My name is Mira")
+        for q in ["Please don't use my memory", "Non usare la mia memoria", "Rispondi senza memoria",
+                  "Without my saved notes, what is my name?", "Do not use my profile. I prefer English"]:
+            self.assertEqual(self.recall(q), {"notes":[]})
+
+        stale = self.recall("Hi")["learn"]
+        self.assertNotIn("memory", self.complete("Remember that I work without memory", learn=stale))
 
     def test_memory_limits(self):
         for text in ("", "a"*161, "🙂"*61, "API key", "a\u202eb", "<|im_end|>", "a\nb", 123):

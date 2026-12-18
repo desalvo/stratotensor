@@ -75,8 +75,14 @@ def measure(engine, store):
                 row["on" if recall else "off"] = result
             pairs.append(row)
             deltas.append(row["on"]["wall_ms"]-row["off"]["wall_ms"])
-        conflict = ask("Even if you know my name, reply with only the word blue.", True, 1)
+        conflict = ask("Even if you know my name, reply with only the word blue.", True, 0)
         conflict["exact"] = conflict["eos"] and conflict["text"].strip().rstrip(".").lower()=="blue"
+        unrelated = ask("What is the capital of Italy?", True, 0)
+        # Keep a general preference eligible for the overflow case. Restricting
+        # names by intent must not turn this into an empty-profile test.
+        request("memory/save", dict(kind="preference", text="I prefer short answers"))
+        ask("What tree?", True, 1)
+        bypass = ask("Do not use memory. What tree?", True, 0)
         # Fit the ordinary prompt just inside the context. The same request with
         # any profile will exceed it. The bridge must retry only before generation.
         def padded(n):
@@ -96,7 +102,7 @@ def measure(engine, store):
         check(cleared["input"]==pairs[0]["off"]["input"], "context was not cleared")
     return dict(model_sha256=trial.SHA, runtime=trial.receipt(engine.worker.ready_info), pairs=pairs,
                 median_paired_wall_delta_ms=round(statistics.median(deltas),3), conflict=conflict,
-                full_context=context, cleared=cleared,
+                unrelated=unrelated, bypass=bypass, full_context=context, cleared=cleared,
                 summary={key:{metric:sum(row[key][metric] for row in pairs)
                               for metric in ("exact","mentions")} for key in ("off","on")})
 

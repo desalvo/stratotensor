@@ -109,6 +109,45 @@ jobs:
         run: |
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/strato-browser-test" --save-exact --no-audit --no-fund playwright@1.51.1
           STRATO_PLAYWRIGHT_MODULE="$RUNNER_TEMP/strato-browser-test/node_modules/playwright/index.mjs" STRATO_CHROME="$(command -v google-chrome || command -v chromium)" node tests/studio-browser-smoke.mjs
+  memory-recheck:
+    # Explicit, lightweight follow-up for profile changes on trusted main. Only
+    # reuse a successful native package when its compiled inputs still match.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[memory-recheck]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - name: Fetch matching Linux decoder from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          row=$(gh run list --workflow package-preview.yml --branch main --event push --status success --limit 1 --json databaseId,headSha --jq '.[0] | [.databaseId,.headSha] | @tsv')
+          read -r run sha <<< "$row"
+          [[ "$run" =~ ^[0-9]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- src include rust CMakeLists.txt packaging/preview.cmake packaging/build-preview.sh
+          echo "Reusing native binaries from $run at $sha"
+          gh run download "$run" -n preview-ubuntu-24.04-DEB -D "$RUNNER_TEMP/strato-debs"
+      - name: Measure trained model with the checked-out profile rules
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/strato-native"
+          (cd "$RUNNER_TEMP/strato-debs" && sha256sum -c SHA256SUMS &&
+           dpkg-deb -x stratotensor-core_*.deb "$root" && dpkg-deb -x stratotensor-inference_*.deb "$root")
+          python3 -B tests/personalization_panel.py "$root/usr/bin/strato-decode" "$root/usr/libexec/stratotensor" --download > memory-panel.json
+          cat memory-panel.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: memory-panel
+          path: memory-panel.json
+          retention-days: 10
   bootstrap-gate:
     if: always()
     needs: [scope, build, sanitizer, rust-ffi, model-parser, studio]

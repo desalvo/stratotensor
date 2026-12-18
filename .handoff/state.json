@@ -2,21 +2,21 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "484fa561acfe61ece28ba4f746eef7f2cd9ebb71",
+  "baseline_source_commit": "babf769bbe68df6f5a1355d924b3111adf2a1ea1",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Implemented private CPU Transformer training with replay, adapters, Studio and CLI controls plus exact numeric reads from active sources. Added an opt-in trained-model memory panel.",
+  "summary": "Verified CPU training, private jobs, integer lookup, all 32 Linux packages and six PDFs. Restricted recognized name recall to direct requests after a real model repeated a name on an unrelated instruction.",
   "progress_percent": 86,
   "progress_basis": "Engineering estimate, starting from 83%. One point each for verified from-scratch CPU training, checkpoint adaptation and managed training lifecycle. No weighted RC denominator exists. Hardware, scale, quality, security and distribution criteria remain.",
-  "ci_status": "93 Python and 56 Node tests passed locally with overlapping coverage. Browser, package and documentation results to be checked at the software revision.",
+  "ci_status": "All three workflows passed at babf769. Locally passed 94 Python and 56 Node tests after adjusting name selection. A targeted follow-up measures the same model with matching native binaries.",
   "evidence": [
-    "tests/test_training.py",
-    "apps/control/training.test.mjs",
-    "tests/test_workspace.py",
-    "tests/test_recovery.py",
-    "tests/test_rag.py",
-    "docs/cpu-training.md"
+    "https://github.com/desalvo/stratotensor/actions/runs/50348224970",
+    "https://github.com/desalvo/stratotensor/actions/runs/50348224836",
+    "https://github.com/desalvo/stratotensor/actions/runs/50348224757",
+    "https://github.com/desalvo/stratotensor/commit/204082d10e8faa26b74933e915ec9e389cc88e93",
+    ".handoff/cpu-training.md",
+    "docs/personal-memory.md"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -29,7 +29,8 @@
     ".handoff/auto.md",
     ".handoff/portable.md",
     "docs/personal-memory.md",
-    "docs/cpu-training.md"
+    "docs/cpu-training.md",
+    ".handoff/cpu-training.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

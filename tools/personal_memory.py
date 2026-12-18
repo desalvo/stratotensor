@@ -69,17 +69,40 @@ def terms(text):
     return {w for w in re.findall(r"[^\W_]+", text.casefold()) if len(w) >= 3} - STOP
 
 
+# Names need a direct request. A mention, quotation or a negative instruction
+# must not inject an unrelated identity into the final user turn.
+NAME_REQUEST = re.compile(
+    r"(?:(?:please|per favore)[, ]+)?"
+    r"(?:what(?: is|['’]s) my name|do you (?:know|remember) my name|"
+    r"(?:say|tell me|repeat|use|write) my name|"
+    r"come mi chiamo|qual (?:è|e['’]) il mio nome|(?:sai|ricordi) come mi chiamo|"
+    r"(?:sai|ricordi|dimmi|ripeti|usa|scrivi) il mio nome)"
+    r"[?.!, ]*(?:(?:reply|respond|answer) (?:with )?(?:only|just) (?:my |the )?name|"
+    r"rispondi solo (?:con )?(?:il )?(?:mio )?nome|please|per favore)?[?.! ]*", re.I)
+NO_PROFILE = re.compile(
+    r"\b(?:(?:do not|don['’]t) (?:use|read|save)(?: my| any| personal| saved)* (?:memory|memories|profile|notes)|"
+    r"(?:without|ignore)(?: my| any| personal| saved)* (?:memory|memories|profile|notes)|"
+    r"(?:non (?:usare|leggere|salvare)|senza(?: usare)?|ignora)(?: la| le| il| mia| mie| mio)* "
+    r"(?:memoria|memorie|profilo|note))\b", re.I)
+
+
 def rank(rows, query):
     words = terms(query)
     change = candidate(query)
+    request_name = NAME_REQUEST.fullmatch(" ".join(query.split()))
     ranked = []
     for row in rows:
-        if change and change[0] != "topic" and row["slot"] == change[0]:
+        # A manual edit clears the slot but can retain a recognizable introduction.
+        saved = candidate(row["text"]) if not row["slot"] else None
+        slot = row["slot"] or (saved[0] if saved else None)
+        if slot == "name" and not request_name:
+            continue
+        if change and change[0] != "topic" and slot == change[0]:
             continue  # Omit the previous preference during a correction.
         overlap = len(words & terms(row["text"]))
         if row["kind"] == "topic" and not overlap:
             continue
-        score = (overlap, min(row["confirmations"], 5), row["updated"], row["id"])
+        score = (slot == "name", overlap, min(row["confirmations"], 5), row["updated"], row["id"])
         ranked.append((score, row["text"]))
     selected, budget = [], 240
     for _, text in sorted(ranked, reverse=True):
@@ -108,7 +131,7 @@ def full(db, uid):
 
 def learn(db, uid, revision, question, now):
     # A pause, edit or deletion during inference invalidates an in-flight write.
-    if not revision or profile(db, uid) != ("adaptive", revision):
+    if not revision or profile(db, uid) != ("adaptive", revision) or NO_PROFILE.search(" ".join(question.split())):
         return None
     choice = candidate(question)
     if not choice:
@@ -149,7 +172,7 @@ def handle(db, uid, op, data, now):
         fields(data, ("query", "mode"))
         if not isinstance(data["query"], str) or len(data["query"].encode()) > 16384:
             raise ValueError("invalid query")
-        if mode == "off" or data["mode"] != mode:
+        if mode == "off" or data["mode"] != mode or NO_PROFILE.search(" ".join(data["query"].split())):
             return {"notes": []}
         rows = db.execute("SELECT * FROM memories WHERE uid=?", (uid,))
         return {"notes": rank(rows, data["query"]), "learn": revision if mode == "adaptive" else ""}

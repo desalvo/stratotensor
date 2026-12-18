@@ -89,7 +89,8 @@
     "status": "in_progress",
     "evidence": [
       "docs/rc-criteria.md",
-      "tests/personalization_panel.py"
+      "tests/personalization_panel.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50348224836"
     ]
   },
   {
@@ -122,7 +123,9 @@
       "apps/control/training.test.mjs",
       "tests/test_workspace.py",
       "tests/test_recovery.py",
-      "tests/studio-browser-smoke.mjs"
+      "tests/studio-browser-smoke.mjs",
+      "https://github.com/desalvo/stratotensor/actions/runs/50348224970",
+      "https://github.com/desalvo/stratotensor/actions/runs/50348224836"
     ]
   },
   {
@@ -131,7 +134,8 @@
     "status": "done",
     "evidence": [
       "tests/test_rag.py",
-      "tests/test_workspace.py"
+      "tests/test_workspace.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50348224970"
     ]
   },
   {

@@ -52,6 +52,10 @@ A [separate ARM64 experiment](.handoff/portable.md) compared two StratoTensor bu
 
 The output token IDs matched on all three inputs. **Both builds answered zero of two separate numerical questions correctly.** The [measurement protocol](benchmarks/README.md) separates speed, output parity and answer quality. These historical timings exclude the personal memory lookup.
 
+### Training a short sequence
+
+A [small CPU experiment](.handoff/cpu-training.md) trained a 1,464-parameter character model on `abac ` and then switched to `acab `. After the same 60 adaptation steps, full training reduced held-out loss from 3.105 to 0.067. LoRA updated 130 parameters and reached 0.311. With a frozen 4-bit base it reached 0.479 from 3.156. Lower loss means better next-character predictions on this sample. The adapters changed fewer weights, while full training made the most accurate predictions. These figures describe a repeated pattern in a 16-token context. They cannot predict performance on a conversational model.
+
 ## Hardware and operating systems
 
 | Environment | What you can run |
