@@ -153,5 +153,25 @@
     "evidence": [
       ".handoff/personalization.md"
     ]
+  },
+  {
+    "id": "ST-16",
+    "title": "Retrieve up to sixteen exact numeric fields in a single authorized integrity-checked scan, with independent ambiguity and offsets.",
+    "status": "done",
+    "evidence": [
+      "tests/test_rag.py",
+      "tests/test_workspace.py",
+      "docs/rag.md"
+    ]
+  },
+  {
+    "id": "ST-17",
+    "title": "Generate and publish bilingual architecture and AI engineering handbook, with source-linked inventory and measured charts.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/manuals/architecture/README.md",
+      "tools/render-architecture.py",
+      ".github/workflows/documentation.yml"
+    ]
   }
 ]

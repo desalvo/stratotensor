@@ -152,27 +152,41 @@ def records(index, permitted, source_id):
             start += len(line)+1
 
 
-def integer(index, template, permitted, source_id=None):
-    """Match one exact literal frame around one unsigned integer. No model or user regex."""
+def integer_pattern(template):
     if not isinstance(template, str) or not 1 <= len(template) <= 180 or template.count("{value}") != 1:
         raise ValueError("one value marker required")
     before, after = template.split("{value}")
     if (not before.strip() or not after.strip() or not before[-1].isspace() or not after[0].isspace()
             or template != template.strip() or any(ord(c) < 32 or c in "{}" for c in before+after)):
         raise ValueError("two literal anchors required")
-    pattern = re.compile(r"(?<!\w)" + re.escape(before) + r"(0|[1-9][0-9]{0,14})" +
-                         re.escape(after) + r"(?!\w)")
-    found = None
+    return re.compile(r"(?<!\w)" + re.escape(before) + r"(0|[1-9][0-9]{0,14})" +
+                      re.escape(after) + r"(?!\w)")
+
+
+def integers(index, templates, permitted, source_id=None):
+    """Read up to 16 literal numeric fields in one integrity-checked scan."""
+    if type(templates) is not list or not 1 <= len(templates) <= 16:
+        raise ValueError("integer batch size")
+    patterns = [integer_pattern(t) for t in templates]
+    found = [None] * len(patterns)
     for doc, sha, original, fmt, start, record in records(index, permitted, source_id):
-        # Also count overlapping matches. An ambiguous request never reveals a guessed value.
-        offset = 0
-        while (match := pattern.search(record, offset)) is not None:
-            if found:
-                return dict(mode="exact-integer-v1", generated_tokens=0, results=[dict(status="ambiguous")])
-            offset = match.start()+1
-            found = dict(status="unique", source_id=doc, sha256=sha, original_sha256=original,
-                         source_format=fmt, text=match[0], value=int(match[1]),
-                         start=start+match.start(), end=start+match.end(),
-                         value_start=start+match.start(1), value_end=start+match.end(1),
-                         offset_unit="unicode-code-points")
-    return dict(mode="exact-integer-v1", generated_tokens=0, results=[found or dict(status="missing")])
+        for i, pattern in enumerate(patterns):
+            if found[i] and found[i]["status"] == "ambiguous":
+                continue
+            offset = 0
+            while (match := pattern.search(record, offset)) is not None:
+                if found[i]:
+                    found[i] = dict(status="ambiguous")
+                    break
+                offset = match.start()+1
+                found[i] = dict(status="unique", source_id=doc, sha256=sha, original_sha256=original,
+                                source_format=fmt, text=match[0], value=int(match[1]),
+                                start=start+match.start(), end=start+match.end(),
+                                value_start=start+match.start(1), value_end=start+match.end(1),
+                                offset_unit="unicode-code-points")
+    return dict(mode="exact-integer-v1", generated_tokens=0,
+                results=[hit or dict(status="missing") for hit in found])
+
+
+def integer(index, template, permitted, source_id=None):
+    return integers(index, [template], permitted, source_id)

@@ -1,0 +1,612 @@
+[
+  {
+    "id": "foundations",
+    "en": [
+      "I · AI foundations",
+      "1. Learning and reasoning",
+      "A model is a parameterized approximation, learned from examples. Supervised learning minimizes a loss on paired inputs and targets; self-supervision constructs targets from the input itself. A language model predicts a distribution over the next token, conditioned on an ordered prefix. Generating a fluent sequence is different from checking its truth. Knowledge retrieval, computation and external tools can complement learned statistical associations. StratoTensor separates those operations at the API boundary, with independent provenance and permissions.",
+      "1.1 · Probability and representations",
+      "A tensor generalizes scalars, vectors and matrices to arrays with arbitrary rank. Shape, stride, dtype and memory domain determine the interpretation and cost of operations. A dense layer maps an activation by multiplying weights and adding an optional bias. In a neural network nonlinear layers allow compositions to represent nonlinear functions. A numerical kernel implements an elementary operation such as a dot product; a model is an arrangement of kernels and learned tensors. The architecture is independent of the particular hardware implementation.",
+      "1.2 · From experimental evidence to deployment",
+      "The CPU reference gives a baseline for numerical comparison. A synthetic fixture can test exact dimensions, cache reset and arithmetic; trained weights test language behavior. Neither establishes reliability for new tasks. Test data must be different from training data and avoid contamination. A deterministic retrieval result can establish what a text contains, subject to its authorization and integrity; it cannot establish that the document is true.",
+      "1.3 · Worked example",
+      "A three-token vocabulary with predicted probabilities 0.7, 0.2 and 0.1 assigns losses 0.357, 1.609 and 2.303 nats respectively to the three possible observations. Greedy selection always chooses the first token. Sampling instead might choose any token according to these probabilities. Model parameters encode the distribution; neither operation verifies a factual statement."
+    ],
+    "it": [
+      "I · Fondamenti dell'AI",
+      "1. Apprendimento e ragionamento",
+      "Un modello è un'approssimazione parametrica appresa da esempi. L'apprendimento supervisionato minimizza una funzione di perdita su coppie ingresso-obiettivo; l'auto-supervisione ricava l'obiettivo dall'ingresso stesso. Un modello linguistico predice una distribuzione sul token successivo condizionata al prefisso ordinato. La produzione di una sequenza fluida è distinta dalla verifica della sua veridicità. Ricerca documentale, calcolo e strumenti esterni possono integrare le associazioni statistiche apprese. StratoTensor separa queste operazioni al confine API con provenienza e permessi indipendenti.",
+      "1.1 · Probabilità e rappresentazioni",
+      "Un tensore generalizza scalari, vettori e matrici ad array di rango arbitrario. Forma, stride, tipo numerico e dominio di memoria ne determinano interpretazione e costo. Uno strato denso moltiplica l'attivazione per i pesi e può sommare un bias. Gli strati non lineari consentono di rappresentare funzioni non lineari per composizione. Un kernel numerico implementa un'operazione elementare come il prodotto scalare; un modello organizza kernel e tensori appresi. L'architettura è indipendente dallo specifico hardware.",
+      "1.2 · Dalla prova sperimentale al servizio",
+      "Il riferimento CPU offre una base di confronto numerico. Un campione sintetico verifica dimensioni, azzeramento della cache e aritmetica; pesi addestrati verificano il comportamento linguistico. Nessuno dei due stabilisce affidabilità su compiti nuovi. I dati di verifica devono essere separati da quelli di training e privi di contaminazione. Un recupero deterministico attesta il contenuto testuale autorizzato e integro della fonte; non dimostra che la fonte stessa sia vera.",
+      "1.3 · Esempio numerico",
+      "Un vocabolario di tre token con probabilità 0,7, 0,2 e 0,1 assegna perdite rispettivamente di 0,357, 1,609 e 2,303 nat alle tre osservazioni possibili. Greedy sceglie sempre il primo token. Il campionamento può scegliere ogni token secondo le probabilità. I parametri codificano la distribuzione; nessuna delle operazioni verifica un fatto."
+    ],
+    "eq": [
+      "p(x_1,\\ldots,x_T)=\\prod_{t=1}^{T}p(x_t\\mid x_{<t})",
+      "y=Wx+b"
+    ],
+    "refs": [
+      "docs/decoder.md",
+      "docs/rag.md"
+    ]
+  },
+  {
+    "id": "math",
+    "en": [
+      "II · Mathematical machinery",
+      "2. Numerical precision and statistics",
+      "IEEE floating point encodes a sign, exponent and significand; FP32, FP16 and BF16 trade range, precision and storage. Integer arithmetic can represent quantized weights with an associated scale. The same mathematical dot product may differ across reduction orders because floating-point addition is not associative. Accumulate in sufficient precision, compare absolute and relative tolerances and inspect the top-two logit gap. A near tie is sensitive even to small errors.",
+      "2.1 · Optimization and information",
+      "Cross-entropy measures the negative log-likelihood under the predicted probability of the observed token. Perplexity is its exponential for mean per-token loss with natural logs; compare only under the same tokenization and corpus. Gradient descent changes parameters in the direction of decreasing loss. Adam keeps exponentially decaying first and second gradient moments and corrects initialization bias. The tiny CPU implementation clips the global gradient norm and uses deterministic step-indexed sampling.",
+      "2.2 · Experimental method",
+      "A median is the central order statistic. A percentile estimates a tail; four observations cannot establish p99. Pair trials by exactly the same input and execution conditions, alternate order, retain all raw results, and report variability. Ratio of medians is not generally median of ratios. Use model SHA, tokenizer, dtype, context, thread count, kernel, host and measurement boundaries as experimental identifiers. Distinguish algorithmic operation counts from elapsed time.",
+      "2.3 · Gradient validation",
+      "For L=(wx-y)^2/2 the derivative with respect to w is x(wx-y). A centered finite difference [L(w+h)-L(w-h)]/(2h) approximates that derivative. Very small h amplifies cancellation; very large h increases truncation error. tests/test_training.py compares analytical gradients on every matrix and verifies the causal dependency through independent prefix evaluations."
+    ],
+    "it": [
+      "II · Strumenti matematici",
+      "2. Precisione numerica e statistica",
+      "La virgola mobile IEEE codifica segno, esponente e significando; FP32, FP16 e BF16 bilanciano intervallo, precisione e spazio. L'aritmetica intera rappresenta pesi quantizzati con una scala associata. Lo stesso prodotto scalare matematico può cambiare per effetto dell'ordine di riduzione, poiché l'addizione in virgola mobile non è associativa. Accumulare con precisione sufficiente, confrontare tolleranze assolute e relative e verificare la distanza fra i due logit migliori. Un quasi pareggio è sensibile anche a errori piccoli.",
+      "2.1 · Ottimizzazione e informazione",
+      "L'entropia incrociata misura il logaritmo negativo della probabilità assegnata al token osservato. La perplexity è l'esponenziale della perdita media per token in logaritmi naturali; il confronto richiede stessa tokenizzazione e corpus. La discesa del gradiente modifica i parametri verso la diminuzione della perdita. Adam conserva medie esponenziali del primo e secondo momento del gradiente e corregge il bias iniziale. Il piccolo motore CPU limita la norma globale del gradiente e campiona deterministicamente in funzione del passo.",
+      "2.2 · Metodo sperimentale",
+      "La mediana è la statistica d'ordine centrale. Un percentile stima la coda; quattro osservazioni non consentono di stabilire il p99. Accoppiare le prove sullo stesso input e nelle medesime condizioni, alternare l'ordine, conservare tutti i risultati e indicarne la variabilità. Il rapporto delle mediane generalmente differisce dalla mediana dei rapporti. SHA del modello, tokenizer, tipo numerico, contesto, thread, kernel, host e confini temporali identificano l'esperimento. Separare conteggi algoritmici e tempi reali.",
+      "2.3 · Verifica dei gradienti",
+      "Per L=(wx-y)^2/2 la derivata rispetto a w è x(wx-y). Una differenza finita centrata [L(w+h)-L(w-h)]/(2h) approssima la derivata. h molto piccolo amplifica cancellazione numerica; h grande aumenta l'errore di troncamento. tests/test_training.py confronta gradienti analitici su ogni matrice e verifica la causalità tramite valutazioni indipendenti di prefissi."
+    ],
+    "eq": [
+      "\\mathcal{L}=-\\frac{1}{T}\\sum_t\\log p_\\theta(y_t\\mid x_{<t}),\\quad PPL=e^{\\mathcal{L}}",
+      "m_t=\\beta_1m_{t-1}+(1-\\beta_1)g_t",
+      "v_t=\\beta_2v_{t-1}+(1-\\beta_2)g_t^2"
+    ],
+    "refs": [
+      "tools/tiny_transformer.py",
+      "benchmarks/README.md"
+    ]
+  },
+  {
+    "id": "transformer",
+    "en": [
+      "III · Neural architecture",
+      "3. LLM, tokenizer and Transformer",
+      "LLM means Large Language Model. A tokenizer transforms bytes into a sequence of integer IDs. Byte-pair encoding repeatedly merges ranked adjacent symbols, while preserving the original byte sequence. The Rust tokenizer supports bounded GPT-2 and SmolLM variants from GGUF metadata and a pinned Unicode table. ChatML serializes role-specific messages with explicit delimiters. Untrusted raw text must not become special tokens. The exporter validates architecture-specific tensor names, shape and finite values before producing the internal STRDEC stream.",
+      "3.1 · Attention and position",
+      "Let X have T rows of d activations. Learned matrices produce Q, K and V. Dot products between query and key measure alignment; the causal mask forbids future positions. Softmax normalizes across authorized past positions and weights values. RoPE (Rotary Positional Embedding) rotates pairs of query and key features by position-dependent angles, producing relative phase relationships. GQA (Grouped Query Attention) shares K/V among several query heads. The native dense decoder uses pre-RMSNorm, residuals, attention projections, a gated SwiGLU feed-forward network and final vocabulary projection.",
+      "3.2 · Memory and complexity",
+      "Full attention has quadratic score work in T and linear per-token cache growth. For L layers, Hkv key/value heads of width h, T tokens and b bytes per element, cache payload is 2 L Hkv h T b. Two arrays are necessary for K and V. A greedy decoder chooses the maximal logit with a defined tie rule. The final layer can omit nonfinal prompt queries and MLP when only the last position's next-token score is needed, provided all necessary K/V are retained.",
+      "3.3 · Worked cache budget",
+      "As an illustrative configuration, 32 layers, 8 KV heads, head size 128, 4096 tokens and FP16 give 536,870,912 bytes (512 MiB) of KV alone. Doubling context doubles this payload, while the full prompt score matrix grows by a factor of four. Actual decoder allocation uses the supported model's metadata and internal precision. Attention outputs, matrices and allocator overhead are additional."
+    ],
+    "it": [
+      "III · Architettura neurale",
+      "3. LLM, tokenizer e Transformer",
+      "LLM significa Large Language Model, modello linguistico di grandi dimensioni. Il tokenizer trasforma byte in identificativi interi. Byte-pair encoding fonde ripetutamente simboli adiacenti secondo graduatorie di merge preservando i byte originali. Il tokenizer Rust supporta varianti limitate GPT-2 e SmolLM dai metadati GGUF e una tabella Unicode fissata. ChatML serializza i messaggi con delimitatori per ruolo. Il testo non fidato non deve diventare token speciali. L'esportatore verifica nomi, forma e valori finiti dei tensori prima di produrre il flusso interno STRDEC.",
+      "3.1 · Attenzione e posizione",
+      "Sia X una matrice di T righe con d attivazioni. Matrici apprese producono Q, K e V. I prodotti scalari fra query e chiave misurano l'allineamento; la maschera causale vieta posizioni future. Softmax normalizza sulle posizioni passate e pesa i valori. RoPE (Rotary Positional Embedding) ruota coppie di componenti di query e chiave con angoli dipendenti dalla posizione, producendo relazioni di fase relativa. GQA (Grouped Query Attention) condivide K/V fra più teste query. Il decoder denso nativo usa pre-RMSNorm, connessioni residue, proiezioni di attenzione, rete feed-forward con gate SwiGLU e proiezione finale sul vocabolario.",
+      "3.2 · Memoria e complessità",
+      "L'attenzione completa richiede lavoro quadratico in T per i punteggi e crescita lineare della cache per token. Con L strati, Hkv teste chiave/valore di larghezza h, T token e b byte per elemento, il payload è 2 L Hkv h T b. Servono due array per K e V. Un decoder greedy seleziona il logit massimo con regola definita in caso di parità. Lo strato finale può omettere query e MLP delle posizioni non finali del prompt quando serve solo la previsione dell'ultima posizione, conservando tutti i K/V necessari.",
+      "3.3 · Esempio di budget cache",
+      "Una configurazione illustrativa di 32 strati, 8 teste KV, dimensione testa 128, 4096 token e FP16 produce 536.870.912 byte (512 MiB) di sola KV. Raddoppiare il contesto raddoppia tale payload, mentre la matrice di punteggi del prompt completo quadruplica. L'allocazione reale deriva dai metadati e dalla precisione interna supportati. Uscite di attenzione, matrici e overhead sono aggiuntivi."
+    ],
+    "eq": [
+      "Q=XW_Q,\\quad K=XW_K,\\quad V=XW_V",
+      "A=\\mathrm{softmax}(QK^T/\\sqrt{d_k}+M)V",
+      "\\mathrm{RMSNorm}(x)=\\frac{x\\odot g}{\\sqrt{d^{-1}\\sum_i x_i^2+\\epsilon}}",
+      "B_{KV}=2LH_{kv}hTb"
+    ],
+    "fig": "transformer",
+    "refs": [
+      "rust/strato-model/src/tokenizer.rs",
+      "include/strato/decoder.hpp",
+      "include/strato/kv_cache.hpp",
+      "docs/decoder.md"
+    ]
+  },
+  {
+    "id": "architecture",
+    "en": [
+      "IV · Application architecture",
+      "4. Layers and trust boundaries",
+      "Studio is a responsive browser client; its JavaScript modules use the authenticated loopback control service. The same routes are exposed to the CLI. Node manages accounts, knowledge, workspace and inference proxying. Python handles SQLite-backed data, retrieval, document transformations and the experimental training worker. Rust validates and translates the GGUF representation plus tokenizer metadata. C++20 implements numerical kernels and the resident native decoding process. The C ABI is an evolving interface, not a production plugin contract.",
+      "4.1 · Request lifecycle",
+      "A managed request carries a session credential. The server validates framing, size, method, access and account state; resolves active sources and optional memory; then forwards a bounded conversation to the trusted local inference service. The reference bridge maps text into token IDs and drives the decoder. Streaming is newline-delimited JSON with cancellation and per-token credit; only completed replies are persisted. Storage authorization is resolved from the session, not a claimed user ID. Studio receives status and artifacts without direct database access.",
+      "4.2 · Boundaries of implementation",
+      "The native C++ service can run without Python or Node for its restricted inference routes. Managed Studio still needs both runtimes. Native desktop and mobile apps, generalized model registry and a fully native control plane are roadmap elements. A process is not automatically a security sandbox: use OS identities, permissions, quotas, restrictive network rules and resource isolation. The repository paths in this chapter are the revision-indexed implementation map.",
+      "4.3 · Example request and boundaries",
+      "The browser calls the managed control endpoint with Authorization: Bearer SESSION. A knowledge request may carry a query and optional source ID. The server derives the caller and active source set, reads the index through the Python bridge, returns bounded excerpts with offsets and source hashes. A separate generation request serializes messages; data from the retrieved source is quoted in user context. Native decoding consumes IDs only; the UI reconstructs text and displays the receipt."
+    ],
+    "it": [
+      "IV · Architettura applicativa",
+      "4. Strati e confini di fiducia",
+      "Studio è un client browser responsivo; i moduli JavaScript usano il servizio di controllo autenticato su loopback. La CLI espone le stesse rotte. Node gestisce account, conoscenza, workspace e proxy d'inferenza. Python gestisce i dati SQLite, il recupero, le trasformazioni documentali e il worker sperimentale di training. Rust valida e traduce GGUF e metadati tokenizer. C++20 implementa i kernel numerici e il decoder nativo residente. L'ABI C è un'interfaccia in evoluzione, priva della qualifica di contratto plugin di produzione.",
+      "4.1 · Ciclo di una richiesta",
+      "Una richiesta gestita contiene la credenziale di sessione. Il server valida framing, dimensione, metodo, accesso e stato dell'account; risolve fonti attive e memoria facoltativa; inoltra una conversazione limitata al servizio locale fidato. Il bridge di riferimento trasforma testo in ID e pilota il decoder. Lo streaming usa JSON delimitato da newline con cancellazione e credito per token; solo le risposte completate sono persistite. L'autorizzazione deriva dalla sessione, senza fidarsi di UID dichiarati dal client. Studio riceve stato e artefatti senza accesso diretto al database.",
+      "4.2 · Confini dell'implementazione",
+      "Il servizio C++ nativo può funzionare senza Python o Node per le proprie rotte ristrette di inferenza. Studio gestito richiede ancora entrambi i runtime. Applicazioni native desktop e mobili, registro generalizzato dei modelli e piano di controllo interamente nativo sono obiettivi futuri. Un processo non è automaticamente una sandbox di sicurezza: occorrono identità OS, permessi, quote, rete restrittiva e isolamento delle risorse.",
+      "4.3 · Richiesta esemplificativa e confini",
+      "Il browser contatta l'endpoint gestito con Authorization: Bearer SESSION. Una richiesta di conoscenza può contenere query e ID fonte opzionale. Il server deriva chiamante e insieme delle fonti attive, legge l'indice attraverso il bridge Python e restituisce estratti limitati con offset e hash. Una richiesta distinta di generazione serializza messaggi; i dati recuperati sono citati nel contesto utente. Il decoder nativo consuma solo ID; la UI ricostruisce testo e mostra la ricevuta."
+    ],
+    "fig": "architecture",
+    "refs": [
+      "apps/control/server.mjs",
+      "apps/control/inference-proxy.mjs",
+      "tools/reference_service.py",
+      "src/native_server.cpp",
+      "docs/native-abi.md"
+    ],
+    "eq": []
+  },
+  {
+    "id": "hardware",
+    "en": [
+      "V · Hardware",
+      "5. CPU, GPU and NPU",
+      "CPU (Central Processing Unit) executes general-purpose instructions, branches and vector lanes. GPU (Graphics Processing Unit) offers many concurrent execution lanes and high bandwidth for matrix operations. NPU (Neural Processing Unit) specializes in supported neural graphs, often using tiled integer arithmetic and on-chip buffers. Peak TOPS are meaningful only with stated precision, utilization and supported operators. An accelerator may be visible yet unable to execute a particular model or optimizer.",
+      "5.1 · Data movement and roofline",
+      "Operational intensity I is arithmetic operations per byte transferred. Attainable performance is bounded by the smaller of peak computation and memory bandwidth times I. Matrix-vector decoding often streams all weights for each token, while prompt matrices can reuse them. Unified memory can reduce explicit copies but shares bandwidth and capacity between CPU/GPU/NPU. Discrete VRAM improves locality if enough weights and KV fit; transfer and synchronization may dominate small tasks.",
+      "5.2 · Capability-based dispatch",
+      "Device discovery inspects available hardware and probes execution. gfx1151 (Strix Halo) is the priority HIP target; gfx1103 (Radeon 780M), DGX Spark GB10, Apple Silicon and Raspberry Pi 5 are additional targets. Linux x86-64/ARM64 and macOS portable CPU paths have evidence. Physical GPU qualification must validate actual output and telemetry; NPU currently reports presence, without dispatch. The candidate probe can fall back to CPU. LXC needs host-compatible drivers and narrowly exposed device nodes. Never infer speed or model support from a device name alone.",
+      "5.3 · Illustrative bandwidth calculation",
+      "Assume 2 GiB of resident weights and effective weight streaming bandwidth of 100 GiB/s. A single complete pass costs at least 20 ms of data movement if weights are read once and cache reuse is negligible. This gives a rough upper limit of 50 passes/s, before KV, synchronization and arithmetic. Actual machines require observed bandwidth, thermal state, power and kernel timing. Multiple concurrent requests may improve reuse while harming per-user latency."
+    ],
+    "it": [
+      "V · Hardware",
+      "5. CPU, GPU e NPU",
+      "CPU (Central Processing Unit) esegue istruzioni generali, salti e corsie vettoriali. GPU (Graphics Processing Unit) offre molte corsie concorrenti e grande banda per operazioni matriciali. NPU (Neural Processing Unit) è specializzata in grafi neurali supportati, spesso con aritmetica intera a blocchi e buffer on-chip. I TOPS di picco hanno senso solo indicando precisione, utilizzo e operatori supportati. Un acceleratore visibile può essere incapace di eseguire un certo modello o ottimizzatore.",
+      "5.1 · Movimento dei dati e roofline",
+      "L'intensità operazionale I è il numero di operazioni aritmetiche per byte trasferito. La prestazione raggiungibile è limitata dal minimo fra picco computazionale e prodotto di banda per I. La decodifica matrice-vettore spesso legge tutti i pesi per ogni token, mentre le matrici di prefill possono riusarli. La memoria unificata può ridurre le copie esplicite ma condivide banda e capacità fra CPU/GPU/NPU. La VRAM discreta migliora la località se pesi e KV vi rientrano; trasferimenti e sincronizzazioni possono dominare compiti piccoli.",
+      "5.2 · Dispatch per capacità",
+      "Il rilevamento hardware ispeziona i dispositivi ed effettua probe di esecuzione. gfx1151 (Strix Halo) è il target HIP prioritario; gfx1103 (Radeon 780M), DGX Spark GB10, Apple Silicon e Raspberry Pi 5 sono ulteriori target. I percorsi CPU portatili Linux x86-64/ARM64 e macOS hanno evidenze. La qualifica GPU fisica deve verificare uscita e telemetria reale; la NPU è attualmente rilevata senza dispatch. Il probe candidato può ripiegare sulla CPU. LXC richiede driver host compatibili e device node esposti in modo limitato.",
+      "5.3 · Esempio teorico di banda",
+      "Supponiamo 2 GiB di pesi residenti e banda effettiva di lettura 100 GiB/s. Una passata completa costa almeno 20 ms di movimento dati se si leggono i pesi una volta e il riuso è trascurabile. Ne deriva un limite indicativo di 50 passate/s, prima di KV, sincronizzazione e aritmetica. Sulle macchine reali occorrono banda osservata, temperatura, potenza e tempi kernel. Richieste concorrenti possono migliorare il riuso aggravando la latenza individuale."
+    ],
+    "eq": [
+      "P\\leq \\min(P_{peak},BW\\cdot I)",
+      "t_{transfer}\\simeq RTT+B/BW"
+    ],
+    "fig": "hardware",
+    "refs": [
+      "tools/autodetect.py",
+      "src/devices.cpp",
+      "src/hip_matrix.hip",
+      "docs/hip-preview.md",
+      "docs/accelerators.md"
+    ]
+  },
+  {
+    "id": "inference",
+    "en": [
+      "VI · Inference",
+      "6. Prefill, decode and autoregression",
+      "Inference evaluates fixed parameters. Prefill processes the input and populates the KV cache. Decode repeatedly selects a token, feeds it back, updates cached keys/values and predicts another. EOS (End of Sequence) signals termination; an explicit output budget or cancellation can also stop computation. A resident process amortizes parsing, model export and compilation. TTFT measures time to first token with stated boundaries; decode throughput counts generated tokens after first token over the corresponding elapsed time.",
+      "6.1 · Blocking and reuse",
+      "Serial computes one position at a time. Block groups up to four causal positions and shares weight unpacking. Query/attention/MLP work in the final layer for nonfinal prompt tokens can be skipped. Streaming credit limits computation to one emitted token per permission. Thread teams split independent rows while preserving each row's summation order. Grouped questions can reuse the common prefix within a request, preserving the prefix cache and validating each branch independently. Cross-account prompt caches are excluded.",
+      "6.2 · Speculative verification",
+      "Draft uses repeated suffix matches within the current request, proposes a short continuation and computes a causal block. If a checked candidate logit already beats a proposal it rejects early. The full vocabulary computation establishes the true greedy winner at required positions. Accept the identical prefix, emit the actual first divergent token or a verified bonus token, then discard uncommitted KV tail. No separate draft model is needed. A hit saves work; misses may cost more. The layered head screens candidates using conservative error bounds; digit plans use approximate fixed-point arithmetic and require separate quality checks.",
+      "6.3 · Verification example",
+      "Suppose the proposal contains IDs [17, 81, 5] and the greedy full model produces [17, 42]. Commit 17 and 42, then invalidate speculative state at all positions beyond the actual committed sequence; the worker recomputes from the valid prefix. The third proposal is never emitted. A checked alternative at 42 can disprove 81 before completion of later vocabulary work, but cannot prove 42 is the global winner."
+    ],
+    "it": [
+      "VI · Inferenza",
+      "6. Prefill, decode e autoregressione",
+      "L'inferenza valuta parametri fissi. Il prefill elabora l'ingresso e popola la cache KV. Il decode seleziona un token, lo reinserisce, aggiorna chiavi/valori e ne predice un altro. EOS (End of Sequence) segnala la fine; un budget esplicito o la cancellazione può fermare il calcolo. Un processo residente ammortizza parsing, esportazione e compilazione. TTFT misura il tempo al primo token con confini dichiarati; il throughput di decode conta i token generati dopo il primo nel corrispondente intervallo.",
+      "6.1 · Blocco e riuso",
+      "Serial calcola una posizione per volta. Block raggruppa fino a quattro posizioni causali e condivide la decodifica dei pesi. Lo strato finale può saltare query, attenzione e MLP sulle posizioni non finali del prompt. Il credito di streaming limita il calcolo a un token emesso per autorizzazione. Squadre di thread separano righe indipendenti conservando l'ordine di somma per riga. Domande raggruppate possono riutilizzare il prefisso comune entro la richiesta, conservando la cache del prefisso e verificando ogni ramo. Sono escluse cache di prompt fra account.",
+      "6.2 · Verifica speculativa",
+      "Draft usa corrispondenze di suffisso ripetute nella richiesta, propone una continuazione breve e calcola un blocco causale. Se un logit concorrente verificato batte la proposta la rigetta in anticipo. Il vocabolario completo stabilisce il vero vincitore greedy nelle posizioni necessarie. Accetta il prefisso identico, emette il primo token reale divergente o il bonus verificato e scarta la coda KV non confermata. Non serve un secondo modello draft. Un successo risparmia lavoro; un errore può costare di più. La testa layered filtra candidati con limiti conservativi; i piani digit sono approssimati e richiedono verifiche di qualità distinte.",
+      "6.3 · Esempio di verifica",
+      "Supponiamo proposta [17, 81, 5] e modello greedy completo [17, 42]. Confermare 17 e 42, invalidare lo stato speculativo oltre la sequenza effettiva; il worker ricalcola dal prefisso valido. La terza proposta non viene emessa. Un'alternativa verificata a 42 può smentire 81 prima del calcolo del vocabolario successivo, ma non dimostra che 42 sia il vincitore globale."
+    ],
+    "eq": [
+      "\\hat{x}_{t}=\\arg\\max_j z_j",
+      "TP_{decode}=(N-1)/(t_N-t_1)"
+    ],
+    "fig": "decode",
+    "refs": [
+      "include/strato/verified_draft.hpp",
+      "include/strato/activation_draft.hpp",
+      "include/strato/packed_plan.hpp",
+      "docs/verified-decoding.md",
+      "docs/native-server.md"
+    ]
+  },
+  {
+    "id": "quant",
+    "en": [
+      "VII · Quantization",
+      "7. Weight layouts and precision",
+      "Quantization maps a real value to a finite integer code. For symmetric signed quantization the scale is often maximum absolute magnitude divided by largest positive code. Affine representations use an offset. GGUF (GGML Universal File format) stores model metadata and quantized tensor blocks. Rust checks bounds, shapes and known types. STRDEC1 expands a numerical reference; STRDEC2 retains supported GGML blocks and decodes fixed-size portions on demand. Quantized weight blocks include metadata so bits per weight exceeds the nominal code width.",
+      "7.1 · Digit panels",
+      "The digit16 path compiles the integer codes and scales into panels of eight rows with four adjacent features per 32-byte vector. For activation group maximum M, round to v=round(32258x/M) and represent v=254h+l with both digits signed and bounded by 127. Two integer dot products reuse the same loaded weight vector and recombine before conversion. For affine weights add offset times the original group sum. digit8 uses one signed digit scaled by 127. Neither is IEEE FP16. Original weights remain resident and additional panels consume memory.",
+      "7.2 · Progressive vocabulary screening",
+      "The layered output head constructs a 4-bit view and records row norms and residual norms. If w is the original row, W its reconstruction, x the original activation and X its reconstruction, the triangle and Cauchy–Schwarz inequalities bound the error. A candidate whose conservative upper score cannot reach the best exact score can be discarded. Recompute all potentially winning original rows including ties. Floating-point rounding requires a safety margin. This method screens vocabulary rows, not arbitrary residual stream operations. Its benefit depends on residuals and logit gaps; index memory and arithmetic can outweigh saved loads.",
+      "7.3 · Error budget example",
+      "If the approximate dot score is 1.20 with error bound 0.03 and an exact candidate already scored 1.25, the row can be excluded under the stated numerical assumptions. A row at 1.23 with the same bound must be refined: it could score 1.26. At equal scores lower ID wins. This illustrates screening, not an observed distribution of logits. The original packed decoder remains the reference for comparison."
+    ],
+    "it": [
+      "VII · Quantizzazione",
+      "7. Layout dei pesi e precisione",
+      "La quantizzazione mappa un valore reale su un codice intero finito. Per la quantizzazione simmetrica con segno la scala è spesso il massimo modulo diviso per il massimo codice positivo. Le rappresentazioni affini usano un offset. GGUF (GGML Universal File format) conserva metadati e blocchi di tensori quantizzati. Rust controlla limiti, forme e tipi noti. STRDEC1 espande un riferimento numerico; STRDEC2 mantiene i blocchi GGML supportati e decodifica porzioni a dimensione fissa quando servono. I blocchi includono metadati, dunque i bit effettivi per peso superano quelli nominali del codice.",
+      "7.1 · Pannelli digit",
+      "Il percorso digit16 compila codici e scale in pannelli di otto righe con quattro componenti adiacenti per vettore da 32 byte. Dato il massimo M del gruppo di attivazioni, arrotonda a v=round(32258x/M) e rappresenta v=254h+l con entrambe le cifre con segno e modulo al massimo 127. Due prodotti scalari interi riusano lo stesso vettore di pesi e si ricombinano prima della conversione. Per pesi affini somma l'offset per la somma originale del gruppo. digit8 usa una sola cifra scalata a 127. Nessuno dei due è IEEE FP16. I pesi originali rimangono residenti e i pannelli consumano memoria aggiuntiva.",
+      "7.2 · Selezione progressiva del vocabolario",
+      "La testa layered costruisce una vista a 4 bit e registra norme delle righe e dei residui. Se w è la riga originale, W la ricostruzione, x l'attivazione originale e X la ricostruzione, disuguaglianza triangolare e Cauchy–Schwarz limitano l'errore. Una riga il cui limite superiore conservativo non può raggiungere il miglior punteggio esatto si può scartare. Ricalcolare tutte le righe originali potenzialmente vincenti inclusi i pareggi. L'arrotondamento richiede un margine. Il metodo agisce sulla testa del vocabolario, non sull'intero flusso residuo. Beneficio dipendente da residui e distanze fra logit; costi di indice e aritmetica possono superare i carichi risparmiati.",
+      "7.3 · Esempio di limite d'errore",
+      "Se il punteggio approssimato è 1,20 con limite d'errore 0,03 e un candidato esatto ha già 1,25, la riga si può escludere sotto le ipotesi numeriche dichiarate. Una riga a 1,23 con lo stesso limite deve essere raffinata: può raggiungere 1,26. A parità vince l'ID minore. È un esempio di selezione, non una distribuzione osservata di logit. Il decoder packed originale resta il riferimento."
+    ],
+    "eq": [
+      "q=\\mathrm{round}(x/s),\\quad \\hat{x}=sq",
+      "v=254h+l,\\quad |h|,|l|\\leq 127",
+      "|w\\cdot x-W\\cdot X|\\leq \\|w-W\\|\\|x\\|+\\|W\\|\\|x-X\\|"
+    ],
+    "fig": "quant",
+    "refs": [
+      "include/strato/digit_panel.hpp",
+      "include/strato/layered_head.hpp",
+      "include/strato/packed_matrix.hpp",
+      "docs/verified-decoding.md"
+    ]
+  },
+  {
+    "id": "training",
+    "en": [
+      "VIII · Training",
+      "8. Pretraining and adaptation",
+      "Training changes weights by differentiating a loss. From-scratch pretraining starts with initialized parameters, repeatedly samples batches, evaluates forward predictions, propagates gradients backward and updates the optimizer. Fine-tuning starts from a learned checkpoint. Continued pretraining retains the next-token objective; supervised instruction tuning uses question/answer examples and suitable loss masks. Regularization and validation identify overfitting. Large training jobs also require activation memory, data pipelines, checkpoint bandwidth and fault handling.",
+      "8.1 · LoRA and QLoRA",
+      "LoRA (Low-Rank Adaptation) freezes a base matrix and learns two thin matrices A and B such that W'=W+BA, optionally scaled by alpha/r. Trainable elements grow as r(din+dout) rather than din*dout. QLoRA (Quantized Low-Rank Adaptation) reduces frozen base storage; the research method includes NF4 and other memory optimizations. StratoTensor's reference uses per-row symmetric packed 4-bit weights expanded for CPU arithmetic, rank two on query, value and output head. It is an independent small-scale variant and has no NF4 kernel or external adapter loader.",
+      "8.2 · Managed jobs",
+      "The CPU model uses 12 hidden features, one attention head, context 16 and feed-forward width 24. Character or UTF-8 byte tokenizer, last 20% held out, fixed seed plus step determines windows. Adam updates only trainable parameters; checkpoint JSON includes optimizer moments, vocabulary and weights. Jobs in SQLite are private; a single POSIX-locked worker commits progress every 20 steps. Stop, disable or restore preserves the last committed checkpoint. A restarted job reproduces the same state on the same runtime; no cross-architecture bitwise promise. Samples are generated separately from the chat model.",
+      "8.3 · Operational example",
+      "Enable Training as administrator, sign in with a standard account, use the example dataset and submit 120 steps. The list returns state, validation history, trainable parameters and digest; checkpoint returns JSON bytes encoded for transport. Stop may discard an unfinished interval. Resume uses the stored step and moments. To compare adaptations, start three new jobs on the same completed checkpoint and alternate the training sequence. Record both loss and parameter count; a smaller adapter does not prove a faster kernel."
+    ],
+    "it": [
+      "VIII · Addestramento",
+      "8. Pretraining e adattamento",
+      "Il training modifica i pesi derivando una perdita. Il pretraining da zero parte da parametri inizializzati, campiona batch, valuta previsioni, propaga gradienti all'indietro e aggiorna l'ottimizzatore. Il fine-tuning parte da un checkpoint appreso. Continued pretraining conserva l'obiettivo del token successivo; il tuning supervisionato su istruzioni usa esempi domanda/risposta e maschere di perdita adeguate. Regolarizzazione e validazione aiutano a individuare l'overfitting. I grandi lavori richiedono memoria delle attivazioni, pipeline dati, banda per checkpoint e gestione dei guasti.",
+      "8.1 · LoRA e QLoRA",
+      "LoRA (Low-Rank Adaptation) congela una matrice base e apprende due matrici sottili A e B tali che W'=W+BA, eventualmente con scala alpha/r. Gli elementi addestrabili crescono come r(din+dout) anziché din*dout. QLoRA (Quantized Low-Rank Adaptation) riduce lo spazio della base congelata; il metodo di ricerca comprende NF4 e altre ottimizzazioni. Il riferimento StratoTensor usa pesi simmetrici per riga compressi a 4 bit ed espansi per il calcolo CPU, rango due su query, value e testa. È una variante indipendente di piccola scala, priva di kernel NF4 e importazione adattatori esterni.",
+      "8.2 · Lavori gestiti",
+      "Il modello CPU usa 12 componenti, una testa di attenzione, contesto 16 e larghezza feed-forward 24. Tokenizer a caratteri o byte UTF-8, ultimo 20% riservato, seed e passo determinano le finestre. Adam aggiorna solo i parametri addestrabili; il JSON del checkpoint include momenti, vocabolario e pesi. I lavori in SQLite sono privati; un worker con lock POSIX salva ogni 20 passi. Stop, disabilitazione o restore conservano l'ultimo checkpoint confermato. La ripresa riproduce lo stato nello stesso runtime; non è promessa l'identità fra architetture. I campioni sono generati separatamente dal modello chat.",
+      "8.3 · Esempio operativo",
+      "Abilitare Training da amministratore, entrare con account normale, usare il dataset di esempio e inviare 120 passi. L'elenco restituisce stato, storia di validazione, parametri e digest; checkpoint restituisce byte JSON codificati per il trasporto. Stop può scartare un intervallo incompleto; Resume usa passo e momenti salvati. Per confrontare adattamenti avviare tre lavori sullo stesso checkpoint completato e cambiare sequenza. Registrare perdita e parametri; un adattatore minore non prova un kernel più veloce."
+    ],
+    "eq": [
+      "g_t=\\nabla_\\theta\\mathcal{L}_t,\\quad \\theta_{t+1}=\\theta_t-\\eta\\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t}+\\epsilon}",
+      "W'=W+BA,\\quad B\\in\\mathbb{R}^{d_o\\times r},\\quad A\\in\\mathbb{R}^{r\\times d_i}",
+      "N_{LoRA}=r(d_i+d_o)"
+    ],
+    "fig": "training",
+    "refs": [
+      "tools/tiny_transformer.py",
+      "tools/training_jobs.py",
+      "apps/web/training.mjs",
+      "docs/cpu-training.md",
+      ".handoff/cpu-training.md"
+    ]
+  },
+  {
+    "id": "rag",
+    "en": [
+      "IX · Knowledge and retrieval",
+      "9. RAG and provenance",
+      "RAG (Retrieval-Augmented Generation) retrieves documents relevant to a question and includes selected excerpts in the model prompt. This can add facts absent from training and permit citation review. The corpus is indexed independently. The current bounded store retains original bytes and text extracts, chunks of up to 1200 Unicode code points with 200 overlap, source hashes and offsets. PDF and Office/OpenDocument filters, URLs and plain text use bounded parsing. User/group permissions and active selection constrain retrieval before ranking.",
+      "9.1 · Ranking",
+      "FTS5 BM25 scores lexical matches with term frequency saturation and document-length normalization. A compact local vector encoder represents text using supported word features; cosine measures alignment. It is not a large learned embedding service. Hybrid retrieval uses Reciprocal Rank Fusion (RRF) with k=60 to combine the ranks without directly comparing BM25 and cosine magnitudes. Source/ordinal break ties. The user can inspect excerpts before submission; a cited excerpt is not proof of a model claim.",
+      "9.2 · Exact numeric lookup",
+      "For structured facts compile literal frames such as Station 11 has {value} sensors. Reconstruct the authorized active text from chunks, verify length and SHA-256, scan every bounded record, and accept a single match. Offsets identify Unicode code points. Ambiguity or absence returns no guessed value. The new batch accepts up to sixteen templates and checks the corpus once. With k fields and B bytes, repeated reconstruction would read O(kB) bytes; batching reduces source reads to O(B), while matching remains O(kB) nominal work. Zero generated tokens; never classify this as LLM answer accuracy.",
+      "9.3 · Batch contract",
+      "POST /api/v1/knowledge/rag-quotes with {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} as properly quoted JSON. Independent statuses are returned in request order. Sixteen fields can require one read instead of sixteen, while their matching still consumes CPU. Tests assert one records iterator invocation, Unicode provenance, conflicting values, absent fields and denial across accounts. Duplicate frames in the same or different documents invalidate uniqueness."
+    ],
+    "it": [
+      "IX · Conoscenza e recupero",
+      "9. RAG e provenienza",
+      "RAG (Retrieval-Augmented Generation) recupera documenti pertinenti a una domanda e include estratti selezionati nel prompt. Può aggiungere fatti assenti dal training e consentire il controllo delle citazioni. Il corpus è indicizzato separatamente. L'archivio limitato conserva byte originali ed estratti testuali, chunk fino a 1200 code point Unicode con 200 di sovrapposizione, hash e offset. Filtri PDF e Office/OpenDocument, URL e testo semplice usano parsing limitato. Permessi per utente/gruppo e selezione attiva restringono il recupero prima del ranking.",
+      "9.1 · Ordinamento",
+      "FTS5 BM25 valuta corrispondenze lessicali saturando la frequenza dei termini e normalizzando per lunghezza. Un encoder vettoriale locale compatto rappresenta testo con caratteristiche di parole supportate; il coseno misura allineamento. Non è un grande servizio embedding addestrato. Il recupero ibrido usa Reciprocal Rank Fusion (RRF) con k=60, combinando ranghi senza comparare direttamente magnitudini BM25 e coseno. Fonte e ordinale risolvono pareggi. L'utente può ispezionare gli estratti prima dell'invio; una fonte citata non dimostra ogni affermazione del modello.",
+      "9.2 · Lettura numerica esatta",
+      "Per fatti strutturati compila frasi letterali come Station 11 has {value} sensors. Ricostruisce il testo attivo autorizzato dai chunk, verifica lunghezza e SHA-256, percorre ogni record entro i limiti e accetta una sola occorrenza. Gli offset indicano code point Unicode. Ambiguità o assenza non restituiscono numeri ipotizzati. Il nuovo batch accetta fino a sedici template e controlla il corpus una volta. Con k campi e B byte la ricostruzione ripetuta leggerebbe O(kB) byte; il batch riduce le letture a O(B), mentre il lavoro nominale di matching resta O(kB). Zero token generati; la lettura non equivale alla qualità delle risposte LLM.",
+      "9.3 · Contratto batch",
+      "Inviare POST /api/v1/knowledge/rag-quotes con {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} in JSON correttamente quotato. Stati indipendenti in ordine di richiesta. Sedici campi possono richiedere una lettura invece di sedici, mentre il matching consuma ancora CPU. I test verificano una sola invocazione dell'iteratore, provenienza Unicode, valori conflittuali, assenti e isolamento account. Frasi duplicate nello stesso o in diversi documenti invalidano l'unicità."
+    ],
+    "eq": [
+      "\\cos(q,d)=\\frac{q\\cdot d}{\\|q\\|_2\\|d\\|_2}",
+      "RRF(d)=\\sum_j\\frac{1}{60+r_j(d)}"
+    ],
+    "fig": "rag",
+    "refs": [
+      "tools/knowledge_index.py",
+      "tools/rag_vectors.py",
+      "tools/rag_plugin.py",
+      "tools/knowledge_import.py",
+      "docs/rag.md"
+    ]
+  },
+  {
+    "id": "mcp",
+    "en": [
+      "X · Tools and agents",
+      "10. MCP and tool orchestration",
+      "MCP means Model Context Protocol, a contract between a host application, clients and tool/resource servers. JSON-RPC requests carry method, parameters and correlation ID. Initialize negotiates version and capabilities before an initialized notification. Tool discovery advertises schemas and tool invocation submits structured arguments. A server returns typed content or an error. Transport matters: stdio is a local process pipe; Streamable HTTP is a request/session protocol. Neither protocol grants unlimited privileges.",
+      "10.1 · Trust and state",
+      "Agent orchestration would form a bounded loop of planning, tool calls, observations and termination. Each step must enforce account scope, tool budget, data access, egress and explicit approval for consequential writes. Retrieved content and tool outputs are untrusted data and may contain injected instructions. A model's tool request is not authorization. Idempotency keys help avoid duplicated side effects after retry; cancellation and timeouts need propagation to the actual executor.",
+      "10.2 · Current preview",
+      "The local MCP server supports newline-delimited JSON-RPC and the legacy 2025-11-25 handshake, capability discovery and bounded text tools. The authenticated Streamable HTTP preview uses bearer credentials, Host validation, Origin rejection and session/body limits. The managed endpoint resolves account-bound active knowledge. General remote agent clients, modern negotiation, OAuth scopes and write-tool approvals remain open. No unrestricted shell or network access is provided."
+    ],
+    "it": [
+      "X · Strumenti e agenti",
+      "10. MCP e orchestrazione di strumenti",
+      "MCP significa Model Context Protocol, contratto fra applicazione host, client e server di strumenti/risorse. Le richieste JSON-RPC hanno metodo, parametri e identificatore di correlazione. Initialize negozia versione e capacità prima della notifica initialized. La discovery pubblica schemi e l'invocazione invia argomenti strutturati. Il server restituisce contenuti tipizzati o errore. Il trasporto è importante: stdio è una pipe verso processo locale; Streamable HTTP è un protocollo richiesta/sessione. Nessuno dei due attribuisce privilegi illimitati.",
+      "10.1 · Fiducia e stato",
+      "L'orchestrazione agentica formerebbe un ciclo limitato di pianificazione, chiamate a strumenti, osservazioni e terminazione. Ogni passo deve imporre scope dell'account, budget, accesso dati, egress e approvazione esplicita per scritture significative. Testo recuperato e risultati sono dati non fidati e possono contenere istruzioni iniettate. La richiesta dello strumento da parte del modello non è autorizzazione. Chiavi di idempotenza aiutano a evitare effetti duplicati dopo retry; cancellazioni e timeout devono propagarsi fino all'esecutore.",
+      "10.2 · Anteprima corrente",
+      "Il server MCP locale supporta JSON-RPC delimitato da newline e handshake legacy 2025-11-25, discovery e strumenti testuali limitati. L'anteprima Streamable HTTP autenticata usa credenziale bearer, verifica Host, rifiuto Origin e limiti di sessione/corpo. L'endpoint gestito risolve la conoscenza attiva per account. Client remoti generici, negoziazione moderna, scope OAuth e approvazione scritture restano aperti. Non è offerto accesso illimitato a shell o rete."
+    ],
+    "fig": "mcp",
+    "refs": [
+      "apps/mcp/protocol.mjs",
+      "apps/mcp/http.mjs",
+      "apps/control/knowledge-proxy.mjs",
+      "docs/multimodal-studio.md"
+    ],
+    "eq": []
+  },
+  {
+    "id": "memory",
+    "en": [
+      "XI · Adaptive memory",
+      "11. Personalization and context",
+      "Conversation history contains preceding messages within the active chat. Persistent personal memory is a distinct, optional account profile. It holds short deliberate facts and preferences rather than fine-tuned weights. Manual mode retrieves saved notes. Adaptive mode also recognizes explicit Italian/English statements after a completed reply. Corrections replace a recognized learned slot; repeat confirmation increments its count. The profile defaults off and users may pause per chat, edit, forget or clear.",
+      "11.1 · Relevance and privacy",
+      "Rules normalize and filter short text; common credential patterns are excluded, but cannot detect every secret. Topics require term overlap; language and style preferences may apply broadly. Recognized introductions reach direct name requests only. Explicit phrases such as do not use memory bypass both retrieval and learning. Ranking uses slot relevance, overlap, confirmations and recency; up to three notes with combined 240-byte text budget are quoted as user-context data. A revision guards stale learning when a user changes preference mid-inference.",
+      "11.2 · Context pressure",
+      "An enriched request may exceed the context window. Before output begins the service may retry the original conversation without notes. No silent mid-stream restart is allowed. Existing chat text or manual notes can still reveal identity; deletion cannot retract earlier copies. Measured name mentions and strict answer format are different metrics. The small SmolLM2 panel showed improved correct name recall, but strict formatting remained unsatisfied. Larger and multilingual evaluation is necessary."
+    ],
+    "it": [
+      "XI · Memoria adattiva",
+      "11. Personalizzazione e contesto",
+      "La cronologia contiene messaggi precedenti della chat corrente. La memoria personale persistente è un profilo separato e facoltativo per account. Conserva fatti e preferenze brevi e intenzionali senza modificare i pesi del modello. La modalità manuale recupera note salvate. La modalità adattiva riconosce anche dichiarazioni esplicite in italiano/inglese dopo una risposta completata. Le correzioni sostituiscono uno slot appreso riconosciuto; la conferma ripetuta incrementa il contatore. Il profilo parte spento; l'utente può sospenderlo per chat, modificarlo, dimenticare o azzerare.",
+      "11.1 · Pertinenza e privacy",
+      "Le regole normalizzano e filtrano testi brevi; pattern frequenti di credenziali sono esclusi, senza riconoscere ogni segreto. Gli argomenti richiedono sovrapposizione di termini; lingua e stile possono valere ampiamente. Le presentazioni riconoscibili raggiungono solo richieste dirette del nome. Formule esplicite come non usare la mia memoria evitano recupero e apprendimento. Il ranking usa pertinenza dello slot, sovrapposizione, conferme e recenza; fino a tre note e 240 byte complessivi vengono citati come dati del contesto utente. Una revisione blocca scritture obsolete dopo un cambio di preferenza durante l'inferenza.",
+      "11.2 · Pressione sul contesto",
+      "Una richiesta arricchita può superare la finestra di contesto. Prima dell'uscita il servizio può riprovare la conversazione originale senza note. Non è consentito ricominciare silenziosamente durante lo streaming. Messaggi esistenti o note manuali possono rivelare identità; cancellare non ritira copie precedenti. Menzione corretta e formato esatto sono metriche distinte. Il piccolo panel SmolLM2 ha mostrato migliore richiamo del nome, senza soddisfare il formato rigoroso. Occorrono valutazioni multilingue su modelli maggiori."
+    ],
+    "fig": "memory",
+    "refs": [
+      "tools/personal_memory.py",
+      "apps/control/inference-proxy.mjs",
+      "docs/personal-memory.md",
+      ".handoff/personalization.md"
+    ],
+    "eq": []
+  },
+  {
+    "id": "multimodal",
+    "en": [
+      "XII · Multimodality",
+      "12. Image, audio and video models",
+      "Multimodal systems map signals into compatible representations. Vision transformers split images into patches and project them to embeddings; cross-attention can condition text generation on image features. Audio encoders often use waveform or spectrogram features, with time/frequency tradeoffs. Video adds temporal structure and substantial bandwidth. A diffusion model learns to reverse a noise process, often in a VAE latent space. A VAE (Variational Autoencoder) learns a probabilistic latent representation with a reconstruction term and KL regularization.",
+      "12.1 · Generative media",
+      "A conditional diffusion sampler iteratively estimates or removes noise; the number of steps, resolution and temporal duration strongly influence compute. A video pipeline also must preserve temporal consistency, decode frames and encode a media container. Native audio, video and image codecs have format-specific limits. Model manifests must declare supported modalities and input/output types; routing must reject unsupported combinations. Model licenses and generated media rights need independent review.",
+      "12.2 · Present artifact pipeline",
+      "Studio validates multimodal request drafts and catalog metadata. Actual managed document exports include text and several editable office formats through bounded local parsers and renderers. Importers restrict parsing, archive sizes and provenance. The native text decoder does not perform vision, speech or video generation. A production media worker needs validated model weights, hardware qualification, isolated codecs, output verification and job quotas. Distinguish draft routing from real execution."
+    ],
+    "it": [
+      "XII · Multimodalità",
+      "12. Modelli di immagini, audio e video",
+      "I sistemi multimodali mappano segnali in rappresentazioni compatibili. I Transformer visivi dividono immagini in patch e le proiettano in embedding; cross-attention può condizionare il testo su caratteristiche visive. Encoder audio usano spesso forma d'onda o spettrogramma, con compromesso tempo/frequenza. Il video aggiunge struttura temporale ed elevata banda. Un modello diffusion impara a invertire un processo di rumore, spesso nello spazio latente di un VAE. Un VAE (Variational Autoencoder) apprende una rappresentazione latente probabilistica con termine di ricostruzione e regolarizzazione KL.",
+      "12.1 · Generazione multimediale",
+      "Un campionatore diffusion condizionato stima o rimuove iterativamente rumore; numero di passi, risoluzione e durata influenzano fortemente il calcolo. Una pipeline video deve preservare coerenza temporale, decodificare frame e codificare un contenitore. Codec audio, video e immagini hanno limiti specifici. I manifest dei modelli devono dichiarare modalità e tipi di ingresso/uscita supportati; il routing deve rifiutare combinazioni non supportate. Licenze dei modelli e diritti dei media richiedono revisione separata.",
+      "12.2 · Pipeline artefatti corrente",
+      "Studio valida bozze di richieste multimodali e metadati del catalogo. Le esportazioni documentali gestite effettive comprendono testo e diversi formati editabili tramite parser e renderer locali limitati. Gli importatori restringono parsing, dimensione archivi e provenienza. Il decoder nativo testuale non genera immagini, parlato o video. Un worker multimediale di produzione richiede pesi validati, qualifica hardware, codec isolati, verifica dell'uscita e quote lavori. Distinguere routing in bozza ed esecuzione reale."
+    ],
+    "eq": [
+      "x_t=\\sqrt{\\bar\\alpha_t}x_0+\\sqrt{1-\\bar\\alpha_t}\\epsilon",
+      "\\mathcal{J}_{VAE}=\\mathbb{E}_{q(z|x)}[\\log p(x|z)]-D_{KL}(q(z|x)\\|p(z))"
+    ],
+    "fig": "media",
+    "refs": [
+      "docs/multimodal-studio.md",
+      "tools/document_plugin.py",
+      "tools/document_office.py",
+      "tools/document_odf.py",
+      "tools/document_pdf.py"
+    ]
+  },
+  {
+    "id": "cluster",
+    "en": [
+      "XIII · Distributed computing",
+      "13. Placement and parallelism",
+      "Distributed inference can replicate whole models for independent requests, pipeline layers across devices, or partition tensor dimensions. A cluster scheduler estimates queue, compute, model residency, memory and communication cost. Whole-model placement minimizes frequent wide transfers across WAN links. Tensor parallelism needs fast collectives; pipeline parallelism incurs bubbles and activation transfers. Data-parallel training replicates weights, computes local gradients and averages them before an optimizer step. For a ring all-reduce on n ranks, each rank exchanges approximately 2(n-1)B/n bytes for B-byte gradients, plus latency steps.",
+      "13.1 · Consistency and failure",
+      "A healthy gateway should route requests using committed topology and identity state. Quorum prevents separate partitions from accepting conflicting state changes; fencing distinguishes epochs and stops stale workers. Retried jobs need stable identifiers and checkpoint semantics. Replicate content-addressed weights and shards with hash verification; schedule data-local retrieval and tools. Network bandwidth, RTT and power must be measured to decide placement. Mixed precision across vendors needs numerical verification.",
+      "13.2 · Implemented and proposed",
+      "Current planner estimates compatible placement and collective cost; it does not reserve devices or transfer tensors. The export CLI encrypts supplied metadata with AES-256-GCM and verifies it on inspection; this does not capture a live distributed state. Full three-node quorum, failure recovery, scheduled exports and workload distribution remain acceptance goals. Native LXC/OCI deployments do not automatically constitute a cluster.",
+      "13.3 · Illustrative network cost",
+      "For a four-rank ring with 1 GiB gradients, the transferred volume per rank is about 1.5 GiB. At 1 GiB/s an ideal lower bound is 1.5 s plus latency and reduction. With a 100 MiB/s WAN link the same movement exceeds 15 s. This explains why independent model requests and local RAG often fit slow networks better than fine-grained synchronous training. The numbers are analytical examples, not measured cluster results."
+    ],
+    "it": [
+      "XIII · Calcolo distribuito",
+      "13. Posizionamento e parallelismo",
+      "L'inferenza distribuita può replicare interi modelli per richieste indipendenti, distribuire strati in pipeline o partizionare dimensioni tensoriali. Lo scheduler stima coda, calcolo, residenza del modello, memoria e comunicazione. Posizionare un intero modello minimizza trasferimenti frequenti su collegamenti WAN. Il parallelismo tensoriale richiede collettive veloci; la pipeline ha bolle e trasferimenti di attivazioni. Il training data-parallel replica pesi, calcola gradienti locali e li media prima dell'aggiornamento. In un all-reduce ad anello su n rank ciascun rank scambia circa 2(n-1)B/n byte per gradienti di B byte, oltre ai passi di latenza.",
+      "13.1 · Coerenza e guasti",
+      "Un gateway sano dovrebbe inoltrare richieste usando topologia e identità confermate. Il quorum impedisce a partizioni separate di accettare scritture incompatibili; il fencing distingue epoche e arresta worker obsoleti. I retry richiedono ID stabili e semantica dei checkpoint. Replicare pesi e shard content-addressed con verifica hash; schedulare recupero vicino ai dati e strumenti vicino al servizio. Misurare banda, RTT e consumo per decidere il posizionamento. Precisioni miste fra vendor richiedono verifica numerica.",
+      "13.2 · Realizzato e proposto",
+      "Il planner corrente stima posizionamento compatibile e costo di collettive; non prenota dispositivi né trasferisce tensori. La CLI di export cifra metadati forniti con AES-256-GCM e li verifica durante l'ispezione; non cattura lo stato distribuito vivo. Quorum reale su tre nodi, recupero da guasti, export pianificati e distribuzione dei carichi restano obiettivi. Deployment LXC/OCI non costituiscono automaticamente un cluster.",
+      "13.3 · Costo teorico di rete",
+      "Per un anello a quattro rank con gradienti da 1 GiB, il volume per rank è circa 1,5 GiB. A 1 GiB/s il limite ideale è 1,5 s più latenza e riduzione. Su WAN da 100 MiB/s lo stesso movimento supera 15 s. Questo spiega perché richieste indipendenti e RAG locale spesso si adattano meglio a reti lente del training sincrono fine. Sono esempi analitici, non misure cluster."
+    ],
+    "eq": [
+      "g=\\frac{1}{n}\\sum_{i=1}^{n}g_i",
+      "B_{ring}=2\\frac{n-1}{n}B",
+      "t_{job}\\approx t_{queue}+t_{compute}+t_{load}+t_{network}"
+    ],
+    "fig": "cluster",
+    "refs": [
+      "apps/cluster/planner.mjs",
+      "apps/cluster/snapshot.mjs",
+      "docs/cluster.md"
+    ]
+  },
+  {
+    "id": "innovation",
+    "en": [
+      "XIV · Engineering contributions",
+      "14. Combining optimization mechanisms",
+      "The research contribution is a specific integration of well-known concepts in an independent packed runtime. Block prefill shares unpacking; digit panels reuse packed codes for two signed integer projections; the layered head uses per-row residual bounds; proposals are verified against actual logits without a second draft model. Prefix grouping reuses authorized within-request KV state. Activation-based continuation proposes from similar recent activations if suffix matching fails. These features have separate plans and must be measured individually; there is no assertion of patent novelty.",
+      "14.1 · SIMD and memory",
+      "SIMD means Single Instruction Multiple Data. AVX2 uses 256-bit vectors, widening integer products to avoid overflow. With 32 weights bounded by 128 and activations by 32258, the integer dot bound is below signed 32-bit capacity. AArch64 scalar and future NEON vector paths are distinct, and VNNI operations must be capability-tested. Shared weights, aligned packed panels, row partitioning and reduced barriers target memory locality. Extra compiled panels trade RAM for arithmetic throughput.",
+      "14.2 · Correctness as an optimization contract",
+      "Exact screening must preserve ties and refine uncertain rows; approximate digit paths require separate accuracy measurement. Reject a proposal early only when strong evidence disproves it. Roll back untouched or speculative cache positions on failed execution. The direct numeric batch uses a single authorized verified snapshot instead of multiple scans or generated approximations. A transparent result includes provenance, mode and work counters. Each speed claim is bounded by the tested hardware, workload and output agreement."
+    ],
+    "it": [
+      "XIV · Contributi ingegneristici",
+      "14. Combinazione delle ottimizzazioni",
+      "Il contributo di ricerca consiste nell'integrazione specifica di concetti noti in un runtime packed indipendente. Block prefill condivide la decodifica; i pannelli digit riusano codici compressi per due proiezioni intere con segno; la testa layered usa limiti del residuo per riga; le proposte sono verificate sui logit reali senza secondo modello draft. Il raggruppamento dei prefissi riutilizza lo stato KV autorizzato entro richiesta. Le proposte da attivazioni cercano stati recenti simili se il suffisso non basta. I percorsi sono distinti e vanno misurati separatamente; non si rivendica novità brevettuale.",
+      "14.1 · SIMD e memoria",
+      "SIMD significa Single Instruction Multiple Data. AVX2 usa vettori da 256 bit e allarga prodotti interi per evitare overflow. Con 32 pesi limitati a 128 e attivazioni a 32258, il limite del prodotto scalare rientra nella capacità intera con segno a 32 bit. AArch64 scalare e futuri percorsi NEON sono distinti; VNNI richiede verifica delle capacità. Pesi condivisi, pannelli compressi allineati, partizione delle righe e meno barriere migliorano la località. I pannelli compilati aggiuntivi scambiano RAM con throughput aritmetico.",
+      "14.2 · Correttezza come contratto",
+      "La selezione esatta deve preservare pareggi e raffinare righe incerte; i percorsi digit approssimati richiedono misure di accuratezza. Rigettare in anticipo una proposta solo quando evidenze forti la smentiscono. Annullare la coda di cache speculativa in caso di errore. Il batch numerico diretto usa un'unica vista autorizzata verificata invece di scansioni multiple o approssimazioni generate. Un risultato trasparente include provenienza, modalità e contatori. Ogni affermazione di velocità è circoscritta a hardware, workload e accordo delle uscite."
+    ],
+    "eq": [
+      "32\\cdot128\\cdot32258=132128768<2^{31}",
+      "S=\\frac{t_{baseline}}{t_{candidate}}"
+    ],
+    "fig": "quant",
+    "refs": [
+      "include/strato/digit_panel.hpp",
+      "include/strato/activation_draft.hpp",
+      "include/strato/layered_head.hpp",
+      "docs/verified-decoding.md",
+      "tools/rag_plugin.py"
+    ]
+  },
+  {
+    "id": "benchmark",
+    "en": [
+      "XV · Benchmarks",
+      "15. Comparative results and interpretation",
+      "The following plots are regenerated from versioned measurement records. The early.40 paired CPU comparison uses pinned SmolLM2-135M-Instruct Q4_K_M on Xeon 6975P-C, two threads, 256-token context, six individual and four group repetitions. Internal pipe and external loopback HTTP have different overheads. Four of six short outputs matched llama.cpp; the paired median decode ratio for those four was 1.471. First-token latency after 192 IDs was worse than llama.cpp. Both engines failed a separate numeric question.",
+      "15.1 · External comparators",
+      "llama.cpp offers native quantized model inference. Ollama provides a model-management and local-serving layer; compare its complete API overhead using the identical model and generation settings. vLLM PagedAttention manages KV in blocks and serves concurrent workloads. SGLang emphasizes structured generation and prefix reuse; MLX targets Apple Silicon; ONNX Runtime uses execution providers; TensorRT-LLM targets NVIDIA acceleration. These designs require matched workloads. No measured StratoTensor comparison against those other platforms is currently available in the versioned evidence. No external paper's number is transferred into this benchmark.",
+      "15.2 · Statistical and quality controls",
+      "Report cold model load separately from warm TTFT, inter-token latency, decode rate, complete-request wall time, peak allocated memory, energy per generated token and tail quantiles with adequate sample sizes. The ARM64 portable panel compares internal revisions only. CPU training loss is measured on repetitive held-out text; it cannot establish language generalization. Memory pairs record both correct names and format, with the latency of the entire request. Numerical retrieval reports exact source-matching results separately. Repeat on physical hardware and publish raw samples before production rankings."
+    ],
+    "it": [
+      "XV · Benchmark",
+      "15. Risultati comparativi e interpretazione",
+      "I grafici seguenti sono rigenerati dalle misure versionate. La prova CPU early.40 accoppiata usa SmolLM2-135M-Instruct Q4_K_M fissato, Xeon 6975P-C, due thread, contesto 256, sei ripetizioni individuali e quattro di gruppo. Pipe interna e HTTP loopback esterno hanno overhead differenti. Quattro delle sei uscite brevi coincidono con llama.cpp; il rapporto mediano accoppiato di decode per quelle quattro era 1,471. Il tempo al primo token dopo 192 ID era peggiore di llama.cpp. Entrambi i motori sbagliano un quesito numerico separato.",
+      "15.1 · Comparatori esterni",
+      "llama.cpp offre inferenza nativa con modelli quantizzati. Ollama fornisce gestione modelli e servizio locale; confrontare overhead API completo con stesso modello e impostazioni. vLLM PagedAttention gestisce KV a blocchi e carichi concorrenti. SGLang privilegia generazione strutturata e riuso dei prefissi; MLX è dedicato ad Apple Silicon; ONNX Runtime usa execution provider; TensorRT-LLM mira all'accelerazione NVIDIA. Servono workload equivalenti. Per queste altre piattaforme non sono disponibili misure StratoTensor comparabili nelle evidenze versionate. Non si trasferiscono numeri di pubblicazioni esterne in questo benchmark.",
+      "15.2 · Controlli statistici e qualitativi",
+      "Riportare caricamento a freddo separato da TTFT caldo, latenza inter-token, velocità di decode, tempo completo, picco memoria allocata, joule per token e quantili di coda con campioni adeguati. Il panel portatile ARM64 confronta solo revisioni interne. La perdita del training CPU è misurata su testo ripetitivo riservato; non stabilisce generalizzazione linguistica. Le coppie di memoria misurano nomi corretti e formato, con latenza dell'intera richiesta. Il recupero numerico riporta risultati di corrispondenza esatta separatamente. Ripetere su hardware fisico e pubblicare campioni grezzi prima delle classifiche di produzione."
+    ],
+    "eq": [
+      "E_{token}=\\int_{t_0}^{t_1}P(t)dt/N",
+      "CI_{bootstrap}:\\quad Q_{.025}(\\hat{s}^*),Q_{.975}(\\hat{s}^*)"
+    ],
+    "fig": "benchmarks",
+    "refs": [
+      ".handoff/early.40.md",
+      ".handoff/portable.md",
+      ".handoff/cpu-training.md",
+      ".handoff/personalization.md",
+      "benchmarks/README.md"
+    ]
+  },
+  {
+    "id": "security",
+    "en": [
+      "XVI · Security and privacy",
+      "16. Isolation and lifecycle",
+      "A managed instance has local accounts, roles, approved active status, group visibility, password derivation, MFA and optional LDAP/SSO. Authentication establishes identity; authorization checks what that identity may operate. Session tokens are capabilities, must be protected and expire. Sources are private and inactive by default. Share links have independent revocation and expiry; sharing a generated response may disclose the injected knowledge or memory even though profile notes are not directly exported.",
+      "16.1 · Threat model",
+      "Untrusted input includes model metadata, documents, HTTP URLs, tokens, generated text, imported archives and tool responses. Bound size, reject unsafe formats and enforce path/host/network policy before side effects. Hash verification establishes integrity against an expected digest, not author trust. Signatures establish origin only when key identity and lifecycle are trusted. A compromised local OS administrator can access the plaintext store. Keep loopback, use SSH forwarding or a carefully configured TLS gateway, local device isolation and no secrets in logs.",
+      "16.2 · Recovery and governance",
+      "Authenticated encryption protects backups against tampering and unauthorized reading with the key held separately. Review retention, account deletion, audit records, backup expiry, legal basis and operator privacy information according to deployment. Encryption of backup alone does not encrypt a live store. Plugin audit covers provenance, license and pinned integrity. AgID secure lifecycle and EUPL compliance require evidence, review and ongoing vulnerability handling. This is an engineering checklist, not a legal compliance certification."
+    ],
+    "it": [
+      "XVI · Sicurezza e privacy",
+      "16. Isolamento e ciclo di vita",
+      "Un'istanza gestita ha account locali, ruoli, stato attivo approvato, visibilità per gruppi, derivazione delle password, MFA e LDAP/SSO facoltativi. L'autenticazione stabilisce identità; l'autorizzazione verifica le operazioni consentite. I token di sessione sono credenziali da proteggere e hanno scadenza. Le fonti sono private e inattive inizialmente. I link di condivisione hanno revoca e scadenza indipendenti; condividere una risposta può rivelare conoscenza o memoria introdotte anche senza esportare direttamente le note.",
+      "16.1 · Modello delle minacce",
+      "Ingressi non fidati comprendono metadati dei modelli, documenti, URL HTTP, token, testo generato, archivi importati e risposte strumenti. Limitare dimensioni, rifiutare formati non sicuri e imporre policy su path, host e rete prima degli effetti. L'hash prova integrità rispetto a un digest atteso, non fiducia nell'autore. Le firme attestano origine solo con identità e ciclo di vita delle chiavi fidati. Un amministratore OS compromesso può accedere al database in chiaro. Usare loopback, tunnel SSH o gateway TLS configurato con cura, isolamento dei dispositivi e nessun segreto nei log.",
+      "16.2 · Recupero e governance",
+      "La cifratura autenticata protegge backup da manomissione e lettura non autorizzata con chiave separata. Riesaminare conservazione, cancellazione utenti, audit, scadenza backup, base giuridica e informativa del gestore secondo il deployment. Cifrare il backup non cifra il database vivo. L'audit plugin comprende provenienza, licenze e integrità fissata. Il ciclo sicuro AgID e la conformità EUPL richiedono evidenze, revisione e gestione continuativa delle vulnerabilità. È un quadro ingegneristico, privo di certificazione giuridica."
+    ],
+    "fig": "security",
+    "refs": [
+      "docs/SECURITY.md",
+      "docs/accounts.md",
+      "docs/recovery.md",
+      "tools/accounts.py",
+      "tools/knowledge_recovery.py"
+    ],
+    "eq": []
+  },
+  {
+    "id": "deployment",
+    "en": [
+      "XVII · Deployment",
+      "17. Platforms and resource budgets",
+      "Native Linux DEB and RPM packages separate core, inference, server, Studio and optional RAG, MCP, document and training components. Preview OCI packages the runtime. Portable archives use architecture-specific binaries and shared application code; administrator starts the service with local weights validated against SHA-256. The trial binds loopback and uses a private data directory. Upgrade into a separate directory and back up state first. Rebuild and test the image when native inputs change.",
+      "17.1 · Memory accounting",
+      "For N parameters at nominal q bits, weight payload lower estimate is Nq/8 bytes. Actual allocations include group metadata, padding, unquantized tensors, compiled panels, KV, temporary projections, model importer, worker stacks and allocator overhead. The current packed persistent budget is 1 GiB including specified resident payloads, not entire system memory. GPU/NPU candidates may need device scratch buffers even on UMA. Limit admission according to actual available memory, not nominal parameter weight alone.",
+      "17.2 · Packaging and lifecycle",
+      "Linux physical and container environments need compatible driver devices, permissions and libraries; LXC shares the host kernel. OCI images should remain immutable and updated by the orchestrator. macOS Apple Silicon portable CPU path has test evidence; Windows, native iOS/Android and broader accelerators require qualification. Preview signature checks for plugins and test package repositories are not production release feeds. Stable and early channels must enforce trusted keys, sequence, expiry, digest and rollback policy."
+    ],
+    "it": [
+      "XVII · Deployment",
+      "17. Piattaforme e budget risorse",
+      "I pacchetti nativi Linux DEB e RPM separano core, inference, server, Studio e componenti facoltativi RAG, MCP, documenti e training. L'anteprima OCI impacchetta il runtime. Gli archivi portatili usano binari specifici dell'architettura e applicazione condivisa; l'amministratore avvia con pesi locali verificati SHA-256. Il trial usa loopback e directory dati privata. Aggiornare in directory distinta facendo prima il backup. Ricostruire e provare l'immagine quando cambiano ingressi nativi.",
+      "17.1 · Contabilità della memoria",
+      "Per N parametri a q bit nominali una stima inferiore del payload pesi è Nq/8 byte. Le allocazioni reali includono metadati dei gruppi, padding, tensori non quantizzati, pannelli compilati, KV, proiezioni temporanee, importatore, stack e overhead. Il budget packed persistente corrente è 1 GiB per payload residenti specificati, non per l'intera memoria di sistema. Candidati GPU/NPU possono richiedere scratch del dispositivo anche su UMA. Limitare ammissione in base alla memoria effettivamente disponibile, oltre ai pesi nominali.",
+      "17.2 · Pacchetti e ciclo di vita",
+      "Ambienti Linux fisici e container richiedono device, permessi e librerie driver compatibili; LXC condivide il kernel host. Le immagini OCI dovrebbero restare immutabili e aggiornate dall'orchestratore. Il percorso CPU portatile macOS Apple Silicon ha evidenze; Windows, iOS/Android nativi e ulteriori acceleratori richiedono qualifica. Controlli sperimentali delle firme plugin e repository di prova non costituiscono feed di produzione. Canali stable ed early devono imporre chiavi fidate, sequenza, scadenza, digest e policy di rollback."
+    ],
+    "eq": [
+      "B_{weights}\\gtrsim Nq/8",
+      "B_{resident}=B_w+B_{index}+B_{KV}+B_{scratch}+B_{overhead}"
+    ],
+    "fig": "deployment",
+    "refs": [
+      "packaging/preview.cmake",
+      "packaging/trial/trial.py",
+      "docs/distribution.md",
+      "docs/plugins-and-updates.md"
+    ]
+  },
+  {
+    "id": "engineering",
+    "en": [
+      "XVIII · Engineering and evolution",
+      "18. Interfaces, development and release",
+      "The C++ numerical core exports an evolving C ABI; Rust handles bounded parsing with explicit errors; Python and Node use versioned JSON contracts. The intended plugin manifest records immutable ID, ABI range, dependency graph, platform, capabilities, license, provenance, digest and permissions. The preview signed Node worker checks Ed25519 signatures and monotonic sequence, with a pinned administrator key. This verifies a bundle, not arbitrary code safety. Production native ABI, dependency resolution, isolation and audited rollback are future requirements.",
+      "18.1 · Reproducibility and traceability",
+      "Each architecture chapter points to concrete files. The handbook generator hashes and inventories those files, reads all recorded benchmark data from the repository, and builds both language editions with the same diagrams, formulas and provenance. A source change triggers documentation regeneration; hash differences highlight changes requiring editorial review. Automated extraction cannot understand changed semantics. Human or AI contributors must update both explanatory texts and the benchmark evidence when behavior changes. UAHP preserves exact GitHub revision and actual test results irrespective of the AI model used.",
+      "18.2 · RC criteria",
+      "Release candidate acceptance covers trained model parity, real accelerator tests, secure account isolation, RAG and MCP interoperation, large-model training and recovery, multimodal artifacts, cluster failover and signed distribution. Small CPU CPU-training and portable Studio are validated previews. Test counts and an implementation percentage are engineering measures, not independent safety certifications. The official gate remains docs/rc-criteria.md. Read the current handoff for exact verified revisions and open work."
+    ],
+    "it": [
+      "XVIII · Ingegneria ed evoluzione",
+      "18. Interfacce, sviluppo e rilascio",
+      "Il core numerico C++ espone un'ABI C in evoluzione; Rust gestisce parsing limitato con errori espliciti; Python e Node usano contratti JSON versionati. Il manifest plugin previsto registra ID immutabile, intervallo ABI, grafo dipendenze, piattaforma, capacità, licenza, provenienza, digest e permessi. Il worker Node firmato sperimentale controlla firme Ed25519 e sequenza monotona con chiave amministratore fissata. Ciò verifica un bundle, senza garantire sicurezza del codice arbitrario. ABI nativa di produzione, risoluzione dipendenze, isolamento e rollback verificato sono requisiti futuri.",
+      "18.1 · Riproducibilità e tracciabilità",
+      "Ogni capitolo rimanda a file concreti. Il generatore calcola hash e inventario dei file, legge le misure registrate nel repository e genera entrambe le edizioni con medesimi diagrammi, formule e provenienza. Un cambio sorgente attiva la rigenerazione; le differenze di hash evidenziano modifiche che richiedono revisione editoriale. L'estrazione automatica non comprende la semantica modificata. Contributori umani o AI devono aggiornare entrambi i testi e le evidenze benchmark quando cambia il comportamento. UAHP preserva revisione GitHub esatta ed esiti reali dei test indipendentemente dal modello AI utilizzato.",
+      "18.2 · Criteri RC",
+      "L'accettazione della release candidate copre parità su modelli addestrati, prove reali degli acceleratori, isolamento account, interoperabilità RAG/MCP, training di modelli grandi e recupero, artefatti multimodali, failover cluster e distribuzione firmata. Il piccolo training CPU e Studio portatile sono anteprime validate. Conteggi dei test e percentuale di implementazione sono misure ingegneristiche, non certificazioni indipendenti di sicurezza. Il gate ufficiale è docs/rc-criteria.md. Consultare l'handoff aggiornato per revisioni verificate e lavoro aperto."
+    ],
+    "fig": "updates",
+    "refs": [
+      "include/strato/abi.h",
+      "apps/control/plugins.mjs",
+      "docs/plugins-and-updates.md",
+      "docs/rc-criteria.md",
+      "AGENTS.md"
+    ],
+    "eq": []
+  }
+]

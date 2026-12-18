@@ -146,6 +146,25 @@ class Retrieval(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rag_plugin.integer(self.index, invalid, {"other"})
 
+    def test_integer_batch_single_scan_and_independent_ambiguity(self):
+        from unittest.mock import patch
+        text = "🌒 Station 11 has 28 sensors. Station 12 has 43 sensors. Station 11 has 29 sensors."
+        self.index.ingest("report", "Report", text.encode())
+        templates = ["Station 11 has {value} sensors", "Station 12 has {value} sensors",
+                     "Station 13 has {value} sensors"]
+        with patch.object(rag_plugin, "records", wraps=rag_plugin.records) as scan:
+            got = rag_plugin.integers(self.index, templates, {"report"})
+            self.assertEqual(scan.call_count, 1)
+        self.assertEqual(got["generated_tokens"], 0)
+        self.assertEqual(got["results"][0], {"status":"ambiguous"})
+        self.assertEqual(got["results"][1]["value"], 43)
+        self.assertEqual(text[got["results"][1]["value_start"]:got["results"][1]["value_end"]], "43")
+        self.assertEqual(got["results"][2], {"status":"missing"})
+        self.assertEqual(got["results"], [rag_plugin.integer(self.index, t, {"report"})["results"][0] for t in templates])
+        for bad in ([], templates*6, [templates[0], "invalid"], "invalid"):
+            with self.assertRaises(ValueError):
+                rag_plugin.integers(self.index, bad, {"report"})
+
     def test_batch_quotes(self):
         record = "🌓 Caffè Aster retains backups for 17 days."
         text = "a"*1188+"\r\n"+record+"\r\nAnother entry"

@@ -2,7 +2,7 @@
 
 # StratoTensor
 
-**English** · [Italiano](docs/it/README.md) · [User guide](docs/manuals/pdf/StratoTensor-0.1.0-user-guide.en.pdf) · [Administrator guide](docs/manuals/pdf/StratoTensor-0.1.0-admin-guide.en.pdf) · [Brochure](docs/manuals/pdf/StratoTensor-0.1.0-brochure.en.pdf)
+**English** · [Italiano](docs/it/README.md) · [User guide](docs/manuals/pdf/StratoTensor-0.1.0-user-guide.en.pdf) · [Administrator guide](docs/manuals/pdf/StratoTensor-0.1.0-admin-guide.en.pdf) · [Brochure](docs/manuals/pdf/StratoTensor-0.1.0-brochure.en.pdf) · [Architecture handbook](docs/manuals/pdf/StratoTensor-0.1.0-architecture.en.pdf)
 
 StratoTensor runs a language model on your own computer or server. You can ask a question in the browser, check the passages used to answer it and keep your working documents and conversations under your own account. The same server can be operated from a terminal. The project is distributed under the [EUPL 1.2](LICENSE).
 

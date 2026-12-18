@@ -4,14 +4,17 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/web/**'
-      - 'apps/shared/**'
-      - 'docs/manuals/**'
+      - 'apps/**'
+      - 'src/**'
+      - 'include/**'
+      - 'rust/**'
+      - 'tools/**'
+      - 'packaging/**'
+      - 'benchmarks/**'
+      - '.handoff/**'
+      - 'docs/**'
+      - 'CMakeLists.txt'
       - '!docs/manuals/pdf/**'
-      - 'tools/capture-studio.sh'
-      - 'tools/render-manuals.py'
-      - 'tools/render-brochures-docx.py'
-      - 'tools/publish-pdf.sh'
       - '.github/workflows/documentation.yml'
   workflow_dispatch:
 permissions:
@@ -36,17 +39,41 @@ jobs:
       - name: Render bilingual PDF, HTML and Word brochures
         run: |
           python3 -m venv "$RUNNER_TEMP/strato-docs-venv"
-          "$RUNNER_TEMP/strato-docs-venv/bin/python" -m pip install reportlab==4.4.10 python-docx==1.2.0
+          "$RUNNER_TEMP/strato-docs-venv/bin/python" -m pip install reportlab==4.4.10 python-docx==1.2.0 matplotlib==3.10.8
           "$RUNNER_TEMP/strato-docs-venv/bin/python" tools/render-manuals.py documentation-preview/screenshots documentation-preview/publications
           "$RUNNER_TEMP/strato-docs-venv/bin/python" tools/render-brochures-docx.py . documentation-preview/screenshots documentation-preview/publications
+          "$RUNNER_TEMP/strato-docs-venv/bin/python" tools/render-architecture.py documentation-preview/publications --screenshots documentation-preview/screenshots
           test "$(find documentation-preview/publications -name '*.docx' | wc -l)" -eq 2
-          test "$(find documentation-preview/publications -name '*.pdf' | wc -l)" -eq 6
-          test "$(find documentation-preview/publications -name '*.html' | wc -l)" -eq 6
+          test "$(find documentation-preview/publications -name '*.pdf' | wc -l)" -eq 8
+          test "$(find documentation-preview/publications -name '*.html' | wc -l)" -eq 8
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: documentation-preview-${{ github.sha }}
           path: documentation-preview/
           retention-days: 10
+      - name: Assemble public documentation site
+        run: |
+          mkdir -p pages
+          cp documentation-preview/publications/*.html documentation-preview/publications/*.pdf documentation-preview/publications/ARCHITECTURE-SOURCES.json pages/
+          python3 tools/architecture-index.py pages
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: pages
+  publish-pages:
+    needs: [screenshots, publish-pdf]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish illustrated manuals and handbooks
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
   publish-pdf:
     needs: screenshots
     if: github.ref == 'refs/heads/main'

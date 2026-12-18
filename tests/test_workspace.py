@@ -68,6 +68,11 @@ class Workspace(unittest.TestCase):
         self.call(self.a, "activate", ids=["stations"])
         self.assertEqual(lookup(self.a)["value"], 28)
         self.assertEqual(lookup(self.b), {"status":"missing"})
+        batch = [template, "Station 12 has {value} sensors"]
+        self.assertEqual(self.call(self.a,"rag-quotes",templates=batch)["results"][0]["value"],28)
+        self.assertEqual(self.call(self.b,"rag-quotes",templates=batch)["results"],[{"status":"missing"}]*2)
+        with self.assertRaises(ValueError):
+            self.call(self.a,"rag-quotes",templates=batch,template=template)
         self.call(self.a, "sandbox-plugin-set", name="rag", enabled=False)
         self.fail(self.a, "rag-quotes", template=template)
 

@@ -8,7 +8,8 @@ APP = re.compile(
     r"(?:apps/(?:control|shared|web|cluster|mcp)/.+|docs/.+|\.handoff/.+|"
     r"README\.md|HANDOFF\.md|tests/studio-browser-smoke\.mjs|tests/personalization_panel\.py|"
     r"tests/test_(?:recovery|accounts|workspace|ci_scope|training|rag)\.py|"
-    r"tools/(?:personal_library|personal_memory|accounts|training_jobs|tiny_transformer|rag_plugin|knowledge_recovery|workspace_store)\.py|"
+    r"tools/(?:personal_library|personal_memory|accounts|training_jobs|tiny_transformer|rag_plugin|render-architecture|architecture-index|knowledge_recovery|workspace_store)\.py|"
+    r"tools/publish-pdf\.sh|"
     r"packaging/(?:preview\.cmake|build-preview\.sh)|"
     r"\.github/(?:ci_scope\.py|workflows/(?:ci|performance|package-preview|repository-test|documentation)\.yml))"
 )

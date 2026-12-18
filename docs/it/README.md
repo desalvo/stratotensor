@@ -2,7 +2,7 @@
 
 # StratoTensor
 
-[English](../../README.md) · **Italiano** · [Manuale utente](../manuals/pdf/StratoTensor-0.1.0-user-guide.it.pdf) · [Manuale amministratore](../manuals/pdf/StratoTensor-0.1.0-admin-guide.it.pdf) · [Brochure](../manuals/pdf/StratoTensor-0.1.0-brochure.it.pdf)
+[English](../../README.md) · **Italiano** · [Manuale utente](../manuals/pdf/StratoTensor-0.1.0-user-guide.it.pdf) · [Manuale amministratore](../manuals/pdf/StratoTensor-0.1.0-admin-guide.it.pdf) · [Brochure](../manuals/pdf/StratoTensor-0.1.0-brochure.it.pdf) · [Manuale di architettura](../manuals/pdf/StratoTensor-0.1.0-architecture.it.pdf)
 
 StratoTensor esegue un modello linguistico sul tuo computer o su un server che gestisci direttamente. Dal browser puoi fare una domanda, controllare i brani usati per rispondere e conservare documenti e conversazioni nel tuo account. Lo stesso server si può gestire da terminale. Il progetto è distribuito con licenza [EUPL 1.2](../../LICENSE).
 

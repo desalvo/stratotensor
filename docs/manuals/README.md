@@ -33,3 +33,7 @@ main without force, then deletes the temporary branch. The [PDF directory](pdf/R
 records the source commit and SHA-256 checksums. No ZIP or release download
 is required. A newer main commit supersedes an older publication. The
 workflow token's PDF-only merge does not trigger a new workflow cycle.
+
+## Architecture and AI engineering
+
+[Editorial source and regeneration procedure](architecture/README.md) · [English PDF](pdf/StratoTensor-0.1.0-architecture.en.pdf) · [Italian PDF](pdf/StratoTensor-0.1.0-architecture.it.pdf) · [HTML editions on GitHub Pages](https://desalvo.github.io/stratotensor/)

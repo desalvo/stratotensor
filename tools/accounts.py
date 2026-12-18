@@ -491,14 +491,19 @@ def knowledge(index, actor, action, data):
     if action in ("rag-quotes","mcp-quotes"):
         if not active["rag"] or (action=="mcp-quotes" and not active["mcp"]):
             raise Denied("disabled")
+        batch = action=="rag-quotes" and "templates" in data
         exact = action=="rag-quotes" and "template" in data
-        fields(data,("template",) if exact else ("queries",),("source_id",))
+        fields(data,("templates",) if batch else ("template",) if exact else ("queries",),("source_id",))
         if "source_id" in data:
             checked_id(data["source_id"])
         plugin = workspace.rag()
         if not hasattr(plugin, "quotes"):
             raise Denied("disabled")
         try:
+            if batch:
+                if not hasattr(plugin, "integers"):
+                    raise Denied("disabled")
+                return plugin.integers(index,data["templates"],enabled,data.get("source_id"))
             if exact:
                 if not hasattr(plugin, "integer"):
                     raise Denied("disabled")

@@ -10,7 +10,7 @@ run_id="${3:?publication run ID}"
 [[ "$(git rev-parse HEAD)" == "$source_sha" ]]
 [[ -z "$(git status --porcelain)" ]]
 files=()
-for kind in user-guide admin-guide brochure; do
+for kind in user-guide admin-guide brochure architecture; do
  for lang in en it; do
   f="StratoTensor-0.1.0-$kind.$lang.pdf"
   [[ -f "$artifact/$f" && ! -L "$artifact/$f" ]]
@@ -30,6 +30,8 @@ git switch -c "$branch" "$source_sha"
 dest=docs/manuals/pdf
 mkdir -p "$dest"
 for f in "${files[@]}"; do cp -- "$artifact/$f" "$dest/$f"; done
+test -s "$artifact/ARCHITECTURE-SOURCES.json"
+cp -- "$artifact/ARCHITECTURE-SOURCES.json" "$dest/ARCHITECTURE-SOURCES.json"
 printf '%s\n' "$source_sha" > "$dest/SCREENSHOT-COMMIT"
 (
  cd "$dest"
@@ -44,6 +46,7 @@ Development preview, not a release candidate. Rendered from source commit \`$sou
 |---|---|---|
 | User guide | [PDF](StratoTensor-0.1.0-user-guide.en.pdf) | [PDF](StratoTensor-0.1.0-user-guide.it.pdf) |
 | Administrator guide | [PDF](StratoTensor-0.1.0-admin-guide.en.pdf) | [PDF](StratoTensor-0.1.0-admin-guide.it.pdf) |
+| Architecture handbook | [PDF](StratoTensor-0.1.0-architecture.en.pdf) | [PDF](StratoTensor-0.1.0-architecture.it.pdf) |
 | Product brochure | [PDF](StratoTensor-0.1.0-brochure.en.pdf) | [PDF](StratoTensor-0.1.0-brochure.it.pdf) |
 
 [SHA-256 checksums](SHA256SUMS) · [Capture source commit](SCREENSHOT-COMMIT) · [Editorial sources](../README.md)
