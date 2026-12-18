@@ -1,5 +1,5 @@
 {
-  "commit": "71dd8a88037ffdd40dd73f6c56a5a1f8c92af420",
+  "commit": "d57f432cf1ed93f60a1229ba4ae199e8d3bdcdee",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -93,7 +93,7 @@
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
-    "docs/accelerators.md": "c6348c479d934b1b9197a3d3612880228670a6f4efab459c9e13b0b3c4dbf542",
+    "docs/accelerators.md": "f3bb22476964ca8afa2ba4b47d4f30d6c864f6aeb1a528e8a0452abdc28cf3ee",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
     "docs/cluster.md": "ff861799ff3b46d116023904b4a4beb99e0781313ccbac0f4d1e26d1bb61d2ae",
     "docs/cpu-training.md": "ee3cf09ace3049e512a8e3f9bfa08fbbea9e4c350a3d807057222b0d484c0549",
@@ -102,7 +102,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "66926fbb261f6ef4950a9fefc6450119a327ee7fff2066d04272f4088c6cb996",
+    "docs/manuals/architecture/chapters.json": "0fda88b42027929a8857c8dd625f979763bdf26790b9fdeea7516551dfc62911",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
@@ -222,17 +222,17 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/server-models.mjs",
-    "tools/studio_bundled.py",
-    "tools/studio_models.py",
-    "tools/studio_providers.py"
+    "docs/accelerators.md",
+    "docs/manuals/architecture/chapters.json"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [],
+    "hardware": [
+      "docs/accelerators.md"
+    ],
     "inference": [],
     "quant": [],
     "training": [],
