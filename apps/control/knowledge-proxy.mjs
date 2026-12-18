@@ -16,7 +16,7 @@ export const managedRoutes=new Map([
  ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
  ...["export","chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),
  ...operations.map(op=>["/api/v1/account/"+op,op==="login"?op:"account-"+op]),
- ...["original","activate","share","sharing","rag-search"].map(op=>["/api/v1/knowledge/"+op,op])
+ ...["original","activate","share","sharing","rag-search","rag-quotes"].map(op=>["/api/v1/knowledge/"+op,op])
 ]);
 const MAX_BODY=6*256*1024+4096,MAX_REPLY=2*1024*1024;
 const unavailable={error:"Local knowledge index unavailable."};
@@ -159,7 +159,8 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
      if(!key)return "";
      try{await internal(key,"mcp-auth",{});return key;}catch{return "";}
     },
-    search:(key,query)=>internal(key,"mcp-search",{query})
+    search:(key,query)=>internal(key,"mcp-search",{query}),
+    quotes:(key,queries)=>internal(key,"mcp-quotes",{queries})
    });
   }
   mcpServer.emit("request",req,res);

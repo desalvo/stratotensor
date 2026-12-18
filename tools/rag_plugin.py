@@ -61,3 +61,86 @@ def retrieve(index, query, source_id, permitted, mode="keyword"):
     identity, covered, vectors = semantic(index, ids, query)
     keywords = index.search(query, POOL, permitted=ids) if mode == "hybrid" else []
     return dict(mode=mode, encoder=identity, covered=covered, hits=rank(keywords, vectors))
+
+
+def quotes(index, queries, permitted, source_id=None):
+    """Compile literal term sets into bit masks and return unique whole-line spans.
+
+    One request, one caller-scoped snapshot. No free-form answer, prompt, LLM
+    or persistent term cache. A second matching position invalidates a quote.
+    """
+    import hashlib
+    if type(queries) is not list or not 1 <= len(queries) <= 16:
+        raise ValueError("quote batch size")
+    bits, masks = {}, []
+    for query in queries:
+        query_expression(query)
+        terms = set(rag_vectors.words(query))
+        if not 1 <= len(terms) <= 16 or any(len(word) > 64 for word in terms):
+            raise ValueError("quote terms")
+        mask = 0
+        for word in terms:
+            mask |= bits.setdefault(word, 1 << len(bits))
+        masks.append(mask)
+
+    # Read every matching line, including records that straddle chunk overlaps.
+    # Stopping after a top-k ranking could turn conflicting answers into one.
+    ids = sorted(x for x in permitted if source_id is None or x == source_id)
+    matches = [None] * len(queries)
+    scanned = total = lines = 0
+    for doc in ids:
+        meta = index.conn.execute(
+            "SELECT sha,original_sha,source_format,size FROM sources WHERE id=?", (doc,)).fetchone()
+        if not meta:
+            continue
+        sha, original, fmt, size = meta
+        if size > MAX_BYTES - total:
+            raise rag_vectors.Limit("narrow selection")
+        parts = []
+        end = 0
+        sheet = fmt in ("xlsx", "ods")
+        for lo, hi, part in index.conn.execute(
+                "SELECT lo,hi,text FROM chunks WHERE source_id=? ORDER BY ordinal", (doc,)):
+            scanned += 1
+            total += len(part.encode())
+            if scanned > MAX_CHUNKS or total > MAX_BYTES:
+                raise rag_vectors.Limit("narrow selection")
+            if lo < 0 or hi > size or hi-lo != len(part) or hi <= end:
+                raise ValueError("invalid span")
+            if lo > end:
+                # The sheet importer omits LF separators. Other omitted
+                # whitespace cannot be reconstructed reliably.
+                if not sheet:
+                    raise ValueError("incomplete source")
+                parts.append("\n" * (lo-end))
+            parts.append(part[max(0, end-lo):])
+            end = hi
+        raw = "".join(parts).encode()
+        if sheet and len(raw) < size:
+            raw += b"\n" * (size-len(raw))
+        if len(raw) != size or hashlib.sha256(raw).hexdigest() != sha:
+            raise ValueError("unverified source")
+        start = 0
+        for line in raw.decode().split("\n"):
+            lines += 1
+            if lines > 65536:
+                raise rag_vectors.Limit("narrow selection")
+            record = line.removesuffix("\r")
+            found = 0
+            for word in rag_vectors.words(record):
+                found |= bits.get(word, 0)
+            if found:
+                for i, mask in enumerate(masks):
+                    if found & mask != mask:
+                        continue
+                    if matches[i] is not None:
+                        matches[i] = dict(status="ambiguous")
+                    elif len(record) > 1200:
+                        matches[i] = dict(status="too_long")
+                    else:
+                        matches[i] = dict(status="unique", source_id=doc, sha256=sha,
+                            original_sha256=original, source_format=fmt, start=start,
+                            end=start+len(record), offset_unit="unicode-code-points", text=record)
+            start += len(line)+1
+    return dict(mode="literal-lines-v1", generated_tokens=0,
+                results=[hit or dict(status="missing") for hit in matches])

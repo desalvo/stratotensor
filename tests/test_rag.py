@@ -120,6 +120,53 @@ class Retrieval(unittest.TestCase):
         self.index.delete("page")
         self.assertFalse(self.search("rete","semantic",{"page"})["hits"])
 
+    def test_batch_quotes(self):
+        record = "🌓 Caffè Aster retains backups for 17 days."
+        text = "a"*1188+"\r\n"+record+"\r\nAnother entry"
+        self.index.ingest("a","A",text.encode())
+        self.index.ingest("b","B",b"Aster retains backups for 43 days.")
+        terms = ["caffe\u0300 ASTER", "aster backups", "another days", "caffè", "day"]
+        def run(visible, doc=None):
+            return rag_plugin.quotes(self.index,terms,visible,doc)["results"]
+        single = run({"a"})
+        self.assertEqual(single[0],single[1])
+        self.assertEqual(single[0]["text"],record)
+        self.assertEqual(single[0]["sha256"],hashlib.sha256(text.encode()).hexdigest())
+        self.assertEqual(text[single[0]["start"]:single[0]["end"]],record)
+        self.assertEqual(single[2],{"status":"missing"})
+        self.assertEqual(single[4],{"status":"missing"})
+        self.assertEqual(run({"a","b"})[1],{"status":"ambiguous"})
+        self.assertEqual(run({"a","b"},"a"),single)
+        self.assertEqual(run({"a"},"b"),[{"status":"missing"}]*5)
+        self.index.ingest("a","A",(record+"\n"+record).encode())
+        self.assertEqual(run({"a"})[0],{"status":"ambiguous"})
+        self.index.ingest("a","A",("aster backups "+"x"*1200).encode())
+        self.assertEqual(run({"a"})[1],{"status":"too_long"})
+        self.index.ingest("a","A",b"never",source_format="text")
+        self.assertEqual(run({"a"})[1],{"status":"missing"})
+
+    def test_sheet_quotes_and_integrity(self):
+        text = "α\n\nCell B2 98\n"
+        self.index.ingest("a","A",text.encode(),source_format="ods",original_sha256="e"*64)
+        def run():
+            return rag_plugin.quotes(self.index,["B2"],{"a"})
+        batch = run()
+        hit = batch["results"][0]
+        self.assertEqual(batch["generated_tokens"],0)
+        self.assertEqual(hit["original_sha256"],"e"*64)
+        self.assertEqual(text[hit["start"]:hit["end"]],"Cell B2 98")
+        with patch.object(rag_plugin,"MAX_CHUNKS",1):
+            with self.assertRaises(rag_vectors.Limit):
+                run()
+        self.index.conn.execute("UPDATE sources SET sha=?",("f"*64,))
+        with self.assertRaises(ValueError):
+            run()
+
+    def test_quote_validation(self):
+        for batch in (None, {}, [], [" "], ["."], [False], ["x"]*17, ["x"*65], "x"):
+            with self.assertRaises(ValueError):
+                rag_plugin.quotes(self.index,batch,set())
+
     def test_custom_model(self):
         raw=rag_vectors.fit(CORPUS)
         self.assertEqual(raw,rag_vectors.fit(CORPUS))

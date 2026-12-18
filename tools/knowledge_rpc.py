@@ -112,7 +112,7 @@ def main():
     if len(sys.argv) != 3 or not Path(sys.argv[1]).is_absolute():
         return 2
     try:
-        if sys.argv[2] in SHEET_ACTIONS or sys.argv[2] in ("sandbox-lib-context","sandbox-export","rag-search","search","mcp-search"):
+        if sys.argv[2] in SHEET_ACTIONS or sys.argv[2] in ("sandbox-lib-context","sandbox-export","rag-search","search","mcp-search","rag-quotes","mcp-quotes"):
             import resource
             for key, maximum in ((resource.RLIMIT_AS, 384 * 1024**2), (resource.RLIMIT_CPU, 8),
                                  (resource.RLIMIT_CORE, 0)):

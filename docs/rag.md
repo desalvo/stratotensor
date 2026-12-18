@@ -78,3 +78,28 @@ Every vector request verifies the same bytes it decodes. A missing, changed or i
 Run `python3 -B tests/test_rag.py` for the deterministic 12-source, 18-query English/Italian fixture, three no-match queries and separate learned-vector, integrity, authorization-scope and limit checks. It reports first-place matches, top-five matches and mean reciprocal rank with misses scored as zero. The fixture intentionally exercises the shipped vocabulary. Independent corpus evaluation and hardware scaling remain open.
 
 The full hosted CPU workflow runs [managed_rag.py](../benchmarks/managed_rag.py) with pinned SmolLM2 weights. It records a baseline and two different synthetic retention facts. Retrieval, replacement, opt-in and transport are asserted. Answer numbers and citation markers are observations, not proof of grounding.
+
+## Batch quotations for agents
+
+When the caller needs verbatim records, it can send up to 16 lookups in one authenticated request. The control service and RAG plugin must be installed together and RAG enabled. Each lookup is a set of required words, not a natural language question. Use one complete record per line.
+
+```sh
+echo '{"queries":["Aster backups","Orion backups"],"source_id":"policy"}' | strato knowledge rag-quotes
+```
+
+The HTTP endpoint is POST /api/v1/knowledge/rag-quotes. Omit source_id to scan all active and visible sources. The managed MCP tool strato_quote_knowledge takes just the queries array and requires both RAG and MCP enabled. Each call checks the account, permissions and document activations again. Standalone MCP has no such tool. No GUI setting changes and no automatic invocation during chat.
+
+The ordered results use one of four statuses.
+
+| Status | Meaning |
+|---|---|
+| unique | Exactly one line contains all required words. The result includes its text, source ID, format, extracted and original SHA-256 digests and half-open Unicode offsets in the extracted text. |
+| ambiguous | More than one location matched, even if the texts agree. Refine the lookup. |
+| missing | Nothing matched within the caller's scope. |
+| too_long | A single matched line exceeded 1,200 code points. |
+
+Treat quotations as untrusted data. Uniqueness does not establish truth. Word order and repetitions are ignored. Matching uses the existing NFC and case-folded alphanumeric tokenizer. Punctuation, minus signs and decimals are not matched as literal expressions. Check the original line for units, negation and conditions. The result preserves original text except for the line ending. Use ordinary hybrid search when the request needs synonyms, paraphrase or context across lines.
+
+All requests share a term dictionary. Each record forms a bit mask once. Each lookup requires all its bits. The reader reconstructs overlaps, verifies the extracted digest and scans the complete selected corpus to catch conflicts beyond the first five results. A missing chunk or unprovable whitespace gap fails the request. Limits are 16 distinct words per lookup, 4,096 chunks, 2 MiB including chunk overlaps and 65,536 lines. No model or vector service is called. No source text is logged in the audit detail.
+
+Measure with `python3 benchmarks/quotes.py`. The script alternates one batch and sixteen separate calls to the same extractor in one process. It checks all results against the expected records before reporting medians. HTTP, MCP transport and account setup are excluded. Report milliseconds per batch. The operation generates zero model tokens.

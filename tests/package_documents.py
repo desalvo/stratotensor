@@ -107,6 +107,9 @@ with tempfile.TemporaryDirectory() as d:
                 return cli("knowledge","rag-search",data=dict(mode=mode,query=query),fail=fail)
             assert not search("semantic")["hits"]
             cli('knowledge','activate',data=dict(ids=["trees"]))
+            batch=cli("knowledge","rag-quotes",data=dict(queries=["elm","oak"]))
+            assert batch["generated_tokens"]==0 and batch["results"][0]["text"]=="elm"
+            assert batch["results"][1]=={"status":"missing"}
             assert not search("keyword")["hits"]
             for mode in ("hybrid","semantic"):
                 result=search(mode)

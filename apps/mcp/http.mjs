@@ -32,7 +32,7 @@ export function createMcpHttp(token,port=8766,managed=null){
       if(!message||typeof message!=="object"||Array.isArray(message))return send(400);
       if(message.method==="initialize"){
         if(sid!==undefined||sessions.size>=64)return send(409);
-        const dispatch=createSession(managed?.search),response=dispatch(message);
+        const dispatch=createSession(managed?.search,managed?.quotes),response=dispatch(message);
         if(!response?.result)return send(400,response);
         const id=randomUUID();sessions.set(id,{dispatch,last:now,owner});res.setHeader("Mcp-Session-Id",id);
         return send(200,response);

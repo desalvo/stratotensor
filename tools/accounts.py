@@ -486,6 +486,19 @@ def knowledge(index, actor, action, data):
                 source["audience"]=info["audience"]
             sources.append(source)
         return dict(sources=sources)
+    if action in ("rag-quotes","mcp-quotes"):
+        if not active["rag"] or (action=="mcp-quotes" and not active["mcp"]):
+            raise Denied("disabled")
+        fields(data,("queries",),("source_id",))
+        if "source_id" in data:
+            checked_id(data["source_id"])
+        plugin = workspace.rag()
+        if not hasattr(plugin, "quotes"):
+            raise Denied("disabled")
+        try:
+            return plugin.quotes(index,data["queries"],enabled,data.get("source_id"))
+        except plugin.rag_vectors.Limit as exc:
+            raise Denied("rag-limit") from exc
     if action in ("search","rag-search","mcp-search"):
         fields(data,("query",),("source_id","mode") if action=="rag-search" else ("source_id",))
         if "source_id" in data:
@@ -557,6 +570,9 @@ def knowledge(index, actor, action, data):
 
 def metadata(action, data, result):
     """Return allowlisted, bounded metadata. No user text, codes, email or tokens."""
+    if action in ("rag-quotes","mcp-quotes"):
+        rows=result["results"]
+        return "requests=%d unique=%d" % (len(rows),sum(r["status"]=="unique" for r in rows))
     if action=="rag-search":
         return "mode=%s encoder=%s hits=%d" % (result["mode"],result.get("encoder","fts5"),len(result["hits"]))
     if action=="sandbox-export":

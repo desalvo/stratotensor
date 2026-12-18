@@ -145,6 +145,11 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  await request("knowledge/activate",{ids:["info"]},guest);
  assert.equal((await rag()).hits.length,1);
  const local=await request("knowledge/rag-search",{query:"turquoise",mode:"hybrid"},guest);
+ const quote=()=>request("knowledge/rag-quotes",{queries:["turquoise","purple"]},guest);
+ const cited=await quote();
+ assert.equal(cited.generated_tokens,0);
+ assert.equal(cited.results[0].text,"turquoise");
+ assert.deepEqual(cited.results[1],{status:"missing"});
  assert.equal(local.covered,false);
  assert.equal(local.hits.length,1);
  await request("knowledge/rag-search",{query:"turquoise",mode:"cloud"},guest,400);
@@ -152,6 +157,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  await request("knowledge/search",{query:"turquoise",mode:"hybrid"},guest,400);
  await request("knowledge/share",{id:"info",audience:"private",users:[],groups:[]},token);
  assert.equal((await rag()).hits.length,0);
+ assert.deepEqual((await quote()).results[0],{status:"missing"});
  const generation=await request("inference/generate",{prompt:"A private question",max_new_tokens:2},guest);
  const file=generation.file;
  assert.equal((await request("sandbox/history",{id:file.chat},guest)).turns[0].question,"A private question");
@@ -202,6 +208,13 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  assert.equal((await mcp(ready,session)).status,202);
  const q=await (await mcp({method:"tools/call",id:2,params:{name:"strato_search_knowledge",arguments:{query:"turquoise"}}},session)).json();
  assert.match(q.result.content[0].text,/turquoise/);
+ const batch=async()=> (await (await mcp({method:"tools/call",id:3,params:{
+  name:"strato_quote_knowledge",arguments:{queries:["turquoise","missing"]}}},session)).json()).result;
+ assert.equal((await batch()).isError,true);
+ await request("sandbox/plugin-set",{name:"rag",enabled:true},token);
+ assert.equal(JSON.parse((await batch()).content[0].text).results[0].text,"turquoise");
+ await request("knowledge/activate",{ids:[]},token);
+ assert.equal(JSON.parse((await batch()).content[0].text).results[0].status,"missing");
  await request("sandbox/plugin-set",{name:"mcp",enabled:false},token);
  assert.equal((await mcp(ready,session)).status,404);
  await request("account/disable",{name:"faculty"},token);
