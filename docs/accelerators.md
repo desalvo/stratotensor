@@ -1,6 +1,8 @@
 # Heterogeneous accelerator roadmap (candidate evaluation)
 
-## Studio early.9 execution paths
+## Studio early.11 execution paths
+
+- The [Rocky 10 Studio RPM](../rpm/README.md) includes an on-demand CPU provider for the catalog entries Qwen2.5 0.5B Instruct Q4_K_M and Qwen3 0.6B Q8_0. The execution backend is llama.cpp-cpu. It uses a private socket, one slot and the requested CPU thread count for both prompt and generation. Its reported throughput includes the local API round trip after worker startup. No NPU or GPU execution is attributed to these entries.
 
 - CPU thread selection follows the service's logical CPUs, affinity and cgroup v2 quota. The default remains at most two.
 - The native hybrid worker can offload projections to HIP on gfx1151 or gfx1103 on Linux x86_64, or CUDA on GB10 sm_121 on Linux ARM64. The Studio RPM targets x86_64. Use the ARM64 trial for GB10. Auto checks up to eight candidates on the default weights. Startup compares generated IDs against CPU across three inputs and tests projection formats. Each native GPU benchmark also requires positive GPU projection counts for the selected model. A different model may exceed the 512 MiB device budget or fail to load. The startup comparison does not certify other weights.

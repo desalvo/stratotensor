@@ -5,7 +5,7 @@
 StratoTensor is an EUPL-1.2 research platform for inference, RAG, optimization and training. Studio is a web preview for desktop and mobile browsers. Native mobile apps are planned.
 
 ## 2. Open Studio
-With stratotensor-studio-server early.9 or later, open http://127.0.0.1:8765/ on the server or the HTTPS origin provided by your administrator. Chat, Server models and Benchmarks require the authenticated service. SmolLM2-135M-Instruct Q4_K_M comes preinstalled. Q8_0 and SmolLM2-360M-Instruct Q4_K_M are available for download.
+With stratotensor-studio-server early.11 or later, open http://127.0.0.1:8765/ or the HTTPS site provided by your administrator. Sign in to open Overview. SmolLM2-135M Q4_K_M is ready after first startup. The Rocky 10 x86_64 package also includes the Qwen CPU runtime.
 
 Static layout preview without inference
 From the repository, with Python 3 installed:
@@ -18,7 +18,7 @@ Open http://127.0.0.1:8765/web/. This static preview has no authentication and m
 Overview summarizes model references, training and MCP drafts and connection status. Open the sidebar to switch views and use Settings to choose a theme. A dash or an offline indicator means telemetry is unavailable.
 
 ## 4. Models
-Overview opens after sign-in. Under Models → Server models, check the license on the Model card. As an administrator use Download to server, or Discover models → Files & downloads → Install on server for compatible public GGUF files up to 1 GiB. Studio checks SHA-256 and tests the imported file. Download to device saves a browser copy. Use Refresh for models already loaded in Lemonade.
+In Models → Server models check the license on the Model card. For Qwen2.5 0.5B Instruct or Qwen3 0.6B use Download to server as an administrator. Wait for SHA-256 verification and select New chat or Benchmark. For other compatible native GGUF files up to 1 GiB use Discover models → Files & downloads → Install on server. Download to device saves a browser copy.
 
 In Chat choose Model, Device and, on CPU, one to all threads available to the service. Start with New chat. Local providers receive conversation history, memory, attachments and excerpts included in the prompt. Check the destination before confirming. The provider returns the text in one response.
 

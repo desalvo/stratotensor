@@ -5,7 +5,7 @@
 StratoTensor è una piattaforma di ricerca EUPL-1.2 per inferenza, RAG, ottimizzazione e training. Studio è un’anteprima web per desktop e dispositivi mobili. Le app mobili native sono previste.
 
 ## 2. Avviare Studio
-Con il pacchetto stratotensor-studio-server early.9 o successivo apri http://127.0.0.1:8765/ sul server o l’indirizzo HTTPS pubblicato dall’amministratore. Per Chat, Server models e Benchmarks serve il servizio autenticato. I modelli disponibili all’avvio sono SmolLM2-135M-Instruct Q4_K_M già installato, Q8_0 e SmolLM2-360M-Instruct Q4_K_M scaricabili.
+Con stratotensor-studio-server early.11 o successivo apri http://127.0.0.1:8765/ o il sito HTTPS indicato dall’amministratore. Dopo il login si apre Overview. SmolLM2-135M Q4_K_M è pronto al primo avvio. Il pacchetto Rocky 10 x86_64 include anche il motore CPU per Qwen.
 
 Anteprima grafica senza motore di inferenza
 Dal repository, con Python 3 installato:
@@ -18,7 +18,7 @@ Aprire http://127.0.0.1:8765/web/. L'anteprima statica non dispone di autenticaz
 Overview riepiloga modelli, bozze di training e MCP e stato delle connessioni. Aprire il menu laterale per cambiare area e Settings per scegliere il tema. Un trattino o la dicitura offline indicano telemetria assente.
 
 ## 4. Modelli
-Dopo l’accesso si apre Overview. In Models → Server models verifica la licenza con Model card. Come amministratore usa Download to server, oppure Discover models → Files & downloads → Install on server per un GGUF pubblico compatibile fino a 1 GiB. Studio verifica SHA-256 e prova il file importato. Download to device salva il file nel browser. Per i modelli già caricati in Lemonade usa Refresh.
+In Models → Server models controlla la licenza con Model card. Per Qwen2.5 0.5B Instruct o Qwen3 0.6B usa Download to server come amministratore. Attendi la verifica SHA-256 e scegli New chat o Benchmark. Per altri GGUF nativi compatibili fino a 1 GiB usa Discover models → Files & downloads → Install on server. Download to device salva una copia nel browser.
 
 In Chat scegli Model, Device e, su CPU, da uno a tutti i thread disponibili al servizio. Per iniziare usa New chat. Un provider locale riceve anche cronologia, memoria, allegati ed estratti inclusi nel messaggio. Controlla la destinazione prima di confermare. Il provider restituisce il testo in un’unica risposta.
 

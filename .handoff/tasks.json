@@ -344,5 +344,24 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50401557849",
       "https://github.com/desalvo/stratotensor/actions/runs/50401824332"
     ]
+  },
+  {
+    "id": "ST-28",
+    "title": "Install a local OpenAI-compatible CPU provider with Studio and verify Qwen2.5 and Qwen3 on Rocky 10",
+    "status": "done",
+    "evidence": [
+      "rpm/build-provider.sh",
+      "rpm/stratotensor-studio-server.spec",
+      "tools/studio_bundled.py",
+      "tests/test_studio_bundled.py",
+      "rpm/verify.py",
+      "rpm/README.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50404479652",
+      "https://github.com/desalvo/stratotensor/actions/runs/50404739107",
+      "https://github.com/desalvo/stratotensor/actions/runs/50405222584",
+      "https://github.com/desalvo/stratotensor/actions/runs/50405960257",
+      "https://github.com/desalvo/stratotensor/actions/runs/50406101094",
+      "https://github.com/desalvo/stratotensor/actions/runs/50406320046"
+    ]
   }
 ]

@@ -170,23 +170,58 @@ systemctl status stratotensor-studio --no-pager
 
 Recovery / Ripristino · Set `STRATO_EXTERNAL_URL=https://ai.example.org` to override and lock the GUI, or set it empty to deny remote access. Remove the variable to resume the saved setting. For local SSH recovery remove both TLS variables and set STRATO_BIND=127.0.0.1 before restart. / Imposta STRATO_EXTERNAL_URL per forzare l'indirizzo e bloccare il campo oppure lasciala vuota per negare l'accesso remoto. Rimuovi la variabile per riutilizzare il valore salvato. Per ripristinare il tunnel SSH locale rimuovi entrambe le variabili TLS e imposta STRATO_BIND=127.0.0.1 prima del riavvio.
 
+## Qwen · Rocky 10 x86_64 · early.11
+
+L’RPM firmato stratotensor-studio-server installa automaticamente il motore CPU llama.cpp. Per i due modelli qui sotto lascia disattivate le variabili STRATO_OPENAI_BASE e STRATO_LEMONADE_BASE se non usi già provider esterni. Non servono chiavi API. Le richieste restano sul server. L’installazione dei pesi richiede HTTPS verso Hugging Face e i relativi server di distribuzione.
+
+The signed stratotensor-studio-server RPM installs the llama.cpp CPU engine automatically. Leave STRATO_OPENAI_BASE and STRATO_LEMONADE_BASE unset unless using separate providers. These two models need no API keys. Prompts stay on the server. Downloading weights requires HTTPS access to Hugging Face and its distribution hosts.
+
+| Models → Server models | Repository | File | SHA-256 |
+| --- | --- | --- | --- |
+| Qwen2.5-0.5B-Instruct-Q4_K_M | [Qwen](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) | qwen2.5-0.5b-instruct-q4_k_m.gguf | `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db` |
+| Qwen3-0.6B-Q8_0 | [Qwen](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF) | Qwen3-0.6B-Q8_0.gguf | `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` |
+
+1. Accedi come amministratore. In **Models → Server models** controlla **Model card** e scegli **Download to server** nella riga Qwen. Usa il catalogo del server per selezionare il motore corretto. I pesi sono condivisi con gli utenti del servizio.
+2. Scegli **New chat**, imposta **CPU threads** e invia il messaggio. Studio carica una copia verificata dei pesi al primo utilizzo. Qwen3 usa la modalità senza ragionamento esplicito. La risposta arriva in un solo blocco.
+3. Scegli **Benchmark this model → Run benchmark**. Il risultato include la chiamata locale dopo l’avvio del motore. Confronta più prove sullo stesso modello. Cambiare modello o thread può richiedere un nuovo caricamento.
+
+1. Sign in as administrator. Under **Models → Server models** check **Model card** and select **Download to server** on the Qwen row. Use this catalog to select the correct engine. The installed weights are shared across Studio users.
+2. Choose **New chat**, set **CPU threads** and send a message. Studio loads a verified snapshot at first use. Qwen3 runs with reasoning disabled. The reply arrives in one block.
+3. Choose **Benchmark this model → Run benchmark**. Timing includes the local API round trip after startup. Repeat with the same model. Changing model or thread count may reload the worker.
+
+Per il download di entrambi considera circa 1,13 GB su disco, oltre alla copia temporanea del modello attivo, alla memoria per il motore e a SmolLM2. La copia temporanea usa la directory temporanea privata del servizio. Per controllare la versione installata e ripetere una misura dalla radice del progetto usa i comandi seguenti.
+
+Allow about 1.13 GB on disk for both downloads, plus a temporary snapshot of the active model, runtime memory and SmolLM2. The snapshot uses the service's private temporary directory. Verify the installed version and repeat a run from a source checkout with the following commands.
+
+```bash
+rpm -q stratotensor-studio-server
+rpm -q --provides stratotensor-studio-server | grep llama
+rpm -V stratotensor-studio-server
+python3 docs/examples/benchmark-studio.py --user admin --model Qwen3-0.6B-Q8_0 --repeat 3
+```
+
+### Engine provenance and scope
+
+The [Rocky build](build-provider.sh) compiles [llama.cpp b13414](https://github.com/ggml-org/llama.cpp/tree/ce8635e3eeda898d63529232e5c8da116b92b875) from the exact Git revision in the [RPM workflow](../.github/workflows/studio-rpm.yml). Upstream MIT text and a vendor source archive preserving third-party notices ship under the RPM license directory. See `rpm -ql stratotensor-studio-server`. The two official Qwen cards identify Apache-2.0 weights. We download them only after an administrator chooses to install them. Any digest change requires a new review. The RPM contains no model weights.
+
+The child process uses a private Unix socket, a single slot, 4096 tokens of context and CPU execution. Studio still limits input and output at the application layer. The private chat completions API is OpenAI-compatible. It neither contacts OpenAI nor publishes a new API port. The existing external /api/chat route keeps its default model. Optional standalone Lemonade, other providers, device drivers and NPU runtimes remain separate. The bundled engine is enabled only for the two listed files. The generic Hugging Face import continues to test the native decoder.
+
+### Test EL10 / EL10 check
+
+[Rocky Linux 10 · early.11](https://github.com/desalvo/stratotensor/actions/runs/50405222584) · 4 thread CPU, 32 token per modello, una misura per configurazione, tempi della chiamata locale con modello caricato. Questi risultati verificano il funzionamento sul runner CI. Ripeti il test sul tuo host per dimensionare il servizio.
+
+The Rocky check used four CPU threads and generated 32 tokens per model, one local round trip after model startup. These are functional test results for the CI host. Repeat the test on the target server for capacity planning.
+
+| Model | CPU threads | Output tokens | Tokens/s |
+| --- | ---: | ---: | ---: |
+| Qwen2.5-0.5B-Instruct-Q4_K_M | 4 | 32 | 35.32 |
+| Qwen3-0.6B-Q8_0 | 4 | 32 | 29.51 |
+
 ## Modelli sul server / Server models
 
-Dopo l’accesso si apre Overview. In Models → Server models verifica la licenza con Model card. Come amministratore usa Download to server, oppure Discover models → Files & downloads → Install on server per un GGUF pubblico compatibile fino a 1 GiB. Studio verifica SHA-256 e prova il file importato. Download to device salva il file nel browser. Per i modelli già caricati in Lemonade usa Refresh.
+Per i modelli nativi scegli Model e Device. Il modello predefinito resta residente. Studio mantiene al massimo un altro worker per combinazione attiva di modello, dispositivo e thread. I download, i benchmark e le generazioni vengono eseguiti uno alla volta. Solo gli amministratori possono installare modelli sul server. L’importazione da Hugging Face richiede curl, accesso HTTPS e spazio temporaneo.
 
-In Chat scegli Model, Device e, su CPU, da uno a tutti i thread disponibili al servizio. Per iniziare usa New chat. Un provider locale riceve anche cronologia, memoria, allegati ed estratti inclusi nel messaggio. Controlla la destinazione prima di confermare. Il provider restituisce il testo in un’unica risposta.
-
-Benchmark this model copia le scelte in Benchmarks. Run benchmark genera fino a 32 token su una richiesta fissa. La velocità nativa include prefill e generazione. Per i provider include la chiamata API. Lemonade dichiara il dispositivo. Ripeti la misura a parità di modello e metodo. La pagina conserva dieci risultati fino al ricaricamento.
-
-Studio Server mantiene SmolLM2-135M-Instruct Q4_K_M e un secondo worker su richiesta. Riserva memoria per entrambi. Solo gli amministratori importano GGUF via HTTPS. In /etc/sysconfig/stratotensor-studio imposta STRATO_BACKEND=auto per provare HIP e CUDA. Per modelli già caricati su NPU configura STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1 e riavvia stratotensor-studio. Usa solo provider fidati. Il benchmark verifica il dispositivo dichiarato prima e dopo la prova. I thread CPU rispettano affinità e quota cgroup v2. La chat compatibile Ollama usa il modello predefinito.
-
-Overview opens after sign-in. Under Models → Server models, check the license on the Model card. As an administrator use Download to server, or Discover models → Files & downloads → Install on server for compatible public GGUF files up to 1 GiB. Studio checks SHA-256 and tests the imported file. Download to device saves a browser copy. Use Refresh for models already loaded in Lemonade.
-
-In Chat choose Model, Device and, on CPU, one to all threads available to the service. Start with New chat. Local providers receive conversation history, memory, attachments and excerpts included in the prompt. Check the destination before confirming. The provider returns the text in one response.
-
-Benchmark this model copies your choices to Benchmarks. Run benchmark generates up to 32 tokens on a fixed prompt. Native speed includes prefill and generation. Provider timing includes the API round trip. Lemonade reports the device. Repeat with the same model and method. The page retains ten results until reload.
-
-Studio Server keeps SmolLM2-135M-Instruct Q4_K_M resident and one extra worker on demand. Allow memory for both. Only administrators can import GGUF files over HTTPS. In /etc/sysconfig/stratotensor-studio set STRATO_BACKEND=auto to test HIP and CUDA. For models already loaded on NPU set STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1 and restart stratotensor-studio. Use trusted providers only. Benchmarks check the reported device before and after generation. CPU threads respect affinity and cgroup v2 quotas. Ollama-compatible chat uses the default model.
+Select Model and Device for native models. Studio keeps the default model resident and caches at most one other worker for the active model, device and thread combination. Downloads, benchmarks and generations run serially. Only administrators can install models on the server. Hugging Face imports require curl, HTTPS access and temporary storage.
 
 ## Dispositivi e provider locali / Devices and local providers · early.9
 
