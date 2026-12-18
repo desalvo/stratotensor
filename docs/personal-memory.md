@@ -36,6 +36,10 @@ Adaptive mode recognizes explicit Italian and English introductions, preference 
 
 History, exports and share links receive the original question and the model's actual answer. Private context is excluded from the saved question and from audit metadata. Earlier conversation text can still influence the model after a pause. Start a fresh conversation and pause memory before asking a question that should not use prior context.
 
+## Measured behavior
+
+The [paired trained-model check](../.handoff/personalization.md) reports correct mentions, exact responses, conflicting instructions, context exhaustion and latency separately. Memory can influence a reply. Always verify its content and format before reuse.
+
 ## Terminal and API
 
 Use the existing account session in `STRATO_SESSION`. The following commands target the local server. Their JSON output contains your notes. Keep it private.

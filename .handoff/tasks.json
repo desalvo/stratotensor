@@ -85,12 +85,14 @@
   },
   {
     "id": "ST-09",
-    "title": "Measure memory overhead and preference adherence on trained models, including corrections and context exhaustion.",
-    "status": "in_progress",
+    "title": "Measure personalized recall, response format and latency with a trained model, including corrections and context exhaustion.",
+    "status": "done",
     "evidence": [
       "docs/rc-criteria.md",
       "tests/personalization_panel.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/50348224836"
+      "https://github.com/desalvo/stratotensor/actions/runs/50348224836",
+      "https://github.com/desalvo/stratotensor/actions/runs/50349245587",
+      ".handoff/personalization.md"
     ]
   },
   {
@@ -143,5 +145,13 @@
     "title": "Qualify practical adaptation of imported larger models, tokenizer compatibility, throughput and hardware memory.",
     "status": "pending",
     "evidence": []
+  },
+  {
+    "id": "ST-15",
+    "title": "Evaluate bilingual style, topic selection and precise instruction following on larger models, including conflicts and arbitrary manual notes.",
+    "status": "pending",
+    "evidence": [
+      ".handoff/personalization.md"
+    ]
   }
 ]

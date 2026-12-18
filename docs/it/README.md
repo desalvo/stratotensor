@@ -52,6 +52,10 @@ Una [prova separata su ARM64](../../.handoff/portable.md) ha confrontato due ver
 
 Le due versioni hanno generato sequenze di token identiche sui tre ingressi. **Entrambe hanno sbagliato i due quesiti numerici di una prova separata.** Il [protocollo di misura](../../benchmarks/README.md) distingue velocità, parità dei risultati e correttezza delle risposte. Queste misure precedono l’introduzione della memoria personale e ne escludono il costo.
 
+### Effetto della memoria personale
+
+In [quattro coppie di richieste](../../.handoff/personalization.md), SmolLM2 ha riportato il nome di fantasia corretto quattro volte con la memoria personale attiva e mai con la memoria sospesa. Ha sempre aggiunto altre parole, quindi nessuna risposta ha rispettato il formato esatto. L’aumento mediano è stato di 134 ms per richiesta, incluse le differenze nella lunghezza del testo, nella generazione e nel salvataggio. Il campione è troppo piccolo per prevedere la latenza generale della chat.
+
 ### Apprendere una sequenza breve
 
 In una [prova su CPU](../../.handoff/cpu-training.md) un modello a caratteri con 1.464 parametri ha appreso la sequenza `abac `. Abbiamo poi cambiato l’ordine in `acab `. Dopo 60 passi di adattamento, aggiornando tutti i pesi l’errore di validazione è sceso da 3,105 a 0,067. LoRA ha aggiornato 130 parametri e raggiunto 0,311. Con la base congelata a 4 bit è passato da 3,156 a 0,479. Un errore più basso indica una previsione migliore del carattere successivo su questo campione. Gli adattatori hanno modificato meno pesi, mentre l’aggiornamento completo ha dato la previsione più precisa. La prova riguarda una sequenza ripetuta in un contesto di 16 token. Non consente di stimare le prestazioni di un modello conversazionale.

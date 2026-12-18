@@ -14,7 +14,7 @@ The first command downloads the pinned SmolLM2-135M-Instruct Q4_K_M GGUF from Hu
 
 The self-test checks anonymous denial, login, exact and absent quotes and generation with disposable credentials and data. For normal use set a local **admin** password of 12 or more characters. Open http://127.0.0.1:8765/web/ and start a chat. To retrieve text, enable the RAG plugin and add and activate a plain text source. Press Ctrl+C to stop. Protect ~/.stratotensor-trial as private plaintext data. This cache and account store survive removal of the extracted kit.
 
-On a remote host use `./Start.command --no-browser` and forward only through SSH with `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@host`. Open the same URL locally. Use `--port 8877` and match both tunnel ports if busy. CPU digit16 uses two threads by default and supports `--threads 1` through `--threads 8`. Training, cluster and automatic updates are outside this trial.
+On a remote host use `./Start.command --no-browser` and forward only through SSH with `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@host`. Open the same URL locally. Use `--port 8877` and match both tunnel ports if busy. CPU digit16 uses two threads by default and supports `--threads 1` through `--threads 8`. An administrator can enable the small CPU training module in Plugins. In Training, choose Use example and Start CPU training. Open Jobs for results and checkpoint downloads. The chat model stays unchanged. Large-model training, cluster operation and automatic updates are outside this trial.
 
 ## Linux server · automatic selection
 

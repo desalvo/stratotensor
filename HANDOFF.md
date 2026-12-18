@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`babf769bbe68df6f5a1355d924b3111adf2a1ea1`](https://github.com/desalvo/stratotensor/commit/babf769bbe68df6f5a1355d924b3111adf2a1ea1).
+Baseline source commit: [`c13e5b5fef23e56bc80c4f0798166ba09aeac563`](https://github.com/desalvo/stratotensor/commit/c13e5b5fef23e56bc80c4f0798166ba09aeac563).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -13,6 +13,8 @@ Baseline source commit: [`babf769bbe68df6f5a1355d924b3111adf2a1ea1`](https://git
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
 Estimated implementation progress is 86%. The three points since 83% reflect scratch training, checkpoint adaptation and the managed job lifecycle. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
+
+[Latest application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
 
 ## Authoritative detailed project records
 - [docs/HANDOFF.md](docs/HANDOFF.md)
@@ -24,7 +26,8 @@ Estimated implementation progress is 86%. The three points since 83% reflect scr
 - **ST-14** Qualify larger model adaptation, tokenizer compatibility and real hardware.
 - **ST-11, ST-12, ST-13** Implemented private CPU training, lifecycle controls and source-backed numeric reads.
 - **ST-10** Verified the f4bfb15 Studio, mobile, packaging and documentation workflows.
-- **ST-09** Measured name recall and latency. Recheck restricted selection on the same small model.
+- **ST-15** Qualify bilingual preferences and instruction following on larger models.
+- **ST-09** Completed the [SmolLM2 measurement](.handoff/personalization.md). The four name mentions all matched with memory on. Exact formatting failed in all four cases.
 - **ST-08** Implemented personal memory and recovery.
 - **ST-05:** Repeat the user service restart on an unprivileged Proxmox CT with gfx1151.
 - **ST-06:** Exercise automatic selection on Ryzen 9 7940HS, Strix Halo, DGX Spark and confirm NPU counters.
