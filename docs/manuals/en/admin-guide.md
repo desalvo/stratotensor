@@ -241,6 +241,4 @@ With SIMD digit plans the cache groups eight adjacent keys within the existing m
 
 For repetitive text try --plan digit16-draft on the native server. It proposes continuations from the active request and checks them with digit16. When matching passages disagree, it uses only the common part. Check the worker counters proposed and accepted alongside total response time. Speculation can slow down irregular text. Streaming still processes one position per credit. Select digit16 to disable proposals.
 
-### Activation-guided proposals
-
-On the CPU server try --plan digit16-activation with --kernel avx2 --threads 2. When suffix matching finds no continuation, the engine looks for similar internal states in the last 256 positions of this request. Digit16 verifies the proposed token. Compare activation_proposed, activation_accepted and total latency with digit16-draft. Misses can increase latency. Streaming disables both proposal paths. Temporary vectors occupy 132 KiB per request and are never reused across requests.
+**Activation-guided proposals.** With --plan digit16-activation --kernel avx2 --threads 2 the CPU server looks for similar states in the last 256 positions when suffix matching fails. Digit16 verifies every proposal. Check activation_proposed and activation_accepted and compare latency with digit16-draft. The vectors occupy 132 KiB per request. Streaming disables proposals.
