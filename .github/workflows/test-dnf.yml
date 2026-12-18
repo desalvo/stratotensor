@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Disposable DNF integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/test-dnf.yml']
+permissions:
+  contents: read
+jobs:
+  disposable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get -qq update && sudo apt-get -qy install rpm createrepo-c gnupg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed 's@if \[\[ -n "$previous" \]\]; then@if false; then@' dnf/prepare.sh | bash
+      - name: Test protected key and DNF without publication
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          export PASSPHRASE="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASSPHRASE"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 0 --quick-generate-key \
+            'Disposable DNF test <test@example.invalid>' rsa3072 sign 1d <<<"$PASSPHRASE"
+          export FINGERPRINT="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10;exit}')"
+          PRIVATE_KEY="$(gpg --batch --pinentry-mode loopback --passphrase-fd 0 --armor --export-secret-keys "$FINGERPRINT" <<<"$PASSPHRASE")"
+          export PRIVATE_KEY
+          bash dnf/sign.sh
+          unset PRIVATE_KEY PASSPHRASE
+          docker run --rm -v "$PWD/site/early-release:/feed:ro" -v "$PWD/dnf/test.sh:/test.sh:ro" \
+            quay.io/rockylinux/rockylinux:10 bash /test.sh
