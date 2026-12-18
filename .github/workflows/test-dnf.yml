@@ -36,3 +36,25 @@ jobs:
           unset PRIVATE_KEY PASSPHRASE
           docker run --rm -v "$PWD/site/early-release:/feed:ro" -v "$PWD/dnf/test.sh:/test.sh:ro" \
             quay.io/rockylinux/rockylinux:10 bash /test.sh
+      - name: Rehearse Pages assembly offline and reject a corrupted snapshot
+        run: |
+          set -euo pipefail
+          mkdir pages
+          echo manuals > pages/index.html
+          tar -C site -czf dnf-el10-1-1.tar.gz early-release
+          export TEST_DIGEST=$(sha256sum dnf-el10-1-1.tar.gz | cut -d' ' -f1)
+          gh() {
+            if [[ "$1" == api ]]; then
+              if [[ "$2" == */jobs ]]; then echo "Archive SHA256 $TEST_DIGEST"; else echo 1; fi
+            else
+              mkdir feed
+              cp dnf-el10-1-1.tar.gz feed/
+            fi
+          }
+          export -f gh
+          bash .github/scripts/attach-dnf.sh
+          grep -Fx manuals pages/index.html
+          test -s pages/early-release/dnf/repodata/repomd.xml.asc
+          rm -rf feed
+          echo corrupt >> dnf-el10-1-1.tar.gz
+          if bash .github/scripts/attach-dnf.sh; then exit 1; fi

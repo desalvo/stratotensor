@@ -16,14 +16,22 @@ on:
       - 'CMakeLists.txt'
       - '!docs/manuals/pdf/**'
       - '.github/workflows/documentation.yml'
+  workflow_run:
+    workflows: ['Early DNF']
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: docs-preview-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   screenshots:
+    if: >-
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      !contains(github.event.head_commit.message, '[feed-only]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -56,6 +64,10 @@ jobs:
           mkdir -p pages
           cp documentation-preview/publications/*.html documentation-preview/publications/*.pdf documentation-preview/publications/ARCHITECTURE-SOURCES.json pages/
           python3 tools/architecture-index.py pages
+      - name: Verify and preserve signed DNF channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/attach-dnf.sh
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: pages
@@ -87,6 +99,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Download exact successful preview and merge individual PDFs
+        if: github.event_name != 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
