@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`63eeba2aac55bdff53834793738e158f2140a99c`](https://github.com/desalvo/stratotensor/commit/63eeba2aac55bdff53834793738e158f2140a99c).
+Baseline source commit: [`ffa8ffa4d152aadccf6d77b8194f4a8a7ad89454`](https://github.com/desalvo/stratotensor/commit/ffa8ffa4d152aadccf6d77b8194f4a8a7ad89454).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -21,12 +21,12 @@ Estimated implementation progress is 87%. The additional point since 86% reflect
 - [docs/ROADMAP.md](docs/ROADMAP.md)
 - [docs/rc-criteria.md](docs/rc-criteria.md)
 
-[Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 18 bilingual chapters with reproducible figures and source references. Auto publication is being qualified.
+[Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 18 bilingual chapters with reproducible figures and source references. Both 44-page PDF editions are published directly in [docs/manuals/pdf](docs/manuals/pdf/README.md); both HTML editions are live on [GitHub Pages](https://desalvo.github.io/stratotensor/). See [scope and publication evidence](docs/HANDOFF.md#handbook-publication).
 
 ## Next steps / Prossimi passi
 
 - **ST-16** Implemented one-scan numeric batch lookup.
-- **ST-17** Verify publication of both PDF and HTML architecture editions.
+- **ST-17** Completed PDF and HTML publication. Keep the two editorial texts, measured evidence and source reference map aligned with implementation.
 
 - **ST-14** Qualify larger model adaptation, tokenizer compatibility and real hardware.
 - **ST-11, ST-12, ST-13** Implemented private CPU training, lifecycle controls and source-backed numeric reads.

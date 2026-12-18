@@ -161,17 +161,22 @@
     "evidence": [
       "tests/test_rag.py",
       "tests/test_workspace.py",
-      "docs/rag.md"
+      "docs/rag.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50353474667"
     ]
   },
   {
     "id": "ST-17",
     "title": "Generate and publish bilingual architecture and AI engineering handbook, with source-linked inventory and measured charts.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "docs/manuals/architecture/README.md",
       "tools/render-architecture.py",
-      ".github/workflows/documentation.yml"
+      ".github/workflows/documentation.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/50353474667",
+      "https://github.com/desalvo/stratotensor/actions/runs/50353474693",
+      "https://github.com/desalvo/stratotensor/commit/905de9d00bd04aa753c826bb711b87c6b85a6108",
+      "https://desalvo.github.io/stratotensor/"
     ]
   }
 ]
