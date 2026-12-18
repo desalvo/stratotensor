@@ -113,6 +113,12 @@ def studio(engine, node, store, port, observer=None):
                    STRATO_STUDIO="1", STRATO_ACCOUNTS="1", STRATO_ACTIVITY_PIPE="1", STRATO_KNOWLEDGE_PYTHON=sys.executable,
                    STRATO_KNOWLEDGE_STORE=str(store), STRATO_GRAVATAR="0",
                    STRATO_DEVICE_BINARY=str(BIN / "strato-devices"))
+        for name in ("STRATO_BIND", "STRATO_TRUSTED_PROXIES", "STRATO_ALLOWED_CLIENTS",
+                     "STRATO_EXTERNAL_URL", "STRATO_TLS_CERT", "STRATO_TLS_KEY"):
+            if name in os.environ:
+                env[name] = os.environ[name]
+        address = env.get("STRATO_BIND") or "127.0.0.1"
+        label = "loopback" if address == "127.0.0.1" else address
         try:
             with subprocess.Popen([node, "apps/control/server.mjs"], env=env, cwd=ROOT,
                                   stderr=subprocess.PIPE, stdin=subprocess.PIPE, text=True) as child:
@@ -120,8 +126,8 @@ def studio(engine, node, store, port, observer=None):
                 publisher = threading.Thread(target=publish_activity, args=(child, engine, stop, observer), daemon=True)
                 try:
                     ready = select.select([child.stderr], [], [], 15)[0]
-                    if not ready or child.stderr.readline().strip() != f"StratoTensor control preview on loopback:{port}":
-                        raise RuntimeError(f"Studio startup failed. Check Node.js or try --port {port+1}")
+                    if not ready or child.stderr.readline().strip() != f"StratoTensor control preview on {label}:{port}":
+                        raise RuntimeError(f"Studio startup failed. Check network settings, TLS files and Node.js or try --port {port+1}")
                     publisher.start()
                     yield child
                 finally:
@@ -283,7 +289,8 @@ def main():
                 if args.self_test:
                     smoke(args.port, password, engine.worker.ready_info, probe)
                     return
-                url = f"http://127.0.0.1:{args.port}/web/"
+                scheme = "https" if os.environ.get("STRATO_TLS_CERT") else "http"
+                url = (os.environ.get("STRATO_EXTERNAL_URL") or f"{scheme}://127.0.0.1:{args.port}").rstrip("/") + "/web/"
                 print(f"StratoTensor Studio • {url} • admin • Ctrl+C to stop", flush=True)
                 if not args.no_browser:
                     webbrowser.open(url)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Loopback-only development control service; inference is explicitly opt-in. Not a public API.
+import {createServer as createTLS} from "node:https";
+import {networkPolicy} from "./network.mjs";
 import {createInterface} from "node:readline";
 import {createServer} from "node:http";
 import {randomBytes} from "node:crypto";
@@ -20,12 +21,14 @@ const staticFiles=new Map([
  ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs","citations.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={jpg:"image/jpeg",html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
-export function createControlServer({port=8765,activity=null,studio=false,devicePath="/usr/bin/strato-devices",inference=null,knowledge=null,operator="",contact="",httpAudit=false}={}){
+export function createControlServer({port=8765,network=null,activity=null,studio=false,devicePath="/usr/bin/strato-devices",inference=null,knowledge=null,operator="",contact="",httpAudit=false}={}){
  const managed=knowledge?.accounts===true;
+ if(network&&(!managed||!studio))throw Error("Network access requires authenticated Studio");
+ network??=networkPolicy(port,null);
  if(managed&&inference?.clientToken!==undefined)throw Error("Unset shared Studio token in accounts mode");
  const proxy=inference?createInferenceProxy(managed?{...inference,clientToken:randomBytes(32).toString("hex")}:inference):null;
  if(!managed&&knowledge&&(knowledge.token===inference?.token||knowledge.token===inference?.clientToken))throw Error("Knowledge credential must be separate");
- const knowledgeProxy=knowledge?createKnowledgeProxy(knowledge):null;
+ const knowledgeProxy=knowledge?createKnowledgeProxy({...knowledge,network}):null;
  if(inference?.port===port)throw Error("Inference upstream port must differ from control port");
  let inventory=null,pending=null;
  async function devices(){
@@ -44,7 +47,7 @@ export function createControlServer({port=8765,activity=null,studio=false,device
   })();
   try{const value=await pending;inventory={time:Date.now(),value};return value;}finally{pending=null;}
  }
- const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
+ const server=(network.tls?createTLS:createServer)({...network.tls,requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
   res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("X-Frame-Options","DENY");res.setHeader("Referrer-Policy","no-referrer");
   const reply=(status,data)=>{if(res.destroyed||res.writableEnded)return;res.statusCode=status;res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
@@ -54,8 +57,9 @@ export function createControlServer({port=8765,activity=null,studio=false,device
     req.url.startsWith("/api/v1/account/")?"identity":req.url.startsWith("/api/")?"api":"web");
    res.once("close",()=>console.error(JSON.stringify({at:new Date().toISOString(),route,status:res.writableFinished?res.statusCode:499,elapsed_ms:Date.now()-started})));
   }
-  const hosts=req.headersDistinct.host||[],origins=req.headersDistinct.origin||[];
-  if(hosts.length!==1||!["127.0.0.1:"+port,"localhost:"+port].includes(hosts[0]))return reply(403,{error:"loopback only"});
+  const origins=req.headersDistinct.origin||[],origin=network.accept(req);
+  if(!origin)return reply(403,{error:"Untrusted host or peer"});
+  req.studioOrigin=origin;
   const knowledgeRoute=knowledgeRoutes.has(req.url)||(managed&&managedRoutes.has(req.url));
   const ssoRoute=managed&&/^\/api\/v1\/account\/(start|callback)\//.test(req.url);
   const inferenceRoute=ollamaRoutes.has(req.url)||["/api/v1/inference/health","/api/v1/inference/generate","/api/v1/inference/stream","/api/v1/inference/cancel"].includes(req.url);
@@ -63,7 +67,7 @@ export function createControlServer({port=8765,activity=null,studio=false,device
   // Origin even on loopback. Permit that for explicitly allowlisted assets,
   // never for foreign origins or arbitrary file paths.
   const staticRoute=studio&&req.method==="GET"&&staticFiles.has(req.url);
-  if(origins.length&&(origins.length!==1||!(inferenceRoute||knowledgeRoute||ssoRoute||staticRoute)||origins[0]!=="http://"+hosts[0]))return reply(403,{error:"loopback only"});
+  if(origins.length&&(origins.length!==1||!(inferenceRoute||knowledgeRoute||ssoRoute||staticRoute)||origins[0]!==origin))return reply(403,{error:"Origin rejected"});
   if(req.url==="/mcp"&&managed){
    try{return await knowledgeProxy.mcp(req,res,reply,port);}catch{return reply(503,{error:"MCP unavailable"});}
   }
@@ -155,8 +159,10 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   lines.on("close",()=>{latest=null;});
   activity=()=>performance.now()-updated<4000?latest:null;
  }
- const server=createControlServer({port,studio,inference,knowledge,activity,
+ const network=accounts&&studio?networkPolicy(port,knowledge.store,process.env):null;
+ const server=createControlServer({port,studio,inference,knowledge,activity,network,
   operator:process.env.STRATO_OPERATOR_NAME,contact:process.env.STRATO_OPERATOR_CONTACT,
   httpAudit:process.env.STRATO_HTTP_AUDIT==="1",devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});
- server.listen(port,"127.0.0.1",()=>console.error("StratoTensor control preview on loopback:"+port));
+ const bind=network?.bind||"127.0.0.1";
+ server.listen(port,bind,()=>console.error("StratoTensor control preview on "+(bind==="127.0.0.1"?"loopback":bind)+":"+port));
 }

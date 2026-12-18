@@ -91,11 +91,11 @@ export function federation(config){
  }
  async function handle(req,res,reply){
   try{
-   const origin="http://"+req.headers.host,url=new URL(req.url,origin);
+   const origin=req.studioOrigin||"http://"+req.headers.host,url=new URL(req.url,origin);
    const [,op,id]=url.pathname.match(/^\/api\/v1\/account\/(start|callback)\/([a-z0-9_.-]+)$/)||[];
    check(req.method==="GET"&&url.origin===origin&&Object.hasOwn(config,id)&&config[id].type!=="ldap");
    const p=config[id],path="/api/v1/account/callback/"+id,redirect=origin+path;
-   const cookie="strato_"+id,attributes="; Path="+path+"; HttpOnly; SameSite=Lax";
+   const cookie="strato_"+id,attributes="; Path="+path+"; HttpOnly; SameSite=Lax"+(origin.startsWith("https:")?"; Secure":"");
    if(op==="start"){
     const nonce=random(),verifier=random(),browser=random();
     const state=put(transactions,{id,nonce,verifier,browser,redirect},300000);

@@ -13,6 +13,7 @@ export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-
 const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
  "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
+ ["/api/v1/server/network","server-network"],
  ...["submit","list","cancel","resume","checkpoint","generate","delete"].map(op=>["/api/v1/training/"+op,"training-"+op]),
  ...["list","mode","save","forget","clear"].map(op=>["/api/v1/memory/"+op,"memory-"+op]),
  ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
@@ -26,7 +27,7 @@ const invalid={error:"Invalid or rejected knowledge request."};
 const secret=/^[0-9a-f]{64}$/;
 const host=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webHosts="",sheets=false,rag=false,accounts=false,vectorFile="",vectorSha="",providers={},auditDays=365,avatars=true}){
+export function createKnowledgeProxy({network=null,store,token,python="/usr/bin/python3",webHosts="",sheets=false,rag=false,accounts=false,vectorFile="",vectorSha="",providers={},auditDays=365,avatars=true}){
  if(typeof sheets!=="boolean"||typeof store!=="string"||!isAbsolute(store)||typeof python!=="string"||!isAbsolute(python)||typeof accounts!=="boolean"||(accounts?token!==undefined:typeof token!=="string"||!secret.test(token)))throw Error("Invalid knowledge configuration");
  if(typeof webHosts!=="string"||webHosts.length>4096||(webHosts&&(webHosts.split(",").length>32||webHosts.split(",").some(x=>!host.test(x)))))throw Error("Invalid web host allowlist");
  if(!Number.isInteger(auditDays)||auditDays<1||auditDays>3650||typeof avatars!=="boolean")throw Error("Invalid account policy");
@@ -118,6 +119,16 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
     try{
      const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));
      if(!data||Array.isArray(data)||typeof data!=="object")return reply(400,invalid);
+     if(action==="server-network"){
+      if(!network)return reply(404,invalid);
+      const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));
+      if(!identity.ok)return reply(401,{error:"Unauthorized"});
+      if(identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
+      if(!Object.keys(data).length)return reply(200,network.settings());
+      if(Object.keys(data).length!==1||typeof data.origin!=="string")return reply(400,invalid);
+      if(network.settings().locked)return reply(403,{error:"Operator managed"});
+      return reply(200,network.update(data.origin));
+     }
      if(action==="account-sso-redeem"){
       if(typeof data.grant!=="string"||Object.keys(data).length!==1)return reply(400,invalid);
       body=Buffer.from(JSON.stringify(sso.redeem(data.grant)));action="federated";
@@ -137,6 +148,7 @@ export function createKnowledgeProxy({store,token,python="/usr/bin/python3",webH
      busy--;released=true;
      result.data.avatar=await gravatar(result.data.user,avatars);
     }
+    if(network&&["sandbox-share","sandbox-share-chat"].includes(action))result.data.externalOrigin=network.settings().origin;
     return reply(200,result.data);
    }
    if(result?.ok===false&&result.error==="conflict")return reply(409,{error:"Knowledge source changed."});

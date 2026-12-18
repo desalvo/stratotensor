@@ -146,7 +146,13 @@
 <section id="cluster" hidden><p class="kicker">DISTRIBUTED COMPUTE</p><h1>Cluster</h1><article><h2>Global workspace</h2><p>No cluster control plane connected. The preview cannot enroll nodes or start distributed jobs.</p><label>Preferred deployment mode<select id="cluster-mode"><option value="standalone">Standalone</option><option value="clustered">Clustered (draft)</option></select></label><div class="actions"><button id="save-cluster" class="primary">Save local preference</button><button disabled>Join cluster</button></div></article><article><h2>State export &amp; recovery</h2><p>The experimental CLI encrypts caller-supplied metadata. Live snapshots, schedules and restore are not available in Studio.</p><button disabled>Export live state</button></article></section>
 <section id="plugins" hidden><p class="kicker">EXTENSIONS</p><h1>Plugin Manager</h1><article id="runtime-plugins" hidden></article><article><h2>Component catalog</h2><p>Local planning view. These entries do not represent installed plugins. The experimental headless CLI handles signed worker bundles.</p><div id="plugin-plan"></div></article></section>
 <section id="updates" hidden><p class="kicker">RELEASE MANAGEMENT</p><h1>Updates</h1><article><h2>Release channel</h2><p>The top-bar channel selector saves a local preference. No signed application update feed is connected.</p><button disabled>Check core updates</button><button disabled>Apply updates</button></article><article><h2>Component updates</h2><p>Plugin update policy is independently configured through the headless CLI; this screen cannot install or update packages.</p></article></section>
-<section id="settings" hidden><small>PREFERENCES</small><h1>Settings</h1><article id="server-settings" hidden><h2>Server · inference sandboxes</h2>
+<section id="settings" hidden><small>PREFERENCES</small><h1>Settings</h1><article id="network-settings" hidden>
+<h2>Server · External name</h2>
+<p>Enter the HTTPS address users open, including a nonstandard port if needed. Leave blank for local access only.</p>
+<form id="network-form"><div class="fields"><label>External URL<input type="url" id="external-origin" maxlength="270" placeholder="https://ai.example.org" autocomplete="off"></label></div>
+<p id="network-mode"></p><button id="network-save" type="submit" disabled>Save external name</button>
+<p id="network-result" role="status"></p></form></article>
+<article id="server-settings" hidden><h2>Server · inference sandboxes</h2>
 <p>Clean temporary files after inactivity or when total storage exceeds the limit, oldest chat first. Chat text and Library files are retained.</p>
 <form id="sandbox-policy"><div class="fields"><label>Days since last output<input id="purge-days" type="number" min="1" max="3650" required></label>
 <label>Server limit (GB)<input id="purge-gb" type="number" min="1" max="20" required></label></div>

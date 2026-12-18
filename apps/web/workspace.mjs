@@ -121,7 +121,7 @@ export function workspace(show,changed){
   body.append(mode,label,button("Create link",async()=>{
    if(mode.value==="public"&&!confirm("Allow access without signing in?"))return;
    const result=await call(isChat?"share-chat":"share",{id:entry.id,access:mode.value,hours:Number(hours.value)});
-   const url=new URL("/web/",location.origin);url.hash="share="+result.secret;
+   const url=new URL("/web/",result.externalOrigin||location.origin);url.hash="share="+result.secret;
    const field=tag("input");field.readOnly=true;field.value=url.href;
    open("Link ready");body.append(tag("p","Expires "+date(result.expires)+". Creating a new link revokes the previous one."),field,
     button("Copy link",async()=>{await navigator.clipboard.writeText(field.value);field.select();}));
@@ -318,7 +318,24 @@ export function workspace(show,changed){
   catch(err){$("library-progress").textContent=err.message;}
   finally{input.disabled=false;input.value="";}
  };
+ function renderNetwork(n){
+  $("external-origin").value=n.origin;
+  $("external-origin").disabled=$("network-save").disabled=n.locked;
+  $("network-mode").textContent=n.bind+":"+n.port+" · "+(n.tls?"Native TLS · clients "+(n.clients||"none"):"TLS offload · trusted proxies "+(n.proxies||"none"))+
+    (n.locked?" · Set by STRATO_EXTERNAL_URL":"");
+  $("network-result").textContent=n.origin?"Studio address: "+n.origin+"/web/":"Local access only";
+ }
+ $("network-form").onsubmit=async e=>{
+  e.preventDefault();
+  const origin=$("external-origin").value.trim();
+  if(!confirm("Changing the external address affects remote access and new share links. Apply now?"))return;
+  try{
+   renderNetwork(await call("network",{origin},"server"));
+   $("network-result").textContent="Saved. "+$("network-result").textContent;
+  }catch(err){$("network-result").textContent=err.status===400?"Use https://host[:port] without a path, query or credentials.":err.message;}
+ };
  async function settings(){
+  renderNetwork(await call("network",{},"server"));
   const p=await call("policy");$("purge-days").value=p.days;$("purge-gb").value=p.gb;
   $("sandbox-used").textContent=size(p.used)+" used across this server.";
  }
@@ -368,7 +385,7 @@ export function workspace(show,changed){
    $("personal-memory").hidden=false;
    await updateMemory();
    $("runtime-plugins").hidden=$("server-files").hidden=$("library-shortcut").hidden=false;
-   $("server-settings").hidden=account.role!=="admin";
+   $("network-settings").hidden=$("server-settings").hidden=account.role!=="admin";
    document.querySelector('#nav [data-page="library"]').hidden=false;
    await shared();
   },

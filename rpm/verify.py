@@ -27,7 +27,8 @@ def post(url, body):
         return json.load(response)
 
 
-server = subprocess.Popen(["/usr/bin/stratotensor-studio", "--download", "--backend", "cpu", "--port", "8765"])
+server = subprocess.Popen(["/usr/bin/stratotensor-studio", "--download", "--backend", "cpu", "--port", "8765"],
+                          env=dict(os.environ, STRATO_BIND="0.0.0.0", STRATO_TRUSTED_PROXIES="127.0.0.1"))
 try:
     for _ in range(180):
         assert server.poll() is None
@@ -47,6 +48,22 @@ try:
     except urllib.error.HTTPError as error:
         assert error.code == 401
     token = post("/api/v1/account/login", dict(name="admin", password=password))["token"]
+    endpoint = "/api/v1/server/network"
+    origin = "https://studio.example.org"
+    assert post(endpoint, {})["bind"] == "0.0.0.0"
+    assert post(endpoint, dict(origin=origin))["origin"] == origin
+    headers = {"Host": "studio.example.org", "X-Forwarded-Proto": "https", "Origin": origin}
+    req = urllib.request.Request(base + "/web/", headers=headers)
+    with urllib.request.urlopen(req, timeout=5) as response:
+        assert b'id="external-origin"' in response.read()
+    req.add_header("Origin", "https://wrong.example.org")
+    try:
+        urllib.request.urlopen(req, timeout=5)
+        raise AssertionError("Unexpected cross-origin access")
+    except urllib.error.HTTPError as error:
+        assert error.code == 403
+    assert post(endpoint, dict(origin=""))["origin"] == ""
+    print("Administrator external name, TLS offload and origin rejection passed")
     answer = post("/api/chat", body)
     assert answer["done"] and answer["message"]["content"] and answer["eval_count"] > 0
     print("Installed Studio, authentication and CPU chat passed")
