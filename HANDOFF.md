@@ -4,9 +4,9 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`5b03ef6c5757d0aae11a96ee3de93ecb48c68402`](https://github.com/desalvo/stratotensor/commit/5b03ef6c5757d0aae11a96ee3de93ecb48c68402).
+Baseline source commit: [`dd325b16f7758f89be8f943a725a9f77d5f1bdd7`](https://github.com/desalvo/stratotensor/commit/dd325b16f7758f89be8f943a725a9f77d5f1bdd7).
 
-[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on 5b03ef6 including macOS 15 and the Linux systemd user service restart. The next comparison checks portable CPU weight reuse on ARM64. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
+[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
 Progress remains an estimated 83% of the expanded implementation scope. It does not measure gates passed.
 
@@ -20,7 +20,7 @@ Progress remains an estimated 83% of the expanded implementation scope. It does 
 - **ST-06:** Exercise automatic selection on Ryzen 9 7940HS, Strix Halo, DGX Spark and confirm NPU counters.
 - **ST-04:** Completed extracted Studio tests on Linux x86_64, ARM64, Rocky 10.3 and macOS 15.
 - **ST-01:** Completed early.40 paired, panel and grouped CPU measurements.
-- **ST-03:** Review paired ARM64 timings and complete answer scores. Continue VNNI prefill work.
+- **ST-03:** Investigate the 0/2 numeric results and continue VNNI prefill work.
 - **ST-02:** Qualify larger models, gfx1151 physical GPU, energy and remaining RC gates.
 
 ## Continuing work / Riprendere
