@@ -22,7 +22,8 @@ class LocalProvider:
     def request(self, suffix, body=None):
         link = self.connection(180 if body else 3)
         try:
-            link.request("POST" if body else "GET", self.path + suffix,
+            endpoint = "/api/chat" if self.kind == "ollama" and suffix == "/api/chat" else self.path + suffix
+            link.request("POST" if body else "GET", endpoint,
                          json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})
             response = link.getresponse()
             if response.status != 200:
@@ -66,8 +67,21 @@ class LocalProvider:
         if self.inventory().get(name) != device:
             raise Unavailable("requested model or device unavailable")
         start = time.monotonic()
-        result = self.request("/chat/completions", dict(model=name, messages=messages,
-                              max_tokens=budget, stream=False, temperature=0))
+        if self.kind == "ollama":
+            options = dict(temperature=0, num_predict=budget)
+            request = dict(model=name, messages=messages, stream=False, options=options)
+            if "qwen" in name.lower():
+                request["think"] = False
+            result = self.request("/api/chat", request)
+            if result.get("done") is not True:
+                raise Unavailable("incomplete Ollama reply")
+            result["choices"] = [dict(message=result.get("message"), finish_reason=result.get("done_reason"))]
+            result["usage"] = dict(completion_tokens=result.get("eval_count"), prompt_tokens=result.get("prompt_eval_count"))
+        else:
+            request = dict(model=name, messages=messages, max_tokens=budget, stream=False, temperature=0)
+            if self.kind in ("vllm", "llamacpp") and "qwen" in name.lower():
+                request["chat_template_kwargs"] = {"enable_thinking": False}
+            result = self.request("/chat/completions", request)
         seconds = time.monotonic() - start
         if self.inventory().get(name) != device or result.get("model") != name:
             raise Unavailable("provider model or device changed")
@@ -88,7 +102,7 @@ class LocalProvider:
 
 def configured():
     result = {}
-    for kind in ("lemonade", "openai"):
+    for kind in ("lemonade", "openai", "ollama", "llamacpp", "vllm"):
         base = os.environ.get("STRATO_" + kind.upper() + "_BASE")
         if base:
             result[kind] = LocalProvider(kind, base)

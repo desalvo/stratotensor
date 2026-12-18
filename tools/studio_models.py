@@ -17,6 +17,7 @@ MODELS = {
 
 from studio_import import install, installed
 from studio_providers import configured, ProviderModel
+from qwen_download import Downloads, LARGE, ready, size
 from studio_bundled import BACKEND, BINARY, WEIGHTS, Bundled
 
 
@@ -30,6 +31,7 @@ class StudioModels:
         self.default_device = label(selected)
         self.hardware = hardware or {}
         self.providers = configured()
+        self.downloads = Downloads(state)
         self.state, self.primary, self.factory = state, primary, factory
         self.threads = threads
         self.extra = self.key = None
@@ -52,6 +54,10 @@ class StudioModels:
             native.extend(dict(id=name, installed=(self.state / (name + ".gguf")).is_file(),
                                source=source, sha256=digest, devices=["cpu"], runtime=BACKEND)
                           for name, (source, _, digest) in WEIGHTS.items())
+            native.extend(dict(id=name, installed=ready(self.state, name), source=repo,
+                               devices=["cpu"], runtime=BACKEND, downloadBytes=size(name),
+                               parts=len(parts), digests=[part[1] for part in parts])
+                          for name, (repo, parts) in LARGE.items())
         warnings = []
         for kind, provider in self.providers.items():
             try:
@@ -63,12 +69,15 @@ class StudioModels:
             except Unavailable:
                 warnings.append(kind + " · unavailable")
         return dict(default=DEFAULT, threads=self.threads, maxThreads=cpu_limit(), models=native,
-                    defaultDevice=self.default_device, warnings=warnings,
+                    defaultDevice=self.default_device, warnings=warnings, download=self.downloads.status(),
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
 
     def download(self, name):
         if not isinstance(name, str) or name == DEFAULT:
             raise BadRequest("unknown model")
+        if name in LARGE and BINARY.is_file():
+            self.downloads.start(name)
+            return self.catalog()
         if name in WEIGHTS and BINARY.is_file():
             source, filename, expected = WEIGHTS[name]
             maximum = 1024**3
@@ -101,8 +110,9 @@ class StudioModels:
             raise BadRequest("invalid model")
         if not (1 <= threads <= cpu_limit() if device == "cpu" else threads == 0):
             raise BadRequest("invalid threads")
-        if name in WEIGHTS and BINARY.is_file():
-            if device != "cpu" or not (self.state / (name + ".gguf")).is_file():
+        if (name in WEIGHTS or name in LARGE) and BINARY.is_file():
+            installed_cpu = ready(self.state, name) if name in LARGE else (self.state / (name + ".gguf")).is_file()
+            if device != "cpu" or not installed_cpu:
                 raise BadRequest("requires installed CPU model")
             if self.key != (name, threads, device) or not self.extra.alive:
                 self.close()

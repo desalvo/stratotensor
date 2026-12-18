@@ -21,8 +21,10 @@ const upstream=createServer(async(req,res)=>{
  const data=JSON.parse(body);
  if(req.url==="/v1/models"){
   res.setHeader("Content-Type","application/json");
-  return res.end(JSON.stringify(data.action==="list"?{default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"}]}:
-    {...data.profile,tokens:8,seconds:2,promptTokens:6,rate:4}));
+  return res.end(JSON.stringify(data.action==="list"?{default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"},
+    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
+    {id:"ollama/test",provider:"ollama",installed:true,devices:["ollama:provider"]}]}:
+    {...data.profile,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
  }
  if(req.url==="/v1/cancel"){
   assert.equal(data.request_id,active);res.writeHead(202,{"Content-Type":"application/json"});res.end('{"accepted":true}');stop();return;
@@ -255,7 +257,9 @@ try{
   await login("admin");
   assert.ok(await page.locator("#overview").isVisible());
   await nav("models");
-  await page.locator("#engine-list button").filter({hasText:"New chat"}).click();
+  assert.equal(await page.inputValue("#qwen-size"),"Qwen4-35B-A3B");
+  assert.equal(await page.inputValue("#qwen-quant"),"Qwen4-35B-A3B-Q4_K_M");
+  await page.locator("#engine-list button").filter({hasText:"New chat"}).first().click();
   await page.selectOption("#chat-threads","12");
   await page.click("#chat-benchmark");
   assert.equal(await page.inputValue("#bench-threads"),"12");
@@ -263,6 +267,10 @@ try{
   assert.equal(await page.isVisible("#bench-threads"),false);
   await page.click("#run-benchmark");
   await page.locator("#bench-result").filter({hasText:"4.00 tokens/s"}).waitFor();
+  await page.click("#compare-panel summary");
+  page.once("dialog", dialog=>dialog.accept());
+  await page.click("#compare-run");
+  await page.locator("#compare-result").filter({hasText:"1.00×"}).waitFor();
   await nav("accounts");
   assert.equal(await page.locator("#sign-in").isVisible(),false);
   assert.equal(await page.locator("#account-name").textContent(),"admin");

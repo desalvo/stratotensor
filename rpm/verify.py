@@ -44,9 +44,13 @@ class Fixture(BaseHTTPRequestHandler):
                                                    loaded=True, backend_alive=True)]))
 
     def do_POST(self):
-        assert self.path == "/v1/chat/completions"
+        assert self.path in ("/v1/chat/completions", "/api/chat")
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert data["messages"][-1]["role"] == "user"
+        if self.path == "/api/chat":
+            self.send(dict(model=data["model"], message=dict(content="Hello"), done=True,
+                           done_reason="stop", eval_count=2, prompt_eval_count=7))
+            return
         if self.server.switch:
             self.server.device = "cpu"
         self.send(dict(model=data["model"], choices=[dict(message=dict(content="Hello"), finish_reason="stop")],
@@ -58,7 +62,9 @@ fixture.device, fixture.switch = "npu", False
 provider = f"http://127.0.0.1:{fixture.server_port}/v1"
 threading.Thread(target=fixture.serve_forever, daemon=True).start()
 server = subprocess.Popen(["/usr/bin/stratotensor-studio", "--download", "--backend", "cpu", "--port", "8765"],
-                          env=dict(os.environ, STRATO_LEMONADE_BASE=provider, STRATO_OPENAI_BASE=provider, STRATO_BIND="0.0.0.0", STRATO_TRUSTED_PROXIES="127.0.0.1"))
+                          env=dict(os.environ, STRATO_LEMONADE_BASE=provider, STRATO_OPENAI_BASE=provider,
+                                   STRATO_OLLAMA_BASE=provider, STRATO_LLAMACPP_BASE=provider,
+                                   STRATO_VLLM_BASE=provider, STRATO_BIND="0.0.0.0", STRATO_TRUSTED_PROXIES="127.0.0.1"))
 try:
     for _ in range(180):
         assert server.poll() is None
@@ -111,8 +117,8 @@ try:
     print("Administrator external name, TLS offload and origin rejection passed")
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
-    assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 7
-    assert sum(m.get("runtime") == "llama.cpp-cpu" for m in catalog["models"]) == 2
+    assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 22
+    assert sum(m.get("runtime") == "llama.cpp-cpu" for m in catalog["models"]) == 14
     def reject(data, status):
         try:
             post(route, data)
@@ -124,9 +130,21 @@ try:
     reject(dict(action="import", repo="org/model", revision="a"*40, file="../invalid.gguf"), 400)
     for i, item in enumerate(catalog["models"]):
         name = item["id"]
+        if item.get("downloadBytes") and name != "Qwen3-4B-Q4_K_M":
+            if name.startswith("Qwen4-"):
+                assert item["parts"] == 3 and len(item["digests"]) == 3
+            continue
         if not item["installed"]:
             print("Installing", name, flush=True)
             result = post(route, dict(action="download", model=name))
+            if item.get("downloadBytes"):
+                for _ in range(600):
+                    job = result["download"]
+                    if job["status"] != "running":
+                        break
+                    time.sleep(2)
+                    result = post(route, {"action":"list"})
+                assert job["status"] == "done", job
             assert result["models"][i]["installed"]
         device = item["devices"][0]
         threads = (catalog["maxThreads"] if i == 0 else min(i+1, catalog["maxThreads"])) if device == "cpu" else 0

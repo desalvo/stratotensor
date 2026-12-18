@@ -9,6 +9,7 @@ import time
 
 from reference_service import Unavailable, snapshot_model
 from studio_providers import LocalProvider
+from qwen_download import LARGE, verified_path
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
 BACKEND = "llama.cpp-cpu"
@@ -44,8 +45,12 @@ class Bundled(LocalProvider):
         folder = Path(self.tmp.name)
         self.socket = str(folder / "api.sock")
         try:
-            model = folder / "model.gguf"
-            snapshot_model(state / (name + ".gguf"), model, WEIGHTS[name][2])
+            if name in LARGE:
+                # Keep the original numbered names so llama.cpp can map all shards.
+                model = verified_path(state, name)
+            else:
+                model = folder / "model.gguf"
+                snapshot_model(state / (name + ".gguf"), model, WEIGHTS[name][2])
             self.process = subprocess.Popen([
                 str(BINARY), "--host", self.socket, "--model", str(model), "--alias", name,
                 "--threads", str(threads), "--threads-batch", str(threads), "--ctx-size", "4096",

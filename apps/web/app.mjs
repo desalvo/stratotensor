@@ -113,7 +113,7 @@ $("native-send").addEventListener("click",async()=>{
  const prompt=$("native-prompt").value;
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=conversationRequest(nativeHistory,rag.prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
- if(selected?.device?.match(/^(openai|lemonade):/)&&!confirm("Send this conversation, including any attachments, memory and selected excerpts, to the configured local provider "+selected.model+"?"))return;
+ if(selected?.device?.match(/^(openai|lemonade|ollama|llamacpp|vllm):/)&&!confirm("Send this conversation, including any attachments, memory and selected excerpts, to the configured local provider "+selected.model+"?"))return;
  if(selected)body.profile=selected;
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
  nativeRequestId=crypto.randomUUID().replaceAll("-","");nativeControls();

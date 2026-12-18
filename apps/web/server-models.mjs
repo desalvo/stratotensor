@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 const $=id=>document.getElementById(id);
 export function serverModels(show,reset,active){
- let token="",admin=false,catalog=null,pending=false;
+ let token="",admin=false,catalog=null,pending=false,poll=0;
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
  const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:$(area+"-device").value==="cpu"?Number($(area+"-threads").value):0});
@@ -13,7 +13,7 @@ export function serverModels(show,reset,active){
  }
  function lock(value){
   pending=value;
-  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
+  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
  }
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
@@ -30,8 +30,67 @@ export function serverModels(show,reset,active){
   reset();show("chat");
   $("native-prompt").focus();
  }
+ const gb=n=>(n/1e9).toFixed(2)+" GB";
+ function monitor(job){
+  clearTimeout(poll);
+  const el=$("qwen-progress");
+  if(!job?.model){el.textContent="";return;}
+  if(job.status==="running"){
+   el.textContent=job.model+" · "+(job.phase||"starting")+" · "+gb(job.received||0)+" / ~"+gb(job.total)+(job.parts?" · file "+job.part+"/"+job.parts:"");
+   poll=setTimeout(pollStatus,5000);
+  }else el.textContent=job.model+" · "+(job.message||"Verified and installed");
+ }
+ async function pollStatus(){
+  if(!token)return;
+  if(!pending){
+   try{
+    const data=await call({action:"list"});
+    if(!pending){if(data.download?.status==="running")monitor(data.download);else render(data);return;}
+   }catch{ /* Generation can temporarily hold the server lock. */ }
+  }
+  poll=setTimeout(pollStatus,5000);
+ }
+ async function download(model){
+  if(pending||model.installed)return;
+  if(catalog.download?.status==="running"&&model.downloadBytes){$("engine-message").textContent="A download is already running.";return;}
+  if(!confirm("Download "+model.id+" from "+model.source+" to shared server storage? "+(model.downloadBytes?"About "+gb(model.downloadBytes)+" in "+model.parts+" file(s). ":"")+"Review the model license before use."))return;
+  lock(true);$("engine-message").textContent="Downloading and checking SHA-256 · "+model.id;
+  try{
+   const data=await call({action:"download",model:model.id});
+   render(data);$("engine-message").textContent=data.download?.model===model.id?"":"Verified and installed · "+model.id;
+  }catch(e){$("engine-message").textContent=e.message;}finally{lock(false);}
+ }
+ function picker(data){
+  const models=data.models.filter(m=>m.runtime==="llama.cpp-cpu");
+  const size=$("qwen-size"),quant=$("qwen-quant"),get=$("qwen-get");
+  $("qwen-picker").hidden=!admin||!models.length;
+  if(!admin||!models.length)return;
+  const family=m=>m.id.slice(0,m.id.lastIndexOf("-Q"));
+  const old=size.value;
+  size.replaceChildren(...Array.from(new Set(models.map(family)),v=>new Option(v,v)));
+  if(models.some(m=>family(m)===old))size.value=old;
+  const current=()=>models.find(m=>m.id===quant.value);
+  quant.onchange=()=>{get.textContent=current()?.installed?"New chat":"Download to server";};
+  size.onchange=()=>{
+   const before=quant.value;
+   quant.replaceChildren(...models.filter(m=>family(m)===size.value).map(m=>new Option(m.id.slice(size.value.length+1)+(m.downloadBytes?" · ~"+gb(m.downloadBytes):"")+(m.installed?" · installed":""),m.id)));
+   if([...quant.options].some(o=>o.value===before))quant.value=before;
+   quant.onchange();
+  };
+  size.onchange();
+  get.onclick=()=>{
+   const model=current();
+   if(!model.installed)return download(model);
+   if(!$("native-history").childElementCount||confirm("Start a new chat?"))choose(model.id);
+  };
+ }
  function render(data){
   catalog=data;
+  picker(data);monitor(data.download);
+  const peers=data.models.filter(m=>m.provider&&m.installed);
+  $("compare-engine").replaceChildren(...peers.map(m=>new Option(m.id+" · "+m.devices[0],m.id)));
+  $("compare-result").textContent=peers.length?"":"Configure STRATO_OLLAMA_BASE, STRATO_LLAMACPP_BASE or STRATO_VLLM_BASE and refresh Server models.";
+
   for(const area of controls){
    const select=$(area+"-engine"),threads=$(area+"-threads");
    const before=select.value,n=Number(threads.value);
@@ -47,6 +106,7 @@ export function serverModels(show,reset,active){
   note.textContent=["CPU · "+data.maxThreads+" available threads",...(data.detected||[]).map(d=>"Detected · "+d),...(data.warnings||[])].join(" | ");
   list.append(note);
   for(const model of data.models){
+   if(model.downloadBytes&&!model.installed)continue;
    const row=document.createElement("div");row.className="entry";
    const info=document.createElement("div"),name=document.createElement("strong"),status=document.createElement("small");
    name.textContent=model.id;name.style.overflowWrap="anywhere";
@@ -62,16 +122,39 @@ export function serverModels(show,reset,active){
      choose(model.id);
     });
     button("Benchmark",()=>{bench.value=model.id;devices("bench");show("benchmarks");});
-   }else if(admin)button("Download to server",async()=>{
-    if(pending||!confirm("Download "+model.id+" from "+model.source+" to shared server storage? Review the model license before use."))return;
-    lock(true);$("engine-message").textContent="Downloading and checking SHA-256 · "+model.id;
-    try{render(await call({action:"download",model:model.id}));$("engine-message").textContent="Verified and installed · "+model.id;}
-    catch(e){$("engine-message").textContent=e.message;}finally{lock(false);}
-   });
+   }else if(admin)button("Download to server",()=>download(model));
    const link=document.createElement("a");link.href="https://huggingface.co/"+model.source;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Model card";
    if(model.source)actions.append(link);row.append(actions);list.append(row);
   }
  }
+ $("compare-run").onclick=async()=>{
+  if(pending)return;
+  const first=profile("bench"),out=$("compare-result");
+  const peer=catalog.models.find(m=>m.id===$("compare-engine").value);
+  if(!peer||!peer.provider)return;
+  if(first.model===peer.id){out.textContent="Select a different comparison model.";return;}
+  const second={model:peer.id,device:peer.devices[0],threads:0};
+  if(!confirm("Compare "+first.model+" with "+second.model+"? Check the checkpoint, quantization and device on both servers."))return;
+  lock(true);
+  try{
+   const rates=[[],[]];
+   for(let round=0;round<=3;round++){
+    for(const i of round%2?[1,0]:[0,1]){
+     const spec=[first,second][i];
+     out.textContent=(round?"Run "+round+"/3":"Warmup")+" · "+spec.model;
+     const r=await call({action:"benchmark",profile:spec});
+     if(r.model!==spec.model||r.device!==spec.device||!(r.rate>0))throw Error("Invalid benchmark profile");
+     if(round)rates[i].push(r);
+    }
+   }
+   const [a,b]=rates.map(rows=>rows.sort((x,y)=>x.rate-y.rate)[1]);
+   const describe=r=>r.model+" ("+r.device+(r.threads?", "+r.threads+" threads":"")+", "+r.timing+") "+r.rate.toFixed(2)+" tokens/s";
+   const comparable=!a.timing.startsWith("native")&&rates.flat().every(r=>r.tokens===32&&r.promptTokens===a.promptTokens);
+   out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(a.rate/b.rate).toFixed(2)+"× · external setup unverified":" · different token counts or timing scopes, ratio omitted");
+   const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
+   if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
+  }catch(e){out.textContent=e.message;}finally{lock(false);}
+ };
  $("run-benchmark").onclick=async()=>{
   if(pending)return;
   lock(true);const status=$("bench-result"),spec=profile("bench");
