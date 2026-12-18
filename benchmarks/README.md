@@ -53,3 +53,20 @@ In [early.39 run 50288895911](https://github.com/desalvo/stratotensor/actions/ru
 ### Comparing early.40
 
 [Run 50293320655](https://github.com/desalvo/stratotensor/actions/runs/50293320655) used the earlier b55bd84 baseline (early.38). Do not attribute that comparison to early.39. The next comparison pins dd1240679d013b6429695fde0b6240b6c66e1e80 (early.39) and records both Git revisions alongside executable digests. Check base_commit and head_commit before interpreting previous-* fields. The --forks field trial measures two distinct contracts. Read the six numeric checks and the two free answers separately. The six returned fields are not generated tokens. Inspect free answers in full_text even when the expected keywords occur.
+
+## Portable digit16 comparison
+
+The ARM64 portable job runs `portable_cpu.py` against the decoder from
+`5b03ef6` on the same host. Both processes keep the same pinned SmolLM2
+model resident, use a 512-token context and two threads, and explicitly
+select the portable scalar kernel. Each case warms both decoders and
+alternates four measured pairs. The report retains individual wall times
+for the pipe request, including prefill and generation, excluding model
+loading, prompt tokenization and text decoding. Any input or output ID
+difference invalidates the run. Ratios divide the baseline median by the
+candidate median. Do not compare ratios across hosts or infer GPU speed.
+
+The separate answer check permutes 20 records and changes the expected
+count. It grants credit only for the correct number (optional final period)
+and an EOS within 48 generated tokens. These two examples are diagnostics.
+Parity can pass even when both answers are wrong.

@@ -2,20 +2,21 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "f69c6c3005ba26225392318f3cc0c9eff7ca5fa3",
+  "baseline_source_commit": "5b03ef6c5757d0aae11a96ee3de93ecb48c68402",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Bound Darwin VM growth against existing mappings, extend Auto to three exact-token probes and add a disposable systemd user restart test.",
+  "summary": "Verify portable Studio and Linux user restart on 5b03ef6. Reuse unpacked codes across portable CPU columns and add paired ARM64 timing and answer checks.",
   "progress_percent": 83,
   "progress_basis": "Approximate implementation estimate (not a test or RC percentage)",
-  "ci_status": "f69c6c3 passed Bootstrap, signing, packages and quick performance. Linux trials passed. macOS failed setting RLIMIT_DATA. Verify the replacement on the next portable run.",
+  "ci_status": "5b03ef6 passed portable Studio on macOS and Linux, package and signing previews, documentation and quick performance. Bootstrap completed ten jobs successfully with the macOS build still queued at checkpoint time. Check the subsequent CPU change independently.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/actions/runs/50304181124",
-    "https://github.com/desalvo/stratotensor/actions/runs/50304181246",
-    "https://github.com/desalvo/stratotensor/actions/runs/50304181286",
-    "https://github.com/desalvo/stratotensor/actions/runs/50304181226",
-    "https://github.com/desalvo/stratotensor/actions/runs/50304181129"
+    "https://github.com/desalvo/stratotensor/actions/runs/50329331794",
+    "https://github.com/desalvo/stratotensor/actions/runs/50329331990",
+    "https://github.com/desalvo/stratotensor/actions/runs/50329332077",
+    "https://github.com/desalvo/stratotensor/actions/runs/50329331851",
+    "https://github.com/desalvo/stratotensor/actions/runs/50329331812",
+    "https://github.com/desalvo/stratotensor/actions/runs/50329332001"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -25,7 +26,8 @@
     "packaging/trial/README.md",
     "packaging/trial/LEGGIMI.md",
     ".handoff/lxc-trial.md",
-    ".handoff/auto.md"
+    ".handoff/auto.md",
+    ".handoff/portable.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

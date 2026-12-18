@@ -413,6 +413,53 @@ class DigitPanel {
         }
     }
 #endif
+    // The portable eight-lane layout stores groups of four adjacent features.
+    // Decode one row once per group, then reuse it across independent columns.
+    // No float reduction is reassociated. Even 32 * 128 * 32258 fits in int32.
+    template<int bits,bool fine>
+    void portable(const Digits* input,Columns& out,std::size_t first,std::size_t last)const{
+        constexpr std::size_t width=bits==6?16:32;
+        constexpr std::size_t stride=width*bits/8;
+        const auto count=out.size();
+        for(auto r=first*8;r<last*8;++r){
+            for(std::size_t g=0;g<groups_;++g){
+                const auto index=(r/8)*groups_+g;
+                const auto dst=index*8+r%8;
+                const auto* w=codes_.data()+index*8*stride+r%8*4;
+                // Extract four codes together. The repeated byte masks work
+                // in either byte order and memcpy permits unaligned loads.
+                std::int16_t decoded[width];
+                std::uint32_t upper=0;
+                if constexpr(bits==5||bits==6)std::memcpy(&upper,w+width*4,4);
+                for(std::size_t part=0;part<width/4;++part){
+                    std::uint32_t word;
+                    std::memcpy(&word,w+(bits==8?part:part/2)*32,4);
+                    if constexpr(bits!=8){
+                        word=(word>>((part%2)*4))&0x0f0f0f0fu;
+                        if constexpr(bits>4){
+                            constexpr auto mask=bits==5?0x01010101u:0x03030303u;
+                            word|=((upper>>(part*(bits-4)))&mask)<<4;
+                        }
+                    }
+                    std::uint8_t four[4];
+                    std::memcpy(four,&word,4);
+                    for(std::size_t j=0;j<4;++j)
+                        decoded[part*4+j]=static_cast<std::int16_t>(
+                            bits==8?signed_byte(four[j]):int(four[j])-zero_);
+                }
+                for(std::size_t t=0;t<count;++t){
+                    const auto& a=input[g*count+t];
+                    int dot=0;
+                    for(std::size_t i=0;i<width;++i){
+                        const auto x=static_cast<std::int16_t>(fine?254*a.high[i]+a.low[i]:a.high[i]);
+                        dot+=decoded[i]*x;
+                    }
+                    out[t][r]+=scales_[dst]*(static_cast<float>(dot)*a.step);
+                    if(!offsets_.empty())out[t][r]+=offsets_[dst]*a.sum;
+                }
+            }
+        }
+    }
     template<bool fine,std::size_t N>
     Columns run(const Columns& x,RowTeam& team,bool simd,Prepared& scratch)const{
         auto& input=scratch.digits;
@@ -451,6 +498,13 @@ class DigitPanel {
 #else
             (void)simd;
 #endif
+            if(lanes_==8){
+                if(bits_==4)portable<4,fine>(input.data(),out,first,last);
+                else if(bits_==5)portable<5,fine>(input.data(),out,first,last);
+                else if(bits_==6)portable<6,fine>(input.data(),out,first,last);
+                else portable<8,fine>(input.data(),out,first,last);
+                return;
+            }
             for(auto r=first*lanes_;r<last*lanes_;++r){
                 for(std::size_t g=0;g<groups_;++g){
                     auto index=(r/lanes_)*groups_+g;

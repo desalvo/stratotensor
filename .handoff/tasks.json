@@ -18,21 +18,25 @@
   {
     "id": "ST-03",
     "title": "Reduce VNNI prefill latency and score longer, independent prompts with complete answers.",
-    "status": "pending",
+    "status": "in_progress",
     "evidence": [
-      "https://github.com/desalvo/stratotensor/actions/runs/50294004052"
+      "https://github.com/desalvo/stratotensor/actions/runs/50294004052",
+      "benchmarks/portable_cpu.py",
+      "benchmarks/test_portable_cpu.py"
     ]
   },
   {
     "id": "ST-04",
     "title": "Verify portable Studio generation and RAG on Linux, Rocky 10 and macOS.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "packaging/trial/README.md",
       ".handoff/lxc-trial.md",
       ".handoff/auto.md",
       "tests/test_knowledge_limits.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/50304181124"
+      "https://github.com/desalvo/stratotensor/actions/runs/50304181124",
+      ".handoff/portable.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50329331794"
     ]
   },
   {
@@ -41,7 +45,9 @@
     "status": "in_progress",
     "evidence": [
       "tests/trial_systemd.py",
-      ".github/workflows/trial.yml"
+      ".github/workflows/trial.yml",
+      ".handoff/portable.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50329331794"
     ]
   },
   {

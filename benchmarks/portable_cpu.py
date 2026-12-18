@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
+"""Alternate two portable digit16 decoders on one host. Use only fixed inputs."""
+from contextlib import ExitStack
+import hashlib
+import json
+from pathlib import Path
+import platform
+import re
+import statistics
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from autodetect import panel
+from chat_messages import pack_messages
+from reference_service import ResidentModel
+
+MODEL_SHA = "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def measure(engines, rounds=4):
+    results = {}
+    for name, operation, prompt in panel():
+        inputs = [engine.prepare(operation, prompt, 8) for engine in engines]
+        if inputs[0] != inputs[1]:
+            raise ValueError("input ID mismatch")
+        ids = inputs[0]
+        expected = None
+        rows = [[], []]
+        for i in range(rounds + 1):
+            # One warmup per case, then AB, BA, AB, BA.
+            for index in ((0, 1) if i % 2 else (1, 0)):
+                start = time.perf_counter()
+                response = engines[index].worker.generate(ids, 8)
+                ms = (time.perf_counter() - start) * 1000
+                if expected is None:
+                    expected = response["tokens"]
+                if response["tokens"] != expected:
+                    raise RuntimeError(f"generated ID mismatch for {name}")
+                if i:
+                    rows[index].append(ms)
+        medians = [statistics.median(samples) for samples in rows]
+        results[name] = dict(input_tokens=len(ids), output_ids=expected, baseline_ms=rows[0],
+                             candidate_ms=rows[1], median_ms=medians, speedup=medians[0]/medians[1])
+    return results
+
+
+def quality(engines):
+    # The same station moves within the prompt, and the expected value changes.
+    # A truncated number or an answer with contradictory counts gets no credit.
+    results = []
+    for value, order in [(28, range(1, 21)), (43, [*range(10, 21), *range(1, 10)])]:
+        facts = " ".join(f"Station {i} has {value if i == 11 else 50+i} sensors." for i in order)
+        frame = pack_messages([{"role":"system","content":"Reply with the number only."},
+                               {"role":"user","content":facts+" How many sensors does station 11 have?"}])
+        left, right = [e.generate("chatml", frame, 48) for e in engines]
+        if any(left[k] != right[k] for k in ("prompt_token_ids", "tokens", "text", "finish_reason")):
+            raise RuntimeError("answer parity failure")
+        complete = right["finish_reason"] == "eos"
+        answer = right["text"].strip()
+        results.append(dict(expected=value, text=answer, eos=complete,
+                            prompt_tokens=right["prompt_tokens"], generated_tokens=len(right["tokens"]),
+                            exact=complete and bool(re.fullmatch(str(value)+r"[.]?", answer))))
+    return results
+
+
+def main():
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: portable_cpu.py MODEL PREVIOUS_CHECKOUT PREVIOUS_DECODER")
+    model, base, old = map(lambda arg: Path(arg).resolve(strict=True), sys.argv[1:])
+    binaries = [old, ROOT / "build/strato-decode"]
+    commits = [subprocess.check_output(["git","rev-parse","HEAD"], cwd=d, text=True).strip()
+               for d in (base, ROOT)]
+    with ExitStack() as stack:
+        engines = [stack.enter_context(ResidentModel(model, MODEL_SHA, ROOT / "rust/strato-model/target/release",
+                                                   path, context=512, plan="digit16", kernel="scalar",
+                                                   threads=2, timeout=180)) for path in binaries]
+        report = dict(machine=platform.machine(), commits=commits, binaries=list(map(digest, binaries)),
+                      model_sha256=MODEL_SHA, plan="digit16", kernel="scalar", threads=2,
+                      metric="resident pipe wall time including prefill, excluding tokenizer and load",
+                      cases=measure(engines), answers=quality(engines))
+        print(json.dumps(report, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -4,7 +4,17 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packaging/trial/**', 'tools/knowledge_rpc.py', 'tests/test_knowledge_limits.py', 'tools/autodetect.py', 'tests/test_autodetect.py', 'tests/trial_systemd.py', '.github/workflows/trial.yml']
+    paths:
+      - 'packaging/trial/**'
+      - 'tools/knowledge_rpc.py'
+      - 'tests/test_knowledge_limits.py'
+      - 'tools/autodetect.py'
+      - 'tests/test_autodetect.py'
+      - 'tests/trial_systemd.py'
+      - 'include/strato/digit_panel.hpp'
+      - 'benchmarks/portable_cpu.py'
+      - '.github/workflows/trial.yml'
+      - 'benchmarks/test_portable_cpu.py'
 permissions:
   contents: read
 jobs:
@@ -103,5 +113,26 @@ jobs:
         with:
           name: systemd-user
           path: systemd.json
+          if-no-files-found: error
+          retention-days: 10
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: matrix.os == 'ubuntu-24.04-arm'
+        with:
+          ref: 5b03ef6c5757d0aae11a96ee3de93ecb48c68402
+          path: reference-trial
+          persist-credentials: false
+      - name: Alternate portable ARM64 decoders on the same host and compare token IDs
+        if: matrix.os == 'ubuntu-24.04-arm'
+        shell: bash
+        run: |
+          cmake -S reference-trial -B reference-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build reference-build --target strato-decode --parallel 2
+          python3.12 -IB benchmarks/portable_cpu.py "$RUNNER_TEMP/demo/.stratotensor-trial/"*.gguf \
+            reference-trial reference-build/strato-decode | tee portable-cpu.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.os == 'ubuntu-24.04-arm'
+        with:
+          name: portable-arm64
+          path: portable-cpu.json
           if-no-files-found: error
           retention-days: 10
