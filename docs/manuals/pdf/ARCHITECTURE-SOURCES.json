@@ -1,5 +1,5 @@
 {
-  "commit": "768831bf48681918280a1ef8cc4e3519f2105041",
+  "commit": "71dd8a88037ffdd40dd73f6c56a5a1f8c92af420",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -62,7 +62,7 @@
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
-    "apps/web/server-models.mjs": "40affefd05fa96c5603ce9e1b0b465d4d664ef1b5cdb73f2a95bc3323a94259b",
+    "apps/web/server-models.mjs": "b42e571665f958e5f36336498f46466a7587e7928119ff62e5e045778c7b44af",
     "apps/web/style.css": "5f69815288369d1f26c02cdf1598a64d4b4d88bce933478df1da30c42d9a2679",
     "apps/web/training.mjs": "c7c8d7dc31fc4e76691478dfaf887f7aef3b5caf7ad90ba39fc51610be12de9a",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
@@ -213,26 +213,26 @@
     "tools/render-architecture.py": "ce130d90967e3d290ca2b46456aa7d3499db4945a062d31d4766f491b991313a",
     "tools/render-brochures-docx.py": "77c1608a989cab617b6b5f934923bac6b0aee00ec7facad7a6607e36d8ebb72e",
     "tools/render-manuals.py": "7d5ab1d82b56432f4d19b391863207d344b29bd6df34acb780382d4b655eac85",
+    "tools/studio_bundled.py": "7c176c23394e1e63652f29829a1cae94534c257386dae871e06fada23a8b5876",
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
-    "tools/studio_models.py": "c7a9169c1211f16501035f096ea7a2d312ff1751eecf60ce94f9d6eab8a7bd28",
-    "tools/studio_providers.py": "48bb3d61be4a3f24afcb1747b3fbf19b296717c92d67feeb9d48c4fb34218629",
+    "tools/studio_models.py": "01f6489947cdb467c72e314aa1096ddf9d628662379f2ac5f0dd9d885b8bca7b",
+    "tools/studio_providers.py": "e04f857fe09abcc89ce3ad8419a16e93d183bbb2c49cb2ae508fa995b7bb0478",
     "tools/tiny_transformer.py": "a0180f20e904e364d88c65b203ed8c593311592cd1fce1913a89e273d31ef9b5",
     "tools/training_jobs.py": "4214b43b0bc6cabafeff8de5f96654cab2c6b54ee6cff00efb117f8fc5dc71aa",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "docs/accelerators.md",
-    "docs/manuals/architecture/chapters.json",
-    "include/strato/packed_columns.hpp"
+    "apps/web/server-models.mjs",
+    "tools/studio_bundled.py",
+    "tools/studio_models.py",
+    "tools/studio_providers.py"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "docs/accelerators.md"
-    ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
