@@ -1,14 +1,26 @@
 [
   {
     "id": "ST-01",
-    "title": "Continue exact-source CPU paired/panel/fork benchmarks, correctness and latency.",
-    "status": "pending",
-    "evidence": []
+    "title": "Measure early.40 paired, panel and grouped CPU latency and output parity against early.39.",
+    "status": "done",
+    "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/50294004052",
+      "https://github.com/desalvo/stratotensor/actions/runs/50293320655",
+      ".handoff/early.40.md"
+    ]
   },
   {
     "id": "ST-02",
     "title": "Qualify larger models, gfx1151 physical GPU, energy and remaining RC gates.",
     "status": "pending",
     "evidence": []
+  },
+  {
+    "id": "ST-03",
+    "title": "Reduce VNNI prefill latency and score longer, independent prompts with complete answers.",
+    "status": "pending",
+    "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/50294004052"
+    ]
   }
 ]

@@ -6,11 +6,11 @@ Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)
 Authorized development branch: `main`  
 Baseline source commit: [`55bbc4fd163c64f3be9083dcb2bff07e6067dd16`](https://github.com/desalvo/stratotensor/commit/55bbc4fd163c64f3be9083dcb2bff07e6067dd16).
 
-Development / early; see current handoff for qualification.
+Early.40 CPU comparison complete on the baseline above. See [measurements and limitations](.handoff/early.40.md). The 192-ID first-token time improved by 18.46% on the paired Xeon host. llama.cpp remained faster on that input. No RC, release or deployment.
 
-Progress: 83% — Approximate implementation estimate (not a test or RC percentage)
+Misure CPU completate. Restano aperte la qualità delle risposte, la prova con modelli addestrati più grandi e la qualifica su GPU fisica.
 
-This is the root navigation and session checkpoint, not a replacement for existing detailed records. The commit containing this handoff is the checkpoint SHA. No code change, new test result, production operation, release, or readiness promotion is asserted by protocol migration.
+Progress remains an estimated 83% of the expanded implementation scope. It does not measure gates passed.
 
 ## Authoritative detailed project records
 - [docs/HANDOFF.md](docs/HANDOFF.md)
@@ -18,7 +18,8 @@ This is the root navigation and session checkpoint, not a replacement for existi
 - [docs/rc-criteria.md](docs/rc-criteria.md)
 
 ## Next steps / Prossimi passi
-- **ST-01:** Continue exact-source CPU paired/panel/fork benchmarks, correctness and latency.
+- **ST-01:** Completed early.40 paired, panel and grouped CPU measurements.
+- **ST-03:** Test longer prompts and output validity, then reduce remaining VNNI prefill cost.
 - **ST-02:** Qualify larger models, gfx1151 physical GPU, energy and remaining RC gates.
 
 ## Continuing work / Riprendere
