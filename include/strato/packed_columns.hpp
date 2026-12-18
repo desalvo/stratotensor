@@ -5,6 +5,7 @@
 #include <exception>
 #include <functional>
 #include <mutex>
+#include <atomic>
 
 namespace strato {
 // Single submitting thread. Each row, including its reduction, has exactly
@@ -32,15 +33,58 @@ class RowTeam {
             if(!--waiting_)complete_.notify_one();
         }
     }
+#if defined(STRATO_X86_TARGETS) && defined(__cpp_lib_atomic_wait)
+    // A single producer and one helper alternate ownership. No job can
+    // be replaced until the helper publishes idle. Bit 2 marks a parked
+    // peer so the common short handoff does not need a wake syscall.
+    enum : unsigned { idle=0, busy=1, quit=2, parked=4 };
+    alignas(64) std::atomic<unsigned> phase_{idle};
+    bool paired_=false;
+    void publish(unsigned next){
+        if(phase_.exchange(next,std::memory_order_release)&parked)phase_.notify_one();
+    }
+    unsigned await_change(unsigned from){
+        for(int i=0;i<2048;++i){
+            auto v=phase_.load(std::memory_order_acquire);
+            if(v!=from)return v;
+            _mm_pause();
+        }
+        auto expected=from;
+        if(!phase_.compare_exchange_strong(expected,from|parked,std::memory_order_acq_rel))
+            return expected;
+        phase_.wait(from|parked,std::memory_order_acquire);
+        return phase_.load(std::memory_order_acquire);
+    }
+    void partner(){
+        while((await_change(idle)&~parked)==busy){
+            try{job_(1);}catch(...){error_=std::current_exception();}
+            publish(idle);
+        }
+    }
+#endif
     void close(){
+#if defined(STRATO_X86_TARGETS) && defined(__cpp_lib_atomic_wait)
+        if(paired_){
+            publish(quit);
+            for(auto& thread:threads_)thread.join();
+            return;
+        }
+#endif
         {std::lock_guard lock(lock_);stop_=true;}
         work_.notify_all();
         for(auto& thread:threads_)thread.join();
     }
 public:
-    explicit RowTeam(std::size_t count){
+    explicit RowTeam(std::size_t count,[[maybe_unused]] bool low_latency=false){
         if(!count||count>8)throw std::invalid_argument("CPU threads must be 1..8");
         try{
+#if defined(STRATO_X86_TARGETS) && defined(__cpp_lib_atomic_wait)
+            if(low_latency&&count==2){
+                paired_=true;
+                threads_.emplace_back([this]{partner();});
+                return;
+            }
+#endif
             for(std::size_t id=1;id<count;++id)threads_.emplace_back([this,id]{run(id);});
         }catch(...){close();throw;}
     }
@@ -51,6 +95,19 @@ public:
         if(threads_.empty()||count<32||width<65536/count){fn(0,count);return;}
         const auto n=threads_.size()+1;
         auto exec=[&](std::size_t id){fn(count*id/n,count*(id+1)/n);};
+#if defined(STRATO_X86_TARGETS) && defined(__cpp_lib_atomic_wait)
+        if(paired_){
+            job_=exec;
+            publish(busy);
+            std::exception_ptr failure;
+            try{exec(0);}catch(...){failure=std::current_exception();}
+            await_change(busy);
+            job_={};
+            if(error_)failure=std::exchange(error_,{});
+            if(failure)std::rethrow_exception(failure);
+            return;
+        }
+#endif
         {
             std::lock_guard lock(lock_);
             job_=exec;

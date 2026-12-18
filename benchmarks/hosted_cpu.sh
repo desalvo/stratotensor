@@ -35,6 +35,16 @@ if [[ "${1:-}" == "--panels-only" ]]; then
     --panels-only > "$root/benchmark-results/packed-panels.json"
   exit 0
 fi
+context=4096
+native=OFF
+jobs=2
+if [[ "${1:-}" == "--paired" ]]; then
+  context=128
+  native=ON
+  jobs=3
+  test -x "$2"
+  lscpu > "$root/benchmark-results/host.txt"
+else
 python3 "$root/benchmarks/managed_rag.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$model_sha" "$work/strato-build/strato-decode" "$work/strato-build/strato-native-server" > "$root/benchmark-results/managed-rag.json"
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 > "$work/reference.bin"
 "$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-reference-tokens.json"
@@ -76,24 +86,20 @@ curl --fail --silent --show-error --location --proto '=https' --proto-redir '=ht
 printf '%s  %s\n' "$ollama_sha" "$work/ollama.tar.zst" | sha256sum -c -
 tar --zstd -xf "$work/ollama.tar.zst" --no-same-owner --no-same-permissions -C "$work/ollama"
 rm "$work/ollama.tar.zst"
+fi
 git init -q "$work/llama"
 git -C "$work/llama" remote add origin https://github.com/ggml-org/llama.cpp.git
 git -C "$work/llama" fetch --depth 1 origin "$llama_rev"
 git -C "$work/llama" checkout --detach FETCH_HEAD
 test "$(git -C "$work/llama" rev-parse HEAD)" = "$llama_rev"
 cmake -S "$work/llama" -B "$work/llama-build" -DCMAKE_BUILD_TYPE=Release \
-  -DGGML_NATIVE=OFF -DGGML_CUDA=OFF -DGGML_VULKAN=OFF -DLLAMA_CURL=OFF \
+  -DGGML_NATIVE="$native" -DGGML_CUDA=OFF -DGGML_VULKAN=OFF -DLLAMA_CURL=OFF \
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
-cmake --build "$work/llama-build" --target llama-server --parallel 2
+cmake --build "$work/llama-build" --target llama-server --parallel "$jobs"
 "$work/llama-build/bin/llama-server" --model "$work/model.gguf" --alias baseline \
-  --host 127.0.0.1 --port 8080 --ctx-size 4096 --threads 2 --threads-batch 2 --parallel 1 \
+  --host 127.0.0.1 --port 8080 --ctx-size "$context" --threads 2 --threads-batch 2 --parallel 1 \
   --n-gpu-layers 0 > "$root/benchmark-results/llama-server.log" 2>&1 &
 llama_pid=$!
-export OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$work/models" OLLAMA_NO_CLOUD=1
-export OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_CONTEXT_LENGTH=4096
-export CUDA_VISIBLE_DEVICES="" ROCR_VISIBLE_DEVICES="" HIP_VISIBLE_DEVICES=""
-"$work/ollama/bin/ollama" serve > "$root/benchmark-results/ollama-server.log" 2>&1 &
-ollama_pid=$!
 wait_http() {
   local url="$1" pid="$2"
   for ((i=0;i<120;i++)); do
@@ -104,6 +110,17 @@ wait_http() {
   return 1
 }
 wait_http http://127.0.0.1:8080/health "$llama_pid"
+if [[ "${1:-}" == "--paired" ]]; then
+  python3 "$root/benchmarks/verified_decode.py" "$work/model.gguf" "$model_sha" \
+    "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
+    --panels-only --previous "$2" --llama --repeats 6 > "$root/benchmark-results/paired.json"
+  exit 0
+fi
+export OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$work/models" OLLAMA_NO_CLOUD=1
+export OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_CONTEXT_LENGTH=4096
+export CUDA_VISIBLE_DEVICES="" ROCR_VISIBLE_DEVICES="" HIP_VISIBLE_DEVICES=""
+"$work/ollama/bin/ollama" serve > "$root/benchmark-results/ollama-server.log" 2>&1 &
+ollama_pid=$!
 python3 "$root/benchmarks/tokenizer_parity.py" "$root/rust/strato-model/target/release/strato-tokenize" "$work/model.gguf" > "$root/benchmark-results/tokenizer-parity.json"
 python3 "$root/benchmarks/generation_parity.py" "$root/benchmark-results" > "$root/benchmark-results/generation-parity.json"
 python3 "$root/benchmarks/chat_parity.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$work/strato-build/strato-decode" > "$root/benchmark-results/chat-parity.json"

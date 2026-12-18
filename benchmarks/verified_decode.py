@@ -9,6 +9,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import struct
 import tempfile
 import time
 
@@ -32,6 +33,47 @@ EXTRA_CASES = {
 BUDGET = 24
 
 
+def inventory(path):
+    """Count matrix elements and compiled bytes by original GGML storage."""
+    layout={0:(1,4),1:(1,2),30:(1,2),2:(32,18),3:(32,20),6:(32,22),7:(32,24),
+            8:(32,34),12:(256,144),13:(256,176),14:(256,210)}
+    names={2:"Q4_0",3:"Q4_1",6:"Q5_0",7:"Q5_1",8:"Q8_0",12:"Q4_K",13:"Q5_K",14:"Q6_K"}
+    groups={2:20,3:24,6:24,7:28,8:36,12:24,13:28,14:32}
+    totals={}
+    with path.open("rb") as f:
+        magic,v,h,q,k,ff,n,_,_,_,tied=struct.unpack("<8s7I2fI", f.read(48))
+        if magic!=b"STRDEC2\0" or not 1<=n<=256 or not q or h%q or tied not in (0,1):
+            raise ValueError("invalid STRDEC2")
+        def take(rows,cols,project=True):
+            kind,=struct.unpack("<I",f.read(4))
+            width,size=layout[kind]
+            if cols%width:
+                raise ValueError("block shape")
+            payload=rows*(cols//width)*size
+            f.seek(payload,1)
+            if project:
+                stats=totals.setdefault(names.get(kind,str(kind)),dict(matrices=0,elements=0,packed=0,panel=0))
+                stats["matrices"]+=1
+                stats["elements"]+=rows*cols
+                stats["packed"]+=payload
+                stats["panel"]+=((rows+7)//8)*8*(cols//32)*groups.get(kind,0)
+        take(v,h,bool(tied))
+        take(1,h,False)
+        if not tied:
+            take(v,h)
+        for _ in range(n):
+            take(1,h,False)
+            for rows in [h,k*(h//q),k*(h//q),h]:
+                take(rows,h)
+            take(1,h,False)
+            take(ff,h)
+            take(ff,h)
+            take(h,ff)
+        if f.tell()!=path.stat().st_size:
+            raise ValueError("truncated or trailing data")
+    return totals
+
+
 def llama(ids):
     start=time.perf_counter()
     row=request("completion",{"prompt":ids,"n_predict":BUDGET,"temperature":0.0,"top_k":1,
@@ -47,11 +89,14 @@ def measure(workers,cases,external,repeats):
         samples={k:[] for k in workers}
         comparison=[]
         reference=None
-        order=list(workers)
+        order=list(workers)+(["llama.cpp"] if external else [])
         for rep in range(repeats):
             offset=(rep*len(order)//repeats)%len(order)
             rotated=order[offset:]+order[:offset]
             for k in rotated:
+                if k=="llama.cpp":
+                    comparison.append(llama(ids))
+                    continue
                 begin=time.perf_counter()
                 row=workers[k].generate(ids,BUDGET)
                 row["wall_seconds"]=time.perf_counter()-begin
@@ -69,8 +114,7 @@ def measure(workers,cases,external,repeats):
                 if len(row["tokens"])>1:
                     row["decode_tps"]=(len(row["tokens"])-1)/row["decode_seconds"]
                 samples[k].append(row)
-            if external:
-                comparison.append(llama(ids))
+
         summary={}
         for key,rows in samples.items():
             summary[key]={f:median(r[f] for r in rows) for f in (
@@ -87,6 +131,14 @@ def measure(workers,cases,external,repeats):
         for key,stats in summary.items():
             if stats["same_tokens"] and "decode_tps" in stats:
                 stats["same_output_ratio_to_block2"]=stats["decode_tps"]/summary["block2"]["decode_tps"]
+        for key in ("digit8-2","digit16-2"):
+            old="previous-"+key
+            if old in samples:
+                if samples[old][0]["tokens"]!=samples[key][0]["tokens"]:
+                    raise RuntimeError(f"changed digit tokens on {name} with {key}")
+                if "decode_tps" in summary[key]:
+                    summary[key]["paired_gain"]=median(a["decode_tps"]/b["decode_tps"]
+                        for a,b in zip(samples[key],samples[old]))
         results[name]=dict(prompt_ids=ids,output_ids=reference,summary=summary,runs=samples,
             llama_cpp=comparison,external_same_tokens=all(r["tokens"]==reference for r in comparison) if external else None)
         print(name,len(ids),len(reference),[(k,round(v.get("decode_tps",0),2)) for k,v in summary.items()],
@@ -103,6 +155,7 @@ def main():
     parser.add_argument("--llama",action="store_true",help="also measure pinned loopback llama.cpp on port 8080")
     parser.add_argument("--repeats",type=int,default=3,choices=range(3,21))
     parser.add_argument("--panels-only",action="store_true",help="compare block and digit plans on six prompts")
+    parser.add_argument("--previous",type=Path,help="paired regression against the previous resident executable")
     args=parser.parse_args()
     plans=[("block",2),("digit8",2),("digit16",2)] if args.panels_only else PLANS
     prompts={**CASES,**EXTRA_CASES} if args.panels_only else CASES
@@ -126,9 +179,13 @@ def main():
             subprocess.run([args.rust_bin/"strato-export-decoder",model,"128","--packed"],
                            stdout=out,timeout=180,check=True)
         eos=json.loads(tokenizer("info"))["eos"]
+        profile=inventory(ref)
         workers={}
-        for plan,n in plans:
-            cmd=[args.decoder,ref,"--worker","--packed-kernel="+kernel,"--plan="+plan,"--threads="+str(n)]
+        runs=[("",args.decoder,plan,n) for plan,n in plans]
+        if args.previous:
+            runs.extend(("previous-",args.previous,p,n) for p,n in plans if p.startswith("digit"))
+        for prefix,executable,plan,n in runs:
+            cmd=[executable,ref,"--worker","--packed-kernel="+kernel,"--plan="+plan,"--threads="+str(n)]
             if eos is not None:
                 cmd.append("--eos="+str(eos))
             worker=Worker(cmd,128,180)
@@ -136,7 +193,9 @@ def main():
             ready=worker.ready_info
             if (ready["plan"],ready["threads"],ready["packed_kernel"])!=(plan,n,kernel):
                 raise RuntimeError("plan mismatch")
-            workers[plan+("-" if plan.startswith("digit") else "")+str(n)]=worker
+            if not prefix and plan.startswith("digit") and ready["index_bytes"]!=sum(v["panel"] for v in profile.values()):
+                raise RuntimeError("compiled storage mismatch")
+            workers[prefix+plan+("-" if plan.startswith("digit") else "")+str(n)]=worker
             worker.generate(cases["open"][:4],2)
         if args.llama:
             llama(cases["open"][:4])
@@ -148,6 +207,7 @@ def main():
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
+            inventory=profile,context=128,previous_sha256=hashlib.sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
             prompts=prompts,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
             initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))
 

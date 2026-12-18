@@ -69,7 +69,7 @@ The native server accepts `--plan digit16 --kernel avx2 --threads 2`. Substitute
 
 ### Weight layout and activation representation
 
-At load time, transpose groups of four adjacent features from eight rows into each 32-byte vector. Keep the integer codes, signs, group scales and affine offsets of GGML Q4_0, Q4_1, Q5_0, Q5_1, Q8_0 and Q4_K through Q6_K. Use groups of 16 for Q6_K and 32 otherwise. A tied vocabulary uses one panel and the original embedding lookup. Unconverted float matrices still use the existing projection. Reject a model with no eligible matrices. This version trades memory for simpler inner loops. Additional payload is half a byte per Q4 weight and one byte per other compiled weight plus four bytes per group, eight for affine groups, padding rows up to a multiple of eight. The worker reports this as index_bytes. The 1 GiB limit includes original weights, compiled payload and KV, excluding transient buffers and allocator overhead.
+At load time, transpose groups of four adjacent features from eight rows into each 32-byte vector. Keep the integer codes, signs, group scales and affine offsets of GGML Q4_0, Q4_1, Q5_0, Q5_1, Q8_0 and Q4_K through Q6_K. Use groups of 16 for Q6_K and 32 otherwise. A tied vocabulary uses one panel and the original embedding lookup. Unconverted float matrices still use the existing projection. Reject a model with no eligible matrices. This version trades memory for simpler inner loops. Additional payload is half a byte per Q4 weight and one byte per Q8 weight (see below for Q5 and Q6) plus four bytes per group, eight for affine groups, padding rows up to a multiple of eight. The worker reports this as index_bytes. The 1 GiB limit includes original weights, compiled payload and KV, excluding transient buffers and allocator overhead.
 
 For each activation group, let M be its maximum absolute value. A zero group contributes zero. digit8 uses round(127x/M). digit16 rounds 32258x/M to an integer v, then expresses it as 254h + l with both digits between −127 and 127. Round halfway away from zero. The same weight vector feeds both dot products before advancing to the next four features. The two integer sums recombine before conversion to FP32. For affine groups add the offset times the original group sum. This keeps the offset term independent of digit rounding. This is a signed fixed-point representation with 64,517 levels, distinct from IEEE FP16.
 
@@ -84,3 +84,24 @@ The harness now runs seven resident workers. It still requires exact agreement f
 The final Q4_0, Q4_1 and Q4_K layout packs consecutive groups of four into opposite nibbles of the same lane. Four AVX2 loads now feed eight rows of 32 features. Each signed 16-bit intermediate sums at most 16 products of a code in [0,15] and a digit in [−127,127]. Its magnitude cannot exceed 30,480. Widen before combining the two halves. For Q4_0, subtract eight times the sum of the quantized input integers using one correction shared across all rows. For affine groups use the same original offset as before. This reduces auxiliary storage from 36 to 20 bytes per Q4_0 group and 40 to 24 for Q4_1 and Q4_K, before padding rows. Original GGUF size is unchanged.
 
 Run `bash benchmarks/hosted_cpu.sh --panels-only` on a disposable Linux host with the build tools used in CI. It downloads the same pinned model and compares three two-thread plans on six prompts including Italian, Python and a short supplied policy. A main commit containing `[panel-ci]` runs this smaller experiment. Its report is separate from the full comparator. Match hardware, treatment of the first token, sample count and output IDs before drawing conclusions. The example policy prompt is a fixed input, independent of the managed retrieval benchmark.
+
+### Compact Q5 and Q6 panels
+
+The updated compiler stores Q5 groups as 16 low bytes, four high bytes and one or two FP32 scale/offset values per row. Q6_K stores eight low bytes, four high bytes and one scale per 16 features. The AVX2 kernel expands the upper bits once per tile for all live positions. It widens each half before joining the sums. The worst int16 magnitudes are 8 × 31 × 127 = 31,496 and 4 × 63 × 127 = 32,004. Centering uses a shared correction from the quantized input. Matrix rows round up to a multiple of eight. Tied embeddings need one panel.
+
+| Type | Early.31 panel bytes per 32 weights | New bytes |
+|---|---:|---:|
+| Q5_0 | 36 | 24 |
+| Q5_1 and Q5_K | 40 | 28 |
+| Q6_K | 40 | 32 |
+| Q8_0 | 36 | 36 |
+
+On GNU or Clang x86 builds with C++20 atomic wait, two-thread digit plans exchange work through one atomic state. After up to 2,048 pause instructions the waiting thread parks. This can trade CPU time for latency. The other plans, platforms and team sizes retain condition variables. No thread reserves a core. Streaming still needs a credit for each token.
+
+To compare with an earlier release, build the previous strato-decode in Release mode and run the following from the new checkout on a disposable Ubuntu host.
+
+```sh
+bash benchmarks/hosted_cpu.sh --paired /absolute/path/to/previous-build/strato-decode
+```
+
+The [paired-ci] main push job uses dd32419 as its baseline. Both workers and the pinned llama.cpp server run on the same host, with two threads each, a requested 128-token context and identical ChatML prompt IDs. This comparison enables native CPU optimizations for llama.cpp. Check the server log for context padding. There are six rotating orders of six serially tested configurations per prompt. It checks the ID sequence of each digit plan against its previous version, and reports agreement with block separately. Decode excludes the first token. External server timing uses its own definition. Compare whole-request wall times for matched IDs, bearing in mind pipe versus HTTP transport. Inspect raw IDs, token counts and cache statistics for each run. These are exploratory CPU data.

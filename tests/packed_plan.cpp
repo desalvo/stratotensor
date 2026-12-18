@@ -3,6 +3,7 @@
 #include "decoder_fixture.hpp"
 #include <iostream>
 #include <random>
+#include <chrono>
 
 namespace {
 using namespace strato;
@@ -66,6 +67,28 @@ void sequences(){
     alignment.observe(3,2,stats);
     check(stats.bridges==1&&stats.bridge_accepts==1);
 }
+void handoff(){
+    for(int repeat=0;repeat<6;++repeat){
+        RowTeam team(2,true);
+        std::array<int,2> completed{};
+        for(int i=1;i<=2000;++i){
+            if(i%257==0)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            const int failing=i%179==0?(i%2):-1;
+            try{
+                team.rows(64,2048,[&](std::size_t first,std::size_t last){
+                    const int lane=first?1:0;
+                    check(last-first==32);
+                    if(i%197==0&&lane==i%2)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    completed[lane]=i;
+                    if(lane==failing)throw std::overflow_error("handoff");
+                });
+                check(failing==-1);
+            }catch(const std::overflow_error&){check(failing!=-1);}
+            check(completed[0]==i&&completed[1]==i);
+        }
+    }
+}
 void digits(){
     RowTeam team(2);
     std::mt19937 gen(9135);
@@ -80,12 +103,19 @@ void digits(){
             if(type==3||type==7||type==12||type==13)data[pos+3]=28;
             if((type==2||type==3||type==12)&&j<cols/layout.width*layout.bytes)
                 std::fill_n(data.data()+j+layout.bytes-layout.width/2,layout.width/2,std::uint8_t{255});
+            if((type==6||type==7||type==13)&&j<cols/layout.width*layout.bytes)
+                std::fill_n(data.data()+j+layout.bytes-(type==13?160:20),type==13?160:20,std::uint8_t{255});
+            if(type==14&&j<cols/256*layout.bytes)
+                std::fill_n(data.data()+j,192,std::uint8_t{255});
             if(type==8&&j<cols/32*layout.bytes)std::fill_n(data.data()+j+2,32,std::uint8_t{128});
         }
         PackedMatrix m(rows,cols,type,std::move(data));
         DigitPanel panel(m,1<<20);
         if(type==2||type==3||type==12)
             check(panel.bytes()==264*(cols/32)*(type==2?20:24));
+        if(type==6||type==7||type==13)
+            check(panel.bytes()==264*(cols/32)*(type==6?24:28));
+        if(type==14)check(panel.bytes()==264*(cols/16)*16);
         try{DigitPanel bad(m,panel.bytes()-1);check(false);}catch(const std::length_error&){}
         Columns input;
         for(int n=0;n<4;++n){
@@ -152,7 +182,7 @@ void columns(){
 }
 int main(){
     try{
-        columns();digits();sequences();
+        columns();handoff();digits();sequences();
         std::cout<<"Packed plans: causal prefill, verified continuations, rewind, exact screening and row teams passed\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

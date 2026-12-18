@@ -111,7 +111,7 @@ class PackedPlan {
         }
     }
 public:
-    explicit PackedPlan(std::size_t threads):team_(threads){}
+    explicit PackedPlan(std::size_t threads,bool low_latency=false):team_(threads,low_latency){}
     void build_index(const PackedDecoder& d,std::size_t budget,bool simd){
         if(bound_)throw std::logic_error("index already built");
         index_=std::make_unique<LayeredHead>(head(d),team_,budget,simd);

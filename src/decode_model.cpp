@@ -98,7 +98,8 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
              std::size_t eos,const std::vector<std::size_t>& prompt,std::size_t count,
              Clock::time_point begin){
     std::unique_ptr<strato::PackedPlan> plan;
-    if(backend.plan!="serial")plan=std::make_unique<strato::PackedPlan>(backend.threads);
+    if(backend.plan!="serial")plan=std::make_unique<strato::PackedPlan>(
+        backend.threads,backend.plan=="digit8"||backend.plan=="digit16");
     if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
         if(backend.plan=="digit8"||backend.plan=="digit16")
             plan->compile(decoder,budget-cache-weights,backend.plan=="digit16",backend.kernel==strato::PackedKernel::avx2);
