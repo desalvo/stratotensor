@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 from contextlib import contextmanager
+import json
 import sys
 import unittest
 from unittest.mock import patch
@@ -59,13 +60,89 @@ class Discovery(unittest.TestCase):
         def factory(_):
             class Ref:
                 def generate(self,*args):
-                    return {"tokens":[0]}
+                    return {"prompt_token_ids":[0], "tokens":[0]}
             yield Ref()
         host = {"candidates":[("hip","gfx1151",0)]}
         with patch.object(auto,"compile_device",side_effect=ValueError("test rejection")):
             self.assertIsNone(auto.select(None,None,host,"auto",factory)[0])
             with self.assertRaises(RuntimeError):
                 auto.select(None,None,host,"hip",factory)
+
+
+def bench(api="hip", arch="gfx1151"):
+    return [dict(classification=f"physical-{api}-projector-candidate", architecture=arch,
+                 device=0, device_budget_bytes=512*1024**2)] + [
+        dict(classification=f"physical-{api}-synthetic-projection", ggml_type=i, equal=True)
+        for i in (0, 1, 30, 2, 3, 6, 7, 8, 12, 13, 14)]
+
+
+class Panel(unittest.TestCase):
+    def run_probe(self, requested="auto", duration=0.5, fault=None, rows=None):
+        clock = [0]
+        self.evidence = {}
+        self.calls = []
+        calls = self.calls
+
+        @contextmanager
+        def factory(target):
+            class Engine:
+                def generate(self, op, prompt, n):
+                    calls.append((bool(target), op, prompt))
+                    clock[0] += duration if target else 1.0
+                    result = dict(prompt_token_ids=[len(prompt)], tokens=[1, 2], gpu_projections=3)
+                    if target and op == "chatml" and fault:
+                        result.update(fault)
+                    return result
+            yield Engine()
+        with patch.object(auto, "compile_device", return_value=Path("/fixture")), \
+             patch.object(auto.subprocess, "run") as proc, \
+             patch.object(auto.time, "perf_counter", side_effect=lambda: clock[0]):
+            proc.return_value.stdout = "\n".join(map(json.dumps, bench() if rows is None else rows))
+            return auto.select(None, None, {"candidates":[("hip","gfx1151",0)]}, requested,
+                               factory, evidence=self.evidence)[0]
+
+    def test_select_and_measure(self):
+        self.assertEqual(self.run_probe()[:3], ("hip", "gfx1151", 0))
+        self.assertEqual(len(self.calls), 24)
+        self.assertEqual(len({prompt for _, _, prompt in self.calls}), 3)
+        self.assertEqual(sum(op == "chatml" for _, op, _ in self.calls), 8)
+        row, = self.evidence["candidates"]
+        self.assertEqual(row["gpu_projections"], 36)
+        self.assertEqual(row["verified_formats"], 11)
+        self.assertEqual(row["reduction_percent"], 50)
+        self.assertEqual(set(row["median_ms"]), {"short","unicode","records"})
+        self.assertEqual(self.evidence["selected"]["device"], 0)
+
+    def test_refuse_divergence_or_missing_receipt_on_long_prompt(self):
+        for fault in (dict(tokens=[1, 9]), dict(prompt_token_ids=[99]), dict(gpu_projections=0)):
+            self.assertIsNone(self.run_probe(fault=fault))
+            self.assertEqual(self.evidence["candidates"][0]["stage"], "generation")
+            self.assertEqual(self.evidence["selected"], "cpu")
+            with self.assertRaises(RuntimeError):
+                self.run_probe("hip", fault=fault)
+
+    def test_reject_incomplete_or_wrong_projection_receipts(self):
+        for row in (None, {}, dict(bench()[1], ggml_type=False), bench()[2], dict(bench()[1], equal=1)):
+            rows = bench()
+            rows[1] = row
+            self.assertIsNone(self.run_probe(rows=rows))
+            self.assertEqual(len(self.calls), 12)
+        auto.check_projection(bench("cuda", "sm_121"), "cuda", "sm_121", 0)
+        with self.assertRaises(ValueError):
+            auto.check_projection(bench(), "cuda", "sm_121", 0)
+
+    def test_cpu_and_explicit_modes(self):
+        self.assertIsNone(self.run_probe("cpu"))
+        self.assertEqual(len(self.calls), 12)
+        self.assertIsNone(self.run_probe(duration=1.1))
+        self.assertEqual(self.run_probe("hip", duration=1.1)[0], "hip")
+        self.assertIsNone(auto.choose(100, [("hip",95)]))
+        with self.assertRaises(ValueError):
+            self.run_probe("cuda")
+
+    def test_no_probing_for_normal_cpu_start(self):
+        for requested in ("auto", "cpu"):
+            self.assertIsNone(auto.select(None, None, {"candidates":[]}, requested, None)[0])
 
 
 if __name__ == "__main__":

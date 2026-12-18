@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packaging/trial/**', 'tools/knowledge_rpc.py', '.github/workflows/trial.yml']
+    paths: ['packaging/trial/**', 'tools/knowledge_rpc.py', 'tests/test_knowledge_limits.py', 'tools/autodetect.py', 'tests/test_autodetect.py', 'tests/trial_systemd.py', '.github/workflows/trial.yml']
 permissions:
   contents: read
 jobs:
@@ -26,6 +26,7 @@ jobs:
           cmake --build build --parallel 2 --target strato-decode strato-devices
           python3.12 -B tests/test_activity.py
           python3.12 -B tests/test_autodetect.py
+          python3.12 -B tests/test_knowledge_limits.py
           python3.12 packaging/trial/build.py
       - name: Run extracted trial with pinned weights
         run: |
@@ -38,7 +39,16 @@ jobs:
           python3.12 -IB trial.py --detect
           python3.12 -IB trial.py --self-test --download | tee "$out/tested.json"
           python3.12 -IB trial.py --ask 'What is the capital of France?' | tee "$out/answer.txt"
-          test -s "$out/tested.json" && grep -q '[[:alnum:]]' "$out/answer.txt"
+          grep -iwq 'Paris' "$out/answer.txt"
+          python3.12 -IB - "$out/tested.json" <<'PYTEST'
+          import json, re, sys
+          with open(sys.argv[1]) as stream:
+              report = json.load(stream)
+          probe = report["backend_probe"]
+          assert re.search(r"\bRome\b", report["answer"]["text"], re.I)
+          assert set(probe["cpu"]["median_ms"]) == {"short", "unicode", "records"}
+          assert probe["cpu"]["prompt_output_tokens"]["records"][0] >= 100
+          PYTEST
           test ! -e "$HOME/.stratotensor-trial/studio"
         shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -66,4 +76,32 @@ jobs:
         with:
           name: rocky-10
           path: rocky.json
+          retention-days: 10
+      - name: Verify install, restart and persistent RAG in a disposable systemd user session
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          account=stratotrial
+          sudo useradd --create-home --shell /bin/bash "$account"
+          uid=$(id -u "$account")
+          home=$(getent passwd "$account" | cut -d: -f6)
+          sudo systemctl start "user@$uid.service"
+          trap 'sudo systemctl stop "user@$uid.service"' EXIT
+          sudo cp -R "$RUNNER_TEMP/clean trial/StratoTensor" "$home/kit"
+          sudo cp tests/trial_systemd.py "$home/kit/"
+          sudo install -d -m 700 -o "$account" "$home/.stratotensor-trial"
+          sudo install -m 600 -o "$account" "$RUNNER_TEMP/demo/.stratotensor-trial/"*.gguf "$home/.stratotensor-trial/"
+          node_dir=$(dirname "$(command -v node)")
+          sudo -Hu "$account" env XDG_RUNTIME_DIR="/run/user/$uid" STRATO_DISPOSABLE_USER=1 \
+            PATH="$node_dir:/usr/local/bin:/usr/bin:/bin" bash -ec '
+              cd "$HOME/kit"
+              systemctl --user import-environment PATH
+              python3 -IB trial_systemd.py' | tee systemd.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          name: systemd-user
+          path: systemd.json
+          if-no-files-found: error
           retention-days: 10

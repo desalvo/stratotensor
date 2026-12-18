@@ -204,8 +204,12 @@ default. `preview-sheet` accepts exactly `format` (xlsx or ods), `sheet`
 text, source_format, original_sha256 and sha256. `ingest-sheet` accepts
 the same input plus id, label and both digests. It re-extracts and verifies
 both digests before replacing the source. The hashes check consistency and
-do not prove human review. The per-request subprocess has a 384 MiB address
-space limit, eight CPU seconds and a 15-second wall deadline. There is no
+do not prove human review. The per-request subprocess limits address
+space to 384 MiB on Linux. On macOS, existing virtual mappings count
+toward the limit, so the process can grow by at most 384 MiB beyond
+its initial mappings. A stricter inherited ceiling wins. Failure to
+apply the limits aborts the operation. The CPU budget is eight seconds
+and the wall deadline is 15 seconds. There is no
 parser sandbox. No file paths, external resource fetch, macro execution or
 retention of workbook bytes. The existing schema 3 is unchanged. Update
 server and Studio together before importing the new source formats.

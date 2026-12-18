@@ -144,7 +144,7 @@ def conversation(prompt):
             {"role": "user", "content": prompt}]
 
 
-def smoke(port, password, info):
+def smoke(port, password, info, probe):
     token = None
 
     def request(path, data=None, expected=200):
@@ -179,7 +179,10 @@ def smoke(port, password, info):
             or quote["results"][1]["status"] != "missing"):
         raise RuntimeError("Quote or abstention failed")
     result = request(api + "inference/generate", payload)
-    if not result["text"].strip() or not 1 <= result["generated_tokens"] <= 24:
+    answer = result["text"]
+    if (not any(c.isalnum() for c in answer)
+            or any(not c.isprintable() and c not in "\n\r\t" for c in answer)
+            or "\ufffd" in answer or not 1 <= result["generated_tokens"] <= 24):
         raise RuntimeError("Invalid generated answer")
     for _ in range(10):
         activity = json.loads(request(api + "devices")).get("activity")
@@ -193,7 +196,7 @@ def smoke(port, password, info):
                           platform=platform.platform(), python=platform.python_version(),
                           checks=["login-page", "anonymous-denied", "login", "ingestion",
                                   "exact-quote", "missing-quote", "chatml", "authenticated-activity"],
-                          runtime=receipt(info), gpu_projections=activity["last"]["gpu_projections"],
+                          runtime=receipt(info), backend_probe=probe, gpu_projections=activity["last"]["gpu_projections"],
                           hardware=activity["hardware"], decision=activity["decision"],
                           answer={k: result[k] for k in ("text", "generated_tokens", "prompt_tokens",
                                                          "seconds", "finish_reason")}), indent=2))
@@ -262,7 +265,8 @@ def main():
         options = dict(gpu_target=target[:3]) if target else dict(
             kernel="avx2" if kernels["avx2"] else "scalar", plan="digit16", threads=args.threads or 2)
         return ResidentModel(model, SHA, BIN, binary, context=512, timeout=180, **options)
-    selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory)
+    probe = {} if args.self_test else None
+    selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe)
     with factory(selected) as engine:
         engine.hardware, engine.decision = hardware, reason
         if not args.self_test:
@@ -277,7 +281,7 @@ def main():
             password = initialize(store, args.self_test)
             with studio(engine, node, store, args.port, observer) as child:
                 if args.self_test:
-                    smoke(args.port, password, engine.worker.ready_info)
+                    smoke(args.port, password, engine.worker.ready_info, probe)
                     return
                 url = f"http://127.0.0.1:{args.port}/web/"
                 print(f"StratoTensor Studio • {url} • admin • Ctrl+C to stop", flush=True)

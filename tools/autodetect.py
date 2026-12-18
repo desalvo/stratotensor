@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from activity import nodes
+from chat_messages import pack_messages
 
 
 def read(path):
@@ -43,7 +44,7 @@ def identify(machine, cpu, agents, nvidia, visible, kfd=()):
     for item in visible:
         if item["node"].startswith("accel"):
             driver = item["driver"]
-            label = {"amdxdna": "AMD XDNA", "intel_vpu": "Intel NPU", "ivpu": "Intel NPU",
+            label = {"amdxdna": "AMD XDNA", "amdxdna_accel_driver": "AMD XDNA", "intel_vpu": "Intel NPU", "ivpu": "Intel NPU",
                      "rocket": "Rockchip NPU"}.get(driver, "Accelerator")
             status = "visible" if item["rw"] else "restricted"
             report["npus"].append(f"{label} {item['node']} · {status}, no dispatch")
@@ -56,7 +57,7 @@ def identify(machine, cpu, agents, nvidia, visible, kfd=()):
             report["candidates"].append(("hip", arch, idx))
     for line in nvidia.splitlines():
         bits = [x.strip() for x in line.split(",")]
-        if len(bits) != 3 or not bits[0].isdigit():
+        if len(bits) != 3 or not re.fullmatch(r"[0-9]{1,3}", bits[0]) or int(bits[0]) > 255:
             continue
         idx, name, cap = bits
         report["gpus"].append(f"{name[:80]} · compute {cap}")
@@ -79,7 +80,19 @@ def detect():
             kfd.append(f"gfx{v//10000}{v//100%100}{v%100:x}")
     nvidia = command(shutil.which("nvidia-smi"), "--query-gpu=index,name,compute_cap",
                      "--format=csv,noheader,nounits")
-    return identify(platform.machine(), cpu, command(rocminfo), nvidia, nodes(), kfd)
+    visible = nodes()
+    report = identify(platform.machine(), cpu, command(rocminfo), nvidia, visible, kfd)
+    if sys.platform.startswith("linux"):
+        report["access"] = dict(kfd_rw=os.access("/dev/kfd", os.R_OK | os.W_OK),
+                                render_rw=any(n["node"].startswith("render") and n["rw"] for n in visible),
+                                hipcc=executable(sdk / "bin/hipcc"),
+                                nvcc=executable(Path(os.environ.get("CUDA_HOME", "/usr/local/cuda")) / "bin/nvcc"),
+                                gxx=bool(shutil.which("g++")))
+    return report
+
+
+def executable(path):
+    return path.is_absolute() and path.is_file() and os.access(path, os.X_OK)
 
 
 def compile_device(root, cache, api, arch):
@@ -101,7 +114,7 @@ def compile_device(root, cache, api, arch):
         compiler = sdk / "bin/nvcc"
         flags = ["-arch=sm_121", "--fmad=false", "-DSTRATO_HAS_CUDA"]
         extension = "cu"
-    if not compiler.is_absolute() or not compiler.is_file():
+    if not executable(compiler):
         raise ValueError(f"{api} SDK compiler unavailable")
     commit = (root / "COMMIT").read_text().strip()
     if not re.fullmatch("[0-9a-f]{40}", commit):
@@ -134,49 +147,107 @@ def choose(cpu, trials):
     return min(eligible)[1] if eligible else None
 
 
-def select(root, cache, report, requested, factory):
-    if requested == "cpu":
-        return None, "CPU selected explicitly"
-    targets = [tuple(t) for t in report["candidates"] if requested in ("auto", t[0])]
-    if not targets:
-        if requested != "auto":
-            raise ValueError(f"No supported {requested} device detected. Check permissions and runtime.")
-        return None, "Auto · CPU · no supported GPU runtime detected"
-    def profile(target, expected=None):
-        samples = []
-        with factory(target) as engine:
-            for i in range(4):
+# Fixed inputs only. Never benchmark an operator's conversations or documents.
+def panel():
+    facts = " ".join(f"Station {i} has {i + 17} sensors." for i in range(1, 15))
+    chat = pack_messages([{"role": "system", "content": "Answer using the supplied records."},
+                          {"role": "user", "content": facts + " How many sensors does station 11 have?"}])
+    return (("short", "encode", b"The capital of Italy is"),
+            ("unicode", "encode", "Caffè a Roma, thé à Paris. Translate into English:".encode()),
+            ("records", "chatml", chat))
+
+
+def profile(factory, target, reference=None):
+    """Compare every generated ID, including warmup, across independent inputs."""
+    cases = panel()
+    expected = {} if reference is None else reference
+    timings = {name: [] for name, _, _ in cases}
+    counts = {}
+    projections = 0
+    with factory(target) as engine:
+        for iteration in range(4):
+            for name, operation, prompt in cases:
                 start = time.perf_counter()
-                result = engine.generate("encode", b"The capital of Italy is", 8)
-                seconds = time.perf_counter() - start
-                if expected is None:
-                    expected = result["tokens"]
-                if result["tokens"] != expected:
-                    raise ValueError("Probe generated different token IDs")
-                if i:
-                    samples.append(seconds)
-        return expected, statistics.median(samples)
-    reference, cpu = profile(None)
+                result = engine.generate(operation, prompt, 8)
+                elapsed = time.perf_counter() - start
+                signature = (tuple(result["prompt_token_ids"]), tuple(result["tokens"]))
+                if not iteration and reference is None:
+                    expected[name] = signature
+                    counts[name] = tuple(map(len, signature))
+                if not all(signature) or signature != expected[name]:
+                    raise ValueError(f"{name} probe token mismatch")
+                if target is not None:
+                    completed = result.get("gpu_projections")
+                    if type(completed) is not int or completed <= 0:
+                        raise ValueError("Missing GPU execution evidence")
+                    projections += completed
+                if iteration:
+                    timings[name].append(elapsed)
+    medians = {k: statistics.median(v) for k, v in timings.items()}
+    cost = sum(medians.values())
+    if not all(0 < t < float("inf") for t in medians.values()):
+        raise ValueError("Invalid probe time")
+    stats = dict(median_ms={k: round(v*1000, 3) for k,v in medians.items()},
+                 total_ms=round(cost*1000, 3), gpu_projections=projections)
+    if counts:
+        stats["prompt_output_tokens"] = counts
+    return expected, cost, stats
+
+
+def check_projection(rows, api, arch, ordinal):
+    if len(rows) != 12 or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("Invalid projection output")
+    header, *measurements = rows
+    if (header.get("classification") != f"physical-{api}-projector-candidate"
+            or header.get("architecture") != arch or type(header.get("device")) is not int
+            or header["device"] != ordinal or header.get("device_budget_bytes") != 512 * 1024**2
+            or any(row.get("equal") is not True or type(row.get("ggml_type")) is not int
+                   or row.get("classification") != f"physical-{api}-synthetic-projection"
+                   for row in measurements)
+            or {row["ggml_type"] for row in measurements} != {0, 1, 30, 2, 3, 6, 7, 8, 12, 13, 14}):
+        raise ValueError("GPU projection test mismatch")
+
+
+def select(root, cache, report, requested, factory, *, evidence=None):
+    targets = [tuple(t) for t in report["candidates"] if requested in ("auto", t[0])]
+    if not targets and requested not in ("auto", "cpu"):
+        raise ValueError(f"No supported {requested} device detected. Check permissions and runtime.")
+    # Keep ordinary CPU-only startup fast. Self-tests also exercise the panel on CPU.
+    if not targets and evidence is None:
+        return None, ("CPU selected explicitly" if requested == "cpu"
+                      else "Auto · CPU · no supported GPU runtime detected")
+    reference, cpu, stats = profile(factory, None)
+    if evidence is not None:
+        evidence.update(cpu=stats, candidates=[], warm_rounds=3, selected="cpu")
     trials = []
     log = [f"CPU {cpu*1000:.1f} ms"]
     for api, arch, ordinal in targets[:8]:
+        entry = dict(api=api, architecture=arch, device=ordinal)
+        if evidence is not None:
+            evidence["candidates"].append(entry)
+        stage = "build"
         try:
             folder = compile_device(root, cache, api, arch)
+            stage = "projections"
             check = subprocess.run([folder/"bench", str(ordinal), "512"], stdout=subprocess.PIPE,
                                    check=True, text=True, timeout=180)
-            data = [json.loads(row) for row in check.stdout.splitlines()]
-            if (len(data) != 12 or data[0]["architecture"] != arch or data[0]["device"] != ordinal
-                    or any(row.get("equal") is not True for row in data[1:])
-                    or {row.get("ggml_type") for row in data[1:]} != {0, 1, 30, 2, 3, 6, 7, 8, 12, 13, 14}):
-                raise ValueError("GPU projection test mismatch")
+            check_projection([json.loads(row) for row in check.stdout.splitlines()], api, arch, ordinal)
+            entry["verified_formats"] = 11
+            stage = "generation"
             target = (api, arch, ordinal, folder/"decoder")
-            _, elapsed = profile(target, reference)
+            _, elapsed, stats = profile(factory, target, reference)
             trials.append((target, elapsed))
+            entry.update(stats, status="passed", reduction_percent=round(100*(1-elapsed/cpu), 2))
             log.append(f"{arch} #{ordinal} {elapsed*1000:.1f} ms")
         except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             print(f"{api} {arch} #{ordinal} rejected: {error}", file=sys.stderr)
-            log.append(f"{arch} #{ordinal} rejected")
-    if requested != "auto" and not trials:
+            entry.update(status="rejected", stage=stage)
+            log.append(f"{arch} #{ordinal} rejected ({stage})")
+    if requested not in ("auto", "cpu") and not trials:
         raise RuntimeError("No accelerator passed the projection and token checks")
-    winner = choose(cpu, trials) if requested == "auto" else min(trials, key=lambda x:x[1])[0]
-    return winner, requested+" · startup probe · "+" · ".join(log)
+    winner = choose(cpu, trials)
+    if requested in ("hip", "cuda"):
+        winner = min(trials, key=lambda trial: trial[1])[0]
+    if winner and evidence is not None:
+        evidence["selected"] = dict(api=winner[0], architecture=winner[1], device=winner[2])
+    return winner, requested+" · 3 prompts · sum of medians · "+" · ".join(log)

@@ -30,14 +30,19 @@
     "evidence": [
       "packaging/trial/README.md",
       ".handoff/lxc-trial.md",
-      ".handoff/auto.md"
+      ".handoff/auto.md",
+      "tests/test_knowledge_limits.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50304181124"
     ]
   },
   {
     "id": "ST-05",
     "title": "Exercise user service restart and hybrid HIP on physical gfx1151 in Proxmox LXC.",
-    "status": "pending",
-    "evidence": []
+    "status": "in_progress",
+    "evidence": [
+      "tests/trial_systemd.py",
+      ".github/workflows/trial.yml"
+    ]
   },
   {
     "id": "ST-06",
@@ -45,7 +50,8 @@
     "status": "in_progress",
     "evidence": [
       "tests/test_autodetect.py",
-      ".handoff/auto.md"
+      ".handoff/auto.md",
+      "tools/autodetect.py"
     ]
   },
   {

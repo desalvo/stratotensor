@@ -108,34 +108,42 @@ def dispatch(store, action, body, managed=None):
         return {"deleted": index.delete(body["id"])}
 
 
+def _darwin_vm_limit(resource, budget):
+    # XNU compares both DATA and AS with the *whole* existing VM map.
+    # Shared mappings on Apple Silicon can exceed 128 GiB. Probe AS only,
+    # retaining the inherited hard cap until a finite soft cap is verified.
+    key = resource.RLIMIT_AS
+    soft, hard = resource.getrlimit(key)
+    ceiling = min(v for v in (soft, hard, sys.maxsize - 1) if v != resource.RLIM_INFINITY)
+    high = ceiling
+    if high <= 0:
+        raise ValueError("No VM allowance for Knowledge RPC")
+    low = 0
+    while high - low > 32 * 1024**2:
+        mid = (low + high) // 2
+        try:
+            resource.setrlimit(key, (mid, hard))
+        except ValueError:
+            low = mid
+        else:
+            high = mid
+    # low is a rejected bound, so rounding cannot increase the growth budget.
+    # Never exceed either inherited cap. A rejected final limit aborts the RPC.
+    return min(low + budget, ceiling)
+
+
 def apply_limits():
     import resource
-    # XNU refuses a data limit below the process's existing VM reservations.
-    # Find the floor in 32 MiB units. Hold the original hard cap during probes.
-    if sys.platform == "darwin":
-        key = resource.RLIMIT_DATA
-        soft, hard = resource.getrlimit(key)
-        unit = 32 * 1024**2
-        ceiling = min(x for x in (soft, hard, 128 * 1024**3) if x != resource.RLIM_INFINITY)
-        low, high = 0, (ceiling + unit - 1) // unit
-        while high - low > 1:
-            mid = (low + high) // 2
-            try:
-                resource.setrlimit(key, (mid * unit, hard))
-            except ValueError:
-                low = mid
-            else:
-                high = mid
-        # At most 384 MiB extra data, including rounding up the baseline.
-        limit = min(ceiling, low * unit + 384 * 1024**2)
+    for key, maximum in ((resource.RLIMIT_AS, 384 * 1024**2), (resource.RLIMIT_CPU, 8),
+                         (resource.RLIMIT_CORE, 0)):
+        if key == resource.RLIMIT_AS and sys.platform == "darwin":
+            limit = _darwin_vm_limit(resource, maximum)
+        else:
+            soft, hard = resource.getrlimit(key)
+            limit = min(v for v in (soft, hard, maximum) if v != resource.RLIM_INFINITY)
         resource.setrlimit(key, (limit, limit))
-        limits = ()
-    else:
-        limits = ((resource.RLIMIT_AS, 384 * 1024**2),)
-    for key, maximum in limits + ((resource.RLIMIT_CPU, 8), (resource.RLIMIT_CORE, 0)):
-        soft, hard = resource.getrlimit(key)
-        limit = min(v for v in (soft, hard, maximum) if v != resource.RLIM_INFINITY)
-        resource.setrlimit(key, (limit, limit))
+        if resource.getrlimit(key) != (limit, limit):
+            raise ValueError("Knowledge RPC resource limit not applied")
 
 
 def main():
