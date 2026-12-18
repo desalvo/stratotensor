@@ -43,3 +43,9 @@ Raw prompt, greedy sampling request, fixed output cap, warm-up, repeated serial 
 ## Managed RAG
 
 Run `python3 -B tests/test_rag.py` from the project root for the small [bilingual retrieval fixture](../docs/rag.md). In full CPU CI, managed_rag.py runs the native resident service on the verified GGUF with a temporary account. It checks opt-in, exact source hashes, hybrid retrieval, replacement and the Studio prompt builder. The managed-rag.json report compares the same question without excerpts and with two synthetic retention policies. The counter checks one expected number and a literal citation marker separately. Inspect the text for errors or contradictions. These three generations cannot establish answer quality or throughput.
+
+### Comparing cache reuse across prompt groups
+
+For the optional paired CPU experiment, run `bash benchmarks/hosted_cpu.sh --paired /path/to/previous/strato-decode --forks`. See [the worker protocol](../docs/verified-decoding.md). Enable external caching only when the preceding prompt in the same group has a reusable prefix. Reject cache counts exceeding that bound. The bound constrains the number of skipped positions. It cannot certify which data structure supplied those positions. Compare raw IDs and reuse counters before reporting ratios.
+
+In [early.39 run 50288895911](https://github.com/desalvo/stratotensor/actions/runs/50288895911), the external disjoint control reused 144 positions in three of four repetitions despite distinct first IDs. Exclude its aggregate from comparisons. The document and nested cases had equal reuse counts across engines, respectively 1005 and 449 positions per repetition. The document case agreed on seven of eight responses. StratoTensor reported 36 for the south station where the source and llama.cpp said 28. Do not rank outputs of different quality as interchangeable.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Compare warm, independent prompt groups. No prefix survives a group."""
+"""Compare resident workers. Limit external reuse to group-local prefix lengths."""
 import time
 from statistics import median
 
@@ -61,13 +61,17 @@ def compare(worker,previous,inputs,external=None):
                     raise RuntimeError("incorrect reuse accounting")
             else:
                 rows=[None]*len(prompts)
-                for j,i in enumerate(order):
+                for i in order:
                     if method=="previous":
                         rows[i]=previous.generate(prompts[i],limit)
                     else:
-                        r=external(prompts[i],limit,cache=bool(j))
+                        # A single server slot may still restore earlier prompts
+                        # from a second-level cache. Start each subtree cold.
+                        r=external(prompts[i],limit,cache=expected[i]>0)
                         t=r["timings"]
-                        if (not j and t["cache_n"]) or t["prompt_n"]+t["cache_n"]!=len(prompts[i]):
+                        if not 0<=t["cache_n"]<=expected[i]:
+                            raise RuntimeError("external cache exceeds request-local prefix")
+                        if t["prompt_n"]+t["cache_n"]!=len(prompts[i]):
                             raise RuntimeError("external cache accounting")
                         rows[i]=r
             elapsed=time.perf_counter()-start

@@ -31,3 +31,22 @@ class TestFork(unittest.TestCase):
                 return super().branches(prompts,n,False)
         with self.assertRaises(RuntimeError):
             compare(Bad(),Engine(),{"g":([[1,2],[1,3]],3)})
+
+    def test_external_cache_per_subtree(self):
+        engine=Engine()
+        flags=[]
+        def ll(ids,n,cache):
+            flags.append(cache)
+            hits=int(cache)
+            return dict(engine.generate(ids,n),timings=dict(cache_n=hits,prompt_n=len(ids)-hits))
+        p=[[3,1],[1,1],[3,2],[2,1]]
+        compare(engine,engine,{"g":(p,2)},ll)
+        self.assertEqual(flags,[False,False,False,True]*4)
+
+    def test_restore_from_previous_group(self):
+        engine=Engine()
+        def restore(ids,n,cache):
+            hits=len(ids)-1 if cache else 0
+            return dict(engine.generate(ids,n),timings=dict(cache_n=hits,prompt_n=len(ids)-hits))
+        with self.assertRaisesRegex(RuntimeError,"exceeds request-local"):
+            compare(engine,engine,{"g":([[1,2,3],[1,4,5]],2)},restore)
