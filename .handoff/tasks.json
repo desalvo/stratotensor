@@ -93,11 +93,14 @@
   {
     "id": "ST-10",
     "title": "Verify selective Studio CI, mobile browser flows and extracted preview packages at the new checkpoint.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/ci_scope.py",
       "tests/test_ci_scope.py",
-      "tests/studio-browser-smoke.mjs"
+      "tests/studio-browser-smoke.mjs",
+      "https://github.com/desalvo/stratotensor/actions/runs/50344077292",
+      "https://github.com/desalvo/stratotensor/actions/runs/50344077171",
+      "https://github.com/desalvo/stratotensor/actions/runs/50344077061"
     ]
   }
 ]
