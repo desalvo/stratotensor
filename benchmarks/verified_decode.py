@@ -24,6 +24,11 @@ CASES = {
     "pattern": "Continue this sequence in the same format: A=1, B=2, C=3, D=4, E=5, F=6,",
 }
 PLANS = [("serial",1),("block",1),("block",2),("draft",2),("layered",2),("digit8",2),("digit16",2)]
+EXTRA_CASES = {
+    "italian": "Perché il mare è salato? Rispondi in italiano.",
+    "code": "Write a short Python function to return the sum of squares of a list.",
+    "policy": "Source [S1]: Aster retains backups for 43 days. How long are backups kept? Cite the source.",
+}
 BUDGET = 24
 
 
@@ -97,7 +102,10 @@ def main():
     parser.add_argument("decoder",type=Path)
     parser.add_argument("--llama",action="store_true",help="also measure pinned loopback llama.cpp on port 8080")
     parser.add_argument("--repeats",type=int,default=3,choices=range(3,21))
+    parser.add_argument("--panels-only",action="store_true",help="compare block and digit plans on six prompts")
     args=parser.parse_args()
+    plans=[("block",2),("digit8",2),("digit16",2)] if args.panels_only else PLANS
+    prompts={**CASES,**EXTRA_CASES} if args.panels_only else CASES
     caps=json.loads(subprocess.check_output([args.decoder,"--packed-kernels"],timeout=20))
     kernel="avx2" if caps["avx2"] else "scalar"
     with tempfile.TemporaryDirectory() as tmp,ExitStack() as stack:
@@ -106,7 +114,7 @@ def main():
         def tokenizer(op,raw=b""):
             return subprocess.check_output([args.rust_bin/"strato-tokenize",model,op],input=raw,timeout=60)
         cases={}
-        for name,text in CASES.items():
+        for name,text in prompts.items():
             prompt=pack_messages([{"role":"system","content":"You are a helpful assistant."},
                                   {"role":"user","content":text}])
             ids=list(map(int,tokenizer("chatml",prompt).split()))
@@ -119,7 +127,7 @@ def main():
                            stdout=out,timeout=180,check=True)
         eos=json.loads(tokenizer("info"))["eos"]
         workers={}
-        for plan,n in PLANS:
+        for plan,n in plans:
             cmd=[args.decoder,ref,"--worker","--packed-kernel="+kernel,"--plan="+plan,"--threads="+str(n)]
             if eos is not None:
                 cmd.append("--eos="+str(eos))
@@ -140,7 +148,7 @@ def main():
             row["text"]=tokenizer("decode"," ".join(map(str,row["output_ids"])).encode("ascii")).decode("utf8","replace")
         print(json.dumps(dict(classification="exploratory-verified-decode",ranking_eligible=False,
             model_sha256=args.sha256,decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
-            prompts=CASES,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
+            prompts=prompts,max_new_tokens=BUDGET,repeats=args.repeats,kernel=kernel,
             initialization={k:w.ready_info for k,w in workers.items()},cases=results),indent=2))
 
 

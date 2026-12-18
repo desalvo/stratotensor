@@ -78,10 +78,14 @@ void digits(){
             auto pos=j+(type==14?208:0);
             data[pos+1]=static_cast<std::uint8_t>(28+gen()%14);
             if(type==3||type==7||type==12||type==13)data[pos+3]=28;
+            if((type==2||type==3||type==12)&&j<cols/layout.width*layout.bytes)
+                std::fill_n(data.data()+j+layout.bytes-layout.width/2,layout.width/2,std::uint8_t{255});
             if(type==8&&j<cols/32*layout.bytes)std::fill_n(data.data()+j+2,32,std::uint8_t{128});
         }
         PackedMatrix m(rows,cols,type,std::move(data));
         DigitPanel panel(m,1<<20);
+        if(type==2||type==3||type==12)
+            check(panel.bytes()==264*(cols/32)*(type==2?20:24));
         try{DigitPanel bad(m,panel.bytes()-1);check(false);}catch(const std::length_error&){}
         Columns input;
         for(int n=0;n<4;++n){
