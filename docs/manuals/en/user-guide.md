@@ -5,6 +5,9 @@
 StratoTensor is an EUPL-1.2 research platform for inference, RAG, optimization and training. Studio is a web preview for desktop and mobile browsers. Native mobile apps are planned.
 
 ## 2. Open Studio
+With stratotensor-studio-server early.8 or later, open http://127.0.0.1:8765/ on the server or the HTTPS origin provided by your administrator. Chat, Server models and Benchmarks require the authenticated service. SmolLM2-135M-Instruct Q4_K_M comes preinstalled. Q8_0 and SmolLM2-360M-Instruct Q4_K_M are available for download.
+
+Static layout preview without inference
 From the repository, with Python 3 installed:
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1 --directory apps
@@ -15,10 +18,14 @@ Open http://127.0.0.1:8765/web/. This static preview has no authentication and m
 Overview summarizes model references, training and MCP drafts and connection status. Open the sidebar to switch views and use Settings to choose a theme. A dash or an offline indicator means telemetry is unavailable.
 
 ## 4. Models
-Open Models, choose a source and search. Hugging Face public search and revision-pinned file download links are available. ModelScope and Ollama open external catalogs. Local file inspection creates a metadata reference, not an installed model. Review the model card, license, architecture, expected memory and revision before downloading. Private repositories and verified resumable installation are planned.
+After sign-in, Overview opens for administrators and regular users. In Models → Server models, review the license under Model card. An administrator can use Download to server to install a shared GGUF. Wait for SHA-256 verification, then choose New chat beside the model. Use Refresh if the server was busy. In Discover models → Files & downloads, Download to device saves a browser download. A local catalog reference cannot run inference.
+
+In Chat select Model and CPU threads (1–8 on the CPU backend). The count applies to the next generation and does not reserve physical cores. Switching models starts a new conversation after confirmation if messages exist. Enter text under Local text conversation. Your selections do not change another session.
+
+Benchmark this model copies the selections to Benchmarks. Run benchmark uses a fixed counting prompt with up to 32 generated tokens. The rate divides output tokens by prefill and generation time, excluding loading and network latency. Compare repeated runs with the same model and backend. The page retains the last ten results until reload.
 
 ## 5. Chat and knowledge
-Multimodal drafts stay in the browser. Use the operator-configured CPU model for local text chat. In Knowledge, only single-operator mode needs a separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).
+Multimodal drafts stay in the browser. In Knowledge, only single-operator mode needs a separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).
 
 For an approved public page, enter an ID, label and HTTP(S) URL and choose Fetch and index page. Refresh page fetches the final URL again after confirmation. Reload source list only updates the local list. In Knowledge and Chat, use Search in to restrict retrieval to one source. Switching sources in Chat clears pending excerpts.
 

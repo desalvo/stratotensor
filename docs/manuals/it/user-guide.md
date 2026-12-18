@@ -5,6 +5,9 @@
 StratoTensor è una piattaforma di ricerca EUPL-1.2 per inferenza, RAG, ottimizzazione e training. Studio è un’anteprima web per desktop e dispositivi mobili. Le app mobili native sono previste.
 
 ## 2. Avviare Studio
+Con il pacchetto stratotensor-studio-server early.8 o successivo apri http://127.0.0.1:8765/ sul server o l’indirizzo HTTPS pubblicato dall’amministratore. Per Chat, Server models e Benchmarks serve il servizio autenticato. I modelli disponibili all’avvio sono SmolLM2-135M-Instruct Q4_K_M già installato, Q8_0 e SmolLM2-360M-Instruct Q4_K_M scaricabili.
+
+Anteprima grafica senza motore di inferenza
 Dal repository, con Python 3 installato:
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1 --directory apps
@@ -15,10 +18,14 @@ Aprire http://127.0.0.1:8765/web/. L'anteprima statica non dispone di autenticaz
 Overview riepiloga modelli, bozze di training e MCP e stato delle connessioni. Aprire il menu laterale per cambiare area e Settings per scegliere il tema. Un trattino o la dicitura offline indicano telemetria assente.
 
 ## 4. Modelli
-Aprire Models, scegliere una sorgente ed effettuare la ricerca. Sono disponibili la ricerca pubblica Hugging Face e i link di download riferiti a revisioni precise. ModelScope e Ollama aprono cataloghi esterni. L'ispezione dei file locali crea un riferimento ai metadati, non un modello installato. Verificare scheda, licenza, architettura, memoria e revisione del modello. Registri privati e installazione verificata con ripresa sono previsti.
+Dopo l’accesso si apre Overview anche per gli amministratori. In Models → Server models, controlla la licenza con Model card. L’amministratore può usare Download to server per installare un GGUF condiviso. Attendi la verifica SHA-256, poi scegli New chat accanto al modello. Se il server era occupato usa Refresh. In Discover models → Files & downloads, Download to device salva invece il file sul dispositivo del browser. Un riferimento salvato nel catalogo locale non abilita l’inferenza.
+
+In Chat scegli Model e CPU threads (da 1 a 8 sul backend CPU). Il numero vale per la generazione successiva e non riserva core fisici. Cambiare modello apre una conversazione nuova dopo conferma se sono già presenti messaggi. Scrivi in Local text conversation. Le scelte di questa pagina non modificano le altre sessioni.
+
+Benchmark this model copia le scelte in Benchmarks. Con Run benchmark Studio usa una richiesta fissa di conteggio e genera al massimo 32 token. Il risultato divide i token generati per i secondi di prefill e generazione, escludendo caricamento e rete. Confronta più prove a parità di modello e backend. La pagina conserva gli ultimi dieci risultati fino al ricaricamento.
 
 ## 5. Chat e conoscenza
-La bozza multimodale rimane nel browser. Per una conversazione testuale usare il modello CPU configurato dall’operatore. In Knowledge la credenziale dedicata serve solo in modalità singolo operatore. Inserire ID ed etichetta, caricare un file .txt UTF-8 o incollare il testo, controllarlo e premere Add or replace source (massimo 256 KiB).
+La bozza multimodale rimane nel browser. In Knowledge la credenziale dedicata serve solo in modalità singolo operatore. Inserire ID ed etichetta, caricare un file .txt UTF-8 o incollare il testo, controllarlo e premere Add or replace source (massimo 256 KiB).
 
 Per una pagina pubblica autorizzata, inserire ID, etichetta e URL HTTP(S) e premere Fetch and index page. Refresh page rilegge l’URL finale dopo conferma. Reload source list aggiorna solo l’elenco locale. In Knowledge e Chat, Search in permette di cercare in una singola fonte. Cambiare fonte in Chat azzera la selezione degli estratti.
 

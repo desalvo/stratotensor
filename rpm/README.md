@@ -169,3 +169,21 @@ systemctl status stratotensor-studio --no-pager
 ```
 
 Recovery / Ripristino · Set `STRATO_EXTERNAL_URL=https://ai.example.org` to override and lock the GUI, or set it empty to deny remote access. Remove the variable to resume the saved setting. For local SSH recovery remove both TLS variables and set STRATO_BIND=127.0.0.1 before restart. / Imposta STRATO_EXTERNAL_URL per forzare l'indirizzo e bloccare il campo oppure lasciala vuota per negare l'accesso remoto. Rimuovi la variabile per riutilizzare il valore salvato. Per ripristinare il tunnel SSH locale rimuovi entrambe le variabili TLS e imposta STRATO_BIND=127.0.0.1 prima del riavvio.
+
+## Modelli sul server / Server models
+
+Dopo l’accesso si apre Overview anche per gli amministratori. In Models → Server models, controlla la licenza con Model card. L’amministratore può usare Download to server per installare un GGUF condiviso. Attendi la verifica SHA-256, poi scegli New chat accanto al modello. Se il server era occupato usa Refresh. In Discover models → Files & downloads, Download to device salva invece il file sul dispositivo del browser. Un riferimento salvato nel catalogo locale non abilita l’inferenza.
+
+In Chat scegli Model e CPU threads (da 1 a 8 sul backend CPU). Il numero vale per la generazione successiva e non riserva core fisici. Cambiare modello apre una conversazione nuova dopo conferma se sono già presenti messaggi. Scrivi in Local text conversation. Le scelte di questa pagina non modificano le altre sessioni.
+
+Benchmark this model copia le scelte in Benchmarks. Con Run benchmark Studio usa una richiesta fissa di conteggio e genera al massimo 32 token. Il risultato divide i token generati per i secondi di prefill e generazione, escludendo caricamento e rete. Confronta più prove a parità di modello e backend. La pagina conserva gli ultimi dieci risultati fino al ricaricamento.
+
+Studio Server mantiene il modello predefinito SmolLM2-135M-Instruct Q4_K_M e al massimo un secondo worker per una diversa combinazione di modello e thread. Riserva spazio e memoria per entrambi. Ogni cambio della seconda configurazione può richiedere un caricamento. Il server serializza download, benchmark e generazione. Solo gli amministratori possono installare i modelli verificati nella directory di stato del servizio. Sono richiesti curl, accesso HTTPS a Hugging Face e spazio temporaneo. I download non accettano URL liberi. La chat compatibile Ollama continua a usare il modello predefinito. Il controllo dei thread riguarda solo la CPU.
+
+After sign-in, Overview opens for administrators and regular users. In Models → Server models, review the license under Model card. An administrator can use Download to server to install a shared GGUF. Wait for SHA-256 verification, then choose New chat beside the model. Use Refresh if the server was busy. In Discover models → Files & downloads, Download to device saves a browser download. A local catalog reference cannot run inference.
+
+In Chat select Model and CPU threads (1–8 on the CPU backend). The count applies to the next generation and does not reserve physical cores. Switching models starts a new conversation after confirmation if messages exist. Enter text under Local text conversation. Your selections do not change another session.
+
+Benchmark this model copies the selections to Benchmarks. Run benchmark uses a fixed counting prompt with up to 32 generated tokens. The rate divides output tokens by prefill and generation time, excluding loading and network latency. Compare repeated runs with the same model and backend. The page retains the last ten results until reload.
+
+Studio Server keeps SmolLM2-135M-Instruct Q4_K_M resident and caches at most one extra worker for another model and thread combination. Allow storage and memory for both. Changing the secondary configuration may reload a worker. Downloads, benchmarks and generation run serially. Only administrators can install verified models in the service state directory. Provide curl, HTTPS access to Hugging Face and temporary disk space. Arbitrary download URLs are rejected. Ollama-compatible chat continues using the default model. Thread controls apply to CPU only.

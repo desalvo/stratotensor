@@ -305,5 +305,22 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50389249766",
       "https://github.com/desalvo/stratotensor/actions/runs/50389473776"
     ]
+  },
+  {
+    "id": "ST-26",
+    "title": "Land on Overview and select verified models and CPU threads for chat and benchmarks",
+    "status": "done",
+    "evidence": [
+      "apps/web/server-models.mjs",
+      "tools/studio_models.py",
+      "rpm/verify.py",
+      "tests/studio-browser-smoke.mjs",
+      "docs/manuals/it/user-guide.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50397219792",
+      "https://github.com/desalvo/stratotensor/actions/runs/50397219794",
+      "https://github.com/desalvo/stratotensor/actions/runs/50397514216",
+      "https://github.com/desalvo/stratotensor/actions/runs/50397687413",
+      "https://github.com/desalvo/stratotensor/actions/runs/50397867323"
+    ]
   }
 ]

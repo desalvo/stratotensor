@@ -25,6 +25,8 @@ curl http://127.0.0.1:8765/api/v1/devices
 For Studio, install its matching package, create a root-owned /etc/stratotensor/server.env with STRATO_STUDIO=1 and restart the service. Use loopback access or SSH port forwarding. Do not publish the unauthenticated endpoint. A detected GPU/NPU is not proof of an executable backend.
 
 ## 4. Models and numerical reference
+Studio Server keeps SmolLM2-135M-Instruct Q4_K_M resident and caches at most one extra worker for another model and thread combination. Allow storage and memory for both. Changing the secondary configuration may reload a worker. Downloads, benchmarks and generation run serially. Only administrators can install verified models in the service state directory. Provide curl, HTTPS access to Hugging Face and temporary disk space. Arbitrary download URLs are rejected. Ollama-compatible chat continues using the default model. Thread controls apply to CPU only.
+
 Inspect a locally acquired, immutable GGUF file:
 ```sh
 cargo run --release --manifest-path rust/strato-model/Cargo.toml --locked --offline -- model.gguf --validate-weights
