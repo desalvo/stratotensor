@@ -4,9 +4,9 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`d6710c318a1e9a557cf12edbc3c9877fcc39c0d6`](https://github.com/desalvo/stratotensor/commit/d6710c318a1e9a557cf12edbc3c9877fcc39c0d6).
+Baseline source commit: [`e25e82225b888b03454df07e69c46b28182ccc09`](https://github.com/desalvo/stratotensor/commit/e25e82225b888b03454df07e69c46b28182ccc09).
 
-[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). Local synthetic integration passed. Hosted kit checks pending. The [early.40 measurements](.handoff/early.40.md) predate this package. Physical GPU, LXC lifecycle and RC acceptance remain open.
+[Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). Initial Linux x86_64, ARM64 and Rocky tests passed. macOS citation failure under investigation. Revised CI pending. Hardware shows the selected decoder and DRM counters. External process monitoring is separate from NPU dispatch. The [early.40 measurements](.handoff/early.40.md) predate this package. Physical GPU, LXC lifecycle and RC acceptance remain open.
 
 Progress remains an estimated 83% of the expanded implementation scope. It does not measure gates passed.
 

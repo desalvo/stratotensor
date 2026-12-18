@@ -262,6 +262,7 @@ class ResidentModel:
             raise ValueError("threads require an explicit CPU plan")
         if not 1 <= timeout <= 600:
             raise ValueError("invalid timeout")
+        self.last_generation = None
         self.context, self.timeout = context, timeout
         self.tmp = tempfile.TemporaryDirectory(prefix="strato-resident-")
         self.worker = None
@@ -319,9 +320,15 @@ class ResidentModel:
             raise BadRequest("prompt exceeds context or vocabulary")
         return ids
 
+    def record_generation(self, response):
+        seconds = response["prefill_and_generate_seconds"]
+        self.last_generation = {"tokens": len(response["tokens"]), "seconds": seconds,
+                                "cancelled": bool(response.get("cancelled"))}
+
     def generate(self, operation, prompt, n):
         ids = self.prepare(operation, prompt, n)
         response = self.worker.generate(ids, n)
+        self.record_generation(response)
         tokens = response["tokens"]
         try:
             text = self.tokenize("decode", " ".join(map(str, tokens)).encode("ascii"))
@@ -345,6 +352,7 @@ class ResidentModel:
                   "text": text.decode("utf-8", errors="replace")})
             return not cancelled.is_set()
         response = self.worker.stream(ids, n, on_token, self.eos)
+        self.record_generation(response)
         # A cancelled token might not have been emitted if cancellation preceded
         # its callback; report emitted counts separately at the HTTP layer.
         return {"finish_reason": "cancelled" if response["cancelled"] else

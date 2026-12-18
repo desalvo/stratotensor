@@ -2,17 +2,18 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "d6710c318a1e9a557cf12edbc3c9877fcc39c0d6",
+  "baseline_source_commit": "e25e82225b888b03454df07e69c46b28182ccc09",
   "status": "active",
   "updated_at": "2026-12-18",
   "last_agent": "ChatGPT",
-  "summary": "Added Studio CPU trial and Linux server with explicit hybrid HIP option. Local synthetic test passed.",
+  "summary": "Added authenticated activity monitoring, Proxmox instructions and same-user NPU process observation.",
   "progress_percent": 83,
   "progress_basis": "Approximate implementation estimate (not a test or RC percentage)",
-  "ci_status": "Bootstrap and comparative CI passed on d6710c3. Portable workflows pending.",
+  "ci_status": "Initial trial passed Linux x86_64, ARM64 and Rocky 10. macOS citation failed. New CI pending.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/actions/runs/50296085244",
-    "https://github.com/desalvo/stratotensor/actions/runs/50296085178"
+    "https://github.com/desalvo/stratotensor/actions/runs/50300674820",
+    "https://github.com/desalvo/stratotensor/actions/runs/50300674874",
+    "https://github.com/desalvo/stratotensor/actions/runs/50300674863"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",

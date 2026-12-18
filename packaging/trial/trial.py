@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 
 if sys.version_info < (3, 11):
@@ -24,6 +25,7 @@ if sys.version_info < (3, 11):
 ROOT = Path(__file__).resolve().parent
 BIN = ROOT / "bin"
 sys.path.insert(0, str(ROOT / "tools"))
+from activity import Meter, nodes
 from packed_options import HIP_FIELDS
 from reference_service import ResidentModel, create_server, pack_messages, Unavailable
 
@@ -84,32 +86,52 @@ def initialize(store, test):
         return password
 
 
+def publish_activity(child, engine, stop, observer):
+    meter = Meter(engine.worker.process.pid)
+    info = receipt(engine.worker.ready_info)
+    while engine.alive and not stop.is_set():
+        try:
+            frame = dict(runtime=info, worker=meter.sample(), nodes=nodes(), last=engine.last_generation,
+                         external=observer.sample() if observer else None)
+            child.stdin.write(json.dumps(frame) + "\n")
+            child.stdin.flush()
+        except (OSError, ValueError):
+            return
+        stop.wait(1)
+
+
 @contextmanager
-def studio(engine, node, store, port):
+def studio(engine, node, store, port, observer=None):
     secret = secrets.token_hex(32)
     with create_server(engine, secret, 0) as backend:
         thread = threading.Thread(target=backend.serve_forever, daemon=True)
         thread.start()
         env = dict(PATH=os.environ["PATH"], STRATO_PORT=str(port), STRATO_INFERENCE="1",
                    STRATO_REFERENCE_PORT=str(backend.server_port), STRATO_REFERENCE_TOKEN=secret,
-                   STRATO_STUDIO="1", STRATO_ACCOUNTS="1", STRATO_KNOWLEDGE_PYTHON=sys.executable,
+                   STRATO_STUDIO="1", STRATO_ACCOUNTS="1", STRATO_ACTIVITY_PIPE="1", STRATO_KNOWLEDGE_PYTHON=sys.executable,
                    STRATO_KNOWLEDGE_STORE=str(store), STRATO_GRAVATAR="0",
                    STRATO_DEVICE_BINARY=str(BIN / "strato-devices"))
         try:
             with subprocess.Popen([node, "apps/control/server.mjs"], env=env, cwd=ROOT,
-                                  stderr=subprocess.PIPE, text=True) as child:
+                                  stderr=subprocess.PIPE, stdin=subprocess.PIPE, text=True) as child:
+                stop = threading.Event()
+                publisher = threading.Thread(target=publish_activity, args=(child, engine, stop, observer), daemon=True)
                 try:
                     ready = select.select([child.stderr], [], [], 15)[0]
                     if not ready or child.stderr.readline().strip() != f"StratoTensor control preview on loopback:{port}":
                         raise RuntimeError(f"Studio startup failed. Check Node.js or try --port {port+1}")
+                    publisher.start()
                     yield child
                 finally:
+                    stop.set()
                     if child.poll() is None:
                         child.terminate()
                         try:
                             child.wait(timeout=5)
                         except subprocess.TimeoutExpired:
                             child.kill()
+                    if publisher.is_alive():
+                        publisher.join(timeout=2)
         finally:
             backend.shutdown()
             thread.join()
@@ -145,6 +167,7 @@ def smoke(port, password, info):
     api = "/api/v1/"
     payload = dict(messages=conversation("What is the capital of Italy?"), max_new_tokens=24)
     request(api + "inference/generate", payload, 401)
+    request(api + "devices", expected=401)
     token = request(api + "account/login", dict(name="admin", password=password))["token"]
     request(api + "sandbox/plugin-set", dict(name="rag", enabled=True))
     request(api + "knowledge/ingest", dict(id="sample", label="Example", text="turquoise"))
@@ -156,10 +179,18 @@ def smoke(port, password, info):
     result = request(api + "inference/generate", payload)
     if not result["text"].strip() or not 1 <= result["generated_tokens"] <= 24:
         raise RuntimeError("Invalid generated answer")
+    for _ in range(10):
+        activity = json.loads(request(api + "devices")).get("activity")
+        if activity and activity.get("last"):
+            break
+        time.sleep(0.3)
+    if (not activity or activity.get("runtime") != receipt(info)
+            or (activity.get("last") or {}).get("tokens") != result["generated_tokens"]):
+        raise RuntimeError("Decoder activity mismatch")
     print(json.dumps(dict(commit=(ROOT / "COMMIT").read_text().strip(), sha256=SHA,
                           platform=platform.platform(), python=platform.python_version(),
                           checks=["login-page", "anonymous-denied", "login", "ingestion",
-                                  "exact-quote", "missing-quote", "chatml"],
+                                  "exact-quote", "missing-quote", "chatml", "authenticated-activity"],
                           runtime=receipt(info),
                           answer={k: result[k] for k in ("text", "generated_tokens", "prompt_tokens",
                                                          "seconds", "finish_reason")}), indent=2))
@@ -182,12 +213,23 @@ def main():
     mode.add_argument("--initialize", action="store_true", help="Prepare the admin account")
     parser.add_argument("--backend", choices=("cpu", "hip"), default="cpu")
     mode.add_argument("--ask", help="Generate one answer in the terminal without Studio")
+    parser.add_argument("--observe-pid", type=int, help="Show separate counters for your own Linux process")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--threads", type=int, choices=range(1, 9))
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Use port 1024..65535")
+    observer = None
+    if args.observe_pid is not None:
+        if args.ask is not None or args.self_test or args.initialize or args.observe_pid <= 0:
+            parser.error("--observe-pid requires Studio and a positive PID")
+        if Path(f"/proc/{args.observe_pid}").stat().st_uid != os.getuid():
+            parser.error("Choose a process owned by your account")
+        observer = Meter(args.observe_pid)
+        observer.sample()
+        if observer.identity is None:
+            parser.error("Process counters inaccessible")
     os.umask(0o077)
     state = Path.home() / ".stratotensor-trial"
     private(state)
@@ -223,7 +265,7 @@ def main():
         with tempfile.TemporaryDirectory(dir=state) as temp:
             store = (Path(temp) if args.self_test else state) / "studio"
             password = initialize(store, args.self_test)
-            with studio(engine, node, store, args.port) as child:
+            with studio(engine, node, store, args.port, observer) as child:
                 if args.self_test:
                     smoke(args.port, password, engine.worker.ready_info)
                     return

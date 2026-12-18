@@ -114,7 +114,9 @@ def main():
     try:
         if sys.argv[2] in SHEET_ACTIONS or sys.argv[2] in ("sandbox-lib-context","sandbox-export","rag-search","search","mcp-search","rag-quotes","mcp-quotes"):
             import resource
-            for key, maximum in ((resource.RLIMIT_AS, 384 * 1024**2), (resource.RLIMIT_CPU, 8),
+            # Darwin reserves a large virtual address space. Bound data segments there.
+            memory = resource.RLIMIT_DATA if sys.platform == "darwin" else resource.RLIMIT_AS
+            for key, maximum in ((memory, 384 * 1024**2), (resource.RLIMIT_CPU, 8),
                                  (resource.RLIMIT_CORE, 0)):
                 soft, hard = resource.getrlimit(key)
                 limit = min(v for v in (soft, hard, maximum) if v != resource.RLIM_INFINITY)

@@ -329,3 +329,7 @@ Added guarded AVX2 SwiGLU, RMS scaling and finite checks, Q4 word projections fo
 ## 2026-12-18 · Portable Studio and LXC server
 
 The new packaging/trial kit connects Studio, local accounts, RAG and a resident model. The Linux x86_64 server includes user systemd installation and optional local compilation of the hybrid gfx1151 decoder. The default packed CPU path explicitly selects digit16. The model stays external and SHA pinned. Local synthetic integration and unit syntax passed. Check root HANDOFF.md for exact-commit CI results. Real GPU, Proxmox LXC lifecycle, quality, training and cluster qualification remain open. No tag or deployment.
+
+### LXC activity and NPU diagnostics
+
+The first kit on 0540e74 passed Linux x86_64, ARM64 and Rocky 10. macOS returned 400 on rag-quotes. Switched its RPC memory limiter to RLIMIT_DATA and retained the Linux address-space cap. The revised trial reports backend receipts, last generation time including prefill, worker load, unique DRM client engine deltas and optional separate same-user process counters in authenticated Studio. See packaging/trial/LEGGIMI.md for Proxmox mapping, monitoring and recovery. No NPU dispatch or real-device validation claimed. Consult root HANDOFF.md for the latest evidence.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Loopback-only development control service; inference is explicitly opt-in. Not a public API.
+import {createInterface} from "node:readline";
 import {createServer} from "node:http";
 import {randomBytes} from "node:crypto";
 import {loadProviders} from "./identity-providers.mjs";
@@ -18,7 +19,7 @@ const staticFiles=new Map([
  ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs","citations.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={jpg:"image/jpeg",html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};
-export function createControlServer({port=8765,studio=false,devicePath="/usr/bin/strato-devices",inference=null,knowledge=null,operator="",contact="",httpAudit=false}={}){
+export function createControlServer({port=8765,activity=null,studio=false,devicePath="/usr/bin/strato-devices",inference=null,knowledge=null,operator="",contact="",httpAudit=false}={}){
  const managed=knowledge?.accounts===true;
  if(managed&&inference?.clientToken!==undefined)throw Error("Unset shared Studio token in accounts mode");
  const proxy=inference?createInferenceProxy(managed?{...inference,clientToken:randomBytes(32).toString("hex")}:inference):null;
@@ -87,7 +88,9 @@ export function createControlServer({port=8765,studio=false,devicePath="/usr/bin
   }
   if(req.url==="/api/v1/devices"){
    if(managed&&!await knowledgeProxy.authenticate(req))return reply(401,{error:"Unauthorized"});
-   return reply(200,await devices());
+   const result=await devices();
+   if(managed&&activity)return reply(200,{...result,activity:activity()});
+   return reply(200,result);
   }
   if(!studio||!staticFiles.has(req.url))return reply(404,{error:"not found"});
   try{
@@ -134,7 +137,19 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   auditDays:Number(process.env.STRATO_AUDIT_DAYS??365),store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",webHosts:process.env.STRATO_KNOWLEDGE_WEB_HOSTS||"",sheets:process.env.STRATO_KNOWLEDGE_SHEETS==="1"}:null;
  delete process.env.STRATO_REFERENCE_TOKEN;delete process.env.STRATO_STUDIO_TOKEN;delete process.env.STRATO_KNOWLEDGE_TOKEN;
  const inference=enabled?{port:Number(process.env.STRATO_REFERENCE_PORT||8766),token,clientToken}:null;
- const server=createControlServer({port,studio,inference,knowledge,
+ // Only the local parent writes this pipe. Never accept device data from a client.
+ let activity=null;
+ if(accounts&&enabled&&process.env.STRATO_ACTIVITY_PIPE==="1"){
+  let latest=null,updated=0;
+  const lines=createInterface({input:process.stdin,terminal:false});
+  lines.on("line",line=>{
+   latest=null;
+   if(line.length<=8192)try{latest=JSON.parse(line);updated=performance.now();}catch{}
+  });
+  lines.on("close",()=>{latest=null;});
+  activity=()=>performance.now()-updated<4000?latest:null;
+ }
+ const server=createControlServer({port,studio,inference,knowledge,activity,
   operator:process.env.STRATO_OPERATOR_NAME,contact:process.env.STRATO_OPERATOR_CONTACT,
   httpAudit:process.env.STRATO_HTTP_AUDIT==="1",devicePath:process.env.STRATO_DEVICE_BINARY||"/usr/bin/strato-devices"});
  server.listen(port,"127.0.0.1",()=>console.error("StratoTensor control preview on loopback:"+port));

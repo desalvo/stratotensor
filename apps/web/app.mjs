@@ -522,6 +522,43 @@ $("save-cluster").addEventListener("click",()=>{state.deployment.mode=$("cluster
 $("quick-chat").addEventListener("click",()=>{$("prompt").value=$("quick-prompt").value;show("chat");$("prompt").focus();});
 document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click",()=>{show("models");$("source").value=b.dataset.source;request++;sourceNote();}));
 document.querySelectorAll("[data-training]").forEach(b=>b.addEventListener("click",()=>{show("training");const method=$("method");if([...method.options].some(o=>o.value===b.dataset.training)){method.value=b.dataset.training;method.dispatchEvent(new Event("change"));}}));
+function renderActivity(a){
+ const info=a?.runtime,m=a?.worker,last=a?.last;
+ const backend=info?.backend==="hip-ggml-hybrid-reference"?"HIP + CPU":
+  info?.backend==="cpu-ggml-packed-reference"?"CPU":"—";
+ const plan=info?[info.packed_kernel,info.plan,info.threads+" thread(s)"].join(" · "):"No telemetry";
+ $("dash-backend").textContent=backend;
+ $("dash-plan").textContent=plan;
+ $("dash-rate").textContent=last?.seconds>0&&!last.cancelled?(last.tokens/last.seconds).toFixed(1):"—";
+ $("runtime-plan").textContent=backend+" · "+plan+(info?.device_weight_payload_bytes?
+  " · GPU weights "+(info.device_weight_payload_bytes/1048576).toFixed(1)+" MiB":"");
+ $("runtime-last").textContent=last?"Last run · "+last.tokens+" tokens in "+last.seconds.toFixed(3)+" s incl. prefill"+(last.cancelled?" · cancelled":""):"No completed run";
+ $("runtime-window").textContent=m?.window_ms?"Sample · "+m.window_ms+" ms":"No process sample";
+ $("runtime-cpu").textContent=Number.isFinite(m?.cpu_percent)?m.cpu_percent+"%":"—";
+ for(const type of ["gpu","npu"]){
+  const value=m?.[type+"_ms"];
+  $("runtime-"+type).textContent=Number.isFinite(value)?value+" ms":"—";
+ }
+ const totals=v=>["gpu","npu"].map(key=>key.toUpperCase()+" "+(Number.isFinite(v?.[key+"_total_ms"])?v[key+"_total_ms"]+" ms":"—")).join(" · ");
+ $("runtime-total").textContent="Observed since start · "+totals(m);
+ $("runtime-external").hidden=!a?.external;
+ $("runtime-external").textContent=a?.external?"Separate process · observed since start · "+totals(a.external):"";
+ $("runtime-nodes").textContent=(a?.nodes||[]).map(d=>d.node+" · "+d.driver+" · "+(d.rw?"read/write":"restricted")).join("  |  ");
+}
+let sampling=false;
+setInterval(async()=>{
+ if(!managed||!indexToken){renderActivity(null);return;}
+ if(document.hidden||sampling||($("hardware").hidden&&$("overview").hidden))return;
+ const epoch=indexEpoch;
+ sampling=true;
+ try{
+  const res=await fetch("/api/v1/devices",{headers:{Authorization:"Bearer "+indexToken},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(4500)});
+  const data=res.ok?await res.json():null;
+  if(epoch===indexEpoch)renderActivity(data?.activity);
+ }catch{if(epoch===indexEpoch)renderActivity(null);}
+ finally{sampling=false;}
+},2500);
+
 async function refreshDevices(){
   const output=$("device-list");output.replaceChildren();
   $("device-status").textContent="Checking local control service…";
@@ -568,6 +605,7 @@ async function refreshDevices(){
     const response=await fetch("/api/v1/devices",{...options,headers:managed?{Authorization:"Bearer "+indexToken}:{},signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw Error("Inventory unavailable");
     const data=await response.json();
+    renderActivity(data.activity);
     if(!data.available||!Array.isArray(data.devices)||data.devices.length>256)throw Error("Inventory unavailable");
     $("device-status").textContent=data.devices.length+" detected devices; readiness is backend-specific.";
     for(const device of data.devices){
