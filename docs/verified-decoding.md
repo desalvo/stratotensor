@@ -105,3 +105,17 @@ bash benchmarks/hosted_cpu.sh --paired /absolute/path/to/previous-build/strato-d
 ```
 
 The [paired-ci] main push job uses dd32419 as its baseline. Both workers and the pinned llama.cpp server run on the same host, with two threads each, a requested 128-token context and identical ChatML prompt IDs. This comparison enables native CPU optimizations for llama.cpp. Check the server log for context padding. There are six rotating orders of six serially tested configurations per prompt. It checks the ID sequence of each digit plan against its previous version, and reports agreement with block separately. Decode excludes the first token. External server timing uses its own definition. Compare whole-request wall times for matched IDs, bearing in mind pipe versus HTTP transport. Inspect raw IDs, token counts and cache statistics for each run. These are exploratory CPU data.
+
+### Comparing full distributions
+
+Use a packed STRDEC2 export with sufficient context. Send 2–4096 whitespace-separated decimal token IDs on standard input, within the exported context and 64 KiB input limit.
+
+```sh
+strato-tokenize model.gguf encode < sample.txt | strato-decode model.bin --audit-digits --packed-kernel=avx2
+```
+
+Omit the kernel flag for scalar execution. The CPU audit uses two threads. It feeds identical prefixes of lengths 1 through N−1 to block, digit8 and digit16, resetting KV state between runs. The observed next ID remains the target even when greedy predictions differ. There is no generation, EOS stop or text logging. The extra FP32 reference rows require 4 × vocabulary × (N−1) bytes, limited to 128 MiB within the decoder's storage budget. Only one compiled digit panel is live at a time. This budget does not bound process RSS.
+
+STRSCORE1 reports top-1 changes and the first differing prefix length (zero if none), maximum absolute logit difference, mean and maximum KL divergence from block to candidate, and both mean negative log likelihoods for the observed tokens. Logarithms are natural. A close match to block measures approximation error against this quantized reference. It cannot establish task accuracy or equality on free generation.
+
+The panel job also runs benchmarks/precision.py outside the timing loop. The four short fixed inputs cover Italian, English, source code and repeated records. The summary weights each scored position equally. Keep per-input results, since the longest sample has the most influence.

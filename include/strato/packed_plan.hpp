@@ -138,6 +138,24 @@ public:
         bound_=&d;
     }
     std::size_t index_bytes()const{return index_?index_->bytes():panel_bytes_;}
+    // Emit one row per supplied prefix, bypassing argmax and EOS. All
+    // positions use causal attention, including prompt-interior logits.
+    template<class Sink>
+    void teacher_force(PackedDecoder& d,std::span<const std::size_t> tokens,Sink sink){
+        if(index_||(bound_&&bound_!=&d))throw std::invalid_argument("invalid scoring plan");
+        if(tokens.empty()||tokens.size()>d.shape_.context)throw std::length_error("scoring context");
+        for(auto id:tokens)if(id>=d.shape_.vocab)throw std::out_of_range("scoring token");
+        d.reset();
+        try{
+            for(std::size_t pos=0;pos<tokens.size();pos+=4){
+                auto block=tokens.subspan(pos,std::min<std::size_t>(4,tokens.size()-pos));
+                auto states=advance(d,block,false,false);
+                auto logits=project(head(d),states);
+                for(auto& row:logits)sink(row);
+            }
+        }catch(...){d.reset();throw;}
+        d.reset();
+    }
     Ids generate(PackedDecoder& d,std::span<const std::size_t> prompt,std::size_t count,
                  std::size_t eos,bool draft,PlanStats& stats,
                  const std::function<bool(std::size_t)>& emit={}){

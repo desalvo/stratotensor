@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-#include "strato/packed_plan.hpp"
+#include "strato/precision_audit.hpp"
 #include <memory>
 #ifdef STRATO_HAS_HIP
 #include "strato/hip_matrix.hpp"
@@ -212,7 +212,7 @@ int main(int argc,char** argv){
                      <<"}\n";
             return 0;
         }
-        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker [--eos=ID] [--packed-kernel=scalar|avx2|hip] [--plan=serial|block|draft|layered|digit8|digit16] [--threads=1..8] [--hip-device=N --hip-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
+        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|hip] [--plan=serial|block|draft|layered|digit8|digit16] [--threads=1..8] [--hip-device=N --hip-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
         if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
@@ -227,7 +227,8 @@ int main(int argc,char** argv){
             !s.ff||s.ff>131072||!s.layers||s.layers>256||!s.context||s.context>32768)throw std::invalid_argument("invalid reference shape");
         const bool worker=std::string_view(argv[2])=="--worker";
         if(worker&&s.context>4096)throw std::invalid_argument("worker context limit");
-        const auto n=worker?std::size_t{0}:parse(argv[2]);
+        const bool audit=std::string_view(argv[2])=="--audit-digits";
+        const auto n=(worker||audit)?std::size_t{0}:parse(argv[2]);
         std::vector<std::size_t> prompt;
         std::size_t eos=std::numeric_limits<std::size_t>::max();
         int first=3;
@@ -272,7 +273,23 @@ int main(int argc,char** argv){
                 throw std::invalid_argument("HIP requires explicit device 0..255 and budget 1..4096 MiB");
         }else if(hip_device_set||hip_budget_set)throw std::invalid_argument("HIP options require HIP kernel");
         for(int i=first;i<argc;++i)prompt.push_back(parse(argv[i]));
-        if(worker){
+        if(audit){
+            if(!packed||hip||plan_set||threads_set||eos_set||!prompt.empty())
+                throw std::invalid_argument("audit requires packed CPU and IDs on stdin only");
+            std::string line;
+            char ch;
+            while(std::cin.get(ch)){
+                if(line.size()>=65536)throw std::length_error("score input");
+                line.push_back(ch);
+            }
+            if(!std::cin.eof())throw std::runtime_error("score input failure");
+            std::istringstream input(line);
+            for(std::string value;input>>value;){
+                if(prompt.size()>=4096||prompt.size()>=s.context)throw std::length_error("score length");
+                prompt.push_back(parse(value));
+            }
+            if(prompt.size()<2)throw std::length_error("score needs two or more IDs");
+        }else if(worker){
             if(!prompt.empty())throw std::invalid_argument("worker takes no command-line prompt");
         }else{
             if(prompt.empty())throw std::invalid_argument("empty prompt");
@@ -308,6 +325,10 @@ int main(int argc,char** argv){
             });
             in.close();
             strato::PackedDecoder decoder(s,std::move(w),budget);
+            if(audit){
+                strato::audit_digits(decoder,s,prompt,left,kernel==strato::PackedKernel::avx2,std::cout);
+                return 0;
+            }
             execute(decoder,s,worker,backend,budget-cache-left,cache,eos,prompt,n,begin);
         }else{
         strato::DecoderWeights w;

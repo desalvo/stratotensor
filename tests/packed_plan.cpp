@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-#include "strato/packed_plan.hpp"
+#include "strato/precision_audit.hpp"
+#include <sstream>
 #include "decoder_fixture.hpp"
 #include <iostream>
 #include <random>
@@ -9,6 +10,23 @@ namespace {
 using namespace strato;
 using Ids=Alignment::Ids;
 void check(bool v){if(!v)throw std::runtime_error("packed plan mismatch");}
+void scores(){
+    PrecisionAudit audit;
+    const std::array<float,2> x{1001,1000},y{-1001,-1000};
+    audit.observe(x,x,0);
+    audit.observe(x,y,0);
+    std::ostringstream stream;
+    audit.write(stream);
+    const auto json=stream.str();
+    auto number=[&](std::string key){
+        return std::stod(json.substr(json.find(key)+key.size()+2));
+    };
+    check(number("changed")==1&&number("first_change")==2);
+    check(std::abs(number("mean_kl")-std::tanh(0.5)/2)<1e-12);
+    check(std::abs(number("max_kl")-std::tanh(0.5))<1e-12);
+    check(std::abs(number("reference_nll")-std::log1p(std::exp(-1.)))<1e-12);
+    check(std::abs(number("candidate_nll")-number("reference_nll")-0.5)<1e-12);
+}
 PackedMatrix convert(const std::vector<float>& w,std::size_t cols){
     std::vector<std::uint8_t> bytes;
     for(float f:w){
@@ -29,6 +47,13 @@ void sequences(){
     auto a=model(),b=model();
     PackedPlan block(1),layered(2);
     layered.build_index(b,65536,false);
+    const Ids trace{1,2,3,4,0,1,7};
+    std::size_t pos=0;
+    block.teacher_force(b,trace,[&](auto& scores){check(scores==a.step(trace.at(pos++)));});
+    check(pos==trace.size()&&b.position()==0);
+    try{block.teacher_force(b,trace,[](auto&){throw std::overflow_error("sink");});check(false);}
+    catch(const std::overflow_error&){check(b.position()==0);}
+    a.reset();
     std::mt19937 gen(8792);
     std::size_t mismatches=0,probes=0;
     for(std::size_t i=0;i<170;++i){
@@ -182,7 +207,7 @@ void columns(){
 }
 int main(){
     try{
-        columns();handoff();digits();sequences();
+        scores();columns();handoff();digits();sequences();
         std::cout<<"Packed plans: causal prefill, verified continuations, rewind, exact screening and row teams passed\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

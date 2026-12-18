@@ -33,6 +33,9 @@ if [[ "${1:-}" == "--panels-only" ]]; then
   python3 "$root/benchmarks/verified_decode.py" "$work/model.gguf" "$model_sha" \
     "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
     --panels-only > "$root/benchmark-results/packed-panels.json"
+  python3 "$root/benchmarks/precision.py" "$work/model.gguf" "$model_sha" \
+    "$root/rust/strato-model/target/release" "$work/strato-build/strato-decode" \
+    > "$root/benchmark-results/precision.json"
   exit 0
 fi
 context=4096

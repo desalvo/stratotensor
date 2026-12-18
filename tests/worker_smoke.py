@@ -35,6 +35,18 @@ def digit_worker(decoder,ref):
     for n in [1,1,width,width,width,width,1,width,width,width]:
         data.extend(struct.pack("<I",0)+struct.pack("<f",float(n==1))*(n*width))
     ref.write_bytes(data)
+    audit=[decoder,str(ref),"--audit-digits"]
+    scores=json.loads(subprocess.check_output(audit,input=b"1 2 3 4 5 6",timeout=10))
+    assert scores["protocol"]=="STRSCORE1" and scores["logit_bytes"]==5*8*4
+    for key in ("digit8","digit16"):
+        score=scores[key]
+        assert score["positions"]==5 and score["changed"]==score["first_change"]==0
+        assert score["mean_kl"]<1e-8 and score["max_abs_logit"]<1e-4
+        assert 90<score["reference_nll"]<91 and abs(score["candidate_nll"]-score["reference_nll"])<1e-4
+    for opts,invalid in [([],b"1"),([],b"2 8"),([],b"2 "*17),([],b"1 2"+b" "*65536),
+                         (["--plan=digit8"],b"1 2"),(["1"],b"1 2"),([],b"1 invalid 2")]:
+        result=subprocess.run(audit+opts,input=invalid,capture_output=True,timeout=10)
+        assert result.returncode and not result.stdout
     for plan in ("digit8","digit16"):
         with closing(Worker([decoder,str(ref),"--worker","--plan="+plan,"--threads=2"],16,10)) as w:
             assert w.ready_info["index_bytes"]==288
