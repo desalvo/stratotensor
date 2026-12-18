@@ -2,6 +2,43 @@
 
 [GitHub · server-packages-early](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early)
 
+## DNF firmato / Signed DNF · Rocky Linux 10 x86_64
+
+Alla prima installazione verifica il digest del pacchetto di configurazione e il fingerprint della chiave pubblica con una fonte fidata. Il pacchetto abilita la verifica GPG sia degli RPM sia dei metadati. DNF può chiedere conferma per entrambi. Accetta solo il fingerprint riportato sotto.
+
+On first install, check the configuration package digest and the public key fingerprint against a trusted source. Both package and metadata verification are enabled. DNF may prompt separately for both. Accept only the fingerprint below.
+
+Fingerprint: `E75546DC4FA8BFBFFFF915FBF29DD42FB7AF229E`
+
+```bash
+set -e
+base=https://desalvo.github.io/stratotensor/early-release/
+curl -fsSLo stratotensor-release-early.rpm "${base}stratotensor-release-early.rpm"
+echo "59de2756078d110ac16a0f74593f57662bb7bb37bbcd2821bc546fcde2bce123  stratotensor-release-early.rpm" | sha256sum -c -
+curl -fsSLo RPM-GPG-KEY-stratotensor-early "${base}RPM-GPG-KEY-stratotensor-early"
+echo "f25e32fd50213b2b5f10f8d96534982d1f7c5209212fde2345f116fbcaf9fd46  RPM-GPG-KEY-stratotensor-early" | sha256sum -c -
+rpm --import RPM-GPG-KEY-stratotensor-early
+dnf --setopt=localpkg_gpgcheck=1 install ./stratotensor-release-early.rpm
+dnf install stratotensor-studio-server
+```
+
+Se hai già installato la stessa versione da un RPM non firmato, dopo il backup esegui `dnf reinstall stratotensor-studio-server` per sostituirla con la copia firmata. Verifica prima che DNF proponga il repository stratotensor-early.
+
+If you installed the same version from an unsigned RPM, back up first and use `dnf reinstall stratotensor-studio-server` to replace it with the signed build. Check that DNF selects stratotensor-early.
+
+Aggiornamento dopo backup / Upgrade after backup
+
+```bash
+dnf upgrade stratotensor-studio-server
+systemctl try-restart stratotensor-studio
+```
+
+Per una nuova installazione leggi come root /etc/stratotensor-studio/initial-admin-password e segui le istruzioni di accesso sotto. Per un server già configurato conserva le credenziali correnti. Il downgrade del pacchetto non ripristina automaticamente dati o schemi precedenti.
+
+For a new installation read /etc/stratotensor-studio/initial-admin-password as root and follow the login instructions below. Existing installations retain their credentials. Downgrading the package does not restore previous data or database schemas.
+
+## Alternativa manuale / Manual alternative
+
 ## Italiano
 
 Pacchetto early sperimentale, senza firma, separato dal vecchio servizio di sola lettura. Usa il file RPM e il file .rpm.sha256 della stessa build. La verifica del digest controlla l’integrità. Installa solo da una provenienza fidata. Se la policy locale richiede una firma, usa il processo di firma della tua organizzazione. Controlla prima che la porta 8765 sia libera. Esegui i comandi amministrativi nel container. L’account dedicato viene creato da RPM.

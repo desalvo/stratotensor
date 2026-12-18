@@ -230,5 +230,25 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50368599770",
       "https://github.com/desalvo/stratotensor/releases/tag/server-packages-early"
     ]
+  },
+  {
+    "id": "ST-22",
+    "title": "Publish signed early DNF feed with release bootstrap, Rocky upgrade/rollback and Pages preservation",
+    "status": "done",
+    "evidence": [
+      "rpm/README.md",
+      "dnf/stratotensor-early.repo",
+      "dnf/sign.sh",
+      "dnf/test.sh",
+      ".github/workflows/early-dnf.yml",
+      ".github/scripts/attach-dnf.sh",
+      "https://github.com/desalvo/stratotensor/actions/runs/50375853334",
+      "https://github.com/desalvo/stratotensor/actions/runs/50376019867",
+      "https://github.com/desalvo/stratotensor/actions/runs/50375853135",
+      "https://github.com/desalvo/stratotensor/actions/runs/50375853501",
+      "https://github.com/desalvo/stratotensor/actions/runs/50376376735",
+      "https://github.com/desalvo/stratotensor/actions/runs/50376376615",
+      "https://desalvo.github.io/stratotensor/early-release/dnf/repodata/repomd.xml"
+    ]
   }
 ]

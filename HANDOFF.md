@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`a3ada462dbf1f3c3fcc0e335bce569467b0697bf`](https://github.com/desalvo/stratotensor/commit/a3ada462dbf1f3c3fcc0e335bce569467b0697bf).
+Baseline source commit: [`3fe3a69d02b5208dbc5b62a374e78a8784ace33c`](https://github.com/desalvo/stratotensor/commit/3fe3a69d02b5208dbc5b62a374e78a8784ace33c).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -23,9 +23,9 @@ Estimated implementation progress is 88%. The point since 87% reflects tested ex
 
 [Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 18 bilingual chapters with reproducible figures and source references. Both PDF editions are published directly in [docs/manuals/pdf](docs/manuals/pdf/README.md); both HTML editions are live on [GitHub Pages](https://desalvo.github.io/stratotensor/). See [scope and publication evidence](docs/HANDOFF.md#handbook-publication).
 
-[External chat](docs/ollama.md) is available through the Studio control server. 14 of 21 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
+[External chat](docs/ollama.md) is available through the Studio control server. 15 of 22 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
 
-[Rocky Linux Studio Server RPM](rpm/README.md) includes the authenticated application, CPU decoder and optional HIP sources. [Early prerelease](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) includes the auto-initializing RPM and checksum. Verify systemd and GPU on a physical host next.
+[Rocky Linux Studio Server RPM](rpm/README.md) includes the authenticated application, CPU decoder and optional HIP sources. [Early prerelease](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) includes the auto-initializing RPM and checksum. [Signed early DNF setup](rpm/README.md) is preferred for Rocky 10. Verify systemd and GPU on a physical host next.
 
 ## Next steps / Prossimi passi
 
