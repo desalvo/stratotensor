@@ -271,5 +271,22 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50379819692",
       "https://github.com/desalvo/stratotensor/actions/runs/50379694019"
     ]
+  },
+  {
+    "id": "ST-24",
+    "title": "Identify Studio in ps and document HAProxy Ingress access to the shared GUI and API listener",
+    "status": "done",
+    "evidence": [
+      "apps/control/server.mjs",
+      "rpm/verify.py",
+      "docs/kubernetes-haproxy.md",
+      "docs/examples/haproxy-endpoints.yaml",
+      "docs/examples/haproxy-endpointslice.yaml",
+      "https://github.com/desalvo/stratotensor/actions/runs/50386525010",
+      "https://github.com/desalvo/stratotensor/actions/runs/50386525066",
+      "https://github.com/desalvo/stratotensor/actions/runs/50386753335",
+      "https://github.com/desalvo/stratotensor/actions/runs/50386903870",
+      "https://github.com/desalvo/stratotensor/actions/runs/50387088873"
+    ]
   }
 ]
