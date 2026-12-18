@@ -187,16 +187,20 @@
       "apps/control/ollama.mjs",
       "apps/control/inference-proxy.test.mjs",
       "apps/control/memory.test.mjs",
-      "docs/ollama.md"
+      "docs/ollama.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50356626169"
     ]
   },
   {
     "id": "ST-19",
     "title": "Publish reflowed bilingual guides and architecture volumes with minimum page-use gate",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "tools/render-manuals.py",
-      "tools/render-architecture.py"
+      "tools/render-architecture.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50356626177",
+      "https://github.com/desalvo/stratotensor/commit/ba050e1d29b1d771334813fc6d37979d4fc7883f",
+      "https://desalvo.github.io/stratotensor/"
     ]
   }
 ]
