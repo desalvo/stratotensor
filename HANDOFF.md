@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`db88f7533aec7394fa34518163972b8256da39cb`](https://github.com/desalvo/stratotensor/commit/db88f7533aec7394fa34518163972b8256da39cb).
+Baseline source commit: [`f5f5e71bd3e7cd26009bd340c805fe2acb1348ac`](https://github.com/desalvo/stratotensor/commit/f5f5e71bd3e7cd26009bd340c805fe2acb1348ac).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-50 · Direct ggml integration
+
+Link independent StratoTensor HIP and CUDA inference workers directly against pinned llama and ggml, with isolated state, device receipt checks and per-request timing. Test via the StratoTensor ggml device in Chat or Benchmarks. Use the same weights and compare with the separately packaged llama.cpp server. Direct SmolLM2 CPU checks and physical GPU results are different evidence.
 
 ## ST-49 · GPU chat and NPU workers
 

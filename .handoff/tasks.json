@@ -739,5 +739,22 @@
       "tests/hip_quant.cpp",
       "rpm/README.md"
     ]
+  },
+  {
+    "id": "ST-50",
+    "title": "Compare the direct HIP and CUDA loops against llama-server and native hybrid on the same weights and devices.",
+    "status": "in_progress",
+    "evidence": [
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "tools/studio_models.py",
+      "tools/gpu_plugins.py",
+      "apps/web/server-models.mjs",
+      "rpm/build-llama-hip.sh",
+      "rpm/build-cuda.sh",
+      "rpm/verify.py",
+      "tests/test_studio_bundled.py",
+      "rpm/README.md"
+    ]
   }
 ]

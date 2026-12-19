@@ -132,7 +132,7 @@ try:
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
     assert catalog["npuPlugins"] == ["lemonade"]
-    assert catalog["gpuPlugins"] == ["llamacpp-hip", "native-hip"]
+    assert catalog["gpuPlugins"] == ["ggml-hip", "llamacpp-hip", "native-hip"]
     def check_resident(expected):
         request = urllib.request.Request(base + "/api/v1/devices", headers={"Authorization": "Bearer " + token})
         for _ in range(20):
@@ -153,6 +153,18 @@ try:
         env = bundled.hip_environment(folder, 0)
         weights = folder / "model.gguf"
         bundled.snapshot_model(home / ".stratotensor-trial" / (DEFAULT + ".gguf"), weights, MODELS[DEFAULT][1])
+        # Exercise the actual direct C++ loop twice. A test-only CPU device
+        # must never be accepted as evidence by the Studio GPU selector.
+        direct = root / "plugins/ggml-hip/strato-ggml"
+        prompt = b"<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nCount from one to fifty in English.<|im_end|>\n<|im_start|>assistant\n"
+        frame = f"8 {len(prompt)}\n".encode() + prompt
+        test = subprocess.run([direct, "--cpu-check", weights, "2"], cwd=folder, env=env,
+                              input=frame*2, stdout=subprocess.PIPE, timeout=90, check=True)
+        ready, first, second = map(json.loads, test.stdout.splitlines())
+        assert ready["protocol"] == "STGGML1" and ready["device"] == "CPU" and not ready["layers"]
+        assert first["hex"] and first["hex"] == second["hex"] and first["generated"] == second["generated"]
+        assert first["seconds"] >= first["first"] > 0 and first["prompt"] > 0
+        print("Verified direct ggml loop, two independent SmolLM2 requests on CPU", first["generated"], flush=True)
         # Keep a regression check against the actual pinned logger. The CPU
         # model buffer comes from the same LLAMA_LOG_INFO site as the ROCm one.
         for legacy in (True, False):

@@ -12,7 +12,7 @@ case "$api" in
     cuda) targets=(sm_86 sm_89 sm_120) ;;
     *) exit 1 ;;
 esac
-for engine in native llamacpp; do
+for engine in native llamacpp ggml; do
     stage="$top/plugin"
     mkdir -p "$stage"/{payload,licenses}
     if [[ $engine == native ]]; then
@@ -22,7 +22,12 @@ for engine in native llamacpp; do
             install -m755 "$out/$arch"/{bench,decoder} "$stage/payload/$arch/"
         done
     else
-        install -m755 "$out/llama-server-$api" "$stage/payload/"
+        if [[ $engine == ggml ]]; then
+            install -m755 "$out/strato-ggml" "$stage/payload/"
+            cp /src/LICENSE "$stage/licenses/LICENSE-StratoTensor"
+        else
+            install -m755 "$out/llama-server-$api" "$stage/payload/"
+        fi
         cp /src/out/llama.cpp/LICENSE "$stage/licenses/"
         tar -C /src/out/llama.cpp -czf "$stage/licenses/llama-notices.tar.gz" LICENSE vendor
     fi

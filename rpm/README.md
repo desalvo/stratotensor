@@ -382,19 +382,19 @@ EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegl
 
 EL10 x86_64 uses separate native and llama.cpp GPU plugins. Choose hip for AMD gfx1151 or gfx1103 and cuda for NVIDIA compute capabilities 8.6, 8.9 or 12.0. DNF resolves runtime dependencies from enabled vendor repositories. The host supplies the driver and device access. Refresh Server models to rescan installed manifests. In Auto mode new native workers must pass projection and token checks. Restart the service after an upgrade or to replace a resident startup worker. The portable GB10 build remains separate.
 
-Each plugin declares the matching Studio server release. Either engine can be installed alone. The examples below install both engines. Choose the commands for the hardware in use. CPU-only installations can use the server package alone. Upgrades from early.31 or earlier require explicit plugin installation to retain GPU support. Use the explicit commands to ensure the plugins are installed.
+Each plugin declares the matching Studio server release. Install each engine independently. The examples below install all three GPU paths for one vendor. Choose the commands for the hardware in use. CPU-only installations can use the server package alone. Upgrades from early.31 or earlier require explicit plugin installation to retain GPU support. Use the explicit commands to ensure the plugins are installed.
 
 ### AMD · ROCm 7.2
 
 ```bash
-dnf install --refresh stratotensor-studio-server stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
+dnf install --refresh stratotensor-studio-server stratotensor-plugin-ggml-hip stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
 systemctl restart stratotensor-studio
 ```
 
 ### NVIDIA · CUDA 13.1
 
 ```bash
-dnf install --refresh stratotensor-studio-server stratotensor-plugin-native-cuda stratotensor-plugin-llamacpp-cuda
+dnf install --refresh stratotensor-studio-server stratotensor-plugin-ggml-cuda stratotensor-plugin-native-cuda stratotensor-plugin-llamacpp-cuda
 systemctl restart stratotensor-studio
 ```
 
@@ -421,3 +421,9 @@ Su EL10 installare stratotensor-plugin-npu-lemonade e configurare STRATO_LEMONAD
 ```bash
 dnf install --refresh stratotensor-plugin-npu-lemonade
 ```
+
+## StratoTensor ggml
+
+StratoTensor ggml HIP and CUDA use an in-house C++ loop linked to the same pinned llama and ggml libraries as the llama.cpp comparison server. The worker verifies single-device selection and full layer placement, submits prompt tiles of up to 512 tokens, requests only the final prompt logits and reuses a 4096-token context allocation. Sequence contents are cleared between requests. The timer covers prefill and greedy generation, excluding model load, tokenization and transport. llama.cpp server timings include the local API round trip. Studio omits a speed ratio across these scopes. These profiles are separate from the native projection worker and do not participate in automatic startup selection.
+
+StratoTensor ggml HIP e CUDA usano un ciclo C++ di StratoTensor collegato alle stesse librerie llama e ggml del server llama.cpp di confronto. Il processo verifica la selezione di una sola GPU e il trasferimento di tutti i layer, elabora il prompt in blocchi fino a 512 token e richiede i logits solo per l’ultima posizione del prompt. Riutilizza la memoria per un contesto di 4096 token e ne cancella il contenuto tra richieste. Il tempo comprende prefill e generazione greedy, escludendo caricamento, tokenizzazione e trasporto. Il confronto con il server llama.cpp include la chiamata API locale. Studio omette il rapporto di velocità quando le misure coprono operazioni diverse. I nuovi profili rimangono distinti dal motore nativo a proiezioni e vanno selezionati esplicitamente.

@@ -39,6 +39,9 @@ if [[ -n "${SOURCE_RUN:-}" ]]; then
     gh run download "$SOURCE_RUN" -n studio-cuda-el10-x86_64 -D cuda
     cp cuda/*.rpm verified/
     names+=(plugin-{native,llamacpp}-{hip,cuda} plugin-npu-lemonade)
+    if compgen -G 'verified/stratotensor-plugin-ggml-hip-*.rpm' >/dev/null; then
+      names+=(plugin-ggml-{hip,cuda})
+    fi
   fi
   gh release download "$tag" -p "*-0.early.$BUILD.el10.x86_64.rpm" -D published
   for name in "${names[@]}"; do

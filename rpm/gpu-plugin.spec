@@ -8,7 +8,10 @@ URL: https://github.com/desalvo/stratotensor
 Source0: plugin.tar.gz
 Requires: stratotensor-studio-server%{?_isa} = %{version}-%{release}
 %global debug_package %{nil}
-%if "%{engine}" == "llamacpp"
+%if "%{engine}" == "ggml"
+License: EUPL-1.2 AND MIT AND BSD-2-Clause AND Apache-2.0
+Provides: bundled(llama.cpp) = 13414
+%elif "%{engine}" == "llamacpp"
 License: MIT AND BSD-2-Clause AND Apache-2.0
 Provides: bundled(llama.cpp) = 13414
 %else
@@ -20,14 +23,14 @@ License: EUPL-1.2
 %if "%{backend}" == "hip"
 Requires: hip-runtime-amd >= 7.2
 Requires: hip-runtime-amd < 8
-%if "%{engine}" == "llamacpp"
+%if "%{engine}" != "native"
 Requires: hipblas
 Requires: hipblaslt
 Requires: rocblas
 %endif
 %else
 Requires: cuda-cudart-13-1
-%if "%{engine}" == "llamacpp"
+%if "%{engine}" != "native"
 Requires: libcublas-13-1
 %endif
 %endif

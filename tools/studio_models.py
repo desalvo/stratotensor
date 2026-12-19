@@ -9,6 +9,7 @@ import os
 import device_memory as memory
 import gpu_plugins
 import npu_plugins
+from studio_ggml import Direct
 import shutil
 import subprocess
 import tempfile
@@ -82,7 +83,7 @@ class StudioModels:
                 loads.append(dict(engine.memory, model=self.resident_id(engine),
                                   device=self.default_device if engine is self.primary else self.key[2],
                                   weights=info["device_weight_payload_bytes"], workspace=info["device_workspace_bytes"]))
-            elif isinstance(engine, Bundled) and engine.alive and engine.layers:
+            elif isinstance(engine, (Bundled, Direct)) and engine.alive and engine.layers:
                 loads.append(dict(model=engine.name, device=self.key[2], bufferMiB=engine.buffer_mib))
         return dict(**memory.policy(), qwenCapMiB=memory.policy()["capMiB"] if "STRATO_GPU_MAX_MIB" in os.environ else 3072, cards=memory.cards(pids), loads=loads,
                     hostAvailableBytes=memory.available())
@@ -120,8 +121,8 @@ class StudioModels:
         found = gpu_plugins.discover()
         targets = {label(t): tuple(t) for t in self.hardware.get("candidates", [])}
         targets.update({key: target for key, target in self.devices.items() if target})
-        return {"llama:" + key: t for key, t in targets.items()
-                if ("llamacpp", t[0], t[1]) in found}
+        return {prefix + key: t for prefix, engine in (("ggml:", "ggml"), ("llama:", "llamacpp"))
+                for key, t in targets.items() if (engine, t[0], t[1]) in found}
 
     def refresh_plugins(self):
         npus = npu_plugins.discover()
@@ -135,7 +136,7 @@ class StudioModels:
         if found == self.plugins:
             return
         previous, self.plugins = self.plugins, found
-        if self.key and self.key[2].startswith("llama:") and self.key[2] not in self.llama_devices():
+        if self.key and self.key[2].startswith(("llama:", "ggml:")) and self.key[2] not in self.llama_devices():
             self.close()
         for key, target in list(self.devices.items()):
             if target and ("native", *target[:2]) in previous and ("native", *target[:2]) not in found:
@@ -173,7 +174,8 @@ class StudioModels:
         for item in native:
             name = item["id"]
             if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS) and llama:
-                item["llamaDevices"] = list(llama)
+                item["llamaDevices"] = [d for d in llama if d.startswith("llama:")]
+                item["ggmlDevices"] = [d for d in llama if d.startswith("ggml:")]
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
@@ -272,7 +274,7 @@ class StudioModels:
             raise BadRequest("invalid model")
         if device == "auto" and self.auto and name == DEFAULT and threads == 0:
             return self.automatic()
-        if device.startswith("llama:"):
+        if device.startswith(("llama:", "ggml:")):
             target = self.llama_devices().get(device)
             if ((not benchmark and not messages) or not target or not 1 <= threads <= cpu_limit()
                     or name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN):
@@ -288,8 +290,14 @@ class StudioModels:
                     payload = size(name) if name == NATIVE_QWEN else (self.state / (name + ".gguf")).stat().st_size
                     if info and payload > info["budgetMiB"] * memory.MIB:
                         raise HipBenchmarkError("budget")
-                    self.extra = Bundled(self.state, name, threads, target=target, payload=payload,
-                                         digest=MODELS[name][1] if name in MODELS else None)
+                    args = dict(target=target, payload=payload, digest=MODELS[name][1] if name in MODELS else None)
+                    if device.startswith("ggml:"):
+                        folder = gpu_plugins.discover().get(("ggml", *target[:2]))
+                        if not folder:
+                            raise HipBenchmarkError("binary")
+                        self.extra = Direct(self.state, name, threads, binary=folder / "strato-ggml", **args)
+                    else:
+                        self.extra = Bundled(self.state, name, threads, **args)
                 except HipBenchmarkError:
                     raise
                 except (Unavailable, ValueError, FileNotFoundError) as exc:
@@ -450,7 +458,7 @@ class StudioModels:
             try:
                 result = worker.complete(messages, 32)
             except Unavailable as exc:
-                if worker.backend in (HIP_BACKEND, CUDA_BACKEND):
+                if worker.backend in (HIP_BACKEND, CUDA_BACKEND) or isinstance(worker.provider, Direct):
                     self.close()
                     raise HipBenchmarkError("generation") from exc
                 raise
@@ -469,6 +477,10 @@ class StudioModels:
         if not seconds > 0:
             raise Unavailable("timer unavailable")
         details = {}
+        if isinstance(worker, ProviderModel) and isinstance(worker.provider, Direct):
+            timing = "StratoTensor ggml " + backend.split("-")[-1].upper() + " · prefill + generation"
+            details.update(gpuLayers=worker.provider.layers, gpuModelMiB=worker.provider.buffer_mib,
+                           **worker.provider.timings)
         if backend in (HIP_BACKEND, CUDA_BACKEND, BACKEND):
             details.update(getattr(worker.provider, "timings", {}))
         if backend in (HIP_BACKEND, CUDA_BACKEND):

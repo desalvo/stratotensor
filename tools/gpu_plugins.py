@@ -16,7 +16,7 @@ def discover(root=ROOT):
     if base.is_symlink():
         return found
     for api in ARCHES:
-        for engine in ("native", "llamacpp"):
+        for engine in ("native", "llamacpp", "ggml"):
             name = engine + "-" + api
             folder = base / name
             manifest = folder / "plugin.json"
@@ -31,7 +31,8 @@ def discover(root=ROOT):
                     if arch not in meta["architectures"]:
                         continue
                     binary_dir = folder / arch if engine == "native" else folder
-                    files = ("bench", "decoder") if engine == "native" else ("llama-server-" + api,)
+                    files = {"native": ("bench", "decoder"), "llamacpp": ("llama-server-" + api,),
+                             "ggml": ("strato-ggml",)}[engine]
                     if not binary_dir.is_symlink() and all(
                             (binary_dir / f).is_file() and not (binary_dir / f).is_symlink()
                             and os.access(binary_dir / f, os.X_OK) for f in files):

@@ -444,6 +444,50 @@ class PrivateProvider(unittest.TestCase):
             self.assertEqual(result["gpuModelMiB"], 2375.2)
             self.assertEqual(result["llamaDecodeRate"], 15)
 
+    def test_direct_ggml_chat_and_benchmark(self):
+        self.model.write_bytes(b"test")
+        binary = self.root / "strato-ggml"
+        binary.write_text('''#!/usr/bin/env python3
+import json, os, sys
+assert os.environ["HIP_VISIBLE_DEVICES"] == "2"
+if sys.argv[1] == "--list-devices":
+    print("ROCm0: ggml (4096 MiB, 3990 MiB free)")
+    sys.exit(0)
+assert sys.argv[1] == "ROCm0" and sys.argv[3] == "1"
+print(json.dumps(dict(protocol="STGGML1",device="ROCm0",layers=37,modelMiB=2375.2)),flush=True)
+for line in sys.stdin.buffer:
+    budget, length = map(int, line.split())
+    data = sys.stdin.buffer.read(length)
+    assert data.startswith(b"<|im_start|>system") and b"<|im_start|>assistant" in data
+    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,stop=True,hex="4869")),flush=True)
+''')
+        binary.chmod(0o700)
+        profile = dict(self.profile, device="ggml:hip:gfx1151:2")
+        self.runtime.hardware = dict(candidates=[("hip", "gfx1151", 2)])
+        with patch("gpu_plugins.discover", return_value={("ggml","hip","gfx1151"): self.root}):
+            catalog = self.runtime.catalog()
+            item = next(m for m in catalog["models"] if m["id"] == self.name)
+            self.assertEqual(item["ggmlDevices"], [profile["device"]])
+            self.assertEqual(item["llamaDevices"], [])
+            result = self.runtime.run(dict(action="benchmark",profile=profile))
+            self.assertEqual(result["backend"],"stratotensor-ggml-hip")
+            self.assertEqual(result["gpuLayers"],37)
+            self.assertEqual(result["firstMs"],50)
+            self.assertEqual(result["decodeRate"],40)
+            process = self.runtime.extra.process
+            messages = [dict(role="system",content="Briefly"),dict(role="user",content="Hi")]
+            events = []
+            self.runtime.select(profile, messages).stream("chatml", None, 8, events.append, threading.Event())
+            self.assertEqual(events[0]["text"],"Hi")
+            self.assertIs(self.runtime.extra.process,process)
+        self.runtime.catalog()
+        self.assertIsNotNone(process.poll())
+        with patch("gpu_plugins.discover", return_value={("ggml","hip","gfx1151"): self.root}):
+            binary.write_text(binary.read_text().replace("layers=37", "layers=0"))
+            with self.assertRaisesRegex(studio_models.Unavailable, "placement"):
+                self.runtime.select(profile, messages)
+            self.assertIsNone(self.runtime.extra)
+
     def test_cuda_boundary(self):
         from subprocess import CompletedProcess
         with patch("studio_bundled.subprocess.run") as run:

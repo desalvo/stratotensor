@@ -43,6 +43,14 @@ done
 echo "Compiling llama.cpp b13414 for HIP"
 cp -r /src/out/llama.cpp source
 rm -rf source/.git
+# The source is owned by Studio. Use the same pinned library targets as llama-server.
+cat >>source/CMakeLists.txt <<'CMAKE'
+
+add_executable(strato-ggml /src/src/ggml_worker.cpp)
+target_compile_features(strato-ggml PRIVATE cxx_std_17)
+target_link_libraries(strato-ggml PRIVATE llama ggml)
+set_target_properties(strato-ggml PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+CMAKE
 cmake -S source -B build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
   -DCMAKE_HIP_COMPILER="$ROCM_PATH/llvm/bin/clang++" -DCMAKE_HIP_COMPILER_ROCM_ROOT="$ROCM_PATH" \
@@ -53,6 +61,10 @@ cmake -S source -B build -DCMAKE_BUILD_TYPE=Release \
   -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF \
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON \
   -DLLAMA_BUILD_NUMBER=13414 -DLLAMA_BUILD_COMMIT=ce8635e3
-cmake --build build --parallel 3 --target llama-server
+cmake --build build --parallel 3 --target llama-server strato-ggml
+install -m755 build/bin/strato-ggml "$out/strato-ggml"
+ldd "$out/strato-ggml" | tee direct-deps
+if grep -q 'not found' direct-deps; then exit 1; fi
+grep -q libamdhip64 direct-deps
 install -m755 build/bin/llama-server "$out/llama-server-hip"
 "$out/llama-server-hip" --version

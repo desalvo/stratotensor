@@ -23,7 +23,9 @@ dnf -qy install /result/stratotensor-plugin-native-hip-*.rpm
 test -d "$root/plugins/native-hip"
 test ! -e "$root/plugins/llamacpp-hip"
 dnf -qy install /result/stratotensor-plugin-llamacpp-hip-*.rpm
-rpm -V stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
+test ! -e "$root/plugins/ggml-hip"
+dnf -qy install /result/stratotensor-plugin-ggml-hip-*.rpm
+rpm -V stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip stratotensor-plugin-ggml-hip
 test ! -e "$root/tools/lemonade_worker.py"
 cp /src/tools/lemonade_worker.py /src/LICENSE "$top/SOURCES/"
 rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/npu-lemonade.spec
@@ -46,7 +48,7 @@ rpm -ql stratotensor-studio-server | grep /llama-notices.tar.gz$
 rpm -qpR "$pkg" > /tmp/requirements
 if grep -Ei 'lib(amdhip|rocblas|hipblas|hsa-runtime)' /tmp/requirements; then exit 1; fi
 gpu=$root/plugins
-for tool in llamacpp-hip/llama-server-hip native-hip/{gfx1151,gfx1103}/{bench,decoder}; do
+for tool in ggml-hip/strato-ggml llamacpp-hip/llama-server-hip native-hip/{gfx1151,gfx1103}/{bench,decoder}; do
     test -x "$gpu/$tool"
     LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 ldd "$gpu/$tool" | tee /tmp/deps
     grep -q libamdhip64 /tmp/deps
@@ -64,7 +66,7 @@ rm "$secret"
 /usr/bin/python3 -IB /usr/libexec/stratotensor-studio/initialize.py
 test ! -e "$secret"
 echo "Verified automatic initialization, reinstall and credential removal"
-dnf -qy --noautoremove remove stratotensor-plugin-npu-lemonade stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
+dnf -qy --noautoremove remove stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
 rpm -V stratotensor-studio-server
 test -z "$(ls -A "$root/plugins")"
 cp "$pkg" /result/

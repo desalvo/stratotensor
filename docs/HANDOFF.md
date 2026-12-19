@@ -552,3 +552,7 @@ Split native and llama.cpp GPU workers into four EL10 plugin RPMs with runtime d
 ## ST-49 · GPU chat and NPU workers
 
 Use pinned llama.cpp GPU offload for Studio chat and benchmarks, add mapped HIP inputs and fused accumulation, fix CUDA routing and ship an isolated Lemonade NPU plugin. The experimental native engine remains selectable. Upgrade with explicit GPU packages. The NPU adapter requires a configured local provider and does not implement native XDNA dispatch. Validate real hardware separately.
+
+## ST-50 · Direct ggml integration
+
+Link independent StratoTensor HIP and CUDA inference workers directly against pinned llama and ggml, with isolated state, device receipt checks and per-request timing. Test via the StratoTensor ggml device in Chat or Benchmarks. Use the same weights and compare with the separately packaged llama.cpp server. Direct SmolLM2 CPU checks and physical GPU results are different evidence.

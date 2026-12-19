@@ -63,10 +63,11 @@ def hip_environment(folder, ordinal):
                 LD_LIBRARY_PATH=":".join(dict.fromkeys(libraries)), HIP_VISIBLE_DEVICES=str(ordinal))
 
 
-def hip_device(folder, env, *, api="hip", payload=None, large=False):
+def hip_device(folder, env, *, api="hip", payload=None, large=False, binary=None):
     # Query the same binary under the exact device mask used for inference.
     try:
-        result = subprocess.run([str(CUDA_BINARY if api == "cuda" else HIP_BINARY), "--list-devices"], env=env, cwd=folder,
+        binary = binary or (CUDA_BINARY if api == "cuda" else HIP_BINARY)
+        result = subprocess.run([str(binary), "--list-devices"], env=env, cwd=folder,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, timeout=20)
     except OSError as exc:

@@ -19,7 +19,11 @@ latest=$(basename "$(ls -1v /feed/dnf/stratotensor-studio-server-*.rpm | tail -1
 test "$(rpm -q "$name")" = "$latest"
 rpm -V "$name"
 if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
-    for plugin in {native,llamacpp}-{hip,cuda} npu-lemonade; do
+    plugins=({native,llamacpp}-{hip,cuda} npu-lemonade)
+    if compgen -G "/feed/dnf/stratotensor-plugin-ggml-hip-*.rpm" >/dev/null; then
+        plugins+=(ggml-hip ggml-cuda)
+    fi
+    for plugin in "${plugins[@]}"; do
         version=${latest#stratotensor-studio-server-}
         test -f "/feed/dnf/stratotensor-plugin-$plugin-$version.rpm"
         dnf -q --disablerepo='*' --enablerepo=stratotensor-early list --available "stratotensor-plugin-$plugin"

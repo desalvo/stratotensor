@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Direct llama/ggml resident worker with bounded pipes and no network listener."""
+from pathlib import Path
+import math
+import subprocess
+import tempfile
+
+from chat_messages import pack_messages
+from reference_service import BadRequest, HipBenchmarkError, Worker, snapshot_model
+from studio_bundled import WEIGHTS, hip_device, hip_environment
+from qwen_download import LARGE, verified_path
+
+
+class Direct(Worker):
+    def __init__(self, state, name, threads, *, target, binary, digest, payload):
+        self.name = name
+        api, _, ordinal = target[:3]
+        self.backend = "stratotensor-ggml-" + api
+        self.tmp = tempfile.TemporaryDirectory(prefix="studio-ggml-")
+        self.process = None
+        self.timings = {}
+        folder = Path(self.tmp.name)
+        try:
+            if api == "hip":
+                env = hip_environment(folder, ordinal)
+            else:
+                env = dict(PATH="/usr/bin:/bin", HOME=str(folder), LC_ALL="C.UTF-8",
+                           CUDA_VISIBLE_DEVICES=str(ordinal), CUDA_DEVICE_ORDER="PCI_BUS_ID",
+                           LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
+            device = hip_device(folder, env, api=api, payload=payload, large=name in LARGE, binary=binary)
+            if name in LARGE:
+                model = verified_path(state, name)
+            else:
+                model = folder / "model.gguf"
+                snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
+            self.process = subprocess.Popen([binary, device, model, str(threads)], cwd=folder, env=env,
+                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            stderr=subprocess.DEVNULL, bufsize=0)
+            try:
+                reply = self.read(120)
+            except Exception as error:
+                raise HipBenchmarkError("startup") from error
+            self.layers, self.buffer_mib = reply.get("layers"), reply.get("modelMiB")
+            if (reply.get("protocol") != "STGGML1" or reply.get("device") != device
+                    or type(self.layers) is not int or not 1 <= self.layers <= 10000
+                    or type(self.buffer_mib) not in (int, float) or not 0 < self.buffer_mib <= 4096):
+                raise HipBenchmarkError("placement")
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        if self.process is not None:
+            super().close()
+        self.tmp.cleanup()
+
+    def complete(self, name, device, messages, budget):
+        if name != self.name or device != self.backend or not self.alive:
+            raise HipBenchmarkError("startup")
+        try:
+            pack_messages(messages)
+        except ValueError as exc:
+            raise BadRequest("invalid ChatML input") from exc
+        if type(budget) is not int or not 1 <= budget <= 1024:
+            raise BadRequest("invalid token budget")
+        prompt = "".join("<|im_start|>" + m["role"] + "\n" + m["content"] + "<|im_end|>\n" for m in messages)
+        prompt += "<|im_start|>assistant\n"
+        if name.startswith("Qwen3-"):
+            prompt += "<think>\n\n</think>\n\n"
+        raw = prompt.encode()
+        response = self.read(180, f"{budget} {len(raw)}\n".encode() + raw)
+        if response.get("error") == "context":
+            raise BadRequest("ggml context exceeded")
+        try:
+            count, n, first, duration, stop = (response[k] for k in ("generated", "prompt", "first", "seconds", "stop"))
+            text = bytes.fromhex(response["hex"]).decode(errors="replace")
+            if (not text or type(count) is not int or not 1 <= count <= budget or type(stop) is not bool
+                    or (not stop and count != budget) or type(n) is not int or not 1 <= n <= 4096-budget
+                    or not 0 < first <= duration or not math.isfinite(duration)):
+                raise ValueError
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            self.close()
+            raise HipBenchmarkError("generation") from exc
+        self.timings = dict(firstMs=1000*first)
+        if count > 1 and duration > first:
+            self.timings["decodeRate"] = (count - 1) / (duration - first)
+        return dict(text=text, finish_reason="eos" if stop else "length", prompt_tokens=n,
+                    native_generated_tokens=count, seconds=duration)
