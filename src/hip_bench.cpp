@@ -49,8 +49,15 @@ int main(int argc,char** argv){
         constexpr std::size_t rows=97,cols=768;
         auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,3*rows);
         const auto& d=context->device();
+        const auto disabled=[](const char* setting){
+            const auto* raw=std::getenv(setting);
+            return raw&&std::string_view(raw)=="0";
+        };
+        if(d.architecture!="gfx1151"||disabled("STRATO_HIP_MAPPED_INPUT"))require(!context->mapped_input());
+        if(d.architecture!="gfx1151"||disabled("STRATO_HIP_MAPPED_OUTPUT"))require(!context->mapped_output());
         std::mt19937 rng(1151);
         std::cout<<"{\"classification\":\"physical-" STRATO_GPU_NAME "-projector-candidate\",\"architecture\":\"" STRATO_GPU_ARCH "\",\"device\":"<<d.ordinal
+                 <<",\"mapped_input\":"<<context->mapped_input()<<",\"mapped_output\":"<<context->mapped_output()
                  <<",\"runtime_version\":"<<d.runtime_version<<",\"driver_version\":"<<d.driver_version
                  <<",\"device_free_bytes_at_start\":"<<d.free_bytes<<",\"device_total_bytes\":"<<d.total_bytes
                  <<",\"device_budget_bytes\":"<<context->budget_bytes()<<",\"workspace_bytes\":"<<context->workspace_bytes()<<"}\n";

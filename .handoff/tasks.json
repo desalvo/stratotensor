@@ -721,5 +721,23 @@
       ".github/workflows/studio-rpm.yml",
       "rpm/README.md"
     ]
+  },
+  {
+    "id": "ST-49",
+    "title": "Qualify full-offload GPU chat, mapped inputs, CUDA routing and dynamic NPU workers on real devices.",
+    "status": "in_progress",
+    "evidence": [
+      "src/hip_matrix.hip",
+      "tools/studio_models.py",
+      "tools/npu_plugins.py",
+      "tools/lemonade_worker.py",
+      "apps/web/server-models.mjs",
+      "rpm/npu-lemonade.spec",
+      "rpm/build-cuda.sh",
+      "rpm/verify.py",
+      "tests/test_studio_bundled.py",
+      "tests/hip_quant.cpp",
+      "rpm/README.md"
+    ]
   }
 ]

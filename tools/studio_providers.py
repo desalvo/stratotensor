@@ -86,27 +86,15 @@ class LocalProvider:
             link.close()
 
     def inventory(self):
-        lemonade = self.kind == "lemonade"
-        data = self.request("/health" if lemonade else "/models")
-        rows = data.get("all_models_loaded" if lemonade else "data")
+        if self.kind == "lemonade":
+            from lemonade_worker import Lemonade
+            return Lemonade.inventory(self)
+        rows = self.request("/models").get("data")
         if not isinstance(rows, list):
             raise Unavailable("invalid local model inventory")
-        result = {}
-        for row in rows[:128]:
-            if not isinstance(row, dict):
-                continue
-            name = row.get("model_name" if lemonade else "id")
-            if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/+-]{0,159}", name):
-                continue
-            device = "provider"
-            if lemonade:
-                device = row.get("device")
-                if (row.get("type") != "llm" or row.get("loaded") is not True
-                        or row.get("backend_alive") is not True or not isinstance(device, str)
-                        or not re.fullmatch(r"(cpu|gpu|npu)(\|(cpu|gpu|npu)){0,2}", device)):
-                    continue
-            result[name] = self.kind + ":" + device
-        return result
+        return {row["id"]: self.kind + ":provider" for row in rows[:128]
+                if isinstance(row, dict) and isinstance(row.get("id"), str)
+                and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/+-]{0,159}", row["id"])}
 
     def complete(self, name, device, messages, budget):
         if self.inventory().get(name) != device:
@@ -147,7 +135,11 @@ class LocalProvider:
 
 def configured():
     result = {}
-    for kind in ("lemonade", "openai", "ollama", "llamacpp", "vllm"):
+    from npu_plugins import ROOT
+    if not (ROOT / "plugins").exists() and os.environ.get("STRATO_LEMONADE_BASE"):
+        from lemonade_worker import Lemonade
+        result["lemonade"] = Lemonade("lemonade", os.environ["STRATO_LEMONADE_BASE"])
+    for kind in ("openai", "ollama", "llamacpp", "vllm"):
         base = os.environ.get("STRATO_" + kind.upper() + "_BASE")
         if base:
             result[kind] = LocalProvider(kind, base)

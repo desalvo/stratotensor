@@ -32,7 +32,7 @@ const upstream=createServer(async(req,res)=>{
    assert.equal(data.model,"local");
    removed=true;
   }
-  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{outputTokens,default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip"],pluginVendors:["hip"],pluginRPM:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
@@ -284,6 +284,9 @@ try{
   await page.click("#chat-default-form button");
   await page.locator("#chat-default-status").filter({hasText:"640"}).waitFor();
   await nav("models");
+  await page.locator("#engine-list summary").filter({hasText:"Install AMD HIP plugins"}).click();
+  assert.equal(await page.locator("#engine-list code").filter({hasText:"dnf install"}).textContent(),
+               "dnf install --refresh stratotensor-plugin-native-hip");
   const remove=page.locator("#engine-list button").filter({hasText:"Delete from server"});
   assert.equal(await remove.count(),1);
   page.once("dialog", dialog=>dialog.dismiss());
@@ -298,6 +301,10 @@ try{
   assert.equal(await page.inputValue("#qwen-quant"),"Qwen4-35B-A3B-Q4_K_M");
   await page.locator("#engine-list button").filter({hasText:"New chat"}).first().click();
   await page.click('#chat .chat-links [data-go="chat-options"]');
+  assert.ok((await page.locator("#engine-list").textContent()).includes("NPU plugins · lemonade"));
+  await page.selectOption("#chat-device","llama:hip:gfx1151:0");
+  assert.equal(await page.inputValue("#chat-device"),"llama:hip:gfx1151:0");
+  await page.selectOption("#chat-device","cpu");
   await page.selectOption("#chat-threads","12");
   await page.click("#chat-benchmark");
   assert.equal(await page.inputValue("#bench-threads"),"12");

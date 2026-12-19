@@ -2,7 +2,7 @@
 Name: stratotensor-studio-server
 Version: 0.1.0
 Release: 0.early.%{sequence}%{?dist}
-Summary: Local StratoTensor Studio with authenticated chat and optional HIP
+Summary: Local StratoTensor Studio with authenticated chat and optional GPU plugins
 License: EUPL-1.2 AND MIT AND BSD-2-Clause AND Apache-2.0
 Provides: bundled(llama.cpp) = 13414
 URL: https://github.com/desalvo/stratotensor
@@ -15,9 +15,6 @@ Source4: initialize.py
 Source5: llama-server
 Source6: llama-LICENSE
 Source7: llama-notices.tar.gz
-# Preserve HIP on upgrades when matching AMD packages can be resolved.
-Recommends: (stratotensor-plugin-native-hip = %{version}-%{release} if hip-runtime-amd)
-Recommends: (stratotensor-plugin-llamacpp-hip = %{version}-%{release} if hip-runtime-amd)
 Requires: python3 >= 3.11
 Requires: nodejs >= 20
 Requires: /usr/bin/curl
@@ -45,6 +42,7 @@ root=%{buildroot}%{_libexecdir}/stratotensor-studio
 mkdir -p "$root"
 cp -a apps bin docs native tools COMMIT trial.py "$root"/
 install -m755 %{SOURCE5} "$root/llama-server"
+rm "$root/tools/lemonade_worker.py"
 mkdir -p "$root/plugins"
 install -m644 %{SOURCE4} "$root/initialize.py"
 install -dm700 %{buildroot}/etc/stratotensor-studio

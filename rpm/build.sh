@@ -15,12 +15,21 @@ bash rpm/build-provider.sh "$top/SOURCES"
 rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/stratotensor-studio-server.spec
 pkg=$(find "$top/RPMS" -name 'stratotensor-studio-server-*.rpm' -print -quit)
 rpm -K "$pkg"
-dnf -qy --setopt=install_weak_deps=False install "$pkg"
+dnf -qy install "$pkg"
 root=/usr/libexec/stratotensor-studio
 test -d "$root/plugins" && test -z "$(ls -A "$root/plugins")"
 bash rpm/package-plugins.sh hip "$top/SOURCES" "$1"
-dnf -qy install /result/stratotensor-plugin-*-hip-*.rpm
+dnf -qy install /result/stratotensor-plugin-native-hip-*.rpm
+test -d "$root/plugins/native-hip"
+test ! -e "$root/plugins/llamacpp-hip"
+dnf -qy install /result/stratotensor-plugin-llamacpp-hip-*.rpm
 rpm -V stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
+test ! -e "$root/tools/lemonade_worker.py"
+cp /src/tools/lemonade_worker.py /src/LICENSE "$top/SOURCES/"
+rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/npu-lemonade.spec
+cp "$top"/RPMS/x86_64/stratotensor-plugin-npu-lemonade-*.rpm /result/
+dnf -qy install /result/stratotensor-plugin-npu-lemonade-*.rpm
+rpm -V stratotensor-plugin-npu-lemonade
 secret=/etc/stratotensor-studio/initial-admin-password
 db=/var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
 test "$(stat -c '%u:%a' "$secret")" = 0:600
@@ -55,7 +64,7 @@ rm "$secret"
 /usr/bin/python3 -IB /usr/libexec/stratotensor-studio/initialize.py
 test ! -e "$secret"
 echo "Verified automatic initialization, reinstall and credential removal"
-dnf -qy --noautoremove remove stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
+dnf -qy --noautoremove remove stratotensor-plugin-npu-lemonade stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
 rpm -V stratotensor-studio-server
 test -z "$(ls -A "$root/plugins")"
 cp "$pkg" /result/

@@ -92,6 +92,7 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
     if(backend.gpu)std::cout<<",\"gpu_projections\":"<<(backend.gpu->completed()-backend.before)
                              <<",\"gpu_launches\":"<<(backend.gpu->launches()-backend.launch_start)
                              <<",\"gpu_wave_launches\":"<<(backend.gpu->wave_launches()-backend.wave_start)
+                             <<",\"gpu_mapped_input\":"<<backend.gpu->mapped_input()
                              <<",\"gpu_mapped_output\":"<<backend.gpu->mapped_output()
                              <<",\"gpu_wait_seconds\":"<<(backend.gpu->wait_seconds()-backend.wait_start)
                              <<",\"gpu_upload_seconds\":"<<(backend.gpu->upload_seconds()-backend.upload_start)

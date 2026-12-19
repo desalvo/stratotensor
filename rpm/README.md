@@ -382,7 +382,7 @@ EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegl
 
 EL10 x86_64 uses separate native and llama.cpp GPU plugins. Choose hip for AMD gfx1151 or gfx1103 and cuda for NVIDIA compute capabilities 8.6, 8.9 or 12.0. DNF resolves runtime dependencies from enabled vendor repositories. The host supplies the driver and device access. Refresh Server models to rescan installed manifests. In Auto mode new native workers must pass projection and token checks. Restart the service after an upgrade or to replace a resident startup worker. The portable GB10 build remains separate.
 
-Each plugin declares the matching Studio server release. Either engine can be installed alone. The examples below install both engines. Choose the commands for the hardware in use. CPU-only installations can use the server package alone. Existing HIP hosts get weak recommendations when the AMD runtime is present. Use the explicit commands to ensure the plugins are installed.
+Each plugin declares the matching Studio server release. Either engine can be installed alone. The examples below install both engines. Choose the commands for the hardware in use. CPU-only installations can use the server package alone. Upgrades from early.31 or earlier require explicit plugin installation to retain GPU support. Use the explicit commands to ensure the plugins are installed.
 
 ### AMD · ROCm 7.2
 
@@ -398,7 +398,7 @@ dnf install --refresh stratotensor-studio-server stratotensor-plugin-native-cuda
 systemctl restart stratotensor-studio
 ```
 
-The service reads protocol 1 manifests under /usr/libexec/stratotensor-studio/plugins and starts isolated executable workers. llama.cpp uses a private socket for benchmarks. Select the native engine for chat. CUDA llama.cpp includes compute 8.6 PTX for newer supported targets. The native CUDA worker has separate binaries per listed architecture. Hardware qualification and timing remain device-specific.
+The service reads protocol 1 manifests under /usr/libexec/stratotensor-studio/plugins and starts isolated executable workers. llama.cpp uses a private socket for benchmarks and chat. CUDA llama.cpp includes compute 8.6 PTX for newer supported targets. The native CUDA worker has separate binaries per listed architecture. Hardware qualification and timing remain device-specific.
 
 ## llama.cpp HIP diagnostics
 
@@ -407,3 +407,17 @@ Prima di caricare un GGUF, Studio chiede al binario llama.cpp HIP installato di 
 Before loading a GGUF, Studio asks the installed llama.cpp HIP executable to enumerate devices under the same visibility mask as the benchmark. A single visible GPU, full layer offload and a positive model buffer on that GPU are required. The result area distinguishes runtime and BLAS failures, device access, memory limits, model verification, placement and startup. The browser receives fixed diagnostics only. The matching llama.cpp plugin requires BLAS.
 
 Runtime libraries for the EL10 build include libamdhip64.so.7, libhipblas.so.3, librocblas.so.5 and libhipblaslt.so.1. Use a matching ROCm installation. The installed binary smoke test explicitly disables offload on the CPU-only runner. GPU placement remains mandatory in the HIP benchmark.
+
+## GPU chat and NPU adapters
+
+For supported SmolLM2 and Qwen weights, Chat and Benchmarks can reuse the same private llama.cpp b13414 GPU worker. Select llama.cpp HIP or CUDA for full layer offload. Select the experimental native worker for StratoTensor projections. Auto measures native workers only. On gfx1151, the native path can write inputs directly into a coherent mapped workspace up to 16 MiB. STRATO_HIP_MAPPED_INPUT=0 restores explicit transfers independently of output mapping. Fused FP64 accumulation retains the exact product of finite FP32 operands. Device timing and parity still require physical tests.
+
+Per i modelli SmolLM2 e Qwen supportati, Chat e Benchmarks possono riutilizzare lo stesso processo GPU privato di llama.cpp b13414. Selezionare llama.cpp HIP o CUDA per trasferire tutti i layer oppure il motore nativo sperimentale per le proiezioni di StratoTensor. Auto misura solo i processi nativi. Su gfx1151 il motore nativo può scrivere direttamente gli ingressi nella memoria mappata coerente fino a 16 MiB. STRATO_HIP_MAPPED_INPUT=0 ripristina le copie esplicite indipendentemente dalle uscite. L’accumulo FP64 con operazione fusa conserva il prodotto esatto degli operandi FP32 finiti. Tempi ed equivalenza sul dispositivo richiedono ancora prove fisiche.
+
+On EL10, install stratotensor-plugin-npu-lemonade and set STRATO_LEMONADE_BASE to the local Lemonade endpoint in /etc/sysconfig/stratotensor-studio. Restart the service after configuration changes. Load the model in Lemonade and refresh Server models. The adapter checks provider-reported placement before and after each request. Mixed labels stay mixed. A detected NPU alone does not imply execution. This package supplies the adapter, with the local inference service, drivers and firmware provisioned separately.
+
+Su EL10 installare stratotensor-plugin-npu-lemonade e configurare STRATO_LEMONADE_BASE con l’indirizzo locale di Lemonade in /etc/sysconfig/stratotensor-studio. Riavviare il servizio dopo le modifiche alla configurazione. Caricare il modello in Lemonade e aggiornare Server models. L’adattatore controlla il dispositivo dichiarato dal provider prima e dopo ogni richiesta. Le modalità ibride restano distinte. La presenza di una NPU non dimostra l’esecuzione. Il pacchetto contiene l’adattatore. Servizio locale, driver e firmware vanno predisposti separatamente.
+
+```bash
+dnf install --refresh stratotensor-plugin-npu-lemonade
+```

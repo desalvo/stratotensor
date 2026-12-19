@@ -131,6 +131,7 @@ try:
     print("Administrator external name, TLS offload and origin rejection passed")
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
+    assert catalog["npuPlugins"] == ["lemonade"]
     assert catalog["gpuPlugins"] == ["llamacpp-hip", "native-hip"]
     def check_resident(expected):
         request = urllib.request.Request(base + "/api/v1/devices", headers={"Authorization": "Bearer " + token})

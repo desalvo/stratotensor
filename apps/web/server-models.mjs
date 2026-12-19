@@ -2,11 +2,11 @@
 const $=id=>document.getElementById(id);
 const llamaName=d=>d.startsWith("llama:cuda:")?"llama.cpp CUDA":"llama.cpp HIP";
 const hipErrors={
- probe:"Cannot read GPU memory. Check access to /dev/kfd and the render node.",
+ probe:"Cannot read GPU memory. Check GPU device permissions and runtime availability.",
  budget:"The GGUF exceeds the GPU budget. Check GPU reserve and worker limits in Server models.",
  weights:"The selected GGUF is missing or failed verification. Check the installed model.",
  storage:"Cannot prepare the private model copy. Check free space and permissions.",
- binary:"The GPU executable cannot start. Check the installed Studio server RPM.",
+ binary:"The GPU executable cannot start. Check the installed llama.cpp GPU plugin RPM.",
  runtime:"Cannot initialize the GPU runtime. Check ROCm or CUDA libraries and the driver.",
  hipblas:"Cannot load libhipblas.so.3. Install the matching ROCm hipBLAS runtime.",
  hipblaslt:"Cannot load libhipblaslt.so.1. Install the matching ROCm hipBLASLt runtime.",
@@ -33,7 +33,7 @@ export function serverModels(show,reset,active){
  $("compare-run").after(simultaneous);
  function mixed(){
   const gpu=catalog?.models.find(m=>m.id===catalog.default)?.devices.find(d=>/^(hip|cuda):/.test(d)&&(catalog.defaultDevice==="cpu"||catalog.defaultDevice===d));
-  const npu=catalog?.models.find(m=>m.id===$("compare-engine").value&&m.devices.includes("lemonade:npu"))?.id;
+  const npu=catalog?.models.find(m=>m.id===$("compare-engine").value&&m.devices.includes(m.provider+":npu"))?.id;
   simultaneous.hidden=!(admin&&gpu&&npu);
   return {gpu,npu};
  }
@@ -56,10 +56,10 @@ export function serverModels(show,reset,active){
  }
  function projectionTimes(r){
   if(!Number.isFinite(r.uploadMs)||!Number.isFinite(r.computeReturnMs))return "";
-  const prefix=" · activation upload "+r.uploadMs.toFixed(1)+" ms"+
+  const prefix=(r.mappedInput?" · mapped input ":" · activation upload ")+r.uploadMs.toFixed(1)+" ms"+
    (Number.isFinite(r.waveLaunches)?" · wave32 "+r.waveLaunches+"/"+r.gpuLaunches:"");
   if(r.mappedOutput&&Number.isFinite(r.waitMs))
-   return prefix+" · mapped · launch + sync "+r.waitMs.toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
+   return prefix+" · mapped output · launch + sync "+r.waitMs.toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
   return prefix+" · kernel + readback "+r.computeReturnMs.toFixed(1)+" ms";
  }
  async function benchmark(profile,remember=false,resumeId=""){
@@ -129,6 +129,7 @@ export function serverModels(show,reset,active){
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
   const choices=[...(model?.devices||["cpu"])];
+  if(area==="chat")choices.push(...(model?.llamaDevices||[]));
   if(area==="bench"){
    const local=model?.llamaDevices||[],peer=$("compare-engine"),old=peer.value;
    choices.push(...local);
@@ -145,7 +146,7 @@ export function serverModels(show,reset,active){
    $("race-result").textContent="";
   }
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
-  node.replaceChildren(...choices.map(d=>new Option(d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":model?.runtime?d+" + CPU · experimental":d,d)));
+  node.replaceChildren(...choices.map(d=>new Option(d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
   node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
   $(area+"-threads").parentElement.hidden=!threaded(node.value);
  }
@@ -247,6 +248,39 @@ export function serverModels(show,reset,active){
    const plugins=document.createElement("p");
    plugins.textContent="GPU plugins · "+(data.gpuPlugins.join(" · ")||"None installed");
    list.append(plugins);
+   if(admin)for(const api of ["hip","cuda"]){
+    if(!data.pluginVendors?.includes(api))continue;
+    const missing=["native-"+api,"llamacpp-"+api].filter(id=>!data.gpuPlugins.includes(id));
+    if(!missing.length)continue;
+    const box=document.createElement("details"),title=document.createElement("summary");
+    title.textContent="Install "+(api==="hip"?"AMD HIP":"NVIDIA CUDA")+" plugins";
+    box.append(title);
+    for(const id of missing){
+     const line=document.createElement("p"),cmd=document.createElement("code");
+     line.textContent=id.startsWith("native")?"StratoTensor · chat and benchmarks · ":"llama.cpp · chat and benchmarks · ";
+     cmd.textContent="dnf install --refresh stratotensor-plugin-"+id;
+     line.append(cmd);box.append(line);
+    }
+    const note=document.createElement("p");
+    note.textContent="Run the chosen command as administrator on the server with the "+
+      (api==="hip"?"ROCm 7.2":"CUDA 13.1")+" repository enabled. Refresh this list after installation. Restart Studio after an upgrade.";
+    box.append(note);list.append(box);
+   }
+  }
+  if(data.pluginRPM&&Array.isArray(data.npuPlugins)){
+   const line=document.createElement("p");
+   line.textContent="NPU plugins · "+(data.npuPlugins.join(" · ")||"None installed");
+   list.append(line);
+   if(admin&&!data.npuPlugins.includes("lemonade")){
+    const cmd=document.createElement("code");
+    cmd.textContent="dnf install --refresh stratotensor-plugin-npu-lemonade";
+    list.append(cmd);
+   }
+   if(admin){
+    const help=document.createElement("p");
+    help.textContent="Lemonade requires STRATO_LEMONADE_BASE and a loaded local model. Device labels come from the provider. Detection alone does not confirm NPU inference.";
+    list.append(help);
+   }
   }
   if(data.memory?.cards?.length||data.memory?.loads?.length){
    const fmt=v=>v==null?"?":(v/2**30).toFixed(2)+" GiB";
@@ -254,7 +288,9 @@ export function serverModels(show,reset,active){
    line.textContent=["GPU reserve "+m.reserveMiB+" MiB · cap "+m.capMiB+" MiB per worker · Qwen cap "+(m.qwenCapMiB??m.capMiB)+" MiB",
     ...(m.qwenCapMiB<2500?["Partial Qwen offload likely. Review STRATO_GPU_MAX_MIB."]:[]),
     ...m.cards.map(c=>c.node+" · VRAM "+fmt(c.vramUsed)+" / "+fmt(c.vramTotal)+" · outside native workers ≈ "+fmt(c.vramOutsideWorkers)+" · GTT "+fmt(c.gttUsed)+" · busy "+(c.busy??"?")+"%"),
-    ...m.loads.map(v=>"Free before load "+fmt(v.freeBytes)+" · budget "+v.budgetMiB+" MiB")].join(" | ");
+    ...m.loads.map(v=>[v.model,v.device,v.bufferMiB!=null?v.bufferMiB.toFixed(1)+" MiB model buffer":
+      (v.weights!=null?"weights "+fmt(v.weights)+" · workspace "+fmt(v.workspace)+" · ":"")+
+      "free before load "+fmt(v.freeBytes)+" · budget "+v.budgetMiB+" MiB"].filter(Boolean).join(" · "))].join(" | ");
    list.append(line);
   }
   for(const model of data.models){
@@ -263,6 +299,7 @@ export function serverModels(show,reset,active){
    const info=document.createElement("div"),name=document.createElement("strong"),status=document.createElement("small");
    name.textContent=model.id;name.style.overflowWrap="anywhere";
    status.textContent=model.installed?(model.provider?"Provider · ":"Installed · ")+model.devices.join(", "):admin?"Available from Hugging Face":"Ask an administrator to install";
+   if(model.llamaDevices?.length)status.textContent+=" · "+model.llamaDevices.map(llamaName).join(" · ");
    if(model.runtime)status.textContent+=" · "+model.runtime+" (included)";
    info.append(name,status);row.append(info);
    const actions=document.createElement("div");actions.className="actions";

@@ -185,3 +185,23 @@ EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegl
 EL10 x86_64 uses separate native and llama.cpp GPU plugins. Choose hip for AMD gfx1151 or gfx1103 and cuda for NVIDIA compute capabilities 8.6, 8.9 or 12.0. DNF resolves runtime dependencies from enabled vendor repositories. The host supplies the driver and device access. Refresh Server models to rescan installed manifests. In Auto mode new native workers must pass projection and token checks. Restart the service after an upgrade or to replace a resident startup worker. The portable GB10 build remains separate.
 
 [Install the plugin RPMs](../rpm/README.md#gpu-plugins--el10-x86_64)
+
+## GPU chat and NPU adapters
+
+For supported SmolLM2 and Qwen weights, Chat and Benchmarks can reuse the same private llama.cpp b13414 GPU worker. Select llama.cpp HIP or CUDA for full layer offload. Select the experimental native worker for StratoTensor projections. Auto measures native workers only. On gfx1151, the native path can write inputs directly into a coherent mapped workspace up to 16 MiB. STRATO_HIP_MAPPED_INPUT=0 restores explicit transfers independently of output mapping. Fused FP64 accumulation retains the exact product of finite FP32 operands. Device timing and parity still require physical tests.
+
+Per i modelli SmolLM2 e Qwen supportati, Chat e Benchmarks possono riutilizzare lo stesso processo GPU privato di llama.cpp b13414. Selezionare llama.cpp HIP o CUDA per trasferire tutti i layer oppure il motore nativo sperimentale per le proiezioni di StratoTensor. Auto misura solo i processi nativi. Su gfx1151 il motore nativo può scrivere direttamente gli ingressi nella memoria mappata coerente fino a 16 MiB. STRATO_HIP_MAPPED_INPUT=0 ripristina le copie esplicite indipendentemente dalle uscite. L’accumulo FP64 con operazione fusa conserva il prodotto esatto degli operandi FP32 finiti. Tempi ed equivalenza sul dispositivo richiedono ancora prove fisiche.
+
+On EL10, install stratotensor-plugin-npu-lemonade and set STRATO_LEMONADE_BASE to the local Lemonade endpoint in /etc/sysconfig/stratotensor-studio. Restart the service after configuration changes. Load the model in Lemonade and refresh Server models. The adapter checks provider-reported placement before and after each request. Mixed labels stay mixed. A detected NPU alone does not imply execution. This package supplies the adapter, with the local inference service, drivers and firmware provisioned separately.
+
+Su EL10 installare stratotensor-plugin-npu-lemonade e configurare STRATO_LEMONADE_BASE con l’indirizzo locale di Lemonade in /etc/sysconfig/stratotensor-studio. Riavviare il servizio dopo le modifiche alla configurazione. Caricare il modello in Lemonade e aggiornare Server models. L’adattatore controlla il dispositivo dichiarato dal provider prima e dopo ogni richiesta. Le modalità ibride restano distinte. La presenza di una NPU non dimostra l’esecuzione. Il pacchetto contiene l’adattatore. Servizio locale, driver e firmware vanno predisposti separatamente.
+
+```bash
+dnf install --refresh stratotensor-plugin-npu-lemonade
+```
+
+### NPU worker protocol 1
+
+Install root-owned, non-writable-by-group-or-others files plugin.json and worker.py in /usr/libexec/stratotensor-studio/plugins/npu-ENGINE. Use a lowercase alphanumeric engine ID starting with a letter, up to 31 characters. Reserve built-in provider names. The manifest contains {"protocol":1,"id":"npu-ENGINE"}. Set STRATO_ENGINE_BASE with the uppercased ID to a trusted local loopback URL ending in /v1 or /api/v1. The server rescans manifests on catalog refresh. Only install reviewed RPMs. Code runs with Studio service privileges.
+
+The worker runs under isolated Python and receives one JSON object on stdin. The fields are op and base plus name, device, messages and budget for complete. Return one JSON object to stdout. For inventory map loaded model names to ENGINE:npu or the exact hybrid placement. For complete return text, native_generated_tokens, prompt_tokens, finish_reason (eos or length) and seconds. Use a failing exit status for unavailable services and uncertain placement. The server rejects changed placement. See tools/lemonade_worker.py and rpm/npu-lemonade.spec for the packaged implementation.

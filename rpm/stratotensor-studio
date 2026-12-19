@@ -8,6 +8,7 @@ fi
 umask 077
 export HOME=/var/lib/stratotensor-studio
 export PATH=/usr/bin:/bin
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
 export LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64:/usr/local/cuda-13.1/lib64
 cd /usr/libexec/stratotensor-studio
 exec /usr/bin/python3 -IB trial.py --no-browser "$@"

@@ -84,6 +84,45 @@ class MemoryPolicy(unittest.TestCase):
                 with self.assertRaisesRegex(studio_models.HipBenchmarkError, "^benchmark-hip-" + reason + "$"):
                     studio_bundled.hip_device(Path("/tmp"), env)
 
+    def test_npu_discovery_and_fail_closed(self):
+        import npu_plugins
+        from lemonade_worker import Lemonade
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "plugins/npu-lemonade"
+            folder.mkdir(parents=True)
+            meta = folder / "plugin.json"
+            meta.write_text('{"id":"npu-lemonade","protocol":2}')
+            worker = folder / "worker.py"
+            worker.touch()
+            with patch.object(Path, "stat", autospec=True, side_effect=self.root_stat()):
+                self.assertFalse(npu_plugins.discover(root))
+                meta.write_text('{"id":"npu-lemonade","protocol":1}')
+                self.assertEqual(npu_plugins.discover(root), {"lemonade": worker})
+                worker.unlink()
+                self.assertFalse(npu_plugins.discover(root))
+        agent = Lemonade("lemonade", "http://127.0.0.1:8000/v1")
+        item = dict(model_name="demo", loaded=True, type="llm", backend_alive=True)
+        with patch.object(agent, "request") as req:
+            req.return_value = dict(all_models_loaded=[dict(item, device="gpu|npu")])
+            self.assertEqual(agent.inventory(), {"demo": "lemonade:gpu|npu"})
+            req.return_value["all_models_loaded"].append(dict(item, device="npu"))
+            with self.assertRaises(studio_models.Unavailable):
+                agent.inventory()
+        plugin = npu_plugins.Worker("lemonade", "http://127.0.0.1:8000/v1", worker)
+        with patch.object(plugin, "invoke", side_effect=[{"demo": "lemonade:npu"}, {}, {"demo": "lemonade:cpu"}]):
+            with self.assertRaisesRegex(studio_models.Unavailable, "placement changed"):
+                plugin.complete("demo", "lemonade:npu", [], 32)
+
+    @staticmethod
+    def root_stat():
+        from types import SimpleNamespace
+        stat = Path.stat
+        def owned(path, **kw):
+            value = stat(path, **kw)
+            return SimpleNamespace(st_mode=value.st_mode & ~0o022, st_uid=0, st_size=value.st_size)
+        return owned
+
     def test_driver_and_uma_budget(self):
         import device_memory as m
         cfg = dict(capMiB=1024, reserveMiB=256)
@@ -338,6 +377,12 @@ class PrivateProvider(unittest.TestCase):
             data = dict(action="benchmark", profile=profile)
             result = self.runtime.run(data)
             self.assertEqual(result["backend"], "llama.cpp-hip")
+            resident = self.runtime.extra
+            chat = self.runtime.select(profile, [dict(role="user", content="Hello")])
+            events = []
+            chat.stream("chatml", None, 8, events.append, threading.Event())
+            self.assertEqual(events[0]["text"], "Hello")
+            self.assertIs(self.runtime.extra, resident)
             self.assertEqual(result["llamaPromptMs"], 23)
             self.assertEqual(result["llamaDecodeRate"], 15)
             self.assertEqual(result["gpuLayers"], 37)
@@ -381,6 +426,23 @@ class PrivateProvider(unittest.TestCase):
                 self.assertEqual(item["devices"], ["cpu"])
             discover.return_value = {}
             self.assertNotIn("llamaDevices", self.runtime.catalog()["models"][0])
+
+    def test_llama_cuda_benchmark_without_native_plugin(self):
+        self.model.write_bytes(b"test")
+        self.runtime.hardware = dict(candidates=[("cuda", "sm_89", 2)])
+        binary = studio_bundled.BINARY
+        binary.write_text(FIXTURE.replace("ROCm0", "CUDA0").replace("HIP_VISIBLE", "CUDA_VISIBLE"))
+        profile = dict(self.profile, device="llama:cuda:sm_89:2")
+        with patch("gpu_plugins.discover", return_value={("llamacpp", "cuda", "sm_89"): binary.parent}), \
+                patch.object(studio_bundled, "CUDA_BINARY", binary), \
+                patch("studio_models.memory.probe", side_effect=AssertionError("unexpected native probe")):
+            result = self.runtime.run(dict(action="benchmark", profile=profile))
+            self.assertEqual(result["backend"], "llama.cpp-cuda")
+            self.assertEqual(self.runtime.pressure()["loads"],
+                             [dict(model=self.name, device=profile["device"], bufferMiB=2375.2)])
+            self.assertEqual(result["gpuLayers"], 37)
+            self.assertEqual(result["gpuModelMiB"], 2375.2)
+            self.assertEqual(result["llamaDecodeRate"], 15)
 
     def test_cuda_boundary(self):
         from subprocess import CompletedProcess

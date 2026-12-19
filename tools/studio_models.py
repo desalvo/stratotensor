@@ -8,6 +8,7 @@ import sys
 import os
 import device_memory as memory
 import gpu_plugins
+import npu_plugins
 import shutil
 import subprocess
 import tempfile
@@ -50,6 +51,8 @@ class StudioModels:
         self.auto = auto
         self.hardware = hardware or {}
         self.providers = configured()
+        self.npus = npu_plugins.discover()
+        self.providers.update(npu_plugins.configured(self.npus))
         self.plugins = gpu_plugins.discover()
         self.downloads = Downloads(state)
         self.state, self.primary, self.factory = state, primary, factory
@@ -75,7 +78,12 @@ class StudioModels:
         for engine in (self.primary, self.extra):
             if getattr(engine, "memory", None) and engine.alive:
                 pids.append(engine.worker.process.pid)
-                loads.append(engine.memory)
+                info = engine.worker.ready_info
+                loads.append(dict(engine.memory, model=self.resident_id(engine),
+                                  device=self.default_device if engine is self.primary else self.key[2],
+                                  weights=info["device_weight_payload_bytes"], workspace=info["device_workspace_bytes"]))
+            elif isinstance(engine, Bundled) and engine.alive and engine.layers:
+                loads.append(dict(model=engine.name, device=self.key[2], bufferMiB=engine.buffer_mib))
         return dict(**memory.policy(), qwenCapMiB=memory.policy()["capMiB"] if "STRATO_GPU_MAX_MIB" in os.environ else 3072, cards=memory.cards(pids), loads=loads,
                     hostAvailableBytes=memory.available())
 
@@ -116,6 +124,13 @@ class StudioModels:
                 if ("llamacpp", t[0], t[1]) in found}
 
     def refresh_plugins(self):
+        npus = npu_plugins.discover()
+        if self.npus != npus:
+            enabled = npu_plugins.configured(npus)
+            for name in self.npus:
+                self.providers.pop(name, None)
+            self.providers.update(enabled)
+            self.npus = npus
         found = gpu_plugins.discover()
         if found == self.plugins:
             return
@@ -174,6 +189,10 @@ class StudioModels:
             except Unavailable:
                 warnings.append(kind + " · unavailable")
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
+                    npuPlugins=sorted(self.npus), pluginRPM=(gpu_plugins.ROOT / "plugins").is_dir(),
+                    pluginVendors=sorted({api for api, arch, _ in self.hardware.get("candidates", [])
+                                          if arch in gpu_plugins.ARCHES.get(api, ())})
+                                  if (gpu_plugins.ROOT / "plugins").is_dir() else [],
                     gpuPlugins=sorted({engine + "-" + api for engine, api, _ in self.plugins}),
                     memory=self.pressure(), adaptive=self.auto,
                     defaultDevice=self.default_device, warnings=warnings, download=self.downloads.status(),
@@ -255,9 +274,9 @@ class StudioModels:
             return self.automatic()
         if device.startswith("llama:"):
             target = self.llama_devices().get(device)
-            if (not benchmark or not target or not 1 <= threads <= cpu_limit()
+            if ((not benchmark and not messages) or not target or not 1 <= threads <= cpu_limit()
                     or name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN):
-                raise BadRequest("invalid llama.cpp GPU benchmark")
+                raise BadRequest("invalid llama.cpp GPU profile")
             if self.key != (name, threads, device) or not self.extra.alive:
                 self.close()
                 try:
@@ -279,7 +298,7 @@ class StudioModels:
                     raise HipBenchmarkError("storage") from exc
                 self.key = (name, threads, device)
             self.current = None
-            return ProviderModel(self.extra, name, HIP_BACKEND, messages)
+            return ProviderModel(self.extra, name, self.extra.backend, messages)
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")
         if name == NATIVE_QWEN and (device in ("native:cpu", "native:digit16") or self.devices.get(device)):
@@ -348,12 +367,14 @@ class StudioModels:
     def simultaneous(self, gpu, npu):
         # The caller owns the generation lock. Reuse the primary and one extra
         # worker. Never send user data to the external provider.
-        provider = self.providers.get("lemonade")
+        kind, _, model = npu.partition("/") if isinstance(npu, str) else ("", "", "")
+        provider = self.providers.get(kind)
+        device = kind + ":npu"
         if (not isinstance(gpu, str) or not self.devices.get(gpu)
                 or self.default_device not in ("cpu", gpu) or not provider
-                or not isinstance(npu, str) or not npu.startswith("lemonade/")
-                or provider.inventory().get(npu[9:]) != "lemonade:npu"):
-            raise BadRequest("qualified GPU and loaded Lemonade NPU required")
+                or not model or (kind != "lemonade" and kind not in self.npus)
+                or provider.inventory().get(model) != device):
+            raise BadRequest("qualified GPU and loaded NPU required")
         cpu = self.select(dict(model=DEFAULT, device="cpu", threads=self.threads))
         accelerator = self.select(dict(model=DEFAULT, device=gpu, threads=0))
         messages = [dict(role="system", content="You are a helpful assistant."),
@@ -367,8 +388,8 @@ class StudioModels:
             barrier.wait()
             start = time.monotonic()
             if i == 2:
-                r = provider.complete(npu[9:], "lemonade:npu", messages, 32)
-                if provider.inventory().get(npu[9:]) != "lemonade:npu":
+                r = provider.complete(model, device, messages, 32)
+                if provider.inventory().get(model) != device:
                     raise Unavailable("NPU placement changed")
                 count = r["native_generated_tokens"]
             else:
@@ -388,7 +409,7 @@ class StudioModels:
         return dict(seconds=span, overlapSeconds=overlap, gpuProjections=projections,
                     requestsPerSecond=3/span, results=[
                         dict(device=device, model=name, tokens=r[2], seconds=r[1]-r[0])
-                        for r, device, name in zip(rows, ("cpu", gpu, "lemonade:npu"), (DEFAULT, DEFAULT, npu))])
+                        for r, device, name in zip(rows, ("cpu", gpu, device), (DEFAULT, DEFAULT, npu))])
 
     def run(self, data):
         if not isinstance(data, dict):
@@ -460,6 +481,7 @@ class StudioModels:
                 details["uploadMs"] = result["gpu_upload_seconds"] * 1000
                 if "gpu_wave_launches" in result:
                     details["waveLaunches"] = result["gpu_wave_launches"]
+                    details["mappedInput"] = bool(result.get("gpu_mapped_input"))
                     details["mappedOutput"] = bool(result["gpu_mapped_output"])
                     details["waitMs"] = result["gpu_wait_seconds"] * 1000
                 details["computeReturnMs"] = result["gpu_compute_return_seconds"] * 1000

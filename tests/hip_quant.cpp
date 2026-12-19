@@ -14,6 +14,18 @@ int main(){
             require(std::isnan(a)?std::isnan(v):std::bit_cast<std::uint32_t>(a)==std::bit_cast<std::uint32_t>(v));
         }
         std::mt19937 rng(1151);
+        // Each FP32 product is exact in FP64, including subnormal operands.
+        std::mt19937 products(8060);
+        double separate=0,fused=0;
+        for(unsigned i=0;i<65536;++i){
+            const auto random_float=[&](){return std::bit_cast<float>(static_cast<std::uint32_t>(products()));};
+            const double x=random_float(),y=random_float();
+            if(!std::isfinite(x)||!std::isfinite(y))continue;
+            separate+=x*y;
+            fused=std::fma(x,y,fused);
+            require(std::bit_cast<std::uint64_t>(separate)==std::bit_cast<std::uint64_t>(fused));
+            if(i%128==127)separate=fused=0;
+        }
         // Simulate the wave32 reduction with deliberately unequal exponents.
         for(int trial=0;trial<1024;++trial){
             std::array<double,128> ref{};

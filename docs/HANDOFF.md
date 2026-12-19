@@ -548,3 +548,7 @@ Enable b13414 trace level for mandatory HIP layer and model buffer evidence. Che
 ## ST-48 · Dynamic GPU packages
 
 Split native and llama.cpp GPU workers into four EL10 plugin RPMs with runtime dependencies, versioned discovery, independent benchmarks and signed DNF distribution. See rpm/README.md. Native startup workers stay resident until restart. Validate the AMD and NVIDIA builds and collect physical device tests. The GB10 portable target is separate.
+
+## ST-49 · GPU chat and NPU workers
+
+Use pinned llama.cpp GPU offload for Studio chat and benchmarks, add mapped HIP inputs and fused accumulation, fix CUDA routing and ship an isolated Lemonade NPU plugin. The experimental native engine remains selectable. Upgrade with explicit GPU packages. The NPU adapter requires a configured local provider and does not implement native XDNA dispatch. Validate real hardware separately.

@@ -13,7 +13,7 @@ gpgkey=https://developer.download.nvidia.com/compute/cuda/repos/rhel10/x86_64/CD
 REPO
 dnf -y --enablerepo=strato-cuda --setopt=install_weak_deps=False install \
     gcc-c++ make cmake tar gzip python3 rpm-build cuda-nvcc-13-1 cuda-cudart-devel-13-1 \
-    cuda-cccl-13-1 libcublas-devel-13-1
+    cuda-cccl-13-1 cuda-nvml-devel-13-1 libcublas-devel-13-1
 dnf clean all
 export CUDA_HOME=/usr/local/cuda-13.1
 export PATH="$CUDA_HOME/bin:/usr/bin:/bin"
