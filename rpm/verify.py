@@ -142,6 +142,43 @@ try:
             time.sleep(.25)
         raise AssertionError("Missing or stale resident model telemetry")
 
+    # Exercise the actual HIP-linked binary, model, options and socket on a
+    # CPU-only runner. This verifies startup, never GPU placement or speed.
+    import studio_bundled as bundled
+    from studio_models import DEFAULT, MODELS
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        sock = str(folder / "startup.sock")
+        env = bundled.hip_environment(folder, 0)
+        weights = folder / "model.gguf"
+        bundled.snapshot_model(home / ".stratotensor-trial" / (DEFAULT + ".gguf"), weights, MODELS[DEFAULT][1])
+        cmd = bundled.server_command(bundled.HIP_BINARY, sock, weights, DEFAULT, 2,
+                                     bundled.hip_options("none", "0"))
+        with subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL) as proc:
+            try:
+                for _ in range(300):
+                    assert proc.poll() is None, "HIP executable exited before health check"
+                    conn = bundled.UnixConnection(sock, 2)
+                    try:
+                        conn.request("GET", "/v1/health")
+                        response = conn.getresponse()
+                        if response.status == 200 and json.load(response)["status"] == "ok":
+                            break
+                    except OSError:
+                        pass
+                    finally:
+                        conn.close()
+                    time.sleep(.1)
+                else:
+                    raise TimeoutError("HIP executable failed to load pinned SmolLM2")
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+    print("Verified HIP binary loads pinned SmolLM2 over a private socket (no offload)", flush=True)
+
     check_resident(catalog["default"])
     assert catalog["memory"]["reserveMiB"] == 256 and catalog["memory"]["capMiB"] == 1024
     assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 22

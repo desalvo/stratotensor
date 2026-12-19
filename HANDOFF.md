@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`6e932270a523e68f567c21acbfbfcb704a5965c5`](https://github.com/desalvo/stratotensor/commit/6e932270a523e68f567c21acbfbfcb704a5965c5).
+Baseline source commit: [`9635250b486171e29fbb3116b04873606a72aa60`](https://github.com/desalvo/stratotensor/commit/9635250b486171e29fbb3116b04873606a72aa60).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-47 · HIP startup diagnostics
+
+Check llama.cpp HIP device visibility and runtime dependencies, use the enumerated device for launch and placement checks, and show bounded errors in benchmark results. The owner reported HTTP 503 with SmolLM2 on early.29. The legacy error discarded the cause. Verify on Strix Halo and capture the GUI result. RPM CI additionally loads the pinned model through the HIP-linked server with offload disabled on the CPU runner.
 
 ## ST-46 · Prebuilt gfx1151 workers
 

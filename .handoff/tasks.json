@@ -687,5 +687,21 @@
       "tests/test_autodetect.py",
       "rpm/README.md"
     ]
+  },
+  {
+    "id": "ST-47",
+    "title": "Verify SmolLM2 HIP startup and device evidence on the owner’s gfx1151 host.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/studio_bundled.py",
+      "tools/studio_models.py",
+      "tools/reference_service.py",
+      "apps/control/inference-proxy.mjs",
+      "apps/web/server-models.mjs",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs",
+      "rpm/verify.py",
+      "rpm/stratotensor-studio-server.spec"
+    ]
   }
 ]

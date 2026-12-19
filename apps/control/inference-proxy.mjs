@@ -5,6 +5,9 @@ import {model,parseOllama,routes} from "./ollama.mjs";
 import {request} from "node:http";
 import {timingSafeEqual} from "node:crypto";
 import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
+const benchmarkErrors=new Set(["benchmark-load","benchmark-generation",
+ ...["probe","budget","weights","storage","binary","runtime","hipblas","rocblas","hipblaslt",
+     "device","allocation","placement","timeout","startup","generation"].map(s=>"benchmark-hip-"+s)]);
 const secretPattern=/^[0-9a-f]{64}$/;
 export const MAX_BODY=131072, MAX_RESPONSE=262144;
 export function createInferenceProxy({port,token,clientToken,timeout=240000}){
@@ -239,7 +242,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   busy=true;
   try{
    const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)));
-   if(data.action==="benchmark"&&[400,503].includes(r.status)&&["benchmark-load","benchmark-generation"].includes(r.data?.error))return reply(r.status,{error:r.data.error});
+   if(data.action==="benchmark"&&[400,503].includes(r.status)&&benchmarkErrors.has(r.data?.error))return reply(r.status,{error:r.data.error});
    return r.status===200?reply(200,r.data):reply([400,429].includes(r.status)?r.status:503,unavailable);
   }catch{return reply(503,unavailable);}
   finally{busy=false;}

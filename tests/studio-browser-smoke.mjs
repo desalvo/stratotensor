@@ -22,13 +22,17 @@ const upstream=createServer(async(req,res)=>{
  if(req.url==="/v1/models"){
   res.setHeader("Content-Type","application/json");
   if(data.action==="benchmark")benchmarkCalls++;
+  if(data.action==="benchmark"&&data.profile.device==="llama:hip:gfx1151:0"){
+   res.statusCode=503;
+   return res.end(JSON.stringify({error:"benchmark-hip-hipblas"}));
+  }
   if(data.action==="set-chat-options")outputTokens=data.outputTokens;
   if(["set-chat-options","chat-options"].includes(data.action))return res.end(JSON.stringify({outputTokens}));
   if(data.action==="remove"){
    assert.equal(data.model,"local");
    removed=true;
   }
-  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{outputTokens,default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"},
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{outputTokens,default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
@@ -316,7 +320,12 @@ try{
   await page.unroute("**/api/v1/server/models",dropStart);
   assert.ok(lostStart);
   assert.equal(benchmarkCalls,priorCalls+1);
+  await page.selectOption("#bench-device","llama:hip:gfx1151:0");
+  await page.click("#run-benchmark");
+  await page.locator("#bench-result").filter({hasText:"libhipblas.so.3"}).waitFor();
+  await page.selectOption("#bench-device","hip:gfx1151:0");
   await page.click("#compare-panel summary");
+  await page.selectOption("#compare-engine","ollama/test");
   page.once("dialog", dialog=>dialog.accept());
   await page.click("#compare-run");
   await page.locator("#compare-result").filter({hasText:"1.00×"}).waitFor();

@@ -386,3 +386,11 @@ The EL10 Studio server RPM includes gfx1151 executables for the native decoder, 
 rpm -ql stratotensor-studio-server | grep /gfx1151/
 LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 ldd /usr/libexec/stratotensor-studio/gfx1151/llama-server-hip
 ```
+
+## llama.cpp HIP diagnostics
+
+Prima di caricare un GGUF, Studio chiede al binario llama.cpp HIP installato di elencare i dispositivi con la stessa visibilità del benchmark. Sono richiesti una sola GPU visibile, tutti i layer trasferiti e un buffer del modello su quella GPU. Il risultato distingue problemi di runtime e BLAS, accesso al dispositivo, limiti di memoria, verifica del modello, caricamento e avvio. Il browser riceve solo messaggi predefiniti. Se è presente il runtime HIP di AMD, DNF può installare anche le librerie BLAS consigliate dai repository abilitati.
+
+Before loading a GGUF, Studio asks the installed llama.cpp HIP executable to enumerate devices under the same visibility mask as the benchmark. A single visible GPU, full layer offload and a positive model buffer on that GPU are required. The result area distinguishes runtime and BLAS failures, device access, memory limits, model verification, placement and startup. The browser receives fixed diagnostics only. If the AMD HIP runtime is installed, DNF can also install recommended BLAS libraries from enabled repositories.
+
+Runtime libraries for the EL10 build include libamdhip64.so.7, libhipblas.so.3, librocblas.so.5 and libhipblaslt.so.1. Use a matching ROCm installation. The installed binary smoke test explicitly disables offload on the CPU-only runner. GPU placement remains mandatory in the HIP benchmark.

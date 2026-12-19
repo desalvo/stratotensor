@@ -20,6 +20,11 @@ import json
 from pathlib import Path
 import sys
 
+if "--list-devices" in sys.argv:
+    print("Available devices:")
+    print("  ROCm0: AMD Radeon (1024 MiB, 800 MiB free)")
+    sys.exit(0)
+
 def arg(name):
     return sys.argv[sys.argv.index(name) + 1]
 
@@ -61,6 +66,23 @@ with UnixStreamServer(arg("--host"), Handler) as server:
 
 
 class MemoryPolicy(unittest.TestCase):
+    def test_hip_device_probe(self):
+        import subprocess
+        env = studio_bundled.hip_environment(Path("/tmp"), 3)
+        self.assertEqual(env["HIP_VISIBLE_DEVICES"], "3")
+        with patch("studio_bundled.subprocess.run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, b"Available devices:\n  ROCm0: AMD Radeon\n")
+            self.assertEqual(studio_bundled.hip_device(Path("/tmp"), env), "ROCm0")
+            for output, reason in [(b"Available devices:\n  (none)", "device"),
+                                   (b"  ROCm0: A\n  ROCm1: B", "device"),
+                                   (b"libhipblas.so.3: cannot open shared object file: private path", "hipblas"),
+                                   (b"libhipblaslt.so.1: cannot open shared object file", "hipblaslt"),
+                                   (b"librocblas.so.5: cannot open shared object file", "rocblas"),
+                                   (b"libamdhip64.so.7: cannot open shared object file", "runtime")]:
+                run.return_value = subprocess.CompletedProcess([], 0 if reason == "device" else 127, output)
+                with self.assertRaisesRegex(studio_models.HipBenchmarkError, "^benchmark-hip-" + reason + "$"):
+                    studio_bundled.hip_device(Path("/tmp"), env)
+
     def test_driver_and_uma_budget(self):
         import device_memory as m
         cfg = dict(capMiB=1024, reserveMiB=256)
@@ -326,6 +348,25 @@ class PrivateProvider(unittest.TestCase):
             binary.write_text(FIXTURE.replace("ROCm0 model", "CPU model"))
             with self.assertRaises(studio_models.Unavailable):
                 self.runtime.run(data)
+
+    @patch("studio_models.memory.probe", return_value={"budgetMiB": 1024})
+    def test_smol_hip_errors(self, probe):
+        gpu = "hip:gfx1151:0"
+        self.runtime.devices[gpu] = ("hip", "gfx1151", 0, "decoder")
+        data = dict(action="benchmark", profile=dict(self.profile, device="llama:" + gpu, model=studio_models.DEFAULT))
+        binary = studio_bundled.BINARY
+        with patch.object(studio_models, "HIP_BINARY", binary), patch.object(studio_bundled, "HIP_BINARY", binary):
+            with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-weights"):
+                self.runtime.run(data)
+            (self.root / (studio_models.DEFAULT + ".gguf")).write_bytes(b"test")
+            probe.return_value = {"budgetMiB": 0}
+            with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-budget"):
+                self.runtime.run(data)
+            probe.return_value = {"budgetMiB": 1024}
+            binary.write_text("#!/bin/sh\necho 'libhipblas.so.3: cannot open shared object' >&2\nexit 127\n")
+            with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-hipblas"):
+                self.runtime.run(data)
+            self.assertIsNone(self.runtime.extra)
 
     def test_worker(self):
         self.model.write_bytes(b"test")

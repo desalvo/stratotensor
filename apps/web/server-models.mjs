@@ -1,5 +1,22 @@
 // SPDX-License-Identifier: EUPL-1.2
 const $=id=>document.getElementById(id);
+const hipErrors={
+ probe:"Cannot read GPU memory. Check access to /dev/kfd and the render node.",
+ budget:"The GGUF exceeds the GPU budget. Check GPU reserve and worker limits in Server models.",
+ weights:"The selected GGUF is missing or failed verification. Check the installed model.",
+ storage:"Cannot prepare the private model copy. Check free space and permissions.",
+ binary:"The HIP executable cannot start. Check the installed Studio server RPM.",
+ runtime:"Cannot initialize ROCm. Check the ROCm 7.2 runtime and library path.",
+ hipblas:"Cannot load libhipblas.so.3. Install the matching ROCm hipBLAS runtime.",
+ hipblaslt:"Cannot load libhipblaslt.so.1. Install the matching ROCm hipBLASLt runtime.",
+ rocblas:"Cannot load rocBLAS or its GPU data. Check librocblas.so.5 and the gfx1151 libraries.",
+ device:"The HIP worker cannot identify the selected GPU. Check device access and visibility.",
+ allocation:"GPU allocation failed. Free memory for model weights, context and scratch buffers.",
+ placement:"Full GPU offload could not be verified. No GPU rate was recorded.",
+ timeout:"The HIP worker timed out during startup. Check the server journal.",
+ startup:"The HIP worker exited during startup. Check the server journal for the exit status.",
+ generation:"The HIP worker failed during generation. The next run will start a new worker."
+};
 export function serverModels(show,reset,active){
  let token="",admin=false,catalog=null,pending=false,poll=0;
  const chat=$("chat-engine"),bench=$("bench-engine");
@@ -80,6 +97,8 @@ export function serverModels(show,reset,active){
    if(res.status===401)throw Error("Session expired. Sign in again.");
    if(res.status===429)throw Object.assign(Error("Server busy. Wait for the active request to finish."),{retry:data.action==="benchmark-status"});
    const reason=(await res.json().catch(()=>({})))?.error;
+   if(typeof reason==="string"&&reason.startsWith("benchmark-hip-")&&Object.hasOwn(hipErrors,reason.slice(14)))
+    throw Error("llama.cpp HIP · "+hipErrors[reason.slice(14)]+" ("+reason+")");
    if(reason==="benchmark-load")throw Error("Profile selection or model loading failed (HTTP "+res.status+"). Check installation, threads and free memory.");
    if(reason==="benchmark-generation")throw Error("Tokenization or generation failed (HTTP "+res.status+").");
    throw Error(({400:"Benchmark rejected. Check model, device, threads and context.",503:"Worker unavailable during load or generation."})[res.status]||"Benchmark HTTP "+res.status);

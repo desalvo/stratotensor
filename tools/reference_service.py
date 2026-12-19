@@ -62,6 +62,16 @@ class Unavailable(RuntimeError):
     pass
 
 
+class HipBenchmarkError(Unavailable):
+    """Fixed public error codes. Never forward a worker log or model path."""
+    reasons = frozenset(("probe", "budget", "weights", "storage", "binary", "runtime",
+                         "hipblas", "rocblas", "hipblaslt", "device", "allocation",
+                         "placement", "timeout", "startup", "generation"))
+
+    def __init__(self, reason):
+        super().__init__("benchmark-hip-" + (reason if reason in self.reasons else "startup"))
+
+
 def parse_request(raw, maximum=MAX_NEW):
     try:
         if len(raw) > MAX_JSON:
@@ -596,7 +606,7 @@ def create_server(engine, token, port, models=None):
                         generation_lock.release()
                 except (BadRequest, Unavailable) as error:
                     code = str(error)
-                    if code not in ("benchmark-load", "benchmark-generation"):
+                    if not isinstance(error, HipBenchmarkError) and code not in ("benchmark-load", "benchmark-generation"):
                         code = "model operation failed"
                     self.reply(400 if isinstance(error,BadRequest) else 503, {"error":code})
                 except (ValueError, RecursionError):

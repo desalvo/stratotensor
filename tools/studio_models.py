@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 import hashlib
+import sys
 import os
 import device_memory as memory
 import shutil
@@ -11,7 +12,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from reference_service import BadRequest, Unavailable, pack_messages, cpu_limit
+from reference_service import BadRequest, HipBenchmarkError, Unavailable, pack_messages, cpu_limit
 
 NATIVE_QWEN = "Qwen3-4B-Q4_K_M"
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
@@ -231,13 +232,20 @@ class StudioModels:
                 self.close()
                 try:
                     info = memory.probe(Path(target[3]).with_name("bench"), target[2], large=name == NATIVE_QWEN)
+                except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                    raise HipBenchmarkError("probe") from exc
+                try:
                     payload = size(name) if name == NATIVE_QWEN else (self.state / (name + ".gguf")).stat().st_size
                     if payload > info["budgetMiB"] * memory.MIB:
-                        raise Unavailable("llama.cpp weights exceed GPU budget")
+                        raise HipBenchmarkError("budget")
                     self.extra = Bundled(self.state, name, threads, target=target,
                                          digest=MODELS[name][1] if name in MODELS else None)
-                except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
-                    raise Unavailable("llama.cpp HIP load or placement failed") from exc
+                except HipBenchmarkError:
+                    raise
+                except (Unavailable, ValueError, FileNotFoundError) as exc:
+                    raise HipBenchmarkError("weights") from exc
+                except OSError as exc:
+                    raise HipBenchmarkError("storage") from exc
                 self.key = (name, threads, device)
             self.current = None
             return ProviderModel(self.extra, name, HIP_BACKEND, messages)
@@ -377,6 +385,9 @@ class StudioModels:
             raise BadRequest("benchmark requires explicit device")
         try:
             worker = self.select(data["profile"], benchmark=True)
+        except HipBenchmarkError as error:
+            print(f"llama.cpp HIP benchmark: {error}", file=sys.stderr, flush=True)
+            raise
         except (BadRequest, Unavailable) as error:
             raise type(error)("benchmark-load") from error
         messages = [dict(role="system", content="You are a helpful assistant."),
@@ -384,7 +395,13 @@ class StudioModels:
         profile = dict(device=self.default_device)
         profile.update(data["profile"])
         if isinstance(worker, ProviderModel):
-            result = worker.complete(messages, 32)
+            try:
+                result = worker.complete(messages, 32)
+            except Unavailable as exc:
+                if worker.backend == HIP_BACKEND:
+                    self.close()
+                    raise HipBenchmarkError("generation") from exc
+                raise
             tokens, seconds = result["native_generated_tokens"], result["seconds"]
             backend = worker.backend
             timing = "llama.cpp CPU + local API" if backend == BACKEND else "provider round trip"

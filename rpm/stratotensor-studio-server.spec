@@ -20,6 +20,11 @@ Source9: bench
 Source10: decoder
 # Only optional accelerator workers need ROCm. Preserve dependency scanning elsewhere.
 %global __requires_exclude_from ^%{_libexecdir}/stratotensor-studio/gfx1151/.*$
+# Only request the optional BLAS runtime on existing AMD HIP installations.
+# The same RPM must remain usable with no AMD repository on CPU-only machines.
+Recommends: (hipblas if hip-runtime-amd)
+Recommends: (rocblas if hip-runtime-amd)
+Recommends: (hipblaslt if hip-runtime-amd)
 Requires: python3 >= 3.11
 Requires: nodejs >= 20
 Requires: /usr/bin/curl

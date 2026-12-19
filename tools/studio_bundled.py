@@ -3,6 +3,8 @@
 import http.client
 from pathlib import Path
 import math
+import os
+import sys
 import re
 import threading
 import socket
@@ -10,7 +12,7 @@ import subprocess
 import tempfile
 import time
 
-from reference_service import Unavailable, snapshot_model
+from reference_service import HipBenchmarkError, Unavailable, snapshot_model
 from studio_providers import LocalProvider
 from qwen_download import LARGE, verified_path
 
@@ -26,6 +28,68 @@ WEIGHTS = {
         "Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf",
         "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"),
 }
+
+
+def hip_failure(line):
+    """Classify startup output locally without storing or echoing it."""
+    line = line.lower()
+    if any(w in line for w in (b"cannot open shared object", b"error while loading shared",
+                               b"undefined symbol", b"version `")):
+        for lib in ("hipblaslt", "hipblas", "rocblas"):
+            if b"lib" + lib.encode() + b".so" in line:
+                return lib
+        return "runtime"
+    if b"rocblas error" in line or b"tensilelibrary" in line:
+        return "rocblas"
+    if any(w in line for w in (b"out of memory", b"failed to allocate", b"hiperroroutofmemory")):
+        return "allocation"
+    if any(w in line for w in (b"invalid device", b"no usable gpu", b"no rocm",
+                               b"failed to initialize rocm", b"no hip-capable")):
+        return "device"
+
+
+def hip_environment(folder, ordinal):
+    # Keep the child isolated. In particular do not inherit API credentials.
+    roots = [Path("/opt/rocm")]
+    configured = Path(os.environ.get("ROCM_PATH", ""))
+    if configured.is_absolute() and configured != roots[0]:
+        roots.insert(0, configured)
+    roots.extend(sorted(Path("/opt").glob("rocm-7.2.*"), reverse=True))
+    libraries = [str(root / name) for root in roots for name in ("lib", "lib64")]
+    return dict(PATH="/usr/bin:/bin", HOME=str(folder), LC_ALL="C.UTF-8",
+                LD_LIBRARY_PATH=":".join(dict.fromkeys(libraries)), HIP_VISIBLE_DEVICES=str(ordinal))
+
+
+def hip_device(folder, env):
+    # Query the same binary under the exact device mask used for inference.
+    try:
+        result = subprocess.run([str(HIP_BINARY), "--list-devices"], env=env, cwd=folder,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=20)
+    except OSError as exc:
+        raise HipBenchmarkError("binary") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise HipBenchmarkError("timeout") from exc
+    if result.returncode:
+        reason = hip_failure(result.stdout) or "runtime"
+        print(f"llama.cpp HIP device check: {reason}, exit {result.returncode}", file=sys.stderr, flush=True)
+        raise HipBenchmarkError(reason)
+    devices = re.findall(rb"^\s*((?:ROCm|HIP)\d+):[ \t]", result.stdout, re.M | re.I)
+    if len(devices) != 1:
+        raise HipBenchmarkError("device")
+    return devices[0].decode("ascii")
+
+
+def hip_options(device, layers="all"):
+    return ["--device", device, "--gpu-layers", layers, "--fit", "off",
+            "--log-colors", "off", "--log-verbosity", "3"]
+
+
+def server_command(binary, sock, model, name, threads, options):
+    return [str(binary), "--host", sock, "--model", str(model), "--alias", name,
+            "--threads", str(threads), "--threads-batch", str(threads), "--ctx-size", "4096",
+            "--parallel", "1", "--no-ui", "--no-warmup", "--reasoning", "off",
+            "--no-cache-prompt", "--cache-ram", "0", *options]
 
 
 class UnixConnection(http.client.HTTPConnection):
@@ -45,6 +109,7 @@ class Bundled(LocalProvider):
 
     def __init__(self, state, name, threads, *, target=None, digest=None):
         self.backend = HIP_BACKEND if target else BACKEND
+        self.failure = None
         self.layers = 0
         self.buffer_mib = 0
         self.reader = None
@@ -55,40 +120,43 @@ class Bundled(LocalProvider):
         folder = Path(self.tmp.name)
         self.socket = str(folder / "api.sock")
         try:
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "LC_ALL": "C.UTF-8"}
+            options = ["--log-disable"]
+            if target:
+                env = hip_environment(folder, target[2])
+                self.device = hip_device(folder, env)
+                options = hip_options(self.device)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
                 model = verified_path(state, name)
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
-            env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "LC_ALL": "C.UTF-8"}
-            options = ["--log-disable"]
-            if target:
-                env["LD_LIBRARY_PATH"] = "/opt/rocm/lib:/opt/rocm/lib64"
-                env["HIP_VISIBLE_DEVICES"] = str(target[2])
-                options = ["--device", "ROCm0", "--gpu-layers", "all", "--fit", "off",
-                           "--log-colors", "off"]
-            self.process = subprocess.Popen([
-                str(HIP_BINARY if target else BINARY), "--host", self.socket, "--model", str(model), "--alias", name,
-                "--threads", str(threads), "--threads-batch", str(threads), "--ctx-size", "4096",
-                "--parallel", "1", "--no-ui", "--no-warmup", "--reasoning", "off",
-                "--no-cache-prompt", "--cache-ram", "0", *options],
+            cmd = server_command(HIP_BINARY if target else BINARY, self.socket, model, name, threads, options)
+            self.process = subprocess.Popen(cmd,
                 cwd=folder, env=env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if target else subprocess.DEVNULL,
                 stderr=subprocess.STDOUT if target else subprocess.DEVNULL)
             if target:
                 self.reader = threading.Thread(target=self.read_placement, daemon=True)
                 self.reader.start()
-            deadline = time.monotonic() + 60
+            deadline = time.monotonic() + (120 if target else 60)
             while self.alive and time.monotonic() < deadline:
                 try:
-                    if self.request("/health").get("status") == "ok":
-                        if target and not self.confirmed.wait(1):
-                            break
-                        return
+                    ready = self.request("/health").get("status") == "ok"
                 except Unavailable:
-                    pass
+                    ready = False
+                if ready:
+                    if target and not self.confirmed.wait(3):
+                        raise HipBenchmarkError(self.failure or "placement")
+                    return
                 time.sleep(0.1)
+            if target:
+                if not self.alive:
+                    self.reader.join(timeout=2)
+                reason = self.failure or ("timeout" if self.alive else "startup")
+                print(f"llama.cpp HIP startup: {reason}, exit {self.process.poll()}", file=sys.stderr, flush=True)
+                raise HipBenchmarkError(reason)
             raise Unavailable("bundled provider did not start")
         except BaseException:
             self.close()
@@ -96,14 +164,17 @@ class Bundled(LocalProvider):
 
     def read_placement(self):
         # Drain without persisting server output. Only startup evidence counts.
+        buffer = re.compile(rb"\b" + re.escape(self.device.encode("ascii")) +
+                            rb"\s+model buffer size\s*=\s*([0-9]{1,9}(?:\.[0-9]+)?) MiB", re.I)
         with self.process.stdout as stream:
             while line := stream.readline(4096):
                 if self.confirmed.is_set():
                     continue
+                self.failure = hip_failure(line) or self.failure
                 match = re.search(rb"offloaded (\d{1,5})/(\d{1,5}) layers to GPU", line)
-                if match and match[1] == match[2]:
-                    self.layers = int(match[1])
-                match = re.search(rb"\bROCm0 model buffer size\s*=\s*([0-9]{1,9}\.[0-9]+) MiB", line)
+                if match:
+                    self.layers = int(match[1]) if match[1] == match[2] else 0
+                match = buffer.search(line)
                 if match:
                     self.buffer_mib += float(match[1])
                 if self.layers and self.buffer_mib:
