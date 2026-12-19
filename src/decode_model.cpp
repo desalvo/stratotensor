@@ -223,7 +223,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
             streaming=field=="stream";
             if(streaming&&!(fields>>field))throw std::invalid_argument("missing stream budget");
             const auto n=parse(field);
-            if(!n||n>256||n>=s.context)throw std::length_error("worker generation limit");
+            if(!n||n>(streaming?1024u:256u)||n>=s.context)throw std::length_error("worker generation limit");
             std::vector<std::size_t> ids;
             while(fields>>field){
                 if(ids.size()>=s.context-n)throw std::length_error("worker context limit");

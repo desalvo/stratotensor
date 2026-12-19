@@ -4,7 +4,7 @@ const encoder=new TextEncoder();
 const marker=/<\|im_(?:start|end)\|>/;
 const validText=s=>typeof s==="string"&&s.trim().length>0&&!marker.test(s);
 export function conversationRequest(history,prompt,n,system="You are a helpful assistant."){
- if(!Array.isArray(history)||history.length>30||history.length%2||!validText(prompt)||!validText(system)||!Number.isInteger(n)||n<1||n>256)throw Error("Invalid conversation or token budget; start a new conversation if full.");
+ if(!Array.isArray(history)||history.length>30||history.length%2||!validText(prompt)||!validText(system)||!Number.isInteger(n)||n<1||n>1024)throw Error("Invalid conversation or token budget; start a new conversation if full.");
  if(history.some((m,i)=>!m||m.role!==(i%2?"assistant":"user")||!validText(m.content)))throw Error("Conversation contains an unsupported turn. Start a new conversation.");
  const messages=[{role:"system",content:system},...history.map(({role,content})=>({role,content})),{role:"user",content:prompt}];
  const rendered=messages.reduce((total,x)=>total+encoder.encode("<|im_start|>"+x.role+"\n"+x.content+"<|im_end|>\n").length,encoder.encode("<|im_start|>assistant\n").length);
@@ -30,10 +30,10 @@ export async function inferenceCall(path,credential,body){
 export async function inferenceStream(credential,body,requestId,onEvent,chat,memory){
  if(!localCredential(credential)||!validRequestId(requestId))throw Error("Invalid stream credentials or request ID.");
  const response=await fetch("/api/v1/inference/stream",{method:"POST",
-  headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json",...(chat?{"X-Strato-Chat":chat}:{}),...(memory?{"X-Strato-Memory":memory}:{})},
+  headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json",...(body.media?{"X-Strato-Media":"1"}:{}),...(chat?{"X-Strato-Chat":chat}:{}),...(memory?{"X-Strato-Memory":memory}:{})},
   body:JSON.stringify({...body,request_id:requestId}),credentials:"omit",cache:"no-store",
   redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(255000)});
- if(!response.ok||!/^application\/x-ndjson(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error(response.status===429?"Inference is busy.":"Stream unavailable. Check the local services.");
+ if(!response.ok||!/^application\/x-ndjson(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error(response.status===400?"Unsupported attachment, model or context length.":response.status===429?"Inference is busy.":"Stream unavailable. Check the local services.");
  try{return await readInferenceStream(response.body,{requestId,maxTokens:body.max_new_tokens,onEvent});}
  catch{throw Error("Incomplete inference stream. Check the local services before retrying.");}
 }

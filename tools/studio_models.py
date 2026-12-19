@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 import hashlib
+import os
 import device_memory as memory
 import shutil
 import subprocess
@@ -22,7 +23,7 @@ MODELS = {
 
 
 from studio_import import install, installed
-from studio_providers import configured, ProviderModel
+from studio_providers import configured, ProviderModel, capabilities
 from qwen_download import Downloads, LARGE, ready, size, location
 from studio_bundled import BACKEND, BINARY, WEIGHTS, Bundled
 
@@ -79,6 +80,24 @@ class StudioModels:
         self.current = self.primary
         return self.primary
 
+    def options(self, value=None):
+        path = self.state / "chat-output-tokens"
+        if value is not None:
+            if type(value) is not int or not 1 <= value <= 1024:
+                raise BadRequest("invalid output limit")
+            with tempfile.TemporaryDirectory(dir=self.state) as tmp:
+                new = Path(tmp) / "limit"
+                new.write_text(str(value), encoding="ascii")
+                new.chmod(0o600)
+                os.replace(new, path)
+        try:
+            n = int(path.read_text(encoding="ascii"))
+        except FileNotFoundError:
+            n = 512
+        if not 1 <= n <= 1024:
+            raise Unavailable("invalid stored chat limit")
+        return {"outputTokens": n}
+
     def catalog(self):
         native = [dict(id=name, installed=name == DEFAULT or (self.state / (name + ".gguf")).is_file(),
                        sha256=digest, source="bartowski/SmolLM2-" + size + "-Instruct-GGUF")
@@ -108,10 +127,10 @@ class StudioModels:
                 if not rows:
                     warnings.append(kind + " · no eligible models")
                 native.extend(dict(id=kind + "/" + name, installed=True, provider=kind,
-                                   devices=[device]) for name, device in rows.items())
+                                   devices=[device], inputs=capabilities(kind, name)) for name, device in rows.items())
             except Unavailable:
                 warnings.append(kind + " · unavailable")
-        return dict(default=DEFAULT, threads=self.threads, maxThreads=cpu_limit(), models=native,
+        return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
                     memory=self.pressure(), adaptive=bool(self.adaptive),
                     defaultDevice=self.default_device, warnings=warnings, download=self.downloads.status(),
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
@@ -298,6 +317,12 @@ class StudioModels:
     def run(self, data):
         if not isinstance(data, dict):
             raise BadRequest("invalid model request")
+        if data == {"action": "chat-options"}:
+            return self.options()
+        if data.get("action") == "set-chat-options" and set(data) == {"action", "outputTokens"}:
+            if type(data["outputTokens"]) is not int:
+                raise BadRequest("integer required")
+            return self.options(data["outputTokens"])
         if data == {"action": "list"}:
             return self.catalog()
         if data.get("action") == "simultaneous" and set(data) == {"action", "gpu", "npu"}:

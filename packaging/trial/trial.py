@@ -282,7 +282,7 @@ def main():
         binary = target[3] if target else decoder
         options = dict(gpu_target=target[:3]) if target else dict(
             kernel="avx2" if kernels["avx2"] else "scalar", plan=("qwen16" if panels else "block") if native_qwen else "digit16", threads=threads or args.threads or min(2, cpu_limit()))
-        return ResidentModel(path, digest, BIN, binary, context=512, timeout=180, **options)
+        return ResidentModel(path, digest, BIN, binary, context=2048, timeout=180, **options)
     probe = {} if args.self_test else None
     qualified = []
     selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe,

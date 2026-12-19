@@ -13,7 +13,7 @@ import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
 const upstreamToken="a".repeat(64),clientToken="b".repeat(64),knowledgeToken="c".repeat(64);
 const turns=[];
-let active=null,stop,removed=false;
+let active=null,stop,removed=false,outputTokens=512;
 const upstream=createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
  if(req.url==="/health"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({ready:true,mode:"resident-reference"}));}
@@ -21,11 +21,13 @@ const upstream=createServer(async(req,res)=>{
  const data=JSON.parse(body);
  if(req.url==="/v1/models"){
   res.setHeader("Content-Type","application/json");
+  if(data.action==="set-chat-options")outputTokens=data.outputTokens;
+  if(["set-chat-options","chat-options"].includes(data.action))return res.end(JSON.stringify({outputTokens}));
   if(data.action==="remove"){
    assert.equal(data.model,"local");
    removed=true;
   }
-  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"},
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{outputTokens,default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"},
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",installed:true,devices:["ollama:provider"]}]}:
@@ -170,7 +172,7 @@ try{
  await page.locator("#index-find").click();
  await page.locator("#index-results p").waitFor();
  assert.equal(await page.locator("#index-results p").textContent(),"Galactica Revised");
- await page.locator('#nav [data-page="chat"]').click();
+ await page.locator('#nav [data-page="chat-options"]').click();
  await page.locator("#native-rag-query").fill("Galactica");
  await page.locator("#native-rag-source").selectOption("web-1");
  await page.locator("#native-rag-search").click();
@@ -182,6 +184,7 @@ try{
  await page.locator("#native-rag-results input").waitFor({state:"visible"});
  await waitUntil(()=>page.locator("#native-rag-results input").isEnabled(),"excerpt selectable");
  await page.locator("#native-rag-results input").check();
+ await page.click('#chat-options [data-go="chat"]');
  await page.locator("#native-prompt").fill("Use my notes");
  await page.locator("#native-send").click();
  await turnsReady(8);
@@ -191,19 +194,23 @@ try{
  assert.ok(turns[4].messages.at(-1).content.includes("literal excerpt"));
  assert.equal(await page.locator("#native-history details").count(),1);
  assert.equal(await page.locator("#native-history script").count(),0);
+  await page.click('#chat .chat-links [data-go="chat-options"]');
  await page.locator("#native-rag-source").selectOption("web-1");
  await page.locator("#native-rag-search").click();
  await page.locator("#native-rag-results input").check();
+ await page.click('#chat-options [data-go="chat"]');
  await page.locator("#native-prompt").fill("Use my page");
  await page.locator("#native-send").click();
  await turnsReady(10);
  assert.ok(turns[5].messages.at(-1).content.includes("Galactica Revised"));
  assert.ok(!JSON.stringify(turns[5]).includes("literal excerpt"));
  assert.match(await page.locator("#native-history details").last().textContent(),/example\.org\/article/);
+  await page.click('#chat .chat-links [data-go="chat-options"]');
  await page.locator("#native-rag-query").fill("Torino");
  await page.locator("#native-rag-source").selectOption("survey");
  await page.locator("#native-rag-search").click();
  await page.locator("#native-rag-results input").check();
+ await page.click('#chat-options [data-go="chat"]');
  await page.locator("#native-prompt").fill("Use the selected row");
  await page.locator("#native-send").click();
  await turnsReady(12);
@@ -263,6 +270,11 @@ try{
   assert.ok(await page.locator("#overview").isVisible());
   await nav("models");
   await waitUntil(async()=>Boolean(await page.inputValue("#qwen-size")),"server catalog loaded");
+  await nav("settings");
+  await page.fill("#chat-default-tokens","640");
+  await page.click("#chat-default-form button");
+  await page.locator("#chat-default-status").filter({hasText:"640"}).waitFor();
+  await nav("models");
   const remove=page.locator("#engine-list button").filter({hasText:"Delete from server"});
   assert.equal(await remove.count(),1);
   page.once("dialog", dialog=>dialog.dismiss());
@@ -276,6 +288,7 @@ try{
   assert.equal(await page.inputValue("#qwen-size"),"Qwen4-35B-A3B");
   assert.equal(await page.inputValue("#qwen-quant"),"Qwen4-35B-A3B-Q4_K_M");
   await page.locator("#engine-list button").filter({hasText:"New chat"}).first().click();
+  await page.click('#chat .chat-links [data-go="chat-options"]');
   await page.selectOption("#chat-threads","12");
   await page.click("#chat-benchmark");
   assert.equal(await page.inputValue("#bench-threads"),"12");
@@ -406,7 +419,7 @@ try{
   await page.locator("#cpu-start").click();
   await page.locator('.cpu-run[data-status="completed"]').filter({hasText:"qlora"}).waitFor();
   console.log("CPU training passed in Studio with actual worker, sample, mobile download and 4-bit adaptation.");
-  await nav("chat");
+  await nav("chat-options");
   const source=page.locator('#rag-documents input[value="managed-doc"]');
   assert.equal(await source.isChecked(),false);
   await page.locator("#native-rag-query").fill("Sirius");
@@ -438,11 +451,13 @@ try{
   await nav("settings");
   assert.equal(await page.locator("#server-settings").isVisible(),false);
   assert.equal(await page.locator("#network-settings").isVisible(),false);
+  assert.equal(await page.isVisible("#chat-server-settings"),false);
   await nav("library");
   await page.locator("#library-usage").filter({hasText:"1 GB"}).waitFor();
   await page.locator("#library-upload").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("Rigel is blue.")});
   await page.getByRole("button",{name:"Use in chat"}).click();
   await page.locator("#workspace-dialog button").filter({hasText:"Attach"}).click();
+  await page.click('#chat .chat-links [data-go="chat-options"]');
   await page.locator("#memory-details summary").click();
   assert.equal(await page.locator("#memory-mode").inputValue(),"off");
   await page.locator("#memory-text").fill("Private Polaris preference");
@@ -451,10 +466,12 @@ try{
   await page.locator("#memory-list strong").filter({hasText:"Polaris"}).waitFor();
   await page.locator("#memory-mode").selectOption("adaptive");
   await page.locator("#memory-status").filter({hasText:"Adaptive"}).waitFor();
+  await page.click('#chat-options [data-go="chat"]');
   await page.locator("#native-prompt").fill("Managed test");
   await page.locator("#native-send").click();
   await page.locator("#native-history button").filter({hasText:"Save to Library"}).click();
   await page.locator("#native-history small").filter({hasText:"Saved"}).waitFor();
+  assert.equal(turns.at(-1).max_new_tokens,640);
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Rigel is blue."));
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Private Polaris preference"));
   assert.ok(!turns.at(-1).messages[0].content.includes("Polaris"));
@@ -530,26 +547,32 @@ try{
   await nav("chat");
   await page.setViewportSize({width:390,height:844});
   const sendFresh=async prompt=>{
+  await page.click('#chat-options [data-go="chat"]');
    await page.locator("#native-reset").click();
    await page.locator("#native-prompt").fill(prompt);
    await page.locator("#native-send").click();
    await turnsReady(2);
    return turns.at(-1).messages.at(-1).content;
   };
+  await page.click('#chat .chat-links [data-go="chat-options"]');
   await page.locator("#memory-pause").click();
+  await page.click('#chat-options [data-go="chat"]');
   await page.locator("#native-prompt").fill("Mi chiamo Tito");
   await page.locator("#native-send").click();await turnsReady(4);
   assert.equal(turns.at(-1).messages.at(-1).content,"Mi chiamo Tito");
   await sendFresh("Preferisco risposte brevi.");
+  await page.click('#chat .chat-links [data-go="chat-options"]');
   await page.locator("#memory-list strong").filter({hasText:"risposte brevi"}).waitFor();
   assert.equal(await page.locator("#memory-list strong").count(),2);
   assert.match(await sendFresh("What time is it?"),/risposte brevi/);
+  await page.click('#chat .chat-links [data-go="chat-options"]');
   const learned=page.locator("#memory-list .workspace-row").filter({hasText:"risposte brevi"});
   await learned.getByText("Edit").click();
   await page.locator("#memory-text").fill("Concise responses");
   await page.locator("#memory-save").click();
   await page.locator("#memory-list strong").filter({hasText:"Concise"}).waitFor();
   assert.match(await sendFresh("Another question"),/Concise responses/);
+  await page.click('#chat .chat-links [data-go="chat-options"]');
   page.once("dialog",dialog=>dialog.accept());
   await page.locator("#memory-clear").click();
   await page.locator("#memory-status").filter({hasText:"Off · 0"}).waitFor();

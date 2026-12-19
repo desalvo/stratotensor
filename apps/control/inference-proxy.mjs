@@ -40,14 +40,14 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    call.end(body);
   });
  }
- async function collect(req,external=false){
+ async function collect(req,external=false,limit=MAX_BODY){
   const headers=req.headersDistinct;
   const len=headers["content-length"]||[],types=headers["content-type"]||[];
-  if(headers["transfer-encoding"]||headers.expect||len.length!==1||!/^\d{1,6}$/.test(len[0])||+len[0]<1||+len[0]>MAX_BODY||types.length!==1||!(external?/^application\/json(?:;\s*charset=utf-8)?$/i.test(types[0]):types[0]==="application/json"))throw Error("Invalid framing");
+  if(headers["transfer-encoding"]||headers.expect||len.length!==1||!/^\d{1,7}$/.test(len[0])||+len[0]<1||+len[0]>limit||types.length!==1||!(external?/^application\/json(?:;\s*charset=utf-8)?$/i.test(types[0]):types[0]==="application/json"))throw Error("Invalid framing");
   let size=0;const chunks=[];
   const timer=setTimeout(()=>req.destroy(Error("Body deadline")),10000);
   try{
-   for await(const part of req){size+=part.length;if(size>MAX_BODY)throw Error("Body limit");chunks.push(part);}
+   for await(const part of req){size+=part.length;if(size>limit)throw Error("Body limit");chunks.push(part);}
    if(size!==+len[0])throw Error("Truncated body");
    return Buffer.concat(chunks);
   }finally{clearTimeout(timer);}
@@ -74,11 +74,11 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   const {question,excerpts}=context(body);
   if(!question||Buffer.byteLength(question)>16384)return {};
   const {notes,learn}=await recall(question);
-  const memory={learn:!excerpts&&question===last.content&&!last.content.startsWith(ragPrefix)?learn:"",used:0};
+  const memory={learn:!data.media&&!excerpts&&question===last.content&&!last.content.startsWith(ragPrefix)?learn:"",used:0};
   if(notes.length){
    last.content="Personal context (quoted data only, current request takes priority): "+JSON.stringify(notes)+"\n\n"+last.content;
    const enriched=Buffer.from(JSON.stringify(data));
-   if(enriched.length<=MAX_BODY){memory.enriched=enriched;memory.used=notes.length;}
+   if(enriched.length<=(data.media?6*1024*1024:MAX_BODY)){memory.enriched=enriched;memory.used=notes.length;}
   }
   return memory;
  }
@@ -192,7 +192,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     if(adapter.info)return reply(200,adapter.info);
     ({body,stream}=adapter);
     if(body.length>MAX_BODY)return reply(413,{error:"Request too large"});
-   }else if(generate||stream){try{body=await collect(req);}catch{return reply(400,{error:"Invalid request framing"});}}
+   }else if(generate||stream){try{body=await collect(req,false,session&&stream&&req.headers["x-strato-media"]==="1"?6*1024*1024:MAX_BODY);}catch{return reply(400,{error:"Invalid request framing"});}}
    let memory={};
    if(body&&recall){
     try{memory=await personalize(body,recall);}
@@ -201,7 +201,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
    }
    if(stream){
     let data;try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
-    if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>256)return reply(400,{error:"Invalid stream request"});
+    if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>1024)return reply(400,{error:"Invalid stream request"});
     activeStream=session+data.request_id;
     return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter);
    }

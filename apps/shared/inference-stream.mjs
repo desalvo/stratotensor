@@ -6,7 +6,7 @@ export const MAX_STREAM=8*1024*1024,MAX_LINE=262144;
 export const validRequestId=id=>typeof id==="string"&&/^[0-9a-f]{32}$/.test(id);
 const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()=>{}}){
- if(!validRequestId(requestId)||!int(maxTokens,1,256))throw Error("Invalid stream request");
+ if(!validRequestId(requestId)||!int(maxTokens,1,1024))throw Error("Invalid stream request");
  const decoder=new TextDecoder("utf-8",{fatal:true}),encoder=new TextEncoder();let size=0,pending="",started=false,aggregate=false,count=0,terminal=null,lastText="";
  async function line(raw){
   if(!raw||encoder.encode(raw).byteLength>MAX_LINE||terminal)throw Error("Invalid stream framing");
@@ -28,8 +28,8 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
   if(x.type==="done"&&["length","eos","cancelled"].includes(x.finish_reason)&&x.generated_tokens===count&&
      int(x.native_generated_tokens,1,maxTokens)&&int(x.prompt_tokens,1,aggregate?1048576:4096)&&Number.isFinite(x.seconds)&&x.seconds>=0&&
      (x.finish_reason==="cancelled"?x.native_generated_tokens>=count&&x.native_generated_tokens<=count+1:
-      count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens))){
-   terminal={type:"done",...(x.storage_error===true?{storage_error:true}:{}),
+      count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens||(!aggregate&&x.context_limited===true&&count+x.prompt_tokens<=4096)))){
+   terminal={type:"done",...(x.context_limited===true?{context_limited:true}:{}),...(x.storage_error===true?{storage_error:true}:{}),
     ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat,...(Number.isSafeInteger(x.file.turn)&&x.file.turn>0?{turn:x.file.turn}:{})}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};
    if(x.finish_reason!=="cancelled"&&int(x.memory_used,0,3))terminal.memory_used=x.memory_used;
    if(terminal.file&&["saved","updated","confirmed","full"].includes(x.file.memory))terminal.file.memory=x.file.memory;

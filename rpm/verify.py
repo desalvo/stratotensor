@@ -127,6 +127,12 @@ try:
             assert error.code == status, error.code
         else:
             raise AssertionError("invalid operation accepted")
+    assert catalog["outputTokens"] == 512
+    for invalid in [True, 0, 1025, "12"]:
+        reject(dict(action="set-chat-options", outputTokens=invalid), 400)
+    for count in [768, 512]:
+        assert post(route, dict(action="set-chat-options", outputTokens=count))["outputTokens"] == count
+        assert post(route, dict(action="chat-options"))["outputTokens"] == count
     reject(dict(action="benchmark", profile=dict(model=catalog["default"], threads=catalog["maxThreads"] + 1)), 400)
     reject(dict(action="import", repo="org/model", revision="a"*40, file="../invalid.gguf"), 400)
     for i, item in enumerate(catalog["models"]):

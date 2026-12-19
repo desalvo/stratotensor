@@ -62,7 +62,7 @@ class Unavailable(RuntimeError):
     pass
 
 
-def parse_request(raw):
+def parse_request(raw, maximum=MAX_NEW):
     try:
         if len(raw) > MAX_JSON:
             raise ValueError("request too large")
@@ -70,7 +70,7 @@ def parse_request(raw):
         if not isinstance(data, dict):
             raise ValueError("object required")
         n = data.get("max_new_tokens")
-        if type(n) is not int or not 1 <= n <= MAX_NEW:
+        if type(n) is not int or not 1 <= n <= maximum:
             raise ValueError("invalid generation budget")
         if set(data) == {"prompt", "max_new_tokens"} and isinstance(data["prompt"], str):
             prompt = data["prompt"].encode("utf-8")
@@ -400,7 +400,9 @@ class ResidentModel:
                     classification="unqualified-resident-reference")
 
     def stream(self, operation, prompt, n, emit, cancelled):
-        ids = self.prepare(operation, prompt, n)
+        ids = self.prepare(operation, prompt, 1)
+        requested = n
+        n = min(n, self.context - len(ids))
         def on_token(tokens):
             if cancelled.is_set():
                 return False
@@ -414,7 +416,8 @@ class ResidentModel:
         self.record_generation(response)
         # A cancelled token might not have been emitted if cancellation preceded
         # its callback; report emitted counts separately at the HTTP layer.
-        return {"finish_reason": "cancelled" if response["cancelled"] else
+        return {"context_limited": n < requested and len(response["tokens"]) == n,
+                "finish_reason": "cancelled" if response["cancelled"] else
                 ("eos" if response["tokens"][-1] == self.eos else "length"),
                 "prompt_tokens": len(ids), "native_generated_tokens": len(response["tokens"]),
                 "seconds": response["prefill_and_generate_seconds"]}
@@ -497,8 +500,8 @@ def create_server(engine, token, port, models=None):
         def read_body(self):
             lengths = self.headers.get_all("Content-Length") or []
             if ("Transfer-Encoding" in self.headers or "Expect" in self.headers
-                    or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,6}", lengths[0])
-                    or not 1 <= int(lengths[0]) <= MAX_JSON
+                    or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,7}", lengths[0])
+                    or not 1 <= int(lengths[0]) <= (6*1024**2 if self.path == "/v1/stream" and models is not None else MAX_JSON)
                     or len(self.headers.get_all("Content-Type") or []) != 1
                     or self.headers.get_content_type() != "application/json"):
                 raise BadRequest("invalid framing")
@@ -612,12 +615,18 @@ def create_server(engine, token, port, models=None):
                         self.reply(202 if event is not None else 409,
                                    {"accepted": event is not None})
                         return
+                    media = data.pop("media", None)
                     profile = None
                     if models is not None and "profile" in data:
                         profile = data.pop("profile")
                         if not isinstance(profile, dict):
                             raise BadRequest("invalid profile")
-                    args = parse_request(json.dumps(data, ensure_ascii=True).encode("ascii"))
+                    args = parse_request(json.dumps(data, ensure_ascii=True).encode("ascii"), 1024 if models is not None else MAX_NEW)
+                    if media is not None:
+                        if not profile or "messages" not in data:
+                            raise BadRequest("media requires provider")
+                        from studio_providers import attach
+                        attach(profile, data["messages"], media)
                 if not generation_lock.acquire(blocking=False):
                     self.reply(429, {"error": "inference busy"})
                     return

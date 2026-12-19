@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Opt-in local text providers. No user-controlled destinations or redirects."""
+import base64
 import http.client
 import json
 import os
@@ -7,6 +8,50 @@ import re
 import time
 
 from reference_service import BadRequest, Unavailable
+
+
+def capabilities(kind, name):
+    key = kind + "/" + name
+    inputs = []
+    for mode, env in (("image", "STRATO_VISION_MODELS"), ("audio", "STRATO_AUDIO_MODELS")):
+        if kind == "ollama" and mode == "audio":
+            continue
+        if key in {x.strip() for x in os.environ.get(env, "").split(",")}:
+            inputs.append(mode)
+    return inputs
+
+
+def attach(profile, messages, media):
+    # Only the last user turn may carry inline media. No URLs or local paths.
+    model = profile.get("model")
+    if not isinstance(model, str) or not isinstance(media, dict) or set(media) != {"mime", "data"}:
+        raise BadRequest("invalid media")
+    kind, _, name = model.partition("/")
+    mime, data = media["mime"], media["data"]
+    if (kind not in ("openai","lemonade","llamacpp","vllm","ollama")
+            or not isinstance(mime, str) or mime not in ("image/png","image/jpeg","image/webp","audio/wav","audio/mpeg")
+            or not isinstance(data, str) or not 1 <= len(data) <= 4*1024**2
+            or mime.split("/")[0] not in capabilities(kind, name)
+            or not isinstance(profile.get("device"), str) or not profile["device"].startswith(kind+":")):
+        raise BadRequest("unsupported media or provider")
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except ValueError as exc:
+        raise BadRequest("invalid base64") from exc
+    if not {"image/png":raw.startswith(b"\x89PNG\r\n\x1a\n"),
+            "image/jpeg":raw.startswith(b"\xff\xd8\xff"),
+            "image/webp":raw[:4]==b"RIFF" and raw[8:12]==b"WEBP",
+            "audio/wav":raw[:4]==b"RIFF" and raw[8:12]==b"WAVE",
+            "audio/mpeg":raw.startswith((b"ID3",b"\xff\xfb",b"\xff\xf3",b"\xff\xf2"))}[mime]:
+        raise BadRequest("invalid media signature")
+    last = messages[-1]
+    if kind == "ollama":
+        last["images"] = [data]
+    else:
+        part = (dict(type="image_url", image_url={"url":f"data:{mime};base64,{data}"})
+                if mime.startswith("image/") else
+                dict(type="input_audio", input_audio=dict(data=data, format="wav" if mime=="audio/wav" else "mp3")))
+        last["content"] = [dict(type="text", text=last["content"]), part]
 
 
 class LocalProvider:

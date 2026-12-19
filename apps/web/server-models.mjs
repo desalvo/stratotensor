@@ -33,6 +33,21 @@ export function serverModels(show,reset,active){
   if(!res.ok)throw Error(({400:"Unsupported model, device or settings. Import requires a compatible public single-file GGUF up to 1 GiB (16 imports maximum).",401:"Please sign in again.",403:"Administrator access required.",429:"Server busy. Retry when the current request finishes.",503:"Could not load or verify this model. Check storage, network access and server logs."})[res.status]||"Model service unavailable.");
   return res.json();
  }
+ function defaultLabel(limit){
+  $("reply-length").options[0].textContent="Server · "+limit;
+ }
+ $("chat-default-form").onsubmit=async event=>{
+  event.preventDefault();
+  if(!admin||pending)return;
+  const input=$("chat-default-tokens"),status=$("chat-default-status");
+  if(!input.reportValidity())return;
+  input.disabled=true;
+  try{
+   const r=await call({action:"set-chat-options",outputTokens:input.valueAsNumber});
+   defaultLabel(r.outputTokens);
+   status.textContent="Saved · "+r.outputTokens+" tokens from the next message.";
+  }catch(e){status.textContent=e.message;}finally{input.disabled=false;}
+ };
  function lock(value){
   pending=value;simultaneous.disabled=value;
   for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
@@ -119,6 +134,11 @@ export function serverModels(show,reset,active){
  }
  function render(data){
   catalog=data;
+  if(data.outputTokens){
+   defaultLabel(data.outputTokens);
+   $("chat-server-settings").hidden=!admin;
+   $("chat-default-tokens").value=data.outputTokens;
+  }
   picker(data);monitor(data.download);
   const peers=data.models.filter(m=>m.provider&&m.installed);
   $("compare-engine").replaceChildren(...peers.map(m=>new Option(m.id+" · "+m.devices[0],m.id)));
@@ -239,6 +259,16 @@ export function serverModels(show,reset,active){
    msg.scrollIntoView();
    try{render(await call({action:"import",repo,revision,file}));msg.textContent="Verified and installed · "+file;}
    catch(e){msg.textContent=e.message;}finally{lock(false);}
+  },
+  inputs:()=>catalog?.models.find(m=>m.id===chat.value)?.inputs||[],
+  async limit(){
+   const value=$("reply-length").value;
+   if(value==="custom")return $("native-budget").valueAsNumber;
+   if(value!=="server")return Number(value);
+   if(!token)return 256;
+   const r=await call({action:"chat-options"});
+   defaultLabel(r.outputTokens);
+   return r.outputTokens;
   },
   selected:()=>catalog?profile("chat"):null};
 }

@@ -144,6 +144,35 @@ class PrivateProvider(unittest.TestCase):
         self.runtime = studio_models.StudioModels(self.root, object(), None, 1)
         self.addCleanup(self.runtime.close)
 
+    def test_options(self):
+        self.assertEqual(self.runtime.options()["outputTokens"], 512)
+        self.runtime.options(1024)
+        other = studio_models.StudioModels(self.root, object(), None, 1)
+        self.assertEqual(other.options()["outputTokens"], 1024)
+        for bad in (False, -1, 0, 1025, "500"):
+            with self.assertRaises(BadRequest):
+                self.runtime.options(bad)
+        self.assertEqual(self.runtime.options()["outputTokens"], 1024)
+
+    @patch.dict("os.environ", STRATO_VISION_MODELS="openai/test,ollama/test",
+                STRATO_AUDIO_MODELS="openai/test,ollama/test")
+    def test_media(self):
+        import studio_providers as providers
+        import base64
+        profile = dict(model="openai/test", device="openai:provider")
+        image = dict(mime="image/png", data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        sound = dict(mime="audio/wav", data=base64.b64encode(b"RIFF1234WAVE").decode())
+        for media, kind in [(image, "image_url"), (sound, "input_audio")]:
+            turns = [dict(content="previous"), dict(content="describe")]
+            providers.attach(profile, turns, media)
+            self.assertEqual(turns[-1]["content"][1]["type"], kind)
+            self.assertEqual(turns[0]["content"], "previous")
+        for model, media in [("openai/other", image), ("ollama/test", sound),
+                             ("openai/test", dict(image, data="AAAA"))]:
+            with self.assertRaises(BadRequest):
+                providers.attach(dict(model=model, device=model.split("/")[0]+":provider"),
+                                 [dict(content="x")], media)
+
     def test_simultaneous(self):
         from unittest.mock import Mock
         import time

@@ -9,7 +9,7 @@ import {exportText} from "./artifact-export.mjs";
 import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
 import {knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
-const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["library","▥","Library"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
+const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["chat-options","⚙","Chat options"],["library","▥","Library"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
 const pluginCatalog=[["inference","LLM inference"],["hip","AMD HIP / ROCm"],["cuda","NVIDIA CUDA"],["vulkan","Vulkan"],["metal","Metal"],["npu","NPU backends"],["rag","RAG & knowledge"],["training","Foundation training"],["optimization","Model optimization"],["image","Image generation"],["video","Video generation"],["audio","Audio & music"],["artifacts","Document artifacts"],["mcp","MCP gateway"],["agents","Agent orchestration"],["cluster","Distributed compute"],["studio","Web Studio"]];
 const defaults=()=>({catalog:[],jobs:[],mcp:[],deployment:{mode:"standalone",channel:"stable",plugins:{}},settings:{appearance:"dark",backend:"auto",memory:8192,context:4096,source:"hf",responseProfile:"balanced"}});
@@ -37,7 +37,6 @@ const accounts=accountPanel(async(token,user)=>{
  if(indexConfigured)await reloadPersonal();
  if(first){
   if(inferenceEnabled){
-   $("chat-profile").after($("resident-chat"));
    $("quick-chat").textContent="Open chat ↑";
    $("quick-prompt").placeholder="Write a message for your selected model…";
   }
@@ -72,14 +71,48 @@ function nativeControls(){
  $("native-prompt").disabled=!connected||nativeBusy||nativeBlocked;
  $("native-send").disabled=!connected||nativeBusy||nativeBlocked||indexBusy;
  $("chat-device").disabled=$("chat-engine").disabled=$("chat-threads").disabled=nativeBusy;
- $("native-budget").disabled=nativeBusy;
+ $("native-budget").disabled=$("reply-length").disabled=nativeBusy;
+ $("media-add").disabled=!connected||nativeBusy;
+ $("media-clear").disabled=nativeBusy;
+ $("native-send").hidden=nativeBusy;
+ $("native-stop").hidden=!nativeBusy;
  $("native-reset").disabled=!connected||nativeBusy;
  $("native-disconnect").disabled=nativeBusy||!connected;
  $("native-stop").disabled=!nativeStarted||nativeStopping||!nativeBusy;
  knowledgeControls();
  $("dash-inference").textContent=connected?"Local model conversation connected (experimental).":"Local text connection not authorized.";
 }
-function nativeReset(){storage.reset();clearRag();nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
+function clearMedia(){$("message-file").value="";$("media-chip").hidden=true;$("media-name").textContent="";}
+$("media-clear").onclick=clearMedia;
+$("native-budget").oninput=()=>$("reply-length").value="custom";
+$("media-add").onclick=()=>{
+ const kinds=engines.inputs();
+ if(!kinds.length){$("native-status").textContent="This model accepts text only. Choose an image or audio provider configured by your administrator.";return;}
+ $("message-file").accept=[...(kinds.includes("image")?["image/png","image/jpeg","image/webp"]:[]),...(kinds.includes("audio")?["audio/wav","audio/mpeg",".wav",".mp3"]:[])].join(",");
+ $("message-file").click();
+};
+$("message-file").onchange=()=>{
+ const file=$("message-file").files[0];
+ if(!file)return clearMedia();
+ const kind=file.type.split("/")[0];
+ if(!engines.inputs().includes(kind)||!file.size||file.size>3*1024**2){
+  clearMedia();$("native-status").textContent="Choose a supported image or audio file up to 3 MiB.";return;
+ }
+ $("media-name").textContent=file.name+" · current message only";
+ $("media-chip").hidden=false;
+};
+async function encodeMedia(file){
+ const mime=({"audio/x-wav":"audio/wav","audio/mp3":"audio/mpeg"})[file.type]||file.type;
+ if(!engines.inputs().includes(mime.split("/")[0])||file.size>3*1024**2)throw Error("Unsupported attachment for this model.");
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ let raw="";
+ for(let i=0;i<bytes.length;i+=16384)raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return {mime,data:btoa(raw)};
+}
+$("native-prompt").onkeydown=e=>{
+ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!matchMedia("(pointer: coarse)").matches){e.preventDefault();$("native-send").click();}
+};
+function nativeReset(){clearMedia();storage.reset();clearRag();nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
 function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared.";}
 function nativeTurn(role,text){const row=el("div",undefined,"native-turn");row.append(el("strong",role),el("p",text));$("native-history").append(row);$("native-history").scrollTop=$("native-history").scrollHeight;return row;}
 $("native-connect").addEventListener("click",async()=>{
@@ -110,15 +143,16 @@ $("native-stop").addEventListener("click",async()=>{
 });
 $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
- const prompt=$("native-prompt").value;
- let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=conversationRequest(nativeHistory,rag.prompt,Number($("native-budget").value));}catch(err){$("native-status").textContent=err.message;return;}
+ const file=$("message-file").files[0];
+ const prompt=$("native-prompt").value.trim()||(file?(file.type.startsWith("image/")?"Describe this image.":"Transcribe this audio."):"");
+ let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=conversationRequest(nativeHistory,rag.prompt,1);}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
  if(selected?.device?.match(/^(openai|lemonade|ollama|llamacpp|vllm):/)&&!confirm("Send this conversation, including any attachments, memory and selected excerpts, to the configured local provider "+selected.model+"?"))return;
  if(selected)body.profile=selected;
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
  nativeRequestId=crypto.randomUUID().replaceAll("-","");nativeControls();
  $("native-status").textContent="Starting local generation…";
- const userRow=nativeTurn("You",prompt),answerRow=nativeTurn("Assistant","Waiting for first token…");
+ const userRow=nativeTurn("You",prompt+(file?" · "+file.name:"")),answerRow=nativeTurn("Assistant","Waiting for first token…");
  if(rag.citations.length){
   const details=el("details");details.append(el("summary","Supplied excerpts ("+rag.citations.length+") — not verified model citations"));
   for(const hit of rag.citations)details.append(excerptCard(hit,hit.ref));
@@ -135,6 +169,10 @@ $("native-send").addEventListener("click",async()=>{
     indexSources=current;clearRag();renderIndexSources();throw Error("Access or source changed. Select excerpts again.");
    }
   }
+  body.max_new_tokens=await engines.limit();
+  if(!Number.isInteger(body.max_new_tokens)||body.max_new_tokens<1||body.max_new_tokens>1024)throw Error("Choose a limit from 1 to 1,024 in Chat options.");
+  if(file)body.media=await encodeMedia(file);
+  if(epoch!==nativeEpoch)return;
   const terminal=await inferenceStream(nativeToken,body,nativeRequestId,event=>{
    if(epoch!==nativeEpoch)return;
    if(event.type==="start"){nativeStarted=true;nativeControls();$("native-status").textContent="Prefilling on the local model…";return;}
@@ -156,9 +194,10 @@ $("native-send").addEventListener("click",async()=>{
   }
   if(managed)storage.complete(terminal,answerRow);
   nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:text});committed=true;
-  $("native-prompt").value="";clearRag();
+  $("native-prompt").value="";clearRag();clearMedia();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
-  $("native-status").textContent=terminal.generated_tokens+" generated tokens · "+terminal.seconds.toFixed(2)+" s · "+(terminal.seconds>0?(terminal.generated_tokens/terminal.seconds).toFixed(2)+" tokens/s · ":"")+terminal.finish_reason+(nativeBlocked?". Start a new conversation.":"");
+  $("native-status").textContent=terminal.finish_reason==="length"?(terminal.context_limited?"Model context full. Start a new chat.":"Output limit reached · "+terminal.generated_tokens+" tokens. Choose a longer reply or ask to continue."):nativeBlocked?"Start a new chat.":"";
+
  }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
  finally{
   if(!committed){userRow.remove();answerRow.remove();}
@@ -557,7 +596,7 @@ function renderDeployment(){
 }
 $("header-channel").addEventListener("change",()=>{state.deployment.channel=$("header-channel").value;save();notice("Local channel preference saved; no update applied.");});
 $("save-cluster").addEventListener("click",()=>{state.deployment.mode=$("cluster-mode").value;save();notice("Deployment preference saved locally; no cluster joined.");});
-$("quick-chat").addEventListener("click",()=>{const target=$(managed&&inferenceEnabled?"native-prompt":"prompt");target.value=$("quick-prompt").value;show("chat");target.focus();});
+$("quick-chat").addEventListener("click",()=>{const target=$(managed&&inferenceEnabled?"native-prompt":"prompt");target.value=$("quick-prompt").value;show(target.id==="prompt"?"chat-options":"chat");target.focus();});
 document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click",()=>{show("models");$("source").value=b.dataset.source;request++;sourceNote();}));
 document.querySelectorAll("[data-training]").forEach(b=>b.addEventListener("click",()=>{show("training");const method=$("method");if([...method.options].some(o=>o.value===b.dataset.training)){method.value=b.dataset.training;method.dispatchEvent(new Event("change"));}}));
 function renderActivity(a){
@@ -637,6 +676,7 @@ async function refreshDevices(){
     }
     knowledgeControls();
     $("resident-chat").hidden=s.inferenceConfigured!==true;
+    $("chat-unavailable").hidden=!!s.inferenceConfigured;
     if(s.inferenceConfigured===true){nativeControls();}else if(nativeToken||nativeBusy){nativeDisconnect();$("dash-inference").textContent="No inference backend connected.";}
 
     $("dash-service").textContent="Standalone";
