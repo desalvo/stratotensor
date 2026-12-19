@@ -317,13 +317,34 @@ systemctl restart stratotensor-studio
 journalctl -u stratotensor-studio -n 50 --no-pager
 ```
 
-- **CPU** — In Chat e Benchmarks seleziona Device → CPU. Il massimo è il numero di CPU logiche disponibili, limitato dall’affinità e dalla quota cgroup v2 arrotondata per eccesso. Ripeti la prova con meno thread per valutare la contesa.
+- **CPU** — In Chat options e Benchmarks seleziona Device → CPU. Il massimo è il numero di CPU logiche disponibili, limitato dall’affinità e dalla quota cgroup v2 arrotondata per eccesso. Ripeti la prova con meno thread per valutare la contesa.
 - **HIP / CUDA** — Auto prova le GPU compatibili all’avvio. Se la CPU vince, le GPU che superano le verifiche restano selezionabili. La GPU esegue le proiezioni. Controlla il contatore GPU nel risultato. Il nome di un dispositivo rilevato da solo non indica esecuzione.
 - **Lemonade** — Carica prima il modello sul dispositivo desiderato nel provider. Usa Models → Server models → Refresh e scegli lemonade/… → Benchmark. Il valore npu o gpu|npu proviene da /v1/health. Per cambiare dispositivo ricarica il modello in Lemonade e aggiorna Studio. Il controllo si basa sulla dichiarazione del provider.
 - **OpenAI-compatible** — Studio usa /models e /chat/completions sulla base locale configurata. Richiede lo stesso ID modello nella risposta e i conteggi usage. Il dispositivo resta indeterminato. L’interruzione della chat può lasciare il provider occupato fino alla risposta.
 - **Hugging Face** — Importa solo modelli fidati con licenza adatta. Sono ammessi fino a 16 file GGUF pubblici singoli da 1 GiB ciascuno, compatibili con il decoder e ChatML. Il digest LFS verifica l’integrità. I formati diversi richiedono un provider compatibile.
 
 The CPU selector follows logical CPUs, affinity and rounded-up cgroup v2 quotas. With auto, all native GPUs passing startup checks remain selectable even when CPU wins. Native GPU runs report projection counts. Load a model on the desired device in Lemonade first, then refresh Server models. Lemonade device labels including hybrid modes come from /v1/health. Generic local OpenAI-compatible providers must return the requested model ID and usage counters. They have no verified device identity. A stopped provider request can remain busy until completion. Only import trusted, appropriately licensed weights. The limit is 16 public single-file ChatML GGUF imports up to 1 GiB each, subject to decoder compatibility and an LFS digest check. Other formats require a compatible provider.
+
+### Chat · Risposte e allegati / Replies and attachments
+
+In **Settings → Server · Chat replies** l’amministratore salva il massimo predefinito da 1 a 1.024 token (512 iniziali). Il valore rimane nello stato privato del server anche dopo il riavvio. Le chat aperte su **Server** lo rileggono al prossimo invio. La risposta in corso mantiene il limite precedente. Short, Standard, Long e Custom sostituiscono il valore per la scheda. Si tratta della lunghezza, non dello sforzo di ragionamento. Il modello può finire prima. Per la chat nativa di Studio i 2.048 token di contesto sono condivisi fra istruzioni, cronologia, estratti, domanda e risposta. Se il contesto è pieno usa New chat.
+
+**Chat options** raccoglie dispositivo, thread, benchmark, memoria, RAG e bozze. In Chat premi Invio per inviare da tastiera o Maiusc+Invio per andare a capo. Usa Library per i file permanenti e Chat history & sandbox files per gli output temporanei.
+
+In **Settings → Server · Chat replies** an administrator saves a default of 1 to 1,024 output tokens (initially 512). Studio keeps the value in private server state across restarts. Open chats using **Server** refresh it before the next send. Active generations keep their original budget. Short, Standard, Long and Custom override it in the tab. The limit controls length. Reasoning effort is model specific. Native Studio chat shares 2,048 context tokens across instructions, history, excerpts, question and reply. Choose New chat when full.
+
+**Chat options** contains device, threads, benchmarks, memory, RAG and drafts. In Chat use Enter to send on desktop and Shift+Enter for a line break. Library opens saved files and Chat history & sandbox files opens temporary outputs.
+
+In /etc/sysconfig/stratotensor-studio indica solo ID completi di modelli verificati sul provider locale configurato. Per le sole modifiche a questo file riavvia stratotensor-studio. Esempio / List exact verified model IDs on a configured local provider in /etc/sysconfig/stratotensor-studio. Restart stratotensor-studio after editing that file. Example
+
+```ini
+STRATO_VISION_MODELS=ollama/llava:latest,openai/vision-local
+STRATO_AUDIO_MODELS=openai/audio-local
+```
+
+Con **+** invia un file PNG, JPEG, WebP, WAV o MP3 fino a 3 MiB per turno. Ollama accetta solo immagini in questa integrazione. Gli altri provider devono supportare image_url o input_audio su /chat/completions. I decoder nativi sono testuali. I dati binari non sono salvati nella cronologia di Studio. Il provider riceve il file dopo conferma. Se usi un proxy ammetti richieste JSON fino a 6 MiB per lo stream.
+
+Use **+** for one PNG, JPEG, WebP, WAV or MP3 up to 3 MiB per turn. The Ollama adapter handles images only. Other providers must support image_url or input_audio on /chat/completions. Native decoders accept text only. Studio excludes binary data from history. The provider receives the file after confirmation. Allow up to 6 MiB of JSON on the stream route at your reverse proxy.
 
 ### Prove ripetute / Repeated runs
 

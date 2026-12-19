@@ -20,7 +20,7 @@ Overview riepiloga modelli, bozze di training e MCP e stato delle connessioni. A
 ## 4. Modelli
 In Models → Server models l’amministratore sceglie Qwen model & size e Quantization. Controlla la licenza, lo spazio e la RAM. Con Download to server i modelli grandi si scaricano in background. Per riprendere scegli di nuovo la stessa variante. Qwen4 35B-A3B richiede tre file. Dopo le verifiche scegli New chat o Benchmark. Download to device salva una copia nel browser. Delete from server elimina i pesi condivisi. Per Qwen3 4B Q4_K_M scegli anche StratoTensor CPU sperimentale in Device. Digit16 usa 3,02 GiB extra.
 
-In Chat scegli Model, Device e, su CPU, da uno a tutti i thread disponibili al servizio. Per iniziare usa New chat. Un provider locale riceve anche cronologia, memoria, allegati ed estratti inclusi nel messaggio. Controlla la destinazione prima di confermare. Il provider restituisce il testo in un’unica risposta.
+In Chat scegli il modello. Con + allega al turno una foto PNG, JPEG o WebP oppure audio WAV o MP3 fino a 3 MiB sui modelli abilitati. Conferma l’invio al provider locale solo dopo aver verificato destinazione, cronologia, memoria ed estratti. In Chat options scegli dispositivo e thread CPU.
 
 Benchmark this model copia le scelte in Benchmarks. Run benchmark genera fino a 32 token. Compare with another engine confronta due mediane dopo il riscaldamento. Usa gli stessi pesi e la stessa quantizzazione. I tempi dei provider includono la chiamata API. Controlla dispositivo e thread su ciascun server.
 
@@ -33,14 +33,14 @@ Per XLSX e ODS, in Spreadsheet source scegliere il file e indicare il nome esatt
 
 Verificare URL, digest e intervalli Unicode. L’operatore può importare anche PDF, DOCX, PPTX, ODT e ODP locali. Nella sessione statica del browser i link e i documenti binari restano riferimenti. Evitare dati sensibili su sistemi non fidati.
 
-In Chat, con il servizio locale attivo, impostare il limite di token e, solo in modalità singolo operatore, inserire la credenziale di Studio. Per usare il RAG, cercare parole chiave e selezionare fino a tre estratti (6.000 byte). Controllare le citazioni nella risposta. Solo il turno corrente riceve gli estratti. Il modello riceve anche la cronologia della scheda. Stop generation scarta la risposta incompleta, New conversation cancella la cronologia e Disconnect rimuove anche la credenziale. L’indice persistente non è cifrato.
+Server applica il limite di risposta a ogni invio (inizialmente 512 token). Puoi scegliere 128, 512 o 1.024 token. Il contesto disponibile può ridurre la risposta. Solo la modalità singolo operatore richiede una credenziale separata. In Chat options scegli fino a tre estratti RAG per turno (6.000 byte). Verifica le citazioni. Stop scarta la risposta parziale. New chat azzera la cronologia corrente. Disconnect rimuove la credenziale. L’indice persistente non è cifrato.
 
 ## Account e documenti personali
 Nella pagina di accesso scegli IT o EN. Inserisci nome utente e password. Se necessario, premi Aggiungi codice MFA. Per i provider esterni apri Accedi con SSO. Informativa privacy e Uso accettabile sono disponibili prima dell’accesso. Premi il nome accanto alla foto per aprire Account e disattivare Gravatar. Se abilitato, il server invia l’hash dell’email a Gravatar. Per utenti locali e LDAP, apri Security, inserisci la password e premi Start setup. Aggiungi la chiave privata nell’app di autenticazione e conferma con il codice a sei cifre. Usa Sign out a fine sessione.
 
 In Knowledge puoi eliminare con Delete i documenti che hai caricato. Se sei amministratore, scegli Share su un tuo documento. Private lo riserva a te, All lo rende visibile a tutti e Selected permette di indicare persone e gruppi. Conferma con Save visibility.
 
-In Chat apri My RAG documents, spunta le fonti e premi Save selection. Ogni nuovo documento è disattivato anche per chi lo carica. Reload documents aggiorna l’elenco. Cerca e seleziona gli estratti per ogni messaggio. La revoca toglie il documento dalla selezione, ma i messaggi precedenti possono contenerne parti. Usa New conversation per azzerare la cronologia.
+In Chat options apri My RAG documents, spunta le fonti e premi Save selection. Ogni nuovo documento è disattivato anche per chi lo carica. Reload documents aggiorna l’elenco. Cerca e seleziona gli estratti per ogni messaggio. La revoca toglie il documento dalla selezione, ma i messaggi precedenti possono contenerne parti. Usa New chat per azzerare la cronologia.
 
 ## 6. Training e ottimizzazione
 Dopo che l’amministratore ha abilitato Training in Plugins, apri Training, scegli Use example e premi Start CPU training. Jobs mostra l’errore di addestramento e la curva di validazione sull’ultimo quinto del testo, tenuto da parte. Al termine scrivi “alpha ” con lo spazio finale in Sample prefix e premi Generate sample. Per usare i tuoi dati carica un testo UTF-8 di almeno 96 caratteri e al massimo 32 KiB.
@@ -49,7 +49,7 @@ Stop job conserva l’ultimo passo salvato. Resume riparte da quel punto. Per co
 
 Questo piccolo modello CPU apprende sequenze brevi indipendentemente da Chat. Le configurazioni dei modelli grandi restano bozze locali. Optimization stima la dimensione dei pesi compressi escludendo cache KV e memoria di lavoro.
 
-Per leggere un numero senza generazione attiva le fonti RAG in Chat e salva la selezione. Apri Read a number directly from active documents e trascrivi le parole circostanti, ad esempio La stazione 11 ha {value} sensori. Controlla la frase e la posizione. Se ci sono più corrispondenze, precisa il testo.
+Per leggere un numero senza generazione attiva le fonti RAG in Chat options e salva la selezione. Apri Read a number directly from active documents e trascrivi le parole circostanti, ad esempio La stazione 11 ha {value} sensori. Controlla la frase e la posizione. Se ci sono più corrispondenze, precisa il testo.
 
 ## 7. Artefatti e agenti
 Se il plugin Documents è attivo, premere Export reply sotto una risposta oppure aprire Artifacts e scegliere Export chat. Indicare il titolo e il formato, quindi premere Create document. Scegliere PDF per la stampa, DOCX o ODT per modificare il testo, PPTX o ODP per le diapositive, XLSX o ODS per il foglio di calcolo. Le tabelle delimitate da barre verticali o tabulazioni diventano celle di testo. Le formule restano testo.
@@ -93,7 +93,7 @@ Per conservare anche la domanda e la seconda risposta, aprire Artifacts e scegli
 
 ## 13. Cercare anche in un’altra lingua
 
-Con un account e il plugin RAG attivo, apri Chat e salva le fonti in My RAG documents. Sotto Retrieval method trovi Keywords per termini esatti e codici, Semantic per concetti e Hybrid per combinare le due ricerche.
+Con un account e il plugin RAG attivo, apri Chat options e salva le fonti in My RAG documents. Sotto Retrieval method trovi Keywords per termini esatti e codici, Semantic per concetti e Hybrid per combinare le due ricerche.
 
 Prova con un file di testo che contiene “The Aster archive keeps backups for 17 days.” Attiva il documento e cerca “salvataggi giorni” in Hybrid. Il glossario italiano-inglese riconosce le due espressioni. Il server può anche usare un vocabolario locale specializzato.
 
@@ -105,7 +105,7 @@ Se il sistema non riconosce i termini, prova Keywords. Per ridurre la selezione 
 
 ## 14. Memoria personale
 
-In Chat → Personal memory → Manage memory scegli Use saved notes only per richiamare note esistenti o Adaptive per apprendere preferenze dopo una risposta completa. La memoria parte disattivata. Prova con «Preferisco risposte brevi» e apri una nuova chat. Sotto la risposta vedi quante note sono state usate.
+In Chat options → Personal memory → Manage memory scegli Use saved notes only per richiamare note esistenti o Adaptive per apprendere preferenze dopo una risposta completa. La memoria parte disattivata. Prova con «Preferisco risposte brevi» e apri una nuova chat. Sotto la risposta vedi quante note sono state usate.
 
 Matching topic limita una nota a un progetto. General preference vale per tutti i temi. Puoi modificare o eliminare singole note. Pause for this chat sospende lettura e apprendimento nella chat corrente. Forget all and turn off elimina le note e disattiva la memoria. Cronologia e backup restano separati. Evita dati riservati e controlla le risposte prima di condividerle.
 

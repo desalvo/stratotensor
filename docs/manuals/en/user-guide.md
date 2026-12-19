@@ -20,7 +20,7 @@ Overview summarizes model references, training and MCP drafts and connection sta
 ## 4. Models
 In Models → Server models the administrator chooses Qwen model & size and Quantization. Check the license, disk space and RAM. Download to server transfers large models in the background. Select the same variant again to resume. Qwen4 35B-A3B requires three files. After verification choose New chat or Benchmark. Download to device saves a browser copy. Delete from server removes shared weights. For Qwen3 4B Q4_K_M, Device also offers experimental StratoTensor CPU. Digit16 uses 3.02 GiB extra.
 
-In Chat choose Model, Device and, on CPU, one to all threads available to the service. Start with New chat. Local providers receive conversation history, memory, attachments and excerpts included in the prompt. Check the destination before confirming. The provider returns the text in one response.
+Choose a model in Chat. On enabled models use + to attach one PNG, JPEG, WebP, WAV or MP3 up to 3 MiB for this turn. Review the destination, history, memory and excerpts before confirming delivery to a local provider. Choose device and CPU threads in Chat options.
 
 Benchmark this model copies the selections to Benchmarks. Run benchmark generates up to 32 tokens. Compare with another engine compares two medians after warmup. Match weights and quantization. Provider timings include the API call. Check the device and thread count on each server.
 
@@ -33,14 +33,14 @@ For XLSX and ODS, choose a file under Spreadsheet source. Enter the exact sheet 
 
 Review the URL, digests and Unicode offsets. An operator can also import reviewed local PDF, DOCX, PPTX, ODT and ODP files. The static browser session keeps links and binary documents as references only. Keep sensitive data off untrusted systems.
 
-In Chat, with local inference enabled, set the token budget. Only single-operator mode requires a separate Studio credential. For RAG, search for keywords and select up to three excerpts (6,000 bytes). Check any citations in the answer. Only the current turn receives the excerpts. The model also receives the tab’s conversation history. Stop generation discards incomplete replies. New conversation clears history and Disconnect also removes the credential. The persistent index is unencrypted.
+Server reads the default with each message (initially 512 tokens). Choose 128, 512 or 1,024 to override it. Remaining context can shorten replies. Only single-operator mode requires a separate credential. In Chat options select up to three RAG excerpts per turn (6,000 bytes). Check citations. Stop discards partial replies. New chat clears current history. Disconnect removes the credential. The persistent index is unencrypted.
 
 ## Your account and documents
 On the sign-in page select IT or EN and enter your username and password. Choose Add MFA code if needed or Sign in with SSO for external providers. Privacy and acceptable use are available before sign-in. Select your name beside the avatar to open Account and disable Gravatar. When enabled the server sends the email hash to Gravatar. Local and LDAP users can open Security, enter their password and choose Start setup. Add the private key to an authenticator app and confirm with the six-digit code. Sign out when finished.
 
 In Knowledge use Delete on a document you uploaded. Administrators can choose Share on their own documents. Private limits visibility to the owner, All includes everyone and Selected lets you choose users and groups. Confirm with Save visibility.
 
-In Chat open My RAG documents, check your sources and choose Save selection. New uploads start disabled even for the uploader. Reload documents refreshes the list. Search and select excerpts for each message. Revocation removes the document from your selection. Earlier messages may still contain its contents. Choose New conversation to clear history.
+In Chat options open My RAG documents, check your sources and choose Save selection. New uploads start disabled even for the uploader. Reload documents refreshes the list. Search and select excerpts for each message. Revocation removes the document from your selection. Earlier messages may still contain its contents. Choose New chat to clear history.
 
 ## 6. Training and optimization
 Once an administrator enables Training in Plugins, open Training, choose Use example and press Start CPU training. Jobs shows the training loss and a curve for the last fifth of the text, reserved for validation. When the run finishes, type “alpha ” with the trailing space in Sample prefix and press Generate sample. To use your own material, load UTF-8 text between 96 characters and 32 KiB.
@@ -49,7 +49,7 @@ Stop job keeps the last saved step. Resume continues from that point. To compare
 
 This small CPU model learns short sequences independently of Chat. Large model configurations are local drafts. Optimization estimates packed weight size excluding the KV cache and working memory.
 
-To read a number without generation, enable the relevant RAG sources in Chat and save the selection. Under Read a number directly from active documents, enter the surrounding words as written, for example Station 11 has {value} sensors. Read the matched phrase and location. Refine the phrase if there are multiple matches.
+To read a number without generation, enable the relevant RAG sources in Chat options and save the selection. Under Read a number directly from active documents, enter the surrounding words as written, for example Station 11 has {value} sensors. Read the matched phrase and location. Refine the phrase if there are multiple matches.
 
 ## 7. Artifacts and agents
 With Documents enabled, choose Export reply under an answer or open Artifacts and select Export chat. Enter a title and format, then choose Create document. Choose PDF for printing, DOCX or ODT for text, PPTX or ODP for slides, XLSX or ODS for spreadsheets. Pipe tables or tab-separated rows in a reply become text cells. Formulas remain literal text.
@@ -93,7 +93,7 @@ To keep the question and the next answer too, open Artifacts and choose Export c
 
 ## 13. Searching across languages
 
-With an account and RAG enabled, open Chat and save your selection in My RAG documents. Under Retrieval method, choose Keywords for literal terms and codes, Semantic for concepts or Hybrid to combine both rankings.
+With an account and RAG enabled, open Chat options and save your selection in My RAG documents. Under Retrieval method, choose Keywords for literal terms and codes, Semantic for concepts or Hybrid to combine both rankings.
 
 Try a text file containing “The Aster archive keeps backups for 17 days.” Activate it and search for “salvataggi giorni” in Hybrid. The built-in English/Italian glossary connects both terms. The server may instead use a specialized local vocabulary.
 
@@ -105,7 +105,7 @@ If the vocabulary misses your terms, try Keywords. Use Search in to narrow the s
 
 ## 14. Personal memory
 
-In Chat, open Personal memory and choose Manage memory. The default is Off. Use saved notes only applies existing notes. Adaptive can also remember a short statement such as “I prefer brief replies” after a completed text turn. Start a new conversation to try it. The count beneath the answer tells you how many notes the model received.
+In Chat options, open Personal memory and choose Manage memory. The default is Off. Use saved notes only applies existing notes. Adaptive can also remember a short statement such as “I prefer brief replies” after a completed text turn. Start a new conversation to try it. The count beneath the answer tells you how many notes the model received.
 
 Use Matching topic for project details and General preference for recurring choices. Edit or forget a note from the list. Pause for this chat skips recall and learning on later turns. New conversation resets that pause. Forget all and turn off clears the notes. Chat history and older backups remain separate. Keep secrets out of messages. Review replies for personal details before sharing them.
 

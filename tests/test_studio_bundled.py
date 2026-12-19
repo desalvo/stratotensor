@@ -144,6 +144,45 @@ class PrivateProvider(unittest.TestCase):
         self.runtime = studio_models.StudioModels(self.root, object(), None, 1)
         self.addCleanup(self.runtime.close)
 
+    @patch.dict("os.environ", STRATO_VISION_MODELS="openai/test", STRATO_AUDIO_MODELS="openai/test")
+    def test_media_pipeline(self):
+        import base64
+        import http.client
+        import json
+        import reference_service
+        from studio_providers import LocalProvider
+        provider = LocalProvider("openai", "http://127.0.0.1:8080/v1")
+        self.runtime.providers = {"openai": provider}
+        captured = []
+        def request(path, body=None):
+            if path == "/models":
+                return dict(data=[dict(id="test")])
+            captured.append(body)
+            return dict(model="test", choices=[dict(message=dict(content="Hello"), finish_reason="stop")],
+                        usage=dict(completion_tokens=2, prompt_tokens=42))
+        provider.request = request
+        token = "b" * 64
+        api = reference_service.create_server(object(), token, 0, self.runtime)
+        self.addCleanup(api.server_close)
+        threading.Thread(target=api.serve_forever, daemon=True).start()
+        self.addCleanup(api.shutdown)
+        profile = dict(model="openai/test", device="openai:provider", threads=0)
+        for mime, raw, expected in [("audio/wav", b"RIFF1234WAVE"+bytes(160000), "input_audio"),
+                                    ("image/jpeg", b"\xff\xd8\xff", "image_url")]:
+            payload = dict(request_id="a"*32, profile=profile, max_new_tokens=1024,
+                           messages=[dict(role="system", content="Help."), dict(role="user", content="Describe.")],
+                           media=dict(mime=mime, data=base64.b64encode(raw).decode()))
+            conn = http.client.HTTPConnection("127.0.0.1", api.server_port, timeout=5)
+            conn.request("POST", "/v1/stream", json.dumps(payload),
+                         {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                events = [json.loads(line) for line in response]
+            conn.close()
+            self.assertEqual(events[-1]["type"], "done")
+            self.assertEqual(captured[-1]["max_tokens"], 1024)
+            self.assertEqual(captured[-1]["messages"][-1]["content"][1]["type"], expected)
+
     def test_options(self):
         self.assertEqual(self.runtime.options()["outputTokens"], 512)
         self.runtime.options(1024)

@@ -30,7 +30,7 @@ const upstream=createServer(async(req,res)=>{
   return res.end(JSON.stringify(["list","remove"].includes(data.action)?{outputTokens,default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"},
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
-    {id:"ollama/test",provider:"ollama",installed:true,devices:["ollama:provider"]}]}:
+    {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
     {...data.profile,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
  }
  if(req.url==="/v1/cancel"){
@@ -547,7 +547,7 @@ try{
   await nav("chat");
   await page.setViewportSize({width:390,height:844});
   const sendFresh=async prompt=>{
-  await page.click('#chat-options [data-go="chat"]');
+   if(await page.isVisible("#chat-options"))await page.click('#chat-options [data-go="chat"]');
    await page.locator("#native-reset").click();
    await page.locator("#native-prompt").fill(prompt);
    await page.locator("#native-send").click();
@@ -560,7 +560,9 @@ try{
   await page.locator("#native-prompt").fill("Mi chiamo Tito");
   await page.locator("#native-send").click();await turnsReady(4);
   assert.equal(turns.at(-1).messages.at(-1).content,"Mi chiamo Tito");
+  outputTokens=768;
   await sendFresh("Preferisco risposte brevi.");
+  assert.equal(turns.at(-1).max_new_tokens,768);
   await page.click('#chat .chat-links [data-go="chat-options"]');
   await page.locator("#memory-list strong").filter({hasText:"risposte brevi"}).waitFor();
   assert.equal(await page.locator("#memory-list strong").count(),2);
@@ -580,6 +582,19 @@ try{
   assert.doesNotMatch(JSON.stringify(await page.context().storageState()),/Polaris|risposte brevi|Concise responses/);
   console.log("Personal memory smoke passed across new chats, pause, edit, deletion, RAG and mobile sharing.");
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
+  await page.click("#native-reset");
+  await page.selectOption("#chat-engine","ollama/test");
+  await page.selectOption("#reply-length","128");
+  const sample=Buffer.alloc(140000,1);
+  await page.locator("#message-file").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:sample});
+  await page.locator("#media-chip").waitFor();
+  page.once("dialog", dialog=>dialog.accept());
+  await page.click("#native-send");
+  await turnsReady(2);
+  assert.ok(turns.at(-1).media?.data===sample.toString("base64"));
+  assert.equal(turns.at(-1).max_new_tokens,128);
+  assert.equal(await page.isVisible("#media-chip"),false);
+  console.log("Mobile image transfer, live server budget refresh and local length override passed.");
   console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
  }finally{await close(managed);}
  assert.deepEqual(errors,[]);
