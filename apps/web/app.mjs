@@ -638,10 +638,17 @@ function renderActivity(a){
   info?.backend==="cpu-ggml-packed-reference"?"CPU":"—";
  const plan=info?[info.packed_kernel,info.plan,info.threads+" thread(s)"].join(" · "):"No telemetry";
  $("dash-backend").textContent=backend;
- $("dash-plan").textContent=plan;
+ const model=info&&a?.modelId;
+ $("dash-plan").textContent=model?model+" · "+plan:plan;
+ $("runtime-model").textContent=model?"Model · "+model:info?"Model name unavailable":a?"No native decoder selected":"Waiting for model telemetry";
  $("dash-rate").textContent=last?.seconds>0&&!last.cancelled?(last.tokens/last.seconds).toFixed(1):"—";
- $("runtime-plan").textContent=backend+" · "+plan+(info?.device_weight_payload_bytes?
-  " · GPU weights "+(info.device_weight_payload_bytes/1048576).toFixed(1)+" MiB":"");
+ $("runtime-plan").textContent=backend+" · "+plan;
+ const mib=n=>Number.isFinite(n)?(n/1048576).toFixed(1)+" MiB":"—";
+ const weights=info?.device_weight_payload_bytes;
+ $("runtime-memory").hidden=!(weights>0);
+ $("runtime-memory").textContent=weights>0?"GPU weights "+mib(weights)+" · Workspace "+mib(info.device_workspace_bytes)+" · Budget "+mib(info.device_budget_bytes):"";
+ $("runtime-startup").hidden=!a?.decision;
+ $("runtime-startup-title").textContent="Startup selection · "+(a?.startupModelId||"model unavailable");
  $("runtime-last").textContent=last?"Last run · "+last.tokens+" tokens in "+last.seconds.toFixed(3)+" s incl. prefill · "+last.gpu_projections+" completed GPU projections"+(last.cancelled?" · cancelled":""):"No completed run";
  $("runtime-window").textContent=m?.window_ms?"Sample · "+m.window_ms+" ms":"No process sample";
  $("runtime-cpu").textContent=Number.isFinite(m?.cpu_percent)?m.cpu_percent+"%":"—";

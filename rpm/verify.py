@@ -131,6 +131,18 @@ try:
     print("Administrator external name, TLS offload and origin rejection passed")
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
+    def check_resident(expected):
+        request = urllib.request.Request(base + "/api/v1/devices", headers={"Authorization": "Bearer " + token})
+        for _ in range(20):
+            with urllib.request.urlopen(request, timeout=5) as response:
+                sample = json.load(response).get("activity") or {}
+            if sample.get("modelId") == expected and sample.get("startupModelId") == catalog["default"]:
+                print("Verified resident and startup identity", expected, sample["startupModelId"], flush=True)
+                return
+            time.sleep(.25)
+        raise AssertionError("Missing or stale resident model telemetry")
+
+    check_resident(catalog["default"])
     assert catalog["memory"]["reserveMiB"] == 256 and catalog["memory"]["capMiB"] == 1024
     assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 22
     assert sum(m.get("runtime") == "llama.cpp-cpu" for m in catalog["models"]) == 14
@@ -194,6 +206,7 @@ try:
                 assert choice in item["devices"]
                 native = dict(profile, device=choice)
                 trial = post(route, dict(action="benchmark", profile=native))
+                check_resident(name)
                 assert trial["tokens"] > 0 and trial["backend"] == "cpu-ggml-packed-reference"
                 assert (trial["indexBytes"] > 0) == (choice == "native:digit16")
                 print("Native Qwen3 4B CPU", choice, trial["tokens"], trial["rate"], "tokens/s", trial, flush=True)

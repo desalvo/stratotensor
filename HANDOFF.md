@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`ba07b5adf9c06b8e01f2ad142c4bb4afdccf5bea`](https://github.com/desalvo/stratotensor/commit/ba07b5adf9c06b8e01f2ad142c4bb4afdccf5bea).
+Baseline source commit: [`019dbec5924db38ae3f4a9a98eaabe3ac1fdd3dc`](https://github.com/desalvo/stratotensor/commit/019dbec5924db38ae3f4a9a98eaabe3ac1fdd3dc).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-41 · Resident model identity
+
+Hardware now labels the sampled native model above its GPU weights, workspace and budget. Startup device selection is separate and identifies SmolLM2. Overview shows the same sampled model. Early.22 signed DNF install passed. Verify the updated RPM after publication.
 
 ## ST-39 and ST-40 · 2026-12-19
 

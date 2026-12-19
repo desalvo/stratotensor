@@ -54,6 +54,12 @@ class StudioModels:
         self.extra = self.key = None
         self.current = primary
 
+    def resident_id(self, worker):
+        # Bind identity to the sampled object, never a later selection or file size.
+        if worker is None:
+            return None
+        return DEFAULT if worker is self.primary else getattr(worker, "studio_model_id", None)
+
     def close(self):
         if self.extra:
             self.extra.close()
@@ -228,6 +234,7 @@ class StudioModels:
                     if target:
                         check_panel_memory()  # Host weights, KV and bounded accelerator allocation on UMA.
                     self.extra = self.factory(target, path, digest, threads, panels=fast)
+                    self.extra.studio_model_id = name
                 except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
                     raise Unavailable("native Qwen3 load failed") from exc
                 self.key = (name, threads, device)
@@ -267,6 +274,7 @@ class StudioModels:
             self.close()
             try:
                 self.extra = self.factory(self.devices[device], path, digest, threads)
+                self.extra.studio_model_id = name
             except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
                 raise Unavailable("model load failed") from exc
             self.key = (name, threads, device)

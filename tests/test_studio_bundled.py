@@ -202,6 +202,11 @@ class PrivateProvider(unittest.TestCase):
             worker = runtime.select(dict(model=name, device=device, threads=0))
         runtime.factory.assert_called_once_with(gpu, path/filename, digest, 0, panels=False)
         self.assertIs(worker, runtime.factory.return_value)
+        self.assertEqual(runtime.resident_id(worker), name)
+        runtime.select(dict(model=studio_models.DEFAULT, device="cpu", threads=1))
+        self.assertEqual(runtime.resident_id(runtime.current), studio_models.DEFAULT)
+        self.assertEqual(runtime.resident_id(worker), name)
+        self.assertIsNone(runtime.resident_id(None))
         with self.assertRaises(BadRequest):
             runtime.select(dict(model=name, device="hip:gfx1151:9", threads=0))
 

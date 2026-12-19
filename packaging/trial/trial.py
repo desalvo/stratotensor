@@ -99,7 +99,9 @@ def publish_activity(child, engine, stop, observer, models):
                 meter = Meter(current.worker.process.pid)
                 info = receipt(current.worker.ready_info)
                 active = current
-            frame = dict(runtime=info, hardware=getattr(engine, "hardware", None),
+            startup = Path(MODEL).stem
+            frame = dict(modelId=models.resident_id(current) if models else startup,
+                         startupModelId=startup, runtime=info, hardware=getattr(engine, "hardware", None),
                          decision=getattr(engine, "decision", ""), worker=meter.sample() if meter else None, nodes=nodes(),
                          last=current.last_generation if current else None,
                          cards=device_memory.cards(), qualified=[d for d in models.devices if d!="cpu"] if models else [],
@@ -207,6 +209,7 @@ def smoke(port, password, info, probe):
             break
         time.sleep(0.3)
     if (not activity or activity.get("runtime") != receipt(info)
+            or activity.get("modelId") != Path(MODEL).stem or activity.get("startupModelId") != Path(MODEL).stem
             or (activity.get("last") or {}).get("tokens") != result["generated_tokens"]):
         raise RuntimeError("Decoder activity mismatch")
     print(json.dumps(dict(commit=(ROOT / "COMMIT").read_text().strip(), sha256=SHA,
