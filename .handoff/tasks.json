@@ -463,7 +463,9 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50440302288",
       "https://github.com/desalvo/stratotensor/actions/runs/50440302296",
       "https://github.com/desalvo/stratotensor/actions/runs/50440910927",
-      "https://github.com/desalvo/stratotensor/actions/runs/50441174677"
+      "https://github.com/desalvo/stratotensor/actions/runs/50441174677",
+      "tools/device_memory.py",
+      "tests/test_autodetect.py"
     ]
   },
   {
@@ -472,6 +474,29 @@
     "status": "pending",
     "evidence": [
       "docs/ROADMAP.md"
+    ]
+  },
+  {
+    "id": "ST-34",
+    "title": "Implement shared GPU telemetry, headroom-aware native allocation, render membership diagnostics and default chat contention routing",
+    "status": "done",
+    "evidence": [
+      "tools/device_memory.py",
+      "tools/autodetect.py",
+      "tools/studio_models.py",
+      "src/hip_matrix.hip",
+      "rpm/initialize.py",
+      "tests/test_autodetect.py",
+      "tests/test_studio_bundled.py",
+      "docs/accelerators.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50478492286",
+      "https://github.com/desalvo/stratotensor/actions/runs/50478492349",
+      "https://github.com/desalvo/stratotensor/actions/runs/50478657003",
+      "https://github.com/desalvo/stratotensor/actions/runs/50478656961",
+      "https://github.com/desalvo/stratotensor/actions/runs/50478657024",
+      "https://github.com/desalvo/stratotensor/actions/runs/50478656998",
+      "https://github.com/desalvo/stratotensor/actions/runs/50478980056",
+      "https://github.com/desalvo/stratotensor/actions/runs/50479220870"
     ]
   }
 ]
