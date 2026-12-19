@@ -16,7 +16,17 @@ grep -E '^(Uid|Gid|Groups):' "/proc/$pid/status"
 
 La diagnostica prova ad aprire i nodi in lettura e scrittura. ENOENT indica un percorso mancante. Per EACCES verifica GID numerici, gruppi e ACL. Per EPERM controlla anche le regole dei dispositivi del CT e le restrizioni del servizio. Se entrambi i nodi sono accessibili, verifica rocminfo come stratostudio, hipcc e ROCM_PATH, poi il log del test delle proiezioni. Auto può scegliere la CPU anche quando HIP supera le verifiche.
 
-Per il solo servizio RPM puoi assegnare entrambi i device al gruppo già esistente stratostudio. Nel CT ricava il GID con `id -g stratostudio`. Evita di aggiungere il servizio a systemd-coredump e di concedere accesso a tutti. Se i device sono condivisi usa un gruppo GPU dedicato con tutti gli utenti previsti.
+In un CT condiviso usa il gruppo render per i servizi autorizzati. L’RPM verifica l’appartenenza di stratostudio e segnala eventuali GID diversi al momento dell’installazione o aggiornamento. Non modifica gruppi o permessi. Se un GID appare come systemd-coredump, correggi la mappatura invece di concedere accesso al gruppo di sistema. Nel CT puoi usare questi comandi dopo aver controllato gli account.
+
+```bash
+getent group render || groupadd -r render
+usermod -aG render stratostudio
+# Solo se Ollama usa questo account e deve accedere alla GPU
+usermod -aG render ollama
+getent group render
+```
+
+Usa il GID numerico di render nel CT. Un processo MTA eseguito come root richiede comunque che il dispositivo sia autorizzato nel container e visibile nel suo servizio. Controlla separatamente l’utente degli eventuali worker audio. Per un CT dedicato puoi mantenere il gruppo primario stratostudio sui device. Riavvia i servizi interessati per applicare le nuove appartenenze.
 
 Sull’host verifica il PCI ID AMD e la configurazione del CT. In questo esempio 123, 995 e renderD128 sono segnaposto. Usa gli slot dei due dispositivi se esistono già oppure slot liberi. Conserva le altre opzioni e non duplicare eventuali bind mount manuali. Pianifica un fermo del CT per applicare le modifiche.
 
@@ -33,6 +43,24 @@ pct set "$CT" --dev0 "path=/dev/kfd,gid=$GID_CT,mode=0660" \
 
 Dopo l’arresto e il nuovo avvio del CT ripeti la diagnostica e verifica `journalctl -u stratotensor-studio -b`. Il dispositivo /dev/accel/accel0 per XDNA richiede una configurazione separata e l’accesso per l’utente che esegue il provider. Vedi anche [configurazione LXC](../packaging/trial/LEGGIMI.md) e [dispositivi ROCm](https://rocm.docs.amd.com/en/latest/install/docker-containers.html).
 
+## Shared accelerators and unified memory
+
+Run `stratotensor-studio --detect` as the service account. In **Models → Server models**, refresh the catalog to sample AMD VRAM, GTT and utilization. The display also reports each active native GPU worker's free memory at load time and actual budget. The driver reports card-wide usage, including kernel and display allocations. Where DRM fdinfo supplies the PCI ID, client ID and memory counters, Studio deducts its native workers once per DRM client. Treat the remainder as an estimate. A question mark means the counter could not be established. No process names, unrelated file descriptors or individual users' usage are exposed. Never add VRAM and GTT to estimate free RAM on a unified-memory machine.
+
+For the RPM, edit `/etc/sysconfig/stratotensor-studio` and restart the service. Existing customized files are preserved on upgrade. The following defaults apply even when the new keys are missing.
+
+```ini
+STRATO_GPU_RESERVE_MIB=256
+STRATO_GPU_MAX_MIB=1024
+```
+
+- Reserve accepts 0–1048576 MiB. The per-worker cap accepts 1–4096 MiB. Choose the reserve to cover additional demand expected from other applications. Their current usage is already reflected in free memory. For example, 3072 MiB free with a 2304 MiB reserve and a 1024 MiB cap yields 768 MiB for a new worker. A reserve above the free memory reported by HIP will prevent loading even on a large UMA system.
+- Before projection tests and each native GPU load, Studio asks the selected HIP or CUDA device for free bytes. It takes the lowest available value among the driver, MemAvailable and visible cgroup v2 headroom, subtracts the reserve once and applies the cap. The GPU context rechecks the reserve at allocation. The policy constrains weights and workspace. It cannot reserve physical pages for other programs, limit other services, evict existing weights or prevent competing allocations after the check. The CPU digit16 preflight also leaves this reserve above its 6 GiB minimum.
+- With `STRATO_BACKEND=auto`, the startup comparison still checks token parity and requires a 5% latency advantage. If HIP wins, the default model in Chat offers **Auto · shared GPU**. Between requests, at least 90% busy on a single measurable AMD GPU or host headroom at or below the reserve switches the next request to CPU for 15 seconds. At expiry, 70% or higher busy extends the cooldown by five seconds. Below 512 MiB available a new fallback worker is refused. No mid-generation migration occurs. Explicit devices and benchmarks stay pinned. Other models, external providers and the NPU have no automatic migration.
+- Compare device selection and response times with and without a concurrent audio or inference workload. Record free bytes, budgets, GPU projection counts and differences in end-to-end latency. Validate the policy on the actual host before increasing the cap.
+
+[Linux AMDGPU accounting](https://docs.kernel.org/gpu/amdgpu/driver-misc.html) · [ROCm container devices](https://rocm.docs.amd.com/en/latest/install/docker-containers.html)
+
 ## Studio model administration and performance
 
 In Models → Server models, an administrator can use Delete from server after confirmation. The operation removes the shared local copy for everyone, closes its resident worker and preserves chat history. Startup weights and remote providers are protected. A stopped transfer can be resumed or discarded with Delete partial download. Active transfers are protected. Reload the catalog in other sessions.
@@ -47,7 +75,7 @@ In Benchmarks select a loaded Lemonade model reporting exactly lemonade:npu as c
 - The [Rocky 10 Studio RPM](../rpm/README.md) includes an on-demand CPU provider for the curated Qwen2.5, Qwen3 and Qwen4 text entries. The large models use pinned files in private service storage, verified on load. See the [catalog](../tools/qwen_catalog.py) for every digest. The execution backend is llama.cpp-cpu. It uses a private socket, one slot and the requested CPU thread count for both prompt and generation. Its reported throughput includes the local API round trip after worker startup. No NPU or GPU execution is attributed to these entries.
 
 - CPU thread selection follows the service's logical CPUs, affinity and cgroup v2 quota. The default remains at most two.
-- The native hybrid worker can offload projections to HIP on gfx1151 or gfx1103 on Linux x86_64, or CUDA on GB10 sm_121 on Linux ARM64. The Studio RPM targets x86_64. Use the ARM64 trial for GB10. Auto checks up to eight candidates on the default weights. Startup compares generated IDs against CPU across three inputs and tests projection formats. Each native GPU benchmark also requires positive GPU projection counts for the selected model. A different model may exceed the 512 MiB device budget or fail to load. The startup comparison does not certify other weights.
+- The native hybrid worker can offload projections to HIP on gfx1151 or gfx1103 on Linux x86_64, or CUDA on GB10 sm_121 on Linux ARM64. The Studio RPM targets x86_64. Use the ARM64 trial for GB10. Auto checks up to eight candidates on the default weights. Startup compares generated IDs against CPU across three inputs and tests projection formats. Each native GPU benchmark also requires positive GPU projection counts for the selected model. A different model may exceed the dynamically selected device budget or fail to load. The startup comparison does not certify other weights.
 - The optional [Lemonade API](https://lemonade-server.ai/docs/api/lemonade/) adapter accepts already loaded LLMs. It checks the reported device before and after the call. A hybrid label remains hybrid. This path does not implement native XDNA dispatch or measure hardware counters. The generic local OpenAI-compatible adapter makes no device claim.
 - Native timing covers prefill and generation. Provider timing includes the local chat completion round trip but excludes the two inventory checks. A provider can include queueing or model startup. Compare like for like and keep the raw counts. The same text can produce different tokens across tokenizers.
 - Follow the [operator guide](../rpm/README.md) for deployment and [repeated runs](examples/benchmark-studio.py). Physical device results remain pending. The roadmap below describes additional work.
@@ -94,7 +122,7 @@ For a single interactive client, measure warm latency before replacing a process
 
 ## Qwen3 4B CPU experiment
 
-The Device selector offers **llama.cpp CPU** (default), **StratoTensor CPU · block** and **StratoTensor CPU · digit16** for Qwen3-4B-Q4_K_M. Both StratoTensor paths are experimental. Digit16 builds a second layout of the quantized weights, reuses prepared input across compatible matrices and batches up to eight prefill positions on eligible SIMD hardware. Budget an additional 3,237,806,080 bytes (3.02 GiB) for the panel on this checkpoint. The loader caps extra panels at 4 GiB. Below 6 GiB available system memory or a visible cgroup v2 memory ceiling under 6 GiB, the fast option rejects startup. This check cannot reserve memory or guarantee success. Include the OS, other workers, shared GPU allocations and temporary files when sizing the CT.
+The Device selector offers **llama.cpp CPU** (default), **StratoTensor CPU · block** and **StratoTensor CPU · digit16** for Qwen3-4B-Q4_K_M. Both StratoTensor paths are experimental. Digit16 builds a second layout of the quantized weights, reuses prepared input across compatible matrices and batches up to eight prefill positions on eligible SIMD hardware. Budget an additional 3,237,806,080 bytes (3.02 GiB) for the panel on this checkpoint. The loader caps extra panels at 4 GiB. Below 6 GiB plus the configured reserve in available system memory or visible cgroup v2 headroom, the fast option rejects startup. This check cannot reserve memory or guarantee success. Include the OS, other workers, shared GPU allocations and temporary files when sizing the CT.
 
 [Four-thread Rocky 10 comparison](https://github.com/desalvo/stratotensor/actions/runs/50439686394) on the same host and pinned GGUF. One warm-up followed by three measurements per path, 31 input and 32 generated tokens per call. Provider paths ran first, then native workers. All figures exclude model load and compilation.
 

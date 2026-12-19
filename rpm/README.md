@@ -89,6 +89,12 @@ Se l’inizializzazione fallisce, controlla il database e il file iniziale prima
 
 If initialization fails, inspect the database and credential file before retrying. Preserve existing data and restore from backup if required. The service downloads the model asynchronously. DNF may finish before the server is ready. For offline installations or disabled services use systemctl enable --now stratotensor-studio on the running host.
 
+## Memoria condivisa / Shared memory
+
+In /etc/sysconfig/stratotensor-studio imposta STRATO_GPU_RESERVE_MIB per lasciare margine a MTA e Ollama (256 MiB predefiniti) e STRATO_GPU_MAX_MIB per il limite di ciascun nuovo worker GPU (1024 MiB predefiniti). Riavvia stratotensor-studio. In Models → Server models aggiorna l’elenco per vedere memoria e carico AMD. La riserva è un controllo prima del caricamento. Non sottrae memoria agli altri processi. Con Auto e HIP vincente, la chat sul modello iniziale può passare alla CPU fra due richieste in presenza di carico elevato. I benchmark rimangono sul dispositivo scelto.
+
+The RPM checks render group membership and GPU device group IDs without granting new privileges. Set STRATO_GPU_RESERVE_MIB and STRATO_GPU_MAX_MIB in /etc/sysconfig/stratotensor-studio to control headroom and the per-worker ceiling, then restart the service. See [LXC configuration and memory accounting](../docs/accelerators.md) for shared render access, limits and automatic HIP routing.
+
 ## HIP · Radeon 8060S
 
 ```bash

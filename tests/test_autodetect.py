@@ -77,7 +77,7 @@ def bench(api="hip", arch="gfx1151"):
 
 
 class Panel(unittest.TestCase):
-    def run_probe(self, requested="auto", duration=0.5, fault=None, rows=None):
+    def run_probe(self, requested="auto", duration=0.5, fault=None, rows=None, free_mib=768):
         clock = [0]
         self.evidence = {}
         self.calls = []
@@ -95,11 +95,25 @@ class Panel(unittest.TestCase):
                     return result
             yield Engine()
         with patch.object(auto, "compile_device", return_value=Path("/fixture")), \
+             patch.object(auto.memory, "available", return_value=2**32), \
+             patch.object(auto.memory, "policy", return_value=dict(capMiB=1024, reserveMiB=256)), \
+             patch.object(auto.subprocess, "check_output", return_value=json.dumps(
+                 dict(device=0, free=free_mib*1024**2, total=2**32))), \
              patch.object(auto.subprocess, "run") as proc, \
              patch.object(auto.time, "perf_counter", side_effect=lambda: clock[0]):
             proc.return_value.stdout = "\n".join(map(json.dumps, bench() if rows is None else rows))
             return auto.select(None, None, {"candidates":[("hip","gfx1151",0)]}, requested,
                                factory, evidence=self.evidence)[0]
+
+    def test_dynamic_memory(self):
+        self.assertIsNone(self.run_probe(free_mib=256))
+        self.assertEqual(self.evidence["candidates"][0]["stage"], "memory")
+        self.assertIsNone(self.run_probe(free_mib=640))
+        self.assertEqual(self.evidence["candidates"][0]["stage"], "projections")
+        rows = bench()
+        rows[0]["device_budget_bytes"] = 384 * 1024**2
+        self.assertEqual(self.run_probe(rows=rows, free_mib=640)[0], "hip")
+        self.assertEqual(self.evidence["candidates"][0]["memory"]["budgetMiB"], 384)
 
     def test_select_and_measure(self):
         self.assertEqual(self.run_probe()[:3], ("hip", "gfx1151", 0))
