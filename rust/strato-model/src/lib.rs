@@ -148,7 +148,7 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
                     tokenizer.insert(key,TokenizerValue::Strings(a));
                 }
             },
-            _ if key.starts_with("llama.")=>{
+            _ if key.starts_with("llama.")||key.starts_with("qwen3.")=>{
                 let value=match t {4=>LlamaValue::U32(r.u32()?),6=>LlamaValue::F32Bits(r.u32()?),8=>LlamaValue::String(r.string()?),_=>{r.skip_value(t)?;LlamaValue::Unsupported}};
                 llama.insert(key,value);
             },
@@ -181,6 +181,10 @@ pub fn inspect<R:Read+Seek>(source:R)->io::Result<Directory> {
     if data_start>r.end {return Err(invalid("missing data section"));}
     for tensor in &tensors {
         if tensor.offset>=r.end-data_start {return Err(invalid("tensor offset outside file"));}
+    }
+    if architecture.as_deref()==Some("qwen3"){
+        if llama.keys().any(|k|k.starts_with("llama.")){return Err(invalid("mixed decoder metadata"));}
+        llama=llama.into_iter().map(|(k,v)|(k.replacen("qwen3.","llama.",1),v)).collect();
     }
     Ok(Directory{tokenizer,llama,architecture,alignment,data_start,metadata_count,tensors,file_size:r.end})
 }

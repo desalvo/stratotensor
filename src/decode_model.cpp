@@ -246,15 +246,19 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
 template<class Matrix,class Load>
 strato::DecoderWeightsT<Matrix> load_packed(std::istream& in,const strato::DecoderShape& s,
                                           bool tied,std::size_t& left,Load matrix){
-    const auto kv=s.kv_heads*(s.hidden/s.heads);
+    const auto kv=s.kv_heads*s.head_dim();
     strato::DecoderWeightsT<Matrix> w;
     w.embedding=matrix(s.vocab,s.hidden);w.final_norm=packed_norm(in,s.hidden,left);
     if(!tied)w.output=matrix(s.vocab,s.hidden);
     for(std::size_t i=0;i<s.layers;++i){
-        w.layers.push_back({packed_norm(in,s.hidden,left),matrix(s.hidden,s.hidden),
-            matrix(kv,s.hidden),matrix(kv,s.hidden),matrix(s.hidden,s.hidden),
+        w.layers.push_back({packed_norm(in,s.hidden,left),matrix(s.heads*s.head_dim(),s.hidden),
+            matrix(kv,s.hidden),matrix(kv,s.hidden),matrix(s.hidden,s.heads*s.head_dim()),
             packed_norm(in,s.hidden,left),matrix(s.ff,s.hidden),matrix(s.ff,s.hidden),
             matrix(s.hidden,s.ff)});
+        if(s.qwen_dim){
+            w.layers.back().q_norm=packed_norm(in,s.qwen_dim,left);
+            w.layers.back().k_norm=packed_norm(in,s.qwen_dim,left);
+        }
     }
     if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
     return w;
@@ -273,15 +277,22 @@ int main(int argc,char** argv){
             return 0;
         }
         if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|" STRATO_GPU_NAME "] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=N] [--" STRATO_GPU_NAME "-device=N --" STRATO_GPU_NAME "-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
-        if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>budget+48+4*(3+256*9))throw std::invalid_argument("invalid reference file");
+        if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>3*budget+52+4*(3+256*11))throw std::invalid_argument("invalid reference file");
         std::ifstream in(argv[1],std::ios::binary);
         std::array<char,8> magic{};
         if(!in.read(magic.data(),8))throw std::invalid_argument("invalid reference magic");
-        const bool packed=magic==std::array<char,8>{'S','T','R','D','E','C','2','\0'};
+        const bool qwen=magic==std::array<char,8>{'S','T','R','D','E','C','3','\0'};
+        const bool packed=qwen||magic==std::array<char,8>{'S','T','R','D','E','C','2','\0'};
         if(!packed&&magic!=std::array<char,8>{'S','T','R','D','E','C','1','\0'})throw std::invalid_argument("invalid reference magic");
         strato::DecoderShape s{word(in),word(in),word(in),word(in),word(in),word(in),word(in)};
         s.theta=std::bit_cast<float>(word(in));s.epsilon=std::bit_cast<float>(word(in));s.interleaved_rope=true;
         const auto tied=word(in);
+        if(qwen){
+            s.interleaved_rope=false;
+            s.qwen_dim=word(in);
+            if(s.qwen_dim!=128||s.hidden!=2560||s.heads!=32||s.kv_heads!=8||s.layers!=36||s.ff!=9728)
+                throw std::invalid_argument("unsupported Qwen3 layout");
+        }
         if(tied>1||!s.vocab||s.vocab>1000000||!s.hidden||s.hidden>32768||!s.heads||s.heads>256||
             !s.kv_heads||s.heads%s.kv_heads||s.hidden%s.heads||(s.hidden/s.heads)%2||
             !s.ff||s.ff>131072||!s.layers||s.layers>256||!s.context||s.context>32768)throw std::invalid_argument("invalid reference shape");
@@ -323,6 +334,7 @@ int main(int argc,char** argv){
                 hip_budget_set=true;hip_budget_mib=parse(option.substr(option.find('=')+1));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
+        if(qwen&&(hip||audit||(plan!="serial"&&plan!="block")))throw std::invalid_argument("Qwen3 requires serial or block CPU");
         if((hip&&(plan_set||threads_set))||(plan=="serial"&&threads!=1))
             throw std::invalid_argument("plan incompatible with backend or thread count");
         if(hip){
@@ -355,10 +367,11 @@ int main(int argc,char** argv){
             if(prompt.empty())throw std::invalid_argument("empty prompt");
             if(prompt.size()>s.context||n>s.context-prompt.size())throw std::length_error("context exhausted");
         }
-        const auto kv=s.kv_heads*(s.hidden/s.heads);
+        const auto kv=s.kv_heads*s.head_dim();
         const auto cache=strato::checked_product(strato::checked_product(strato::checked_product(s.context,kv),s.layers),2*sizeof(float));
-        if(cache>budget)throw std::length_error("reference cache budget exceeded");
-        std::size_t left=budget-cache;
+        const auto capacity=qwen?3*budget:budget;
+        if(cache>capacity)throw std::length_error("reference cache budget exceeded");
+        std::size_t left=capacity-cache;
         const auto begin=Clock::now();
         ExecutionBackend backend;backend.packed=packed;backend.kernel=kernel;backend.hip=hip;
         backend.plan=plan;backend.threads=threads;
@@ -376,8 +389,8 @@ int main(int argc,char** argv){
                 backend.device_weights=context->device_weight_bytes();backend.device_workspace=context->workspace_bytes();
                 backend.device_budget=context->budget_bytes();backend.device=context->device().ordinal;
                 backend.runtime=context->device().runtime_version;backend.driver=context->device().driver_version;
-                strato::BasicDecoder<strato::HipPackedMatrix> decoder(s,std::move(w),budget);
-                execute(decoder,s,worker,backend,budget-cache-left,cache,eos,prompt,n,begin);
+                strato::BasicDecoder<strato::HipPackedMatrix> decoder(s,std::move(w),capacity);
+                execute(decoder,s,worker,backend,capacity-cache-left,cache,eos,prompt,n,begin);
                 return 0;
             }
 #endif
@@ -385,12 +398,12 @@ int main(int argc,char** argv){
                 return packed_tensor(in,rows,cols,left,kernel);
             });
             in.close();
-            strato::PackedDecoder decoder(s,std::move(w),budget);
+            strato::PackedDecoder decoder(s,std::move(w),capacity);
             if(audit){
                 strato::audit_digits(decoder,s,prompt,left,kernel==strato::PackedKernel::avx2,std::cout);
                 return 0;
             }
-            execute(decoder,s,worker,backend,budget-cache-left,cache,eos,prompt,n,begin);
+            execute(decoder,s,worker,backend,capacity-cache-left,cache,eos,prompt,n,begin);
         }else{
         strato::DecoderWeights w;
         const auto emb=strato::checked_product(s.vocab,s.hidden);
@@ -404,8 +417,8 @@ int main(int argc,char** argv){
         }
         if(in.peek()!=std::char_traits<char>::eof())throw std::invalid_argument("unexpected trailing data");
         in.close();
-        strato::ReferenceDecoder decoder(s,std::move(w),budget);
-        execute(decoder,s,worker,backend,budget-cache-left,cache,eos,prompt,n,begin);
+        strato::ReferenceDecoder decoder(s,std::move(w),capacity);
+        execute(decoder,s,worker,backend,capacity-cache-left,cache,eos,prompt,n,begin);
         }
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

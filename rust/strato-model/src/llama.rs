@@ -24,7 +24,8 @@ pub fn plan(d:&Directory,context:u32,budget:u64)->io::Result<Plan>{
     plan_storage(d,context,budget,false)
 }
 pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result<Plan>{
-    if d.architecture.as_deref()!=Some("llama"){return Err(invalid("only dense llama architecture supported"));}
+    let qwen=packed&&d.architecture.as_deref()==Some("qwen3");
+    if !qwen&&d.architecture.as_deref()!=Some("llama"){return Err(invalid("only dense llama architecture supported"));}
     validate_spans(d,u64::MAX)?;
     // Unknown architecture-specific metadata is rejected rather than ignored.
     for key in d.llama.keys(){
@@ -54,7 +55,8 @@ pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result
     let max_context=number(d,"llama.context_length")?;
     if h>32768||ff>131072||heads>256||kv>heads||layers>256||h%heads!=0||heads%kv!=0||h/heads%2!=0||
         context==0||context>max_context||context>32768{return Err(invalid("unsupported Llama shape or context"));}
-    let dim=h/heads;let kv_width=kv*dim;
+    if qwen&&(h,heads,kv,layers,ff)!=(2560,32,8,36,9728){return Err(invalid("unsupported Qwen3 shape"));}
+    let dim=if qwen{128}else{h/heads};let kv_width=kv*dim;
     for key in ["llama.rope.dimension_count","llama.attention.key_length","llama.attention.value_length"]{optional_equal(d,key,dim)?;}
     let theta=float(d,"llama.rope.freq_base",Some(10000.0))?;
     let epsilon=float(d,"llama.attention.layer_norm_rms_epsilon",None)?;
@@ -88,12 +90,16 @@ pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result
     if !tied{take("output.weight",&[h,vocab])?;}
     for l in 0..layers{
         for (suffix,dims) in [
-            ("attn_norm.weight",vec![h]),("attn_q.weight",vec![h,h]),
+            ("attn_norm.weight",vec![h]),("attn_q.weight",vec![h,heads*dim]),
             ("attn_k.weight",vec![h,kv_width]),("attn_v.weight",vec![h,kv_width]),
-            ("attn_output.weight",vec![h,h]),("ffn_norm.weight",vec![h]),
+            ("attn_output.weight",vec![heads*dim,h]),("ffn_norm.weight",vec![h]),
             ("ffn_gate.weight",vec![h,ff]),("ffn_up.weight",vec![h,ff]),
             ("ffn_down.weight",vec![ff,h])]{
             take(&format!("blk.{l}.{suffix}"),&dims)?;
+        }
+        if qwen{
+            take(&format!("blk.{l}.attn_q_norm.weight"),&[dim])?;
+            take(&format!("blk.{l}.attn_k_norm.weight"),&[dim])?;
         }
     }
     if used.len()!=index.len(){return Err(invalid("unexpected tensor (bias, rope override or other unsupported architecture)"));}
@@ -108,10 +114,12 @@ pub fn export<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u32,budget
 }
 pub fn export_storage<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u32,budget:u64,out:&mut W,packed:bool)->io::Result<Plan>{
     let p=plan_storage(d,context,budget,packed)?;
-    out.write_all(if packed{b"STRDEC2\0"}else{b"STRDEC1\0"})?;
+    let qwen=d.architecture.as_deref()==Some("qwen3");
+    out.write_all(if qwen{b"STRDEC3\0"}else if packed{b"STRDEC2\0"}else{b"STRDEC1\0"})?;
     for v in p.shape{out.write_all(&v.to_le_bytes())?;}
     out.write_all(&p.theta.to_le_bytes())?;out.write_all(&p.epsilon.to_le_bytes())?;
     out.write_all(&u32::from(p.tied).to_le_bytes())?;
+    if qwen{out.write_all(&128u32.to_le_bytes())?;}
     for &i in &p.ordered_indices{
         if packed{
             let t=&d.tensors[i];

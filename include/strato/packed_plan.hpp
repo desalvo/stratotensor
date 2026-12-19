@@ -61,7 +61,7 @@ class PackedPlan {
     Columns advance(PackedDecoder& d,std::span<const std::size_t> tokens,bool prefill,bool final,
                     ActivationDraft* predictor=nullptr){
         const auto& s=d.shape_;
-        const auto dim=s.hidden/s.heads;
+        const auto dim=s.head_dim();
         Columns x;
         for(auto id:tokens)x.push_back(d.weights_.embedding.row(id));
         // Reuse the same phases across Q, K and all layers in this block.
@@ -72,10 +72,10 @@ class PackedPlan {
             for(std::size_t t=0;t<tokens.size();++t)
                 for(std::size_t j=0;j<pairs;++j)phases.emplace_back(d.position_+t,s.theta,j,dim);
         }
-        auto rotate=[&](const auto& col,auto heads,auto p){
+        auto rotate=[&](const auto& col,auto heads,auto p,const auto& weight){
             std::span<const Rotation> row;
             if(!phases.empty())row=std::span<const Rotation>(phases).subspan((p-d.position_)*pairs,pairs);
-            return rope(col,heads,dim,dim,p,s.theta,s.interleaved_rope,row);
+            return rope(col,heads,dim,dim,p,s.theta,s.interleaved_rope,row,weight,s.epsilon);
         };
         for(std::size_t i=0;i<s.layers;++i){
             if(predictor&&i+1==s.layers)for(const auto& col:x)predictor->stage(col);
@@ -99,7 +99,7 @@ class PackedPlan {
             if(!norm.empty())attention=project(layer.q,norm,attention_input);
             for(std::size_t t=0;t<tokens.size();++t){
                 const auto p=d.position_+t;
-                cache.append(rotate(k[t],s.kv_heads,p),v[t],simd_);
+                cache.append(rotate(k[t],s.kv_heads,p,layer.k_norm),v[t],simd_);
             }
             // The cache is immutable during this barrier. Each query owns one
             // output and can read only the prefix ending at its own position.
@@ -107,7 +107,7 @@ class PackedPlan {
                 for(auto t=first;t<last_query;++t){
                     const auto p=d.position_+skip+t;
                     auto& q=attention[t];
-                    const auto rotated=rotate(q,s.heads,p);
+                    const auto rotated=rotate(q,s.heads,p,layer.q_norm);
                     if(simd_&&attention.size()==1){
                         // No nested submission. A single position can instead
                         // split independent heads across the same row team.

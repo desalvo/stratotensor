@@ -11,7 +11,8 @@ fn run()->io::Result<()>{
     let mut reader=BufReader::new(f);
     let d=strato_model::inspect(&mut reader)?;
     let stdout=io::stdout();let mut out=BufWriter::new(stdout.lock());
-    let p=strato_model::llama::export_storage(&mut reader,&d,context,1024*1024*1024,&mut out,packed)?;
+    let limit=if packed&&d.architecture.as_deref()==Some("qwen3"){3u64<<30}else{1u64<<30};
+    let p=strato_model::llama::export_storage(&mut reader,&d,context,limit,&mut out,packed)?;
     out.flush()?;
     eprintln!("reference export: shape={:?} tied={} weight_bytes={}",p.shape,p.tied,p.weight_bytes);
     Ok(())

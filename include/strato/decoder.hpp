@@ -14,12 +14,15 @@ struct DecoderShape {
     std::size_t vocab, hidden, heads, kv_heads, ff, layers, context;
     double theta=10000.0, epsilon=1e-5;
     bool interleaved_rope=false;
+    std::size_t qwen_dim=0;
+    std::size_t head_dim() const{return qwen_dim?qwen_dim:hidden/heads;}
 };
 template<class Matrix> struct DecoderLayerT {
     std::vector<float> attention_norm;
     Matrix q,k,v,o;
     std::vector<float> ff_norm;
     Matrix gate,up,down;
+    std::vector<float> q_norm{},k_norm{};
 };
 template<class Matrix> struct DecoderWeightsT {
     Matrix embedding;
@@ -76,7 +79,7 @@ public:
            s.hidden%s.heads||s.heads%s.kv_heads||(s.hidden/s.heads)%2||
            s.layers!=weights_.layers.size()||!std::isfinite(s.theta)||s.theta<=1||
            !std::isfinite(s.epsilon)||s.epsilon<=0)throw std::invalid_argument("invalid decoder shape");
-        const auto dim=s.hidden/s.heads,kv=checked_product(s.kv_heads,dim);
+        const auto dim=s.head_dim(),kv=checked_product(s.kv_heads,dim);
         std::size_t remaining=persistent_budget;
         const auto validate=[&](const std::vector<float>& w,std::size_t n){
             if(w.size()!=n)throw std::invalid_argument("invalid decoder tensor shape");
@@ -97,9 +100,10 @@ public:
         validate(weights_.final_norm,s.hidden);
         for(const auto& l:weights_.layers){
             validate(l.attention_norm,s.hidden);validate(l.ff_norm,s.hidden);
-            matrix(l.q,s.hidden,s.hidden);
+            validate(l.q_norm,s.qwen_dim);validate(l.k_norm,s.qwen_dim);
+            matrix(l.q,checked_product(s.heads,dim),s.hidden);
             matrix(l.k,kv,s.hidden);matrix(l.v,kv,s.hidden);
-            matrix(l.o,s.hidden,s.hidden);
+            matrix(l.o,s.hidden,checked_product(s.heads,dim));
             matrix(l.gate,s.ff,s.hidden);matrix(l.up,s.ff,s.hidden);
             matrix(l.down,s.hidden,s.ff);
         }
@@ -114,14 +118,14 @@ public:
         const auto& s=shape_;
         if(token>=s.vocab)throw std::out_of_range("token outside vocabulary");
         if(position_>=s.context)throw std::length_error("context exhausted");
-        const auto dim=s.hidden/s.heads,kv=s.kv_heads*dim;
+        const auto dim=s.head_dim(),kv=s.kv_heads*dim;
         auto x=embedding_row(weights_.embedding,token,s.hidden);
         try{
             for(std::size_t i=0;i<s.layers;++i){
                 const auto& l=weights_.layers[i];
                 auto n=rmsnorm(x,l.attention_norm,s.epsilon);
-                auto q=rope(project(l.q,n,s.hidden),s.heads,dim,dim,position_,s.theta,s.interleaved_rope);
-                auto k=rope(project(l.k,n,kv),s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope);
+                auto q=rope(project(l.q,n,s.heads*dim),s.heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
+                auto k=rope(project(l.k,n,kv),s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
                 auto v=project(l.v,n,kv);
                 caches_[i].append(k,v);
                 residual(x,project(l.o,caches_[i].decode(q,s.heads),s.hidden));

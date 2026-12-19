@@ -5,7 +5,7 @@ use crate::{Directory,TokenizerValue,invalid,unicode_categories::category};
 pub struct ByteBpe {
     vocab:Vec<String>, ids:HashMap<String,u32>, merges:HashMap<String,HashMap<String,usize>>,
     bytes:[char;256], inverse:HashMap<char,u8>, special:HashSet<u32>,
-    pub bos:Option<u32>,pub eos:Option<u32>,pub add_bos:bool, split_digits:bool,
+    pub bos:Option<u32>,pub eos:Option<u32>,pub add_bos:bool, split_digits:bool, qwen:bool,
     chatml:Option<(u32,u32)>,
 }
 fn strings<'a>(d:&'a Directory,key:&str)->io::Result<&'a [String]>{
@@ -61,12 +61,54 @@ fn pretokens(text: &str, split_digits: bool) -> io::Result<Vec<&str>> {
     }
     Ok(out)
 }
+// Qwen2 byte BPE boundaries, also used by dense Qwen3.
+fn qwen_parts(text:&str)->io::Result<Vec<&str>>{
+    if text.len()>16384{return Err(invalid("prompt byte limit"));}
+    let chars:Vec<_>=text.char_indices().collect();
+    let cat=|i:usize|chars.get(i).map(|p|category(p.1));
+    let line=|i:usize|chars.get(i).is_some_and(|p|matches!(p.1,'\r'|'\n'));
+    let mut parts=Vec::new();
+    let mut i=0;
+    while i<chars.len(){
+        let start=chars[i].0;
+        let bytes=&text.as_bytes()[start..];
+        if let Some(c)=["'s","'t","'re","'ve","'m","'ll","'d"].iter().find(|c|
+            bytes.get(..c.len()).is_some_and(|b|b.eq_ignore_ascii_case(c.as_bytes()))){
+            i+=c.len();
+        }else if cat(i)==Some(2){
+            i+=1;
+        }else if cat(i)==Some(1)||(!line(i)&&cat(i+1)==Some(1)){
+            i+=1;
+            while cat(i)==Some(1){i+=1;}
+        }else if cat(i)==Some(3)||(chars[i].1==' '&&cat(i+1)==Some(3)){
+            i+=1;
+            while cat(i)==Some(3){i+=1;}
+            while line(i){i+=1;}
+        }else{
+            let first=i;
+            let mut last=None;
+            while cat(i)==Some(0){
+                if line(i){last=Some(i+1);}
+                i+=1;
+            }
+            if let Some(end)=last{i=end;}
+            else if i>first+1&&i<chars.len(){i-=1;}
+            if first==i{return Err(invalid("invalid character class"));}
+        }
+        let end=chars.get(i).map_or(text.len(),|p|p.0);
+        if end-start>1024{return Err(invalid("pretoken length limit"));}
+        parts.push(&text[start..end]);
+    }
+    Ok(parts)
+}
+
 impl ByteBpe{
     pub fn from_directory(d:&Directory)->io::Result<Self>{
-        if text(d,"tokenizer.ggml.model")?!="gpt2"||!matches!(text(d,"tokenizer.ggml.pre")?,"gpt-2"|"smollm"){
+        let qwen=d.architecture.as_deref()==Some("qwen3")&&text(d,"tokenizer.ggml.pre")?=="qwen2";
+        if text(d,"tokenizer.ggml.model")?!="gpt2"||!qwen&&!matches!(text(d,"tokenizer.ggml.pre")?,"gpt-2"|"smollm"){
             return Err(invalid("unsupported tokenizer/pretokenizer"));
         }
-        let split_digits=text(d,"tokenizer.ggml.pre")?=="smollm";
+        let split_digits=qwen||text(d,"tokenizer.ggml.pre")?=="smollm";
         let vocab=strings(d,"tokenizer.ggml.tokens")?.to_vec();
         let types=match d.tokenizer.get("tokenizer.ggml.token_type"){
             Some(TokenizerValue::Integers(x)) if x.len()==vocab.len()=>x,
@@ -103,7 +145,7 @@ impl ByteBpe{
             (Some(start),Some(end)) if split_digits && start!=end && eos==Some(end)=>Some((start,end)),
             _=>None,
         };
-        Ok(Self{vocab,ids,merges,bytes,inverse,special,bos,eos,add_bos,split_digits,chatml})
+        Ok(Self{vocab,ids,merges,bytes,inverse,special,bos,eos,add_bos,split_digits,qwen,chatml})
     }
     // Bounded UTF-8 GPT-2/SmolLM pretokenization using pinned UCD categories.
     // No special-token parsing, normalization or arbitrary chat templates.
@@ -126,10 +168,19 @@ impl ByteBpe{
         }
         out.push(start);
         self.encode_plain("assistant\n",&mut out)?;
+        if self.qwen{
+            for marker in ["<think>","</think>"]{
+                let id=*self.ids.get(marker).ok_or_else(||invalid("missing Qwen control token"))?;
+                if !self.special.contains(&id){return Err(invalid("invalid Qwen control token"));}
+                out.push(id);
+                self.encode_plain("\n\n",&mut out)?;
+            }
+        }
         Ok(out)
     }
     fn encode_plain(&self,text:&str,out:&mut Vec<u32>)->io::Result<()> {
-        for pretoken in pretokens(text, self.split_digits)? {
+        let parts=if self.qwen{qwen_parts(text)?}else{pretokens(text,self.split_digits)?};
+        for pretoken in parts {
             // Merge alphabet symbols, not token IDs: some merge intermediates
             // are absent from the model's final vocabulary.
             let mut pieces:Vec<String>=pretoken.as_bytes().iter().map(|&x|self.bytes[x as usize].to_string()).collect();

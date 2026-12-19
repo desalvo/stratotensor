@@ -14,20 +14,34 @@ struct Rotation {
 // token index. Input layout [heads, head_dim]. Partial rotary dims supported.
 inline std::vector<float> rope(std::span<const float> x,std::size_t heads,
     std::size_t dim,std::size_t rotary_dim,std::uint64_t position,double theta=10000.0,bool interleaved=false,
-    std::span<const Rotation> rotations={}) {
+    std::span<const Rotation> rotations={},std::span<const float> norm={},double eps=1e-5) {
     if((!rotations.empty()&&rotations.size()!=rotary_dim/2)||!heads || !dim || !rotary_dim || rotary_dim>dim || rotary_dim%2 ||
        x.size()!=checked_product(heads,dim) || !std::isfinite(theta) || theta<=1 ||
        position>9007199254740991ULL)
         throw std::invalid_argument("invalid RoPE shape or parameters");
     for(float a:x) if(!std::isfinite(a)) throw std::invalid_argument("nonfinite RoPE input");
     std::vector<float> out(x.begin(),x.end());
+    // Fuse per-head learned RMS scaling into rotation without staging Q/K.
+    std::vector<double> scales;
+    if(!norm.empty()){
+        if(norm.size()!=dim||dim!=rotary_dim||!std::isfinite(eps)||eps<=0)
+            throw std::invalid_argument("invalid QK norm");
+        for(float w:norm)if(!std::isfinite(w))throw std::invalid_argument("invalid QK weight");
+        scales.reserve(heads);
+        for(std::size_t h=0;h<heads;++h){
+            double sum=0;
+            for(float a:x.subspan(h*dim,dim))sum+=static_cast<double>(a)*a;
+            scales.push_back(1/std::sqrt(sum/static_cast<double>(dim)+eps));
+        }
+    }
     const auto half=rotary_dim/2;
     for(std::size_t i=0;i<half;++i) {
         const auto [c,s]=rotations.empty()?Rotation(position,theta,i,rotary_dim):rotations[i];
         if(!std::isfinite(c)||!std::isfinite(s))throw std::invalid_argument("invalid rotation");
         for(std::size_t h=0;h<heads;++h) {
             const auto j=h*dim+(interleaved?2*i:i),k=j+(interleaved?1:half);
-            const double a=x[j],b=x[k];
+            double a=x[j],b=x[k];
+            if(!norm.empty()){a*=scales[h]*norm[j-h*dim];b*=scales[h]*norm[k-h*dim];}
             const double u=a*c-b*s,v=a*s+b*c;
             if(std::abs(u)>std::numeric_limits<float>::max() || std::abs(v)>std::numeric_limits<float>::max())
                 throw std::overflow_error("RoPE output out of range");
