@@ -1,5 +1,5 @@
 {
-  "commit": "a0150f9bf0b545705fffc257e7695df758570d14",
+  "commit": "1c2f017b5ee51817915ec533f425eb7650e3ddff",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -212,7 +212,7 @@
     "tools/qwen_download.py": "435809ea243088e919f8f5a685ec816b692a02225d58cb5c7fb4eef57dd1b2f1",
     "tools/rag_plugin.py": "4bee3a0b4eeba54c5bd5d62ae381afb5eb40c8bb35fc8e9a81d5b5e49ecac155",
     "tools/rag_vectors.py": "821fd00e73e7f4e36e63b53bca06920054d8791365df7a43eaae584956730a26",
-    "tools/reference_service.py": "7d66898dbbe8349956393495926863fd617093875a2948adc43d2149edde3830",
+    "tools/reference_service.py": "77dee0f729e7051bd2fff40ae3cf483ffb44b8fe648ef6440d5544649d904e5d",
     "tools/reference_text.py": "24c46d71be100c5a44e5146b735b60ebf122656904b6535e5c63766f7a88b4e1",
     "tools/render-architecture.py": "ce130d90967e3d290ca2b46456aa7d3499db4945a062d31d4766f491b991313a",
     "tools/render-brochures-docx.py": "77c1608a989cab617b6b5f934923bac6b0aee00ec7facad7a6607e36d8ebb72e",
@@ -226,11 +226,7 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/control/knowledge-proxy.mjs",
-    "apps/web/server-models.mjs",
-    "packaging/trial/trial.py",
-    "tools/reference_service.py",
-    "tools/studio_models.py"
+    "tools/reference_service.py"
   ],
   "chapter_review": {
     "foundations": [],
@@ -244,18 +240,14 @@
     "quant": [],
     "training": [],
     "rag": [],
-    "mcp": [
-      "apps/control/knowledge-proxy.mjs"
-    ],
+    "mcp": [],
     "memory": [],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/trial/trial.py"
-    ],
+    "deployment": [],
     "engineering": []
   }
 }
