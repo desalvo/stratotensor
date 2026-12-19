@@ -524,3 +524,7 @@ Studio restores a validated session on same-tab reload. Single benchmarks reconn
 ## ST-43 · 2026-12-19
 
 GPU row blocks reuse weights for up to eight prompt positions. Decode specializes Q4_K and Q6_K. Benchmarks separate activation upload from kernel launch through readback and retry browser aborts with the original job ID. Local CPU simulation passed 11 layouts and partial tiles with ASan/UBSan (leak detection unavailable). 28 Python tests passed. Synthetic fetch abort and timeout recovery passed. Device compilation, physical timings and Safari validation remain open. See docs/accelerators.md for the operator measurement.
+
+## ST-44 · Wave32 trials and mapped results
+
+Per-shape wave32 trials preserve K accumulation order. Strix Halo can map output and report launch through synchronization separately from host staging. User baseline on gfx1151 with early.25 measured Qwen3 4B at 5.68 tokens/s with 5011.6 ms in kernel plus readback versus digit16 at 19.80 tokens/s. SmolLM2 reached 51.06 versus 167.61. Repeat warm comparisons on device and check token parity before recommending HIP over CPU.

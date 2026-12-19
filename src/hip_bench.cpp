@@ -3,6 +3,7 @@
 #include "strato/gpu_target.hpp"
 #include <charconv>
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
 #include <random>
 #include <string_view>
@@ -78,6 +79,20 @@ int main(int argc,char** argv){
                         auto ref=tail.matvec(x);
                         auto trio=hip.group(x,&tail,&hip);
                         auto pair=tail.group(x,&hip);
+                        if(type==12||type==14){
+                            const auto k=type==12?14u:12u;
+                            auto probe_rng=rng;
+                            strato::HipPackedMatrix other(strato::PackedMatrix(7,cols,k,weights(7,cols,k,probe_rng)),context);
+                            for(unsigned n:{1u,3u,7u,15u,16u}){
+                                strato::HipPackedMatrix::Columns tile(n,x);
+                                for(unsigned t=0;t<n;++t)tile[t][t]+=1;
+                                const auto before=context->wave_launches();
+                                const auto baseline=hip.batch(tile,&other,&hip);
+                                require(baseline==hip.batch(tile,&other,&hip));
+                                const auto* flag=std::getenv("STRATO_GPU_WAVE32");
+                                require(context->wave_launches()-before==(flag&&std::string_view(flag)=="0"?0u:1u));
+                            }
+                        }
                         strato::HipPackedMatrix::Columns tile(16,x);
                         for(std::size_t t=0;t<tile.size();++t)tile[t][t]+=static_cast<float>(t);
                         const auto launches=context->launches(),completed=context->completed();

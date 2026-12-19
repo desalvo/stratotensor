@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`25a7e82f34577bc46171118e016bc7aff5bbc7ee`](https://github.com/desalvo/stratotensor/commit/25a7e82f34577bc46171118e016bc7aff5bbc7ee).
+Baseline source commit: [`4d45249bebcc4224a8b92decc857bfbd2834282c`](https://github.com/desalvo/stratotensor/commit/4d45249bebcc4224a8b92decc857bfbd2834282c).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-44 · Wave32 trials and mapped results
+
+Per-shape wave32 trials preserve K accumulation order. Strix Halo can map output and report launch through synchronization separately from host staging. User baseline on gfx1151 with early.25 measured Qwen3 4B at 5.68 tokens/s with 5011.6 ms in kernel plus readback versus digit16 at 19.80 tokens/s. SmolLM2 reached 51.06 versus 167.61. Repeat warm comparisons on device and check token parity before recommending HIP over CPU.
 
 ## ST-43 · Projection reuse and interrupted benchmarks
 

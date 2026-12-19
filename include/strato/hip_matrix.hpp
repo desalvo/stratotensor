@@ -27,6 +27,9 @@ public:
     std::size_t device_weight_bytes()const noexcept;
     std::uint64_t launches()const noexcept;
     std::uint64_t completed()const noexcept;
+    bool mapped_output()const noexcept;
+    std::uint64_t wave_launches()const noexcept;
+    double wait_seconds()const noexcept;
     double upload_seconds()const noexcept;
     double compute_return_seconds()const noexcept;
     std::size_t workspace_bytes()const noexcept;

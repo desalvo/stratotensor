@@ -380,6 +380,10 @@ class StudioModels:
             details["gpuLaunches"] = result.get("gpu_launches", 0)
             if details["gpuLaunches"] and "gpu_compute_return_seconds" in result:
                 details["uploadMs"] = result["gpu_upload_seconds"] * 1000
+                if "gpu_wave_launches" in result:
+                    details["waveLaunches"] = result["gpu_wave_launches"]
+                    details["mappedOutput"] = bool(result["gpu_mapped_output"])
+                    details["waitMs"] = result["gpu_wait_seconds"] * 1000
                 details["computeReturnMs"] = result["gpu_compute_return_seconds"] * 1000
             details["gpuBytes"] = info.get("device_weight_payload_bytes", 0)
             details["firstMs"] = result["first_token_seconds"]*1000

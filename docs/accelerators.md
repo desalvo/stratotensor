@@ -159,3 +159,15 @@ The operator measured 31 input and 32 generated tokens on gfx1151. HIP used 2375
 The new kernel processes a 31-token prompt in four row passes per layer projection. Launch count can remain 4784. Host timings include synchronization and exclude initial model load. Repeat on identical profiles and compare matching token sequences before claiming a speedup.
 
 Il nuovo kernel riusa ogni peso per un massimo di otto posizioni. Per il prompt da 31 token i passaggi sulle righe per ogni proiezione del livello scendono da 31 a quattro. I lanci possono restare 4784. I tempi di caricamento delle attivazioni e di calcolo con ritorno dei risultati includono le sincronizzazioni osservate dalla CPU. Il caricamento iniziale dei pesi è escluso.
+
+## Wave32 and mapped results
+
+For Q4_K and Q6_K the worker alternates 128-thread and 32-lane row reductions for eight real calls per shape. It discards the first pair and retains the wave variant if its median is more than 3% faster. The wave32 counter includes trials. On gfx1151, mapped output up to 16 MiB allows the host to read results after synchronization. Launch + sync includes queueing and execution. Host copy measures staging after synchronization. If mapping fails, kernel + readback includes the blocking transfer.
+
+Restart with STRATO_GPU_WAVE32=0 to disable trials or STRATO_HIP_MAPPED_OUTPUT=0 to force device copies. Compare warm runs with identical inputs.
+
+## Wave32 e risultati mappati
+
+Per Q4_K e Q6_K il processo alterna riduzioni a 128 e 32 thread per riga nelle prime otto chiamate per configurazione. Scarta la prima coppia e conserva la variante a 32 thread se il tempo mediano diminuisce di oltre il 3%. Il contatore wave32 include le prove. Su gfx1151 la memoria mappata fino a 16 MiB permette alla CPU di leggere i risultati dopo la sincronizzazione. Launch + sync comprende attesa in coda ed esecuzione. Host copy misura la copia successiva. Se la mappatura fallisce, kernel + readback include il trasferimento bloccante.
+
+Riavviare con STRATO_GPU_WAVE32=0 per disattivare le prove o STRATO_HIP_MAPPED_OUTPUT=0 per forzare la copia dal dispositivo. Confrontare prove a caldo con gli stessi dati.

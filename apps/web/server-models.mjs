@@ -34,7 +34,11 @@ export function serverModels(show,reset,active){
  }
  function projectionTimes(r){
   if(!Number.isFinite(r.uploadMs)||!Number.isFinite(r.computeReturnMs))return "";
-  return " · activation upload "+r.uploadMs.toFixed(1)+" ms · kernel + readback "+r.computeReturnMs.toFixed(1)+" ms";
+  const prefix=" · activation upload "+r.uploadMs.toFixed(1)+" ms"+
+   (Number.isFinite(r.waveLaunches)?" · wave32 "+r.waveLaunches+"/"+r.gpuLaunches:"");
+  if(r.mappedOutput&&Number.isFinite(r.waitMs))
+   return prefix+" · mapped · launch + sync "+r.waitMs.toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
+  return prefix+" · kernel + readback "+r.computeReturnMs.toFixed(1)+" ms";
  }
  async function benchmark(profile,remember=false,resumeId=""){
   const id=resumeId||crypto.randomUUID().replaceAll("-","");

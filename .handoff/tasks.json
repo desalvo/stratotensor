@@ -638,5 +638,21 @@
       "tests/studio-browser-smoke.mjs",
       "docs/accelerators.md"
     ]
+  },
+  {
+    "id": "ST-44",
+    "title": "Qualify wave32 and mapped output on gfx1151 against warm early.25 and digit16 baselines.",
+    "status": "in_progress",
+    "evidence": [
+      "src/hip_matrix.hip",
+      "src/hip_bench.cpp",
+      "src/decode_model.cpp",
+      "include/strato/hip_matrix.hpp",
+      "apps/web/server-models.mjs",
+      "tools/studio_models.py",
+      "rpm/studio.conf",
+      "docs/accelerators.md",
+      "docs/manuals/architecture/chapters.json"
+    ]
   }
 ]
