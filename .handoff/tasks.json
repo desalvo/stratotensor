@@ -536,5 +536,21 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50482796862",
       "https://github.com/desalvo/stratotensor/actions/runs/50483071778"
     ]
+  },
+  {
+    "id": "ST-37",
+    "title": "Fix GCC host compilation for accelerator builds on EL10 and check both installed translation units",
+    "status": "done",
+    "evidence": [
+      "tools/autodetect.py",
+      "tests/test_autodetect.py",
+      "rpm/verify.py",
+      "rpm/README.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50483632773",
+      "https://github.com/desalvo/stratotensor/actions/runs/50483632770",
+      "https://github.com/desalvo/stratotensor/actions/runs/50483632767",
+      "https://github.com/desalvo/stratotensor/actions/runs/50484174534",
+      "https://github.com/desalvo/stratotensor/actions/runs/50484437537"
+    ]
   }
 ]

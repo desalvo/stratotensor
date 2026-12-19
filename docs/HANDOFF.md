@@ -500,3 +500,7 @@ The browser smoke changes 640 to 768 during an existing session, selects 128 on 
 Studio early.19 resolves HIP SDKs in /opt/rocm, versioned /opt/rocm-* and /usr. A custom ROCM_PATH pins the root. Ambiguous choices stop HIP qualification. See access.hip_sdk in --detect. Compiler and SDK changes invalidate the build cache.
 
 14 local discovery tests passed including simulated compiler calls. Portable, Bootstrap, Rocky and public signed DNF checks passed. Actual gfx1151 compilation still needs the target SDK and service account. Reported EL10 LXC has ROCm runtime 7.2.4, LLVM and g++ but lacks hipcc. Install matching rocm-hip-runtime-devel and hipcc inside the container. Preserve device group access and shared ROCm links. Run IDs 50482131158, 50482131190, 50482131173, 50482796862, 50483071778.
+
+## ST-37 · GCC 14
+
+EL10 HIP host build fixed in early.20. Both objects tested under stratostudio. On gfx1151 check projections and Auto timing next. See state.json for CI.
