@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`f71f5b9e65ad3d1b05bed1722abdbc209fe53178`](https://github.com/desalvo/stratotensor/commit/f71f5b9e65ad3d1b05bed1722abdbc209fe53178).
+Baseline source commit: [`ba07b5adf9c06b8e01f2ad142c4bb4afdccf5bea`](https://github.com/desalvo/stratotensor/commit/ba07b5adf9c06b8e01f2ad142c4bb4afdccf5bea).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -57,7 +57,7 @@ Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block
 
 ## ST-39 and ST-40 · 2026-12-19
 
-Tiled native GPU prefill, bounded Qwen3 offload, targeted CPU/GPU comparison, managed public page retrieval, local site search and dynamic read-only web templates. Local CPU simulation passed 11 projection layouts and 10 prompt lengths. 39 Python tests passed, one Unix socket fixture was denied by the sandbox. CI pending. Physical gfx1151 latency, Qwen pairing, live web reads, general indexing and authenticated connectors remain open.
+Tiled native GPU prefill, bounded Qwen3 offload, targeted CPU/GPU comparison, managed public page retrieval, local site search and dynamic read-only web templates. Local CPU simulation passed 11 projection layouts and 10 prompt lengths. 39 Python tests passed, one Unix socket fixture was denied by the sandbox. Bootstrap and comparative CI passed. The first manual build missed two section titles, corrected in both languages. Physical gfx1151 latency, Qwen pairing, live web reads, general indexing and authenticated connectors remain open.
 
 ## Next steps / Prossimi passi
 

@@ -583,7 +583,9 @@
     "evidence": [
       "src/hip_matrix.hip",
       "src/hip_bench.cpp",
-      "include/strato/decoder.hpp"
+      "include/strato/decoder.hpp",
+      "docs/manuals/architecture/chapters.json",
+      "https://github.com/desalvo/stratotensor/actions/runs/50505731353"
     ]
   },
   {
@@ -594,7 +596,9 @@
       "tools/chat_web.py",
       "tests/test_chat_web.py",
       "docs/accelerators.md",
-      "rpm/README.md"
+      "rpm/README.md",
+      "docs/manuals/architecture/chapters.json",
+      "https://github.com/desalvo/stratotensor/actions/runs/50505731353"
     ]
   }
 ]

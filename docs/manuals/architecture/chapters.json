@@ -192,6 +192,7 @@
       "The authenticated control server converts POST /api/chat into the same bounded ChatML turns used by Studio. A missing system instruction adds one turn. With 32 slots this leaves up to 16 user questions and 15 earlier answers. Each request carries its own history. The model name selects a single resident alias. The client cannot choose a file path.",
       "From snapshots to deltas",
       "After each token the decoder returns the whole text S. If the published prefix P is “caf” and S becomes “café”, the next NDJSON line carries only “é”. A trailing replacement character can still represent incomplete UTF-8 bytes, so the proxy holds it until decoding stabilizes. A successful final line includes the token count and elapsed nanoseconds. Counting lines would underestimate tokens whenever several tokens form one character.",
+      "GPU projection tiles",
       "GPU prefill groups up to sixteen prompt positions per projection launch. The decoder appends and reads each KV entry in causal order. Generation still synchronizes with the host for each group."
     ],
     "it": [
@@ -208,6 +209,7 @@
       "Il server di controllo autentica POST /api/chat e traduce la cronologia nei turni ChatML di Studio. Aggiunge un turno di sistema se manca. Su 32 posizioni restano così fino a 16 domande e 15 risposte precedenti. Il client invia la cronologia a ogni richiesta. Il nome del modello identifica un solo modello residente e il client non può selezionare un percorso su disco.",
       "Dal testo cumulativo agli incrementi",
       "Dopo ogni token il decoder restituisce tutto il testo S. Se il prefisso P già trasmesso è “caf” e S diventa “café”, la riga NDJSON successiva contiene solo “é”. Il proxy trattiene un eventuale carattere sostitutivo finale finché la sequenza UTF-8 si stabilizza. A fine generazione la riga conclusiva riporta il conteggio dei token e i nanosecondi trascorsi. Contare le righe sottostimerebbe i token quando più token compongono un singolo carattere.",
+      "Proiezioni GPU a blocchi",
       "Il prefill GPU raggruppa fino a sedici posizioni per lancio. Il decoder aggiorna e legge la cache KV in ordine causale. Durante la generazione ogni gruppo richiede ancora una sincronizzazione con la CPU."
     ],
     "eq": [
@@ -312,6 +314,7 @@
       "For structured facts compile literal frames such as Station 11 has {value} sensors. Reconstruct the authorized active text from chunks, verify length and SHA-256, scan every bounded record, and accept a single match. Offsets identify Unicode code points. Ambiguity or absence returns no guessed value. The new batch accepts up to sixteen templates and checks the corpus once. With k fields and B bytes, repeated reconstruction would read O(kB) bytes; batching reduces source reads to O(B), while matching remains O(kB) nominal work. Zero generated tokens; never classify this as LLM answer accuracy.",
       "9.3 · Batch contract",
       "POST /api/v1/knowledge/rag-quotes with {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} as properly quoted JSON. Independent statuses are returned in request order. Sixteen fields can require one read instead of sixteen, while their matching still consumes CPU. Tests assert one records iterator invocation, Unicode provenance, conflicting values, absent fields and denial across accounts. Duplicate frames in the same or different documents invalidate uniqueness.",
+      "9.4 · Web sources in chat",
       "Managed chat can read a public page or rank passages on configured sites locally. The server applies domain policy to redirects and dynamic HTTPS templates. The model receives untrusted excerpts. A link identifies the source supplied to the model."
     ],
     "it": [
@@ -324,6 +327,7 @@
       "Per fatti strutturati compila frasi letterali come Station 11 has {value} sensors. Ricostruisce il testo attivo autorizzato dai chunk, verifica lunghezza e SHA-256, percorre ogni record entro i limiti e accetta una sola occorrenza. Gli offset indicano code point Unicode. Ambiguità o assenza non restituiscono numeri ipotizzati. Il nuovo batch accetta fino a sedici template e controlla il corpus una volta. Con k campi e B byte la ricostruzione ripetuta leggerebbe O(kB) byte; il batch riduce le letture a O(B), mentre il lavoro nominale di matching resta O(kB). Zero token generati; la lettura non equivale alla qualità delle risposte LLM.",
       "9.3 · Contratto batch",
       "Inviare POST /api/v1/knowledge/rag-quotes con {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} in JSON correttamente quotato. Stati indipendenti in ordine di richiesta. Sedici campi possono richiedere una lettura invece di sedici, mentre il matching consuma ancora CPU. I test verificano una sola invocazione dell'iteratore, provenienza Unicode, valori conflittuali, assenti e isolamento account. Frasi duplicate nello stesso o in diversi documenti invalidano l'unicità.",
+      "9.4 · Fonti web in chat",
       "La chat gestita può leggere una pagina pubblica o classificare localmente i passaggi dei siti configurati. I filtri si applicano anche ai reindirizzamenti e ai plugin HTTPS dinamici. Il modello riceve estratti non attendibili. Il link identifica la fonte fornita al modello."
     ],
     "eq": [

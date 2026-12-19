@@ -2,14 +2,14 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "f71f5b9e65ad3d1b05bed1722abdbc209fe53178",
+  "baseline_source_commit": "ba07b5adf9c06b8e01f2ad142c4bb4afdccf5bea",
   "status": "active",
   "updated_at": "2026-12-19",
   "last_agent": "ChatGPT",
   "summary": "Tiled native GPU prefill, bounded Qwen3 offload, targeted CPU/GPU comparison, managed public page retrieval, local site search and dynamic read-only web templates.",
   "progress_percent": 88,
   "progress_basis": "Implementation estimate 87 to 88 for tested external text chat. No weighted RC denominator. Report done tasks separately by counting status=done over all .handoff/tasks.json entries. Documents earn no implementation points.",
-  "ci_status": "Local CPU simulation passed 11 projection layouts and 10 prompt lengths. 39 Python tests passed, one Unix socket fixture was denied by the sandbox. CI pending. Physical gfx1151 latency, Qwen pairing, live web reads, general indexing and authenticated connectors remain open.",
+  "ci_status": "Local CPU simulation passed 11 projection layouts and 10 prompt lengths. 39 Python tests passed, one Unix socket fixture was denied by the sandbox. Bootstrap including browser and bundled worker passed, as did comparative CI. Authenticated web settings and disabled access passed locally. Documentation rendering failed on section pairing, now corrected with all 18 chapter schemas checked. Physical gfx1151 latency, Qwen pairing, live web reads, general indexing and authenticated connectors remain open.",
   "evidence": [
     "src/hip_matrix.hip",
     "src/hip_bench.cpp",
@@ -17,7 +17,10 @@
     "tools/chat_web.py",
     "tests/test_chat_web.py",
     "docs/accelerators.md",
-    "rpm/README.md"
+    "rpm/README.md",
+    "https://github.com/desalvo/stratotensor/actions/runs/50505731353",
+    "https://github.com/desalvo/stratotensor/actions/runs/50505731259",
+    "https://github.com/desalvo/stratotensor/actions/runs/50505731229"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
