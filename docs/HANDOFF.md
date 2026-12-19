@@ -556,3 +556,7 @@ Use pinned llama.cpp GPU offload for Studio chat and benchmarks, add mapped HIP 
 ## ST-50 · Direct ggml integration
 
 Link independent StratoTensor HIP and CUDA inference workers directly against pinned llama and ggml, with isolated state, device receipt checks and per-request timing. Test via the StratoTensor ggml device in Chat or Benchmarks. Use the same weights and compare with the separately packaged llama.cpp server. Direct SmolLM2 CPU checks and physical GPU results are different evidence.
+
+## ST-51 · DNF plugin visibility
+
+Deliver the seven accelerator plugins through a signed release configuration upgrade and validate migration from the pinned bootstrap. Build 34 (50547724741) packaged all eight RPMs. Two direct ggml requests on SmolLM2 passed on CPU. The first DNF test (50550847639) failed because release 1-1 excludes plugins. Run dnf upgrade --refresh stratotensor-release-early first. Physical GPU performance remains unverified.

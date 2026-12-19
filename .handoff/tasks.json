@@ -756,5 +756,18 @@
       "tests/test_studio_bundled.py",
       "rpm/README.md"
     ]
+  },
+  {
+    "id": "ST-51",
+    "title": "Verify the signed configuration upgrade and visibility of all seven accelerator plugins.",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/stratotensor-early.repo",
+      "dnf/stratotensor-release-early.spec",
+      "dnf/prepare.sh",
+      "dnf/sign.sh",
+      "dnf/test.sh",
+      "rpm/README.md"
+    ]
   }
 ]

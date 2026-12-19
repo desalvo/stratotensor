@@ -33,6 +33,7 @@ curl -fsSLo RPM-GPG-KEY-stratotensor-early "${base}RPM-GPG-KEY-stratotensor-earl
 echo "f25e32fd50213b2b5f10f8d96534982d1f7c5209212fde2345f116fbcaf9fd46  RPM-GPG-KEY-stratotensor-early" | sha256sum -c -
 rpm --import RPM-GPG-KEY-stratotensor-early
 dnf --setopt=localpkg_gpgcheck=1 install ./stratotensor-release-early.rpm
+dnf upgrade --refresh stratotensor-release-early
 dnf install stratotensor-studio-server
 ```
 
@@ -43,7 +44,8 @@ If you installed the same version from an unsigned RPM, back up first and use `d
 Aggiornamento dopo backup / Upgrade after backup
 
 ```bash
-dnf upgrade stratotensor-studio-server
+dnf upgrade --refresh stratotensor-release-early
+dnf upgrade --refresh stratotensor-studio-server
 systemctl try-restart stratotensor-studio
 ```
 
@@ -377,6 +379,10 @@ In Settings → Server · Internet access imposta i domini consentiti o vietati,
 In Settings → Server · Internet access configure domains, starting pages and read-only HTTPS plugin templates. Select Web in chat to open a public URL or search configured pages and relevant same-site links locally. The server checks every redirect. Public IPv4 HTTP(S) text and HTML only. No global index, browser scripts, OAuth or write access. Saved conversations may include untrusted excerpts. Avoid sensitive links and verify the cited pages.
 
 ## GPU plugins · EL10 x86_64
+
+**Before installing plugins** run `dnf upgrade --refresh stratotensor-release-early` in a separate transaction. The original signed bootstrap has a pinned digest. Version 1-2 of the repository configuration allows all seven plugin packages. If you customized the repo file, review the .rpmnew file and merge the includepkgs entry.
+
+**Prima di installare i plugin** eseguire `dnf upgrade --refresh stratotensor-release-early` in una transazione separata. Il pacchetto di configurazione iniziale conserva il digest originale. La versione 1-2 abilita i sette plugin. In caso di configurazione personalizzata confrontare il file .rpmnew e integrare la riga includepkgs.
 
 EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegliere hip per AMD gfx1151 o gfx1103 e cuda per NVIDIA con capacità di calcolo 8.6, 8.9 o 12.0. DNF risolve le dipendenze runtime dai repository del produttore abilitati. Driver e accesso ai dispositivi rimangono a carico del sistema ospitante. Aggiornare Server models per rileggere i manifest installati. In modalità Auto i nuovi processi nativi devono superare i controlli su proiezioni e token. Riavviare il servizio dopo un aggiornamento o per sostituire il processo residente iniziale. La versione portabile GB10 resta separata.
 

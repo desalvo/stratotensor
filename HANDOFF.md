@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2026-12-19**
+**UAHP v1.0 • 2026-12-20**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`f5f5e71bd3e7cd26009bd340c805fe2acb1348ac`](https://github.com/desalvo/stratotensor/commit/f5f5e71bd3e7cd26009bd340c805fe2acb1348ac).
+Baseline source commit: [`859db0a527828a5c912656094050acdaf30c4aec`](https://github.com/desalvo/stratotensor/commit/859db0a527828a5c912656094050acdaf30c4aec).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-51 · DNF plugin visibility
+
+Deliver the seven accelerator plugins through a signed release configuration upgrade and validate migration from the pinned bootstrap. Build 34 (50547724741) packaged all eight RPMs. Two direct ggml requests on SmolLM2 passed on CPU. The first DNF test (50550847639) failed because release 1-1 excludes plugins. Run dnf upgrade --refresh stratotensor-release-early first. Physical GPU performance remains unverified.
 
 ## ST-50 · Direct ggml integration
 

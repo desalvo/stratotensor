@@ -31,6 +31,17 @@ for n in 2 3; do
     echo "$digest  incoming/$file" | sha256sum -c -
   fi
 done
+# Recover the exact successful build that first shipped all seven adapters.
+# Still compare every artifact to its release asset before signing. Stop using
+# the historical run as soon as the signed snapshot contains this version.
+if [[ -z "${SOURCE_RUN:-}" && ! -f "$dest/stratotensor-studio-server-0.1.0-0.early.34.el10.x86_64.rpm" ]]; then
+  SOURCE_RUN=50547724741
+  BUILD=34
+  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e '
+    .conclusion == "success" and .event == "push" and .head_branch == "main" and
+    .head_repository.full_name == "desalvo/stratotensor" and .run_number == 34 and
+    .workflow_id == 459598095 and .head_sha == "ae9bf8764e4c6f8a84c7f799e7862d16408c20b9"'
+fi
 if [[ -n "${SOURCE_RUN:-}" ]]; then
   [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]]
   names=(studio-server)
