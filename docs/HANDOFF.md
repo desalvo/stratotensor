@@ -560,3 +560,7 @@ Link independent StratoTensor HIP and CUDA inference workers directly against pi
 ## ST-51 · DNF plugin visibility
 
 Deliver the seven accelerator plugins through a signed release configuration upgrade and validate migration from the pinned bootstrap. Build 34 (50547724741) packaged all eight RPMs. Two direct ggml requests on SmolLM2 passed on CPU. The first DNF test (50550847639) failed because release 1-1 excludes plugins. Run dnf upgrade --refresh stratotensor-release-early first. Physical GPU performance remains unverified.
+
+## ST-52 · lemonade-el10
+
+Build Lemonade 2026.51.5 from pinned sources as a standalone Rocky 10 RPM with a loopback service and client. Public DNF for Early.34 passed run 50554884086. New server build and daemon validation pending before plugin integration. No physical NPU test.

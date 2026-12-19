@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: EUPL-1.2
+[Unit]
+Description=Lemonade Server for StratoTensor
+After=network.target
+
+[Service]
+User=lemonade
+Group=lemonade
+StateDirectory=lemonade
+StateDirectoryMode=0750
+CacheDirectory=lemonade
+CacheDirectoryMode=0750
+RuntimeDirectory=lemonade
+RuntimeDirectoryMode=0700
+WorkingDirectory=/var/lib/lemonade
+Environment=HOME=/var/lib/lemonade XDG_CACHE_HOME=/var/cache/lemonade
+ExecStart=/usr/libexec/stratotensor-lemonade/lemond --host 127.0.0.1 --port 13305 --no-broadcast
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+UMask=0027
+ProtectSystem=full
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

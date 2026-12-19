@@ -760,7 +760,7 @@
   {
     "id": "ST-51",
     "title": "Verify the signed configuration upgrade and visibility of all seven accelerator plugins.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/stratotensor-early.repo",
       "dnf/stratotensor-release-early.spec",
@@ -768,6 +768,18 @@
       "dnf/sign.sh",
       "dnf/test.sh",
       "rpm/README.md"
+    ]
+  },
+  {
+    "id": "ST-52",
+    "title": "Build and deliver the Lemonade Server RPM with the EL10 NPU plugin and validate the installed adapter against the daemon.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/lemonade-el10.yml",
+      "packaging/lemonade/build.sh",
+      "packaging/lemonade/lemonade.spec",
+      "packaging/lemonade/lemond.service",
+      "packaging/lemonade/test.sh"
     ]
   }
 ]
