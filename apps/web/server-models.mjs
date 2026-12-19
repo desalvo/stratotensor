@@ -30,6 +30,13 @@ export function serverModels(show,reset,active){
  async function call(data){
   const res=await fetch("/api/v1/server/models",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
     body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(245000)});
+  if(!res.ok&&data.action.startsWith("web-"))throw Error("Web request failed ("+res.status+"). Check settings, public URL and supported content.");
+  if(!res.ok&&data.action==="benchmark"){
+   const reason=(await res.json().catch(()=>({})))?.error;
+   if(reason==="benchmark-load")throw Error("Profile selection or model loading failed (HTTP "+res.status+"). Check installation, threads and free memory.");
+   if(reason==="benchmark-generation")throw Error("Tokenization or generation failed (HTTP "+res.status+").");
+   throw Error(({400:"Benchmark rejected. Check model, device, threads and context.",502:"Gateway lost the model service.",503:"Worker unavailable during load or generation.",504:"Gateway timeout during benchmark."})[res.status]||"Benchmark HTTP "+res.status);
+  }
   if(!res.ok)throw Error(({400:"Unsupported model, device or settings. Import requires a compatible public single-file GGUF up to 1 GiB (16 imports maximum).",401:"Please sign in again.",403:"Administrator access required.",429:"Server busy. Retry when the current request finishes.",503:"Could not load or verify this model. Check storage, network access and server logs."})[res.status]||"Model service unavailable.");
   return res.json();
  }
@@ -167,7 +174,8 @@ export function serverModels(show,reset,active){
   if(data.memory?.cards?.length||data.memory?.loads?.length){
    const fmt=v=>v==null?"?":(v/2**30).toFixed(2)+" GiB";
    const m=data.memory,line=document.createElement("p");
-   line.textContent=["GPU reserve "+m.reserveMiB+" MiB · cap "+m.capMiB+" MiB per worker",
+   line.textContent=["GPU reserve "+m.reserveMiB+" MiB · cap "+m.capMiB+" MiB per worker · Qwen cap "+(m.qwenCapMiB??m.capMiB)+" MiB",
+    ...(m.qwenCapMiB<2500?["Partial Qwen offload likely. Review STRATO_GPU_MAX_MIB."]:[]),
     ...m.cards.map(c=>c.node+" · VRAM "+fmt(c.vramUsed)+" / "+fmt(c.vramTotal)+" · outside native workers ≈ "+fmt(c.vramOutsideWorkers)+" · GTT "+fmt(c.gttUsed)+" · busy "+(c.busy??"?")+"%"),
     ...m.loads.map(v=>"Free before load "+fmt(v.freeBytes)+" · budget "+v.budgetMiB+" MiB")].join(" | ");
    list.append(line);
@@ -234,8 +242,10 @@ export function serverModels(show,reset,active){
   if(pending||active()||!confirm("Warm up and measure each native profile three times? This loads models and may take several minutes."))return;
   const model=catalog.models.find(m=>m.id===bench.value);
   const out=$("race-result"),runs=[],excluded=[];
-  const cpus=model.runtime?["native:digit16","native:cpu"]:["cpu"];
-  const profiles=[...cpus,...model.devices.filter(d=>/^(hip|cuda):/.test(d))];
+  const cpus=model.runtime?["native:digit16","native:cpu"].filter(d=>model.devices.includes(d)):["cpu"];
+  // Compare the fastest native CPU plan first. Keep the slower block plan
+  // separately selectable without delaying or invalidating the GPU pair.
+  const profiles=[cpus.includes($("bench-device").value)?$("bench-device").value:cpus[0],...model.devices.filter(d=>/^(hip|cuda):/.test(d))];
   const threads=Number($("bench-threads").value);
   winner=null;$("use-winner").hidden=true;
   lock(true);
@@ -263,7 +273,9 @@ export function serverModels(show,reset,active){
    const paired=runs.some(r=>r.gpuProjections>0)&&runs.some(r=>!r.gpuProjections);
    if(paired){winner=runs[0];$("use-winner").hidden=false;}
    out.textContent=[paired?"Median · matching tokens · CPU "+threads+" threads":"No matched CPU/GPU pair",
-    ...runs.map(r=>r.device+" "+r.rate.toFixed(2)+" tokens/s · "+(1000*r.seconds).toFixed(1)+" ms"),...excluded].join(" | ");
+    ...runs.map(r=>r.device+" "+r.rate.toFixed(2)+" tokens/s · "+(1000*r.seconds).toFixed(1)+" ms"+
+     (r.firstMs!=null?" · first "+r.firstMs.toFixed(1)+" ms":"")+(r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
+     (r.gpuBytes?" · "+(r.gpuBytes/2**20).toFixed(1)+" MiB · "+r.gpuLaunches+" launches":"")),...excluded].join(" | ");
   }finally{lock(false);}
  };
  $("run-benchmark").onclick=async()=>{
@@ -301,7 +313,40 @@ export function serverModels(show,reset,active){
   catch(e){$("engine-message").textContent=e.message;}finally{lock(false);}
  }
  $("engine-reload").onclick=refresh;
- return {async login(key,user){catalog=null;token=key;admin=user.role==="admin";$("server-models").hidden=false;await refresh();},
+ async function webOptions(){
+  const session=token;
+  $("web-tools").hidden=$("web-admin").hidden=true;
+  $("web-target").value="";
+  const config=await call({action:admin?"web-settings":"web-list"});
+  if(session!==token||typeof config.enabled!=="boolean")return;
+  $("web-tools").hidden=!config.enabled;
+  const plugins=admin?Object.keys(config.plugins):config.plugins;
+  $("web-source").replaceChildren(new Option("Off",""),new Option("Web","@"),...plugins.map(k=>new Option(k,k)));
+  $("web-hint").textContent=(admin?config.seeds.length:config.seeded)?"Leave URL blank to search server sources.":"Enter a public page, or a plugin path such as owner/repo.";
+  if(admin){
+   $("web-admin").hidden=false;
+   $("web-enabled").checked=config.enabled;
+   for(const name of ["allow","deny"])$("web-"+name).value=config[name];
+   $("web-seeds").value=config.seeds.join("\n");
+   $("web-plugins").value=JSON.stringify(config.plugins,null,2);
+  }
+ }
+ $("web-save").onclick=async()=>{
+  try{
+   const config={enabled:$("web-enabled").checked,allow:$("web-allow").value.trim(),deny:$("web-deny").value.trim(),
+    seeds:$("web-seeds").value.split("\n").map(v=>v.trim()).filter(Boolean),plugins:JSON.parse($("web-plugins").value)};
+   await call({action:"web-save",config});await webOptions();$("web-status").textContent="Saved.";
+  }catch(e){$("web-status").textContent=e.message;}
+ };
+ return {async login(key,user){catalog=null;token=key;admin=user.role==="admin";$("server-models").hidden=false;await refresh();await webOptions().catch(()=>{});},
+  async web(query){
+   const source=$("web-source").value;
+   if(!source||$("web-tools").hidden)return [];
+   const target=$("web-target").value.trim()||(source==="@"?query.match(/https?:\/\/[^\s<>"']+/i)?.[0].replace(/[.,;)]+$/,""):"")||"";
+   const {hits}=await call({action:"web-search",source:source==="@"?"":source,target,query});
+   if(!hits.length)throw Error("No readable matching pages. Check URL, domain filters and search sources.");
+   return hits;
+  },
   canInstall:()=>admin&&!!token,
   async install(repo,revision,file){
    if(pending||!admin||!confirm("Install "+repo+"/"+file+" on this server? Only trusted public ChatML GGUFs up to 1 GiB. Check the license first."))return;

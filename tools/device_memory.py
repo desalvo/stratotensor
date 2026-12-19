@@ -68,12 +68,14 @@ def budget(free, total, host, config):
     return cap
 
 
-def probe(binary, ordinal):
+def probe(binary, ordinal, *, large=False):
     raw = subprocess.check_output([binary, str(ordinal), "--memory"], timeout=12, text=True)
     data = json.loads(raw)
     if not isinstance(data, dict) or type(data.get("device")) is not int or data["device"] != ordinal:
         raise ValueError("GPU memory probe mismatch")
     config = policy()
+    if large and "STRATO_GPU_MAX_MIB" not in os.environ:
+        config["capMiB"] = 3072
     host = available()
     free, total = data.get("free"), data.get("total")
     limit = budget(free, total, host, config)

@@ -67,7 +67,7 @@ class StudioModels:
             if getattr(engine, "memory", None) and engine.alive:
                 pids.append(engine.worker.process.pid)
                 loads.append(engine.memory)
-        return dict(**memory.policy(), cards=memory.cards(pids), loads=loads,
+        return dict(**memory.policy(), qwenCapMiB=memory.policy()["capMiB"] if "STRATO_GPU_MAX_MIB" in os.environ else 3072, cards=memory.cards(pids), loads=loads,
                     hostAvailableBytes=memory.available())
 
     def automatic(self):
@@ -342,7 +342,10 @@ class StudioModels:
             raise BadRequest("invalid model operation")
         if isinstance(data["profile"], dict) and data["profile"].get("device") == "auto":
             raise BadRequest("benchmark requires explicit device")
-        worker = self.select(data["profile"])
+        try:
+            worker = self.select(data["profile"])
+        except (BadRequest, Unavailable) as error:
+            raise type(error)("benchmark-load") from error
         messages = [dict(role="system", content="You are a helpful assistant."),
                     dict(role="user", content="Count from one to fifty in English.")]
         profile = dict(device=self.default_device)
@@ -353,7 +356,10 @@ class StudioModels:
             backend = worker.backend
             timing = "llama.cpp CPU + local API" if backend == BACKEND else "provider round trip"
         else:
-            result = worker.generate("chatml", pack_messages(messages), 32)
+            try:
+                result = worker.generate("chatml", pack_messages(messages), 32)
+            except (BadRequest, Unavailable) as error:
+                raise type(error)("benchmark-generation") from error
             tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]
             backend, timing = worker.worker.ready_info["backend"], "native prefill + generation"
             if profile["device"] not in ("cpu", "native:cpu", "native:digit16") and not result.get("gpu_projections", 0) > 0:

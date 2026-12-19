@@ -575,5 +575,26 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50487508397",
       "https://github.com/desalvo/stratotensor/actions/runs/50487800315"
     ]
+  },
+  {
+    "id": "ST-39",
+    "title": "Qualify tiled GPU prefill and Qwen3 CPU/GPU race on gfx1151",
+    "status": "in_progress",
+    "evidence": [
+      "src/hip_matrix.hip",
+      "src/hip_bench.cpp",
+      "include/strato/decoder.hpp"
+    ]
+  },
+  {
+    "id": "ST-40",
+    "title": "Extend managed web search and service plugins beyond public text",
+    "status": "in_progress",
+    "evidence": [
+      "tools/chat_web.py",
+      "tests/test_chat_web.py",
+      "docs/accelerators.md",
+      "rpm/README.md"
+    ]
   }
 ]

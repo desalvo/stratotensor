@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`d7d99aae3e4e5755a6d7b061c0e166cf9011bb97`](https://github.com/desalvo/stratotensor/commit/d7d99aae3e4e5755a6d7b061c0e166cf9011bb97).
+Baseline source commit: [`f71f5b9e65ad3d1b05bed1722abdbc209fe53178`](https://github.com/desalvo/stratotensor/commit/f71f5b9e65ad3d1b05bed1722abdbc209fe53178).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-39 and ST-40 · 2026-12-19
+
+Tiled native GPU prefill, bounded Qwen3 offload, targeted CPU/GPU comparison, managed public page retrieval, local site search and dynamic read-only web templates. Local CPU simulation passed 11 projection layouts and 10 prompt lengths. 39 Python tests passed, one Unix socket fixture was denied by the sandbox. CI pending. Physical gfx1151 latency, Qwen pairing, live web reads, general indexing and authenticated connectors remain open.
 
 ## Next steps / Prossimi passi
 

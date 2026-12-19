@@ -145,6 +145,41 @@ public:
             ++position_;return logits;
         }catch(...){reset();throw;} // Never retain an inconsistent partial-layer cache.
     }
+private:
+    // Tile projections across prompt positions. KV append and attention stay
+    // interleaved so no query can see a later token in the same tile.
+    std::vector<float> prefill_tile(std::span<const std::size_t> ids,bool last)
+        requires requires { Matrix::tile; } {
+        const auto& s=shape_;
+        const auto dim=s.head_dim();
+        typename Matrix::Columns x,n(ids.size());
+        for(auto id:ids)x.push_back(embedding_row(weights_.embedding,id,s.hidden));
+        for(std::size_t i=0;i<s.layers;++i){
+            const auto& l=weights_.layers[i];
+            for(std::size_t t=0;t<x.size();++t)n[t]=rmsnorm(x[t],l.attention_norm,s.epsilon);
+            auto qkv=l.q.batch(n,&l.k,&l.v);
+            for(std::size_t t=0;t<x.size();++t){
+                auto q=rope(qkv[t][0],s.heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
+                auto k=rope(qkv[t][1],s.kv_heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
+                caches_[i].append(k,qkv[t][2]);
+                n[t]=caches_[i].decode(q,s.heads);
+            }
+            auto o=l.o.batch(n);
+            for(std::size_t t=0;t<x.size();++t){
+                residual(x[t],o[t][0]);
+                n[t]=rmsnorm(x[t],l.ff_norm,s.epsilon);
+            }
+            auto pair=l.gate.batch(n,&l.up);
+            for(std::size_t t=0;t<x.size();++t)n[t]=swiglu(pair[t][0],pair[t][1]);
+            auto down=l.down.batch(n);
+            for(std::size_t t=0;t<x.size();++t)residual(x[t],down[t][0]);
+        }
+        position_+=ids.size();
+        if(!last)return {};
+        return project(weights_.output.empty()?weights_.embedding:weights_.output,
+                       rmsnorm(x.back(),weights_.final_norm,s.epsilon),s.vocab);
+    }
+public:
     // Prefill and greedy generation of token IDs; EOS is optional.
     std::vector<std::size_t> generate(std::span<const std::size_t> prompt,std::size_t count,
         std::size_t eos=std::numeric_limits<std::size_t>::max(),
@@ -153,7 +188,14 @@ public:
             throw std::length_error("generation exceeds context");
         for(auto t:prompt)if(t>=shape_.vocab)throw std::out_of_range("prompt token outside vocabulary");
         reset();std::vector<float> logits;
-        for(std::size_t i=0;i<prompt.size();++i)logits=step(prompt[i],i+1==prompt.size());
+        if constexpr(requires { Matrix::tile; }){
+            try{
+                for(std::size_t i=0;i<prompt.size();i+=Matrix::tile){
+                    auto block=prompt.subspan(i,std::min(Matrix::tile,prompt.size()-i));
+                    logits=prefill_tile(block,i+block.size()==prompt.size());
+                }
+            }catch(...){reset();throw;}
+        }else for(std::size_t i=0;i<prompt.size();++i)logits=step(prompt[i],i+1==prompt.size());
         std::vector<std::size_t> result;result.reserve(count);
         for(std::size_t i=0;i<count;++i){
             const auto next=greedy_token(logits);result.push_back(next);

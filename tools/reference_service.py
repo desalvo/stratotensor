@@ -335,7 +335,7 @@ class ResidentModel:
                 raise ValueError("invalid reference size")
             if gpu_target is not None:
                 from device_memory import probe
-                self.memory = probe(Path(decoder).with_name("bench"), ordinal)
+                self.memory = probe(Path(decoder).with_name("bench"), ordinal, large=self.qwen)
                 limit_mib = self.memory["budgetMiB"]
                 backend_args.append(f"--{kernel}-budget-mib={limit_mib}")
             command = [decoder, str(reference), "--worker"]
@@ -594,6 +594,11 @@ def create_server(engine, token, port, models=None):
                         self.reply(200, models.run(data))
                     finally:
                         generation_lock.release()
+                except (BadRequest, Unavailable) as error:
+                    code = str(error)
+                    if code not in ("benchmark-load", "benchmark-generation"):
+                        code = "model operation failed"
+                    self.reply(400 if isinstance(error,BadRequest) else 503, {"error":code})
                 except (ValueError, RecursionError):
                     self.reply(400, {"error": "invalid model request"})
                 except (OSError, Unavailable, subprocess.SubprocessError):

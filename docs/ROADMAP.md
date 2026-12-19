@@ -41,3 +41,7 @@ The 0.1.0 preview has a resident CPU model and measured [CPU comparisons](../.ha
 - [ ] Optional clustered mode: single global GUI/API from any healthy member, quorum/fencing, network-aware inference/training/RAG/MCP placement, low-bandwidth coarse-grained execution, content-addressed transfer and replication. On-demand/scheduled consistent encrypted export, verified restore and retention. See docs/cluster.md.
 - [ ] Distributed compute, disaster recovery and RC.
 Compare matched models, quantization, quality and hardware against llama.cpp, Ollama, vLLM and SGLang; training against appropriate PyTorch/Unsloth baselines. Track TTFT, prefill/decode, p95/p99, cache cold/warm, training throughput, peak memory and energy when available. Hardware evidence is mandatory. Early and stable releases require future production and performance gates.
+
+## Open field checks · ST-39 / ST-40
+
+Repeat matched Qwen and SmolLM2 measurements on gfx1151. Profile decode synchronization. Extend local search coverage and add per-user, scoped service connectors.

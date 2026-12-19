@@ -87,7 +87,9 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
  function invoke(action,body){
   return new Promise((resolve,reject)=>{
    const model=accounts&&action==="rag-search"?{STRATO_RAG_VECTORS:vectorFile,STRATO_RAG_SHA256:vectorSha}:{};
-   const child=spawn(python,["-B",adapter,store,action],{env:{...model,STRATO_RAG:rag?"1":"0",STRATO_MCP_AVAILABLE:mcpInstalled()?"1":"0",STRATO_AUDIT_DAYS:String(auditDays),STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
+   const web=action==="studio-web";
+   const program=web?fileURLToPath(new URL("../../tools/chat_web.py",import.meta.url)):adapter;
+   const child=spawn(python,["-B",program,store,action],{env:web?{PATH:"/usr/bin:/bin",PYTHONUTF8:"1"}:{...model,STRATO_RAG:rag?"1":"0",STRATO_MCP_AVAILABLE:mcpInstalled()?"1":"0",STRATO_AUDIT_DAYS:String(auditDays),STRATO_ACCOUNTS:accounts?"1":"0",STRATO_AUTH_PLUGINS:JSON.stringify(plugins),PATH:"/usr/bin:/bin",LC_ALL:"C",PYTHONUTF8:"1",STRATO_KNOWLEDGE_WEB_HOSTS:webHosts,STRATO_KNOWLEDGE_SHEETS:sheets?"1":"0"},stdio:["pipe","pipe","ignore"],shell:false});
    let size=0,failed=false;const chunks=[];
    const timer=setTimeout(()=>{failed=true;child.kill("SIGKILL");},action==="sandbox-lib-finish"?300000:15000);
    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>MAX_REPLY){failed=true;child.kill("SIGKILL");}else chunks.push(chunk);});
@@ -124,6 +126,12 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
       if(!models)return reply(404,invalid);
       const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));
       if(!identity.ok)return reply(401,{error:"Unauthorized"});
+      if(["web-search","web-settings","web-save","web-list"].includes(data.action)){
+       if(["web-settings","web-save"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
+       if(body.length>65536)return reply(400,invalid);
+       const result=await invoke("studio-web",Buffer.from(JSON.stringify(data)));
+       return result.ok?reply(200,result.data):reply(400,invalid);
+      }
       if(!["list","benchmark","chat-options","download","import","remove","simultaneous","set-chat-options"].includes(data.action))return reply(400,invalid);
       if(["download","import","remove","simultaneous","set-chat-options"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
       return await models(data,reply);

@@ -239,6 +239,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   busy=true;
   try{
    const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)));
+   if(data.action==="benchmark"&&[400,503].includes(r.status)&&["benchmark-load","benchmark-generation"].includes(r.data?.error))return reply(r.status,{error:r.data.error});
    return r.status===200?reply(200,r.data):reply([400,429].includes(r.status)?r.status:503,unavailable);
   }catch{return reply(503,unavailable);}
   finally{busy=false;}

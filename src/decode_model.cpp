@@ -157,6 +157,9 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
         }else result=decoder.generate(ids,n,eos,on_token);
         if(!plan){
             stats.prefill_blocks=ids.size();
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+            if(backend.hip)stats.prefill_blocks=(ids.size()+strato::HipPackedMatrix::tile-1)/strato::HipPackedMatrix::tile;
+#endif
             stats.decode_blocks=result.empty()?0:result.size()-1;
         }
         const auto seconds=std::chrono::duration<double>(Clock::now()-start).count();

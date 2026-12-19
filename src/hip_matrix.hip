@@ -7,6 +7,7 @@
 #endif
 #include "strato/hip_matrix.hpp"
 #include "strato/hip_quant.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <charconv>
@@ -29,6 +30,8 @@ struct Group { Projection part[3]; };
 __global__ void packed_gemv(Group group,const float* x,float* y,std::size_t cols){
     // One block per row. All lanes select the same matrix and quantization.
     const auto row=static_cast<std::size_t>(blockIdx.x);
+    x+=blockIdx.y*cols;
+    y+=blockIdx.y*(group.part[0].rows+group.part[1].rows+group.part[2].rows);
     auto local=row;
     unsigned index=0;
     while(index<2 && local>=group.part[index].rows){
@@ -98,6 +101,7 @@ struct HipProjectionContext::Impl {
     std::size_t budget,weight_bytes=0,workspace=0,max_input,max_output;
     float* input=nullptr;
     float* output=nullptr;
+    std::size_t width=1;
     bool poisoned=false;
     std::uint64_t completed=0,launches=0;
     Impl(int ordinal,std::size_t cap,std::size_t in_count,std::size_t out_count)
@@ -115,10 +119,11 @@ struct HipProjectionContext::Impl {
         }
         const auto ib=checked_product(in_count,sizeof(float)),ob=checked_product(out_count,sizeof(float));
         if(ib>budget||ob>budget-ib)throw std::length_error("GPU workspace exceeds device budget");
-        workspace=ib+ob;
+        width=std::min(HipPackedMatrix::tile,budget/(ib+ob));
+        workspace=width*(ib+ob);
         try{
-            check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&input),ib),"GPU input workspace");
-            check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&output),ob),"GPU output workspace");
+            check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&input),ib*width),"GPU input workspace");
+            check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&output),ob*width),"GPU output workspace");
         }catch(...){release(input);release(output);throw;}
     }
     ~Impl(){release(input);release(output);}
@@ -177,6 +182,12 @@ std::vector<float> HipPackedMatrix::matvec(std::span<const float> x)const{
 }
 HipPackedMatrix::Outputs HipPackedMatrix::group(std::span<const float> x,
         const HipPackedMatrix* second,const HipPackedMatrix* third)const{
+    return std::move(batch({std::vector<float>(x.begin(),x.end())},second,third).front());
+}
+std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inputs,
+        const HipPackedMatrix* second,const HipPackedMatrix* third)const{
+    if(inputs.empty()||inputs.size()>tile)throw std::invalid_argument("GPU tile size");
+    const auto& x=inputs.front();
     const HipPackedMatrix* matrices[]{this,second,third};
     const unsigned count=third?3u:(second?2u:1u);
     std::size_t rows_total=0;
@@ -187,12 +198,21 @@ HipPackedMatrix::Outputs HipPackedMatrix::group(std::span<const float> x,
         shared=shared && m->device_ && m->context_==context_;
         rows_total+=m->rows();
     }
-    Outputs result;
-    if(!shared||rows_total>context_->p_->max_output){
-        for(unsigned i=0;i<count;++i)result[i]=matrices[i]->matvec(x);
+    const auto n=inputs.size();
+    std::vector<Outputs> result(n);
+    if(!shared||rows_total>context_->p_->max_output||n>context_->p_->width){
+        for(std::size_t t=0;t<n;++t)
+            for(unsigned i=0;i<count;++i)result[t][i]=matrices[i]->matvec(inputs[t]);
         return result;
     }
-    for(float a:x)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
+    std::vector<float> flat;
+    if(n>1)flat.reserve(n*cols());
+    for(const auto& v:inputs){
+        if(v.size()!=cols())throw std::invalid_argument("GPU input width");
+        for(float a:v)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
+        if(n>1)flat.insert(flat.end(),v.begin(),v.end());
+    }
+    const auto& activations=n==1?x:flat;
     Group batch{};
     for(unsigned i=0;i<count;++i){
         const auto& m=*matrices[i];
@@ -200,29 +220,29 @@ HipPackedMatrix::Outputs HipPackedMatrix::group(std::span<const float> x,
         batch.part[i]={static_cast<const std::uint8_t*>(m.device_->data),m.rows(),layout.width,layout.bytes,m.host_.ggml_type()};
     }
     auto& p=*context_->p_;
-    std::vector<float> y(rows_total);
+    std::vector<float> y(rows_total*n);
     p.activate();
     try{
-        check(STRATO_GPU_API(Memcpy)(p.input,x.data(),x.size_bytes(),STRATO_GPU_API(MemcpyHostToDevice)),"GPU activation upload");
+        check(STRATO_GPU_API(Memcpy)(p.input,activations.data(),activations.size()*sizeof(float),STRATO_GPU_API(MemcpyHostToDevice)),"GPU activation upload");
 #ifdef STRATO_HAS_CUDA
-        packed_gemv<<<static_cast<unsigned>(rows_total),block_threads>>>(
+        packed_gemv<<<dim3(static_cast<unsigned>(rows_total),static_cast<unsigned>(n)),block_threads>>>(
 #else
-        hipLaunchKernelGGL(packed_gemv,dim3(static_cast<unsigned>(rows_total)),dim3(block_threads),0,0,
+        hipLaunchKernelGGL(packed_gemv,dim3(static_cast<unsigned>(rows_total),static_cast<unsigned>(n)),dim3(block_threads),0,0,
 #endif
                           batch,p.input,p.output,cols());
         check(STRATO_GPU_API(GetLastError)(),"GPU packed GEMV launch");
         // Blocking D2H on the same default stream waits for the entire group.
         check(STRATO_GPU_API(Memcpy)(y.data(),p.output,y.size()*sizeof(float),STRATO_GPU_API(MemcpyDeviceToHost)),"GPU result download");
         for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
-        p.completed+=count;
+        p.completed+=count*n;
         ++p.launches;
     }catch(...){p.poisoned=true;throw;}
-    if(count==1)result[0]=std::move(y);
+    if(count==1&&n==1)result[0][0]=std::move(y);
     else{
         auto start=y.begin();
-        for(unsigned i=0;i<count;++i){
+        for(auto& column:result)for(unsigned i=0;i<count;++i){
             auto end=start+static_cast<std::ptrdiff_t>(matrices[i]->rows());
-            result[i].assign(start,end);
+            column[i].assign(start,end);
             start=end;
         }
     }

@@ -91,7 +91,7 @@ If initialization fails, inspect the database and credential file before retryin
 
 ## Memoria condivisa / Shared memory
 
-In /etc/sysconfig/stratotensor-studio imposta STRATO_GPU_RESERVE_MIB per lasciare margine a MTA e Ollama (256 MiB predefiniti) e STRATO_GPU_MAX_MIB per il limite di ciascun nuovo worker GPU (1024 MiB predefiniti). Riavvia stratotensor-studio. In Models → Server models aggiorna l’elenco per vedere memoria e carico AMD. La riserva è un controllo prima del caricamento. Non sottrae memoria agli altri processi. Con Auto e HIP vincente, la chat sul modello iniziale può passare alla CPU fra due richieste in presenza di carico elevato. I benchmark rimangono sul dispositivo scelto.
+In /etc/sysconfig/stratotensor-studio imposta STRATO_GPU_RESERVE_MIB per lasciare margine a MTA e Ollama (256 MiB predefiniti) e STRATO_GPU_MAX_MIB per il limite di ciascun nuovo worker GPU (1024 MiB per i modelli piccoli, 3072 MiB per Qwen3 nativo se la variabile è assente). Riavvia stratotensor-studio. In Models → Server models aggiorna l’elenco per vedere memoria e carico AMD. La riserva è un controllo prima del caricamento. Non sottrae memoria agli altri processi. Con Auto e HIP vincente, la chat sul modello iniziale può passare alla CPU fra due richieste in presenza di carico elevato. I benchmark rimangono sul dispositivo scelto.
 
 The RPM checks render group membership and GPU device group IDs without granting new privileges. Set STRATO_GPU_RESERVE_MIB and STRATO_GPU_MAX_MIB in /etc/sysconfig/stratotensor-studio to control headroom and the per-worker ceiling, then restart the service. See [LXC configuration and memory accounting](../docs/accelerators.md) for shared render access, limits and automatic HIP routing.
 
@@ -369,3 +369,9 @@ From a checkout on the server with loopback HTTP and a local account, run the fo
 python3 docs/examples/benchmark-studio.py --user admin --list
 python3 docs/examples/benchmark-studio.py --user admin --model SmolLM2-135M-Instruct-Q4_K_M --repeat 3 > results.json
 ```
+
+## Chat web
+
+In Settings → Server · Internet access imposta i domini consentiti o vietati, le pagine iniziali e i plugin. In Chat scegli Web e inserisci un URL nel campo dedicato o nel messaggio. Senza URL la ricerca locale usa fino a sei pagine iniziali e sei link pertinenti sullo stesso sito. GitHub accetta owner/repo, GitHubRaw accetta owner/repo/ref/file, Dropbox accetta il percorso condiviso con la sua query. Evita link riservati. Il server legge pagine pubbliche HTML o testo via IPv4 sulle porte standard. Il modello riceve estratti non attendibili. Verifica le fonti. I contenuti possono finire nella cronologia salvata.
+
+In Settings → Server · Internet access configure domains, starting pages and read-only HTTPS plugin templates. Select Web in chat to open a public URL or search configured pages and relevant same-site links locally. The server checks every redirect. Public IPv4 HTTP(S) text and HTML only. No global index, browser scripts, OAuth or write access. Saved conversations may include untrusted excerpts. Avoid sensitive links and verify the cited pages.

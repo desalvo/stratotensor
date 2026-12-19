@@ -78,6 +78,13 @@ int main(int argc,char** argv){
                         auto ref=tail.matvec(x);
                         auto trio=hip.group(x,&tail,&hip);
                         auto pair=tail.group(x,&hip);
+                        strato::HipPackedMatrix::Columns tile(16,x);
+                        for(std::size_t t=0;t<tile.size();++t)tile[t][t]+=static_cast<float>(t);
+                        const auto launches=context->launches(),completed=context->completed();
+                        const auto outputs=hip.batch(tile,&tail,&hip);
+                        require(context->launches()==launches+1&&context->completed()==completed+48);
+                        for(std::size_t t=0;t<tile.size();++t)
+                            require(outputs[t]==hip.group(tile[t],&tail,&hip));
                         require(trio[0]==b&&trio[1]==ref&&trio[2]==b&&pair[0]==ref&&pair[1]==b);
                     }
                     for(std::size_t r=0;r<rows;++r){

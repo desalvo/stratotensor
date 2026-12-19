@@ -37,6 +37,10 @@ class HipPackedMatrix {
     std::unique_ptr<Buffer> device_;
 public:
     using Outputs=std::array<std::vector<float>,3>;
+    static constexpr std::size_t tile=16;
+    using Columns=std::vector<std::vector<float>>;
+    std::vector<Outputs> batch(const Columns&,const HipPackedMatrix* second=nullptr,
+                               const HipPackedMatrix* third=nullptr)const;
     Outputs group(std::span<const float> x,const HipPackedMatrix* second=nullptr,
                   const HipPackedMatrix* third=nullptr)const;
     HipPackedMatrix();

@@ -508,3 +508,7 @@ EL10 HIP host build fixed in early.20. Both objects tested under stratostudio. O
 ## ST-38 · Hybrid inference
 
 See root HANDOFF.md for the early.20 baseline and early.21 field checks. ST-32 remains open.
+
+## 2026-12-19 · ST-39 / ST-40
+
+Base f71f5b9e65ad3d1b05bed1722abdbc209fe53178. Tiled native GPU prefill, bounded Qwen3 offload, targeted CPU/GPU comparison, managed public page retrieval, local site search and dynamic read-only web templates. Local CPU simulation passed 11 projection layouts and 10 prompt lengths. 39 Python tests passed, one Unix socket fixture was denied by the sandbox. CI pending. Physical gfx1151 latency, Qwen pairing, live web reads, general indexing and authenticated connectors remain open.
