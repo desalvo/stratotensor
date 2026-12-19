@@ -520,5 +520,21 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50481312508",
       "https://github.com/desalvo/stratotensor/actions/runs/50481522022"
     ]
+  },
+  {
+    "id": "ST-36",
+    "title": "Resolve HIP compiler installations and report skipped or ambiguous SDKs in LXC",
+    "status": "done",
+    "evidence": [
+      "tools/autodetect.py",
+      "tests/test_autodetect.py",
+      "rpm/README.md",
+      "rpm/studio.conf",
+      "https://github.com/desalvo/stratotensor/actions/runs/50482131158",
+      "https://github.com/desalvo/stratotensor/actions/runs/50482131190",
+      "https://github.com/desalvo/stratotensor/actions/runs/50482131173",
+      "https://github.com/desalvo/stratotensor/actions/runs/50482796862",
+      "https://github.com/desalvo/stratotensor/actions/runs/50483071778"
+    ]
   }
 ]
