@@ -42,6 +42,18 @@ class Discovery(unittest.TestCase):
                 auto.os.environ["ROCM_PATH"] = str(usr)
                 self.assertEqual(auto.hip_sdk(opt, usr)[0], usr)
 
+    def test_accelerator_host_flags(self):
+        for machine in ("x86_64", "aarch64"):
+            with patch.object(auto.platform, "machine", return_value=machine):
+                for main in ("hip_bench", "decode_model"):
+                    flags = ["--offload-arch=gfx1151", "-DSTRATO_HAS_HIP"]
+                    cmd = auto.host_command(Path("/native"), main, flags)
+                    self.assertEqual("-mno-fma" in cmd, machine == "x86_64")
+                    self.assertIn("-ffp-contract=off", cmd)
+                    self.assertIn(flags[1], cmd)
+                    self.assertNotIn(flags[0], cmd)
+                    self.assertIn(Path("/native/src/"+main+".cpp"), cmd)
+
     def test_hip_build_environment(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -60,6 +72,8 @@ class Discovery(unittest.TestCase):
                 self.assertEqual(run.call_count, 5)
                 for call in run.call_args_list:
                     self.assertEqual(call.kwargs["env"]["ROCM_PATH"], str(sdk))
+                    if call.args[0][0] == compiler:
+                        self.assertNotIn("-mno-fma", call.args[0])
                 self.assertIn(str(sdk/"lib"), run.call_args.args[0])
                 self.assertEqual(auto.compile_device(root, root, "hip", "gfx1151"), result)
                 self.assertEqual(run.call_count, 5)

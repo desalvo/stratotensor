@@ -3,6 +3,7 @@
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
+import tempfile
 import os
 from pathlib import Path
 import subprocess
@@ -14,6 +15,19 @@ import urllib.request
 assert os.getuid() != 0
 home = Path("/var/lib/stratotensor-studio")
 assert home.stat().st_uid == os.getuid() and home.stat().st_mode & 0o777 == 0o700
+# Compile the installed host units as the service user, without a GPU SDK.
+# Syntax-only checks miss GCC's always_inline failures during optimization.
+root = Path("/usr/libexec/stratotensor-studio")
+sys.path.insert(0, str(root / "tools"))
+from autodetect import host_command
+with tempfile.TemporaryDirectory() as work:
+    for unit in ("hip_bench", "decode_model"):
+        cmd = host_command(root / "native", unit, ["-DSTRATO_HAS_HIP"])
+        cmd.insert(1, "-march=x86-64-v3")
+        subprocess.run(cmd, cwd=work, check=True, timeout=300)
+        (Path(work) / "main.o").unlink()
+        print("Verified EL10 HIP host compilation", unit, flush=True)
+
 password = sys.stdin.readline().strip()
 assert len(password) == 48
 base = "http://127.0.0.1:8765"

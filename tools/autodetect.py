@@ -174,6 +174,15 @@ def hip_sdk(opt=Path("/opt"), system=Path("/usr")):
     return None, report
 
 
+def host_command(source, main, flags):
+    # EL10 GCC enables FMA at its x86-64-v3 baseline. Intrinsics defined
+    # with FMA cannot inline into our target("avx2,no-fma") functions.
+    cpu = ["-mno-fma"] if platform.machine() in ("x86_64", "AMD64") else []
+    return ["g++", "-std=c++20", "-O3", "-I"+str(source / "include"),
+            *cpu, "-ffp-contract=off", *(f for f in flags if f.startswith("-D")),
+            "-pthread", "-c", source / ("src/"+main+".cpp"), "-o", "main.o"]
+
+
 def compile_device(root, cache, api, arch):
     source = root / "native"
     if (api, arch) not in (("cuda", "sm_121"), ("hip", "gfx1103"), ("hip", "gfx1151")):
@@ -223,8 +232,7 @@ def compile_device(root, cache, api, arch):
         built = tmp / "ready"
         built.mkdir()
         for main, name in (("hip_bench", "bench"), ("decode_model", "decoder")):
-            run("g++", *common, *(f for f in flags if f.startswith("-D")), "-pthread",
-                "-c", source / ("src/"+main+".cpp"), "-o", "main.o")
+            run(*host_command(source, main, flags))
             run(compiler, *flags[:1], "main.o", "matrix.o", "-Xlinker", "-rpath",
                 "-Xlinker", str(sdk / ("lib64" if sdk == Path("/usr") and Path("/usr/lib64").is_dir() else "lib")), "-Xlinker", "-lpthread", "-o", built / name)
         built.rename(destination)

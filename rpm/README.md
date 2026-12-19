@@ -97,6 +97,10 @@ The RPM checks render group membership and GPU device group IDs without granting
 
 ## HIP · Radeon 8060S
 
+Su EL10 con GCC 14, un errore `target specific option mismatch` in `ggml_load8` durante la compilazione di hip_bench.cpp indica il conflitto tra FMA e le funzioni AVX2 senza FMA. Aggiorna Studio ad early.20 o successivo e riavvia il servizio. Il nuovo commit usa una cache separata. Il test RPM compila anche decode_model.cpp con l’utente del servizio. Verifica poi le proiezioni sulla GPU fisica.
+
+On EL10 with GCC 14, `target specific option mismatch` in `ggml_load8` during hip_bench.cpp compilation indicates a mismatch between the FMA baseline and AVX2 functions built without FMA. Upgrade to early.20 or newer and restart Studio. Builds use a revision-specific cache. The RPM test also compiles decode_model.cpp as the service user. Check projection execution separately on the physical GPU.
+
 ```bash
 grep '^ROCM_PATH=' /etc/sysconfig/stratotensor-studio
 runuser -u stratostudio -- sh -c 'command -v g++; ls -l /opt/rocm*/bin/hipcc /usr/bin/hipcc'
