@@ -33,7 +33,7 @@ def check_panel_memory():
     # Headroom and other workloads can still change after selection.
     room = memory.available()
     if room is not None and room < 6*1024**3 + memory.policy()["reserveMiB"]*memory.MIB:
-        raise Unavailable("insufficient memory for Qwen digit panels")
+        raise Unavailable("insufficient host memory for native Qwen workspaces")
 
 
 def label(target):
@@ -45,6 +45,7 @@ class StudioModels:
         self.devices = {"cpu": None, **{label(t): t for t in qualified}}
         self.default_device = label(selected)
         self.adaptive = memory.Adaptive() if auto and selected and selected[0] == "hip" else None
+        self.auto = auto
         self.hardware = hardware or {}
         self.providers = configured()
         self.downloads = Downloads(state)
@@ -110,7 +111,7 @@ class StudioModels:
                                source=source, sha256=digest, devices=["cpu"], runtime=BACKEND)
                           for name, (source, _, digest) in WEIGHTS.items())
             native.extend(dict(id=name, installed=ready(self.state, name), source=repo,
-                               devices=["cpu", "native:cpu", "native:digit16"] if name == NATIVE_QWEN else ["cpu"],
+                               devices=["cpu", "native:cpu", "native:digit16", *[d for d in self.devices if d!="cpu"]] if name == NATIVE_QWEN else ["cpu"],
                                runtime=BACKEND, downloadBytes=size(name),
                                parts=len(parts), digests=[part[1] for part in parts])
                           for name, (repo, parts) in LARGE.items())
@@ -131,7 +132,7 @@ class StudioModels:
             except Unavailable:
                 warnings.append(kind + " · unavailable")
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
-                    memory=self.pressure(), adaptive=bool(self.adaptive),
+                    memory=self.pressure(), adaptive=self.auto,
                     defaultDevice=self.default_device, warnings=warnings, download=self.downloads.status(),
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
 
@@ -207,11 +208,11 @@ class StudioModels:
         device = profile.get("device", self.default_device)
         if not isinstance(name, str) or type(threads) is not int or not isinstance(device, str):
             raise BadRequest("invalid model")
-        if device == "auto" and self.adaptive and name == DEFAULT and threads == 0:
+        if device == "auto" and self.auto and name == DEFAULT and threads == 0:
             return self.automatic()
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")
-        if name == NATIVE_QWEN and device in ("native:cpu", "native:digit16"):
+        if name == NATIVE_QWEN and (device in ("native:cpu", "native:digit16") or self.devices.get(device)):
             folder = location(self.state, name)
             filename, digest, _ = LARGE[name][1][0]
             path = folder / filename
@@ -223,7 +224,10 @@ class StudioModels:
                     fast = device == "native:digit16"
                     if fast:
                         check_panel_memory()
-                    self.extra = self.factory(None, path, digest, threads, panels=fast)
+                    target = self.devices.get(device)
+                    if target:
+                        check_panel_memory()  # Host weights, KV and bounded accelerator allocation on UMA.
+                    self.extra = self.factory(target, path, digest, threads, panels=fast)
                 except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
                     raise Unavailable("native Qwen3 load failed") from exc
                 self.key = (name, threads, device)
@@ -356,7 +360,19 @@ class StudioModels:
                 raise Unavailable("no GPU execution evidence")
         if not seconds > 0:
             raise Unavailable("timer unavailable")
-        return dict(**profile, backend=backend, timing=timing, tokens=tokens,
+        details = {}
+        if not isinstance(worker, ProviderModel):
+            info = worker.worker.ready_info
+            details["gpuLaunches"] = result.get("gpu_launches", 0)
+            details["gpuBytes"] = info.get("device_weight_payload_bytes", 0)
+            details["firstMs"] = result["first_token_seconds"]*1000
+            decode = result["decode_seconds"]
+            if tokens > 1 and decode > 0:
+                details["decodeRate"] = (tokens-1)/decode
+            # Fixed public benchmark only. Never fingerprint user turns.
+            ids = [result["prompt_token_ids"], result["tokens"]]
+            details["sequence"] = hashlib.sha256(str(ids).encode()).hexdigest()
+        return dict(**profile, **details, backend=backend, timing=timing, tokens=tokens,
                     indexBytes=worker.worker.ready_info.get("index_bytes", 0) if not isinstance(worker, ProviderModel) else 0,
                     gpuProjections=result.get("gpu_projections", 0),
                     promptTokens=result["prompt_tokens"], seconds=seconds, rate=tokens / seconds)

@@ -31,7 +31,7 @@ const upstream=createServer(async(req,res)=>{
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
-    {...data.profile,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
+    {...data.profile,sequence:"abc",gpuProjections:data.profile.device.startsWith("hip:")?10:0,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
  }
  if(req.url==="/v1/cancel"){
   assert.equal(data.request_id,active);res.writeHead(202,{"Content-Type":"application/json"});res.end('{"accepted":true}');stop();return;
@@ -300,6 +300,12 @@ try{
   page.once("dialog", dialog=>dialog.accept());
   await page.click("#compare-run");
   await page.locator("#compare-result").filter({hasText:"1.00×"}).waitFor();
+  page.once("dialog", dialog=>dialog.accept());
+  await page.click("#native-race");
+  await page.locator("#race-result").filter({hasText:"matching tokens"}).waitFor();
+  await page.click("#use-winner");
+  assert.equal(await page.inputValue("#chat-device"),"cpu");
+  assert.equal(await page.inputValue("#chat-threads"),"12");
   await nav("accounts");
   assert.equal(await page.locator("#sign-in").isVisible(),false);
   assert.equal(await page.locator("#account-name").textContent(),"admin");

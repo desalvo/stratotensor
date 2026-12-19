@@ -114,7 +114,7 @@ def cards(pids=(), drm=Path("/sys/class/drm"), proc=Path("/proc")):
     rows = []
     for path in sorted(drm.glob("renderD[0-9]*"))[:16]:
         dev = path/"device"
-        if not (dev/"mem_info_vram_used").exists():
+        if not (dev/"mem_info_vram_used").exists() and not (dev/"gpu_busy_percent").exists():
             continue
         pci = dev.resolve().name
         row = dict(node=path.name, busy=number(dev/"gpu_busy_percent"))

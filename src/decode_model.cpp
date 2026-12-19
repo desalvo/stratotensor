@@ -64,7 +64,7 @@ struct ExecutionBackend {
     int device=-1,runtime=0,driver=0;
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
     const strato::HipProjectionContext* gpu=nullptr;
-    std::uint64_t before=0;
+    std::uint64_t before=0,launch_start=0;
 #endif
 };
 void backend_fields(const ExecutionBackend& backend){
@@ -86,7 +86,8 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                  std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident,bool cancelled,double first,const strato::PlanStats& stats){
     std::cout<<'{';backend_fields(backend);
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
-    if(backend.gpu)std::cout<<",\"gpu_projections\":"<<(backend.gpu->completed()-backend.before);
+    if(backend.gpu)std::cout<<",\"gpu_projections\":"<<(backend.gpu->completed()-backend.before)
+                             <<",\"gpu_launches\":"<<(backend.gpu->launches()-backend.launch_start);
 #endif
     std::cout<<",\"screened_rows\":"<<stats.screened<<",\"refined_rows\":"<<stats.refined;
     std::cout<<",\"first_token_seconds\":"<<first<<",\"decode_seconds\":"<<generate-first
@@ -127,7 +128,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
     auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident,bool streaming=false){
         const auto start=Clock::now();
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
-        if(backend.gpu)backend.before=backend.gpu->completed();
+        if(backend.gpu){backend.before=backend.gpu->completed();backend.launch_start=backend.gpu->launches();}
 #endif
         bool cancelled=false;
         double first=0;
@@ -334,7 +335,7 @@ int main(int argc,char** argv){
                 hip_budget_set=true;hip_budget_mib=parse(option.substr(option.find('=')+1));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
-        if(qwen&&(hip||audit||(plan!="serial"&&plan!="block"&&plan!="digit16")))throw std::invalid_argument("Qwen3 requires serial, block or digit16 CPU");
+        if(qwen&&(audit||(plan!="serial"&&plan!="block"&&plan!="digit16")))throw std::invalid_argument("Unsupported Qwen3 execution plan");
         if((hip&&(plan_set||threads_set))||(plan=="serial"&&threads!=1))
             throw std::invalid_argument("plan incompatible with backend or thread count");
         if(hip){
@@ -381,10 +382,21 @@ int main(int argc,char** argv){
                 auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(hip_device),
                     strato::checked_product(hip_budget_mib,std::size_t{1024*1024}),std::max(s.hidden,s.ff),
                     std::max({s.vocab,s.hidden,s.ff}));
+                bool embedding=true;
+                const auto host_kernel=qwen&&strato::packed_kernel_supported(strato::PackedKernel::avx2)?
+                    strato::PackedKernel::avx2:strato::PackedKernel::scalar;
                 auto w=load_packed<strato::HipPackedMatrix>(in,s,tied!=0,left,[&](std::size_t rows,std::size_t cols){
-                    return strato::HipPackedMatrix(packed_tensor(in,rows,cols,left),context);
+                    auto host=packed_tensor(in,rows,cols,left,host_kernel);
+                    const bool input_only=embedding&&!tied;
+                    embedding=false;
+                    // Keep the host lookup table and overflow tensors on CPU for Qwen.
+                    const auto room=context->budget_bytes()-context->workspace_bytes()-context->device_weight_bytes();
+                    if(qwen&&(input_only||host.storage_bytes()>room))
+                        return strato::HipPackedMatrix(std::move(host));
+                    return strato::HipPackedMatrix(std::move(host),context);
                 });
                 in.close();
+                if(!context->device_weight_bytes())throw std::length_error("no GPU tensors fit");
                 backend.gpu=context.get();
                 backend.device_weights=context->device_weight_bytes();backend.device_workspace=context->workspace_bytes();
                 backend.device_budget=context->budget_bytes();backend.device=context->device().ordinal;

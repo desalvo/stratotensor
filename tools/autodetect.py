@@ -50,7 +50,7 @@ def identify(machine, cpu, agents, nvidia, visible, kfd=()):
             driver = item["driver"]
             label = {"amdxdna": "AMD XDNA", "amdxdna_accel_driver": "AMD XDNA", "intel_vpu": "Intel NPU", "ivpu": "Intel NPU",
                      "rocket": "Rockchip NPU"}.get(driver, "Accelerator")
-            status = "visible" if item["rw"] else "restricted"
+            status = "visible" if item["rw"] else "restricted" if item.get("present",True) else "sysfs only"
             report["npus"].append(f"{label} {item['node']} · {status}, no dispatch")
     amd = re.findall(r"^\s*Name:\s+(gfx[0-9a-f]+)\b", agents, flags=re.M)
     for idx, arch in enumerate(amd or kfd):
@@ -306,7 +306,22 @@ def check_projection(rows, api, arch, ordinal, budget=512):
         raise ValueError("GPU projection test mismatch")
 
 
-def select(root, cache, report, requested, factory, *, evidence=None, qualified=None):
+def tune_threads(factory, reference, initial, cost, limit):
+    winner = initial
+    samples = [f"{initial}t {cost*1000:.1f} ms"]
+    for threads in sorted({min(limit,n) for n in (4,8,12,16,32)}-{initial}):
+        try:
+            _, elapsed, _ = profile(lambda _: factory(None, threads=threads), None, reference)
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+            print(f"CPU {threads} threads rejected: {error}", file=sys.stderr)
+            continue
+        samples.append(f"{threads}t {elapsed*1000:.1f} ms")
+        if elapsed < cost:
+            winner, cost = threads, elapsed
+    return winner, cost, samples
+
+
+def select(root, cache, report, requested, factory, *, evidence=None, qualified=None, tuning=None):
     targets = [tuple(t) for t in report["candidates"] if requested in ("auto", t[0])]
     if not targets and requested not in ("auto", "cpu"):
         raise ValueError(f"No supported {requested} device detected. Check permissions and runtime.")
@@ -319,6 +334,10 @@ def select(root, cache, report, requested, factory, *, evidence=None, qualified=
         evidence.update(cpu=stats, candidates=[], warm_rounds=3, selected="cpu")
     trials = []
     log = [f"CPU {cpu*1000:.1f} ms"]
+    if requested == "auto" and targets and tuning is not None:
+        best, cpu, samples = tune_threads(factory, reference, tuning["threads"], cpu, tuning["limit"])
+        tuning["threads"] = best
+        log = ["CPU " + ", ".join(samples), f"CPU winner {best}t"]
     for api, arch, ordinal in targets[:8]:
         entry = dict(api=api, architecture=arch, device=ordinal)
         if evidence is not None:

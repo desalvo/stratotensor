@@ -599,6 +599,25 @@ $("save-cluster").addEventListener("click",()=>{state.deployment.mode=$("cluster
 $("quick-chat").addEventListener("click",()=>{const target=$(managed&&inferenceEnabled?"native-prompt":"prompt");target.value=$("quick-prompt").value;show(target.id==="prompt"?"chat-options":"chat");target.focus();});
 document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click",()=>{show("models");$("source").value=b.dataset.source;request++;sourceNote();}));
 document.querySelectorAll("[data-training]").forEach(b=>b.addEventListener("click",()=>{show("training");const method=$("method");if([...method.options].some(o=>o.value===b.dataset.training)){method.value=b.dataset.training;method.dispatchEvent(new Event("change"));}}));
+function renderInventory(data){
+ if(!data?.available||!Array.isArray(data.devices)||data.devices.length>256)return;
+ const a=data.activity,output=$("device-list"),qualified=a?.qualified||[];
+ const fmt=v=>Number.isFinite(v)?(v/2**30).toFixed(2)+" GiB":"—";
+ const load=v=>Number.isFinite(v)&&v>=0&&v<=100?v+"%":"counter unavailable";
+ output.replaceChildren();
+ for(const device of data.devices){
+  const row=el("div",undefined,"entry"),info=el("div");
+  const name=String(device.id).split("/").pop(),node=a?.nodes?.find(d=>d.node===name);
+  const card=a?.cards?.find(d=>d.node===name);
+  let state=device.state==="ready"?"Reference ready":"Detected only";
+  if(node)state=!node.present?"Missing /dev node":node.rw?"Accessible":"Restricted";
+  info.append(el("strong",String(device.id)),el("small",String(device.name)));
+  if(card)info.append(el("p","GPU · "+load(card.busy)+" · VRAM "+fmt(card.vramUsed)+" / "+fmt(card.vramTotal)+" · GTT "+fmt(card.gttUsed)+" / "+fmt(card.gttTotal)));
+  if(name.startsWith("accel"))info.append(el("p","NPU · "+load(node?.busy)+(node?.present===false?" · check LXC passthrough":node?.rw?" · requires an NPU provider":"")));
+  row.append(info,el("span",state,"muted"));output.append(row);
+ }
+ $("device-load").textContent=qualified.length?"Verified native accelerators · "+qualified.join(", "):"";
+}
 function renderActivity(a){
  const info=a?.runtime,m=a?.worker,last=a?.last;
  const backend=info?.backend==="cuda-ggml-hybrid-reference"?"CUDA + CPU":info?.backend==="hip-ggml-hybrid-reference"?"HIP + CPU":
@@ -614,7 +633,8 @@ function renderActivity(a){
  $("runtime-cpu").textContent=Number.isFinite(m?.cpu_percent)?m.cpu_percent+"%":"—";
  for(const type of ["gpu","npu"]){
   const value=m?.[type+"_ms"];
-  $("runtime-"+type).textContent=Number.isFinite(value)?value+" ms":"—";
+  $("runtime-"+type).textContent=Number.isFinite(value)&&m.window_ms>0?
+   value.toFixed(2)+" ms · "+(100*value/m.window_ms).toFixed(1)+"% engine time":"Counter unavailable";
  }
  const totals=v=>["gpu","npu"].map(key=>key.toUpperCase()+" "+(Number.isFinite(v?.[key+"_total_ms"])?v[key+"_total_ms"]+" ms":"—")).join(" · ");
  $("runtime-total").textContent="Observed since start · "+totals(m);
@@ -633,13 +653,13 @@ setInterval(async()=>{
  try{
   const res=await fetch("/api/v1/devices",{headers:{Authorization:"Bearer "+indexToken},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(4500)});
   const data=res.ok?await res.json():null;
-  if(epoch===indexEpoch)renderActivity(data?.activity);
+  if(epoch===indexEpoch){renderActivity(data?.activity);renderInventory(data);}
  }catch{if(epoch===indexEpoch)renderActivity(null);}
  finally{sampling=false;}
 },2500);
 
 async function refreshDevices(){
-  const output=$("device-list");output.replaceChildren();
+  $("device-list").replaceChildren();$("device-load").textContent="";
   $("device-status").textContent="Checking local control service…";
   try{
     const options={signal:AbortSignal.timeout(5000),redirect:"error",cache:"no-store"};
@@ -688,11 +708,7 @@ async function refreshDevices(){
     renderActivity(data.activity);
     if(!data.available||!Array.isArray(data.devices)||data.devices.length>256)throw Error("Inventory unavailable");
     $("device-status").textContent=data.devices.length+" detected devices; readiness is backend-specific.";
-    for(const device of data.devices){
-      const row=el("div",undefined,"entry"),info=el("div");
-      info.append(el("strong",String(device.id)),el("small",String(device.name)));
-      row.append(info,el("span",device.state==="ready"?"Reference ready":"Detected only","muted"));output.append(row);
-    }
+    renderInventory(data);
   }catch{
     if(document.documentElement.hasAttribute("data-login")&&!managed)$("login-message").textContent="Studio unavailable. Reload to retry.";
     $("device-status").textContent="Inventory unavailable. Static GUI or native control service not connected.";

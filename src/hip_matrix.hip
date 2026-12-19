@@ -20,12 +20,26 @@ constexpr unsigned block_threads=128;
 void check(STRATO_GPU_API(Error_t) code,const char* operation){
     if(code!=STRATO_GPU_API(Success))throw std::runtime_error(std::string(operation)+": "+STRATO_GPU_API(GetErrorString)(code));
 }
-__global__ void packed_gemv(const std::uint8_t* weights,const float* x,float* y,
-                           std::size_t rows,std::size_t cols,std::size_t width,std::size_t block_bytes,
-                           std::uint32_t type){
+struct Projection {
+    const std::uint8_t* weights;
+    std::size_t rows,width,bytes;
+    std::uint32_t type;
+};
+struct Group { Projection part[3]; };
+__global__ void packed_gemv(Group group,const float* x,float* y,std::size_t cols){
+    // One block per row. All lanes select the same matrix and quantization.
     const auto row=static_cast<std::size_t>(blockIdx.x);
-    if(row>=rows)return;
-    const auto* data=weights+row*(cols/width)*block_bytes;
+    auto local=row;
+    unsigned index=0;
+    while(index<2 && local>=group.part[index].rows){
+        local-=group.part[index].rows;
+        ++index;
+    }
+    const auto m=group.part[index];
+    if(local>=m.rows)return;
+    const auto width=m.width,block_bytes=m.bytes;
+    const auto type=m.type;
+    const auto* data=m.weights+local*(cols/width)*block_bytes;
     const auto lane=threadIdx.x;
     double sum=0;
     for(std::size_t c=lane;c<cols;c+=block_threads){
@@ -85,7 +99,7 @@ struct HipProjectionContext::Impl {
     float* input=nullptr;
     float* output=nullptr;
     bool poisoned=false;
-    std::uint64_t completed=0;
+    std::uint64_t completed=0,launches=0;
     Impl(int ordinal,std::size_t cap,std::size_t in_count,std::size_t out_count)
         :info(hip_device_info(ordinal)),budget(cap),max_input(in_count),max_output(out_count){
         if(!budget||budget>info.free_bytes||!in_count||!out_count||in_count>131072||out_count>1000000)
@@ -133,6 +147,7 @@ HipProjectionContext::HipProjectionContext(int ordinal,std::size_t budget,std::s
 HipProjectionContext::~HipProjectionContext()=default;
 const HipDeviceInfo& HipProjectionContext::device()const noexcept{return p_->info;}
 std::size_t HipProjectionContext::device_weight_bytes()const noexcept{return p_->weight_bytes;}
+std::uint64_t HipProjectionContext::launches()const noexcept{return p_->launches;}
 std::uint64_t HipProjectionContext::completed()const noexcept{return p_->completed;}
 std::size_t HipProjectionContext::workspace_bytes()const noexcept{return p_->workspace;}
 std::size_t HipProjectionContext::budget_bytes()const noexcept{return p_->budget;}
@@ -145,6 +160,7 @@ struct HipPackedMatrix::Buffer {
     ~Buffer(){context->p_->release(data);context->p_->weight_bytes-=size;}
 };
 HipPackedMatrix::HipPackedMatrix()=default;
+HipPackedMatrix::HipPackedMatrix(PackedMatrix host):host_(std::move(host)){}
 HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context)
     :host_(std::move(host)),context_(std::move(context)){
     if(!context_||host_.empty()||host_.cols()>context_->p_->max_input||host_.rows()>context_->p_->max_output)
@@ -155,27 +171,61 @@ HipPackedMatrix::~HipPackedMatrix()=default;
 HipPackedMatrix::HipPackedMatrix(HipPackedMatrix&&)noexcept=default;
 HipPackedMatrix& HipPackedMatrix::operator=(HipPackedMatrix&&)noexcept=default;
 std::vector<float> HipPackedMatrix::matvec(std::span<const float> x)const{
-    if(!device_||x.size()!=cols())throw std::invalid_argument("GPU matvec shape");
+    if(!device_)return host_.matvec(x);
+    auto result=group(x);
+    return std::move(result[0]);
+}
+HipPackedMatrix::Outputs HipPackedMatrix::group(std::span<const float> x,
+        const HipPackedMatrix* second,const HipPackedMatrix* third)const{
+    const HipPackedMatrix* matrices[]{this,second,third};
+    const unsigned count=third?3u:(second?2u:1u);
+    std::size_t rows_total=0;
+    bool shared=device_!=nullptr;
+    for(unsigned i=0;i<count;++i){
+        auto m=matrices[i];
+        if(!m||m->empty()||x.size()!=m->cols())throw std::invalid_argument("GPU group shape");
+        shared=shared && m->device_ && m->context_==context_;
+        rows_total+=m->rows();
+    }
+    Outputs result;
+    if(!shared||rows_total>context_->p_->max_output){
+        for(unsigned i=0;i<count;++i)result[i]=matrices[i]->matvec(x);
+        return result;
+    }
     for(float a:x)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
+    Group batch{};
+    for(unsigned i=0;i<count;++i){
+        const auto& m=*matrices[i];
+        const auto layout=ggml_layout(m.host_.ggml_type());
+        batch.part[i]={static_cast<const std::uint8_t*>(m.device_->data),m.rows(),layout.width,layout.bytes,m.host_.ggml_type()};
+    }
     auto& p=*context_->p_;
-    std::vector<float> y(rows());
+    std::vector<float> y(rows_total);
     p.activate();
     try{
-        const auto layout=ggml_layout(host_.ggml_type());
         check(STRATO_GPU_API(Memcpy)(p.input,x.data(),x.size_bytes(),STRATO_GPU_API(MemcpyHostToDevice)),"GPU activation upload");
 #ifdef STRATO_HAS_CUDA
-        packed_gemv<<<static_cast<unsigned>(rows()),block_threads>>>(
+        packed_gemv<<<static_cast<unsigned>(rows_total),block_threads>>>(
 #else
-        hipLaunchKernelGGL(packed_gemv,dim3(static_cast<unsigned>(rows())),dim3(block_threads),0,0,
+        hipLaunchKernelGGL(packed_gemv,dim3(static_cast<unsigned>(rows_total)),dim3(block_threads),0,0,
 #endif
-                          static_cast<const std::uint8_t*>(device_->data),p.input,p.output,rows(),cols(),
-                          layout.width,layout.bytes,host_.ggml_type());
+                          batch,p.input,p.output,cols());
         check(STRATO_GPU_API(GetLastError)(),"GPU packed GEMV launch");
-        check(STRATO_GPU_API(DeviceSynchronize)(),"GPU packed GEMV completion");
+        // Blocking D2H on the same default stream waits for the entire group.
         check(STRATO_GPU_API(Memcpy)(y.data(),p.output,y.size()*sizeof(float),STRATO_GPU_API(MemcpyDeviceToHost)),"GPU result download");
         for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
-        ++p.completed;
+        p.completed+=count;
+        ++p.launches;
     }catch(...){p.poisoned=true;throw;}
-    return y;
+    if(count==1)result[0]=std::move(y);
+    else{
+        auto start=y.begin();
+        for(unsigned i=0;i<count;++i){
+            auto end=start+static_cast<std::ptrdiff_t>(matrices[i]->rows());
+            result[i].assign(start,end);
+            start=end;
+        }
+    }
+    return result;
 }
 }

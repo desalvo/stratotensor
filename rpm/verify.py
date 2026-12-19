@@ -173,6 +173,11 @@ try:
         result = post(route, dict(action="benchmark", profile=profile))
         assert result["threads"] == threads and result["device"] == device and result["model"] == name
         assert result["tokens"] > 0 and result["rate"] == result["tokens"] / result["seconds"]
+        if name == catalog["default"]:
+            assert len(result["sequence"]) == 64 and result["firstMs"] > 0
+            assert result["gpuBytes"] == 0
+            if result["tokens"] > 1:
+                assert result["decodeRate"] > 0
         payload = dict(messages=[{"role": "system", "content": "Be concise."}] + body["messages"], max_new_tokens=8, profile=profile,
                        request_id="1" * 32)
         req = urllib.request.Request(base + "/api/v1/inference/stream", json.dumps(payload).encode(),

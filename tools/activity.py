@@ -29,7 +29,8 @@ def counters(pid, proc=Path("/proc")):
             value = re.fullmatch(r"\s*(\d+)\s+ns", raw_value)
             if not value:
                 continue
-            if key == "drm-engine-npu":
+            if key == "drm-engine-npu" or (driver in ("amdxdna","amdxdna_accel_driver")
+                    and key == "drm-engine-"+driver and "drm-engine-npu" not in fields):
                 kind = "npu"
             elif key in ("drm-engine-compute", "drm-engine-gfx", "drm-engine-render"):
                 kind = "gpu"
@@ -44,14 +45,32 @@ def counters(pid, proc=Path("/proc")):
 def nodes(dev=Path("/dev"), sysfs=Path("/sys/class")):
     result = []
     for kind, prefix in (("drm", "renderD"), ("accel", "accel")):
-        for path in sorted((dev / ("dri" if kind == "drm" else kind)).glob(prefix + "[0-9]*"))[:16]:
-            if not path.is_char_device():
-                continue
+        folder = dev / ("dri" if kind == "drm" else kind)
+        pattern = prefix + "[0-9]*"
+        names = {p.name for p in (sysfs/kind).glob(pattern)} | {p.name for p in folder.glob(pattern)}
+        for name in sorted(names)[:16]:
+            path = folder / name
+            device = sysfs / kind / name / "device"
             try:
-                driver = (sysfs / kind / path.name / "device/driver").readlink().name
+                driver = (device/"driver").readlink().name
             except OSError:
                 driver = "unknown"
-            result.append(dict(node=path.name, driver=driver, rw=os.access(path, os.R_OK | os.W_OK)))
+            try:
+                present = path.is_char_device()
+            except OSError:
+                present = False
+            row = dict(node=name, driver=driver, present=present,
+                       rw=present and os.access(path, os.R_OK | os.W_OK))
+            if kind == "accel":
+                for attr in ("npu_busy_percent", "busy_percent"):
+                    try:
+                        value = int((device/attr).read_text().strip())
+                        if 0 <= value <= 100:
+                            row["busy"] = value
+                            break
+                    except (OSError, ValueError):
+                        pass
+            result.append(row)
     return result
 
 

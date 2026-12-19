@@ -183,6 +183,28 @@ class PrivateProvider(unittest.TestCase):
             self.assertEqual(captured[-1]["max_tokens"], 1024)
             self.assertEqual(captured[-1]["messages"][-1]["content"][1]["type"], expected)
 
+    def test_qwen_qualified_accelerator(self):
+        from unittest.mock import Mock
+        gpu = ("hip", "gfx1151", 0, "test")
+        device = studio_models.label(gpu)
+        name = studio_models.NATIVE_QWEN
+        runtime = self.runtime
+        runtime.devices[device] = gpu
+        runtime.factory = Mock()
+        path = studio_models.location(self.root, name)
+        path.mkdir()
+        filename, digest, _ = studio_models.LARGE[name][1][0]
+        (path/filename).touch()
+        models = {r["id"]:r for r in runtime.catalog()["models"]}
+        self.assertIn(device, models[name]["devices"])
+        self.assertNotIn(device, models["Qwen3-4B-Q8_0"]["devices"])
+        with patch.object(studio_models.memory, "available", return_value=16*1024**3):
+            worker = runtime.select(dict(model=name, device=device, threads=0))
+        runtime.factory.assert_called_once_with(gpu, path/filename, digest, 0, panels=False)
+        self.assertIs(worker, runtime.factory.return_value)
+        with self.assertRaises(BadRequest):
+            runtime.select(dict(model=name, device="hip:gfx1151:9", threads=0))
+
     def test_options(self):
         self.assertEqual(self.runtime.options()["outputTokens"], 512)
         self.runtime.options(1024)

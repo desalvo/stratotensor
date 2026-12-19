@@ -80,6 +80,37 @@ class Discovery(unittest.TestCase):
                 auto.os.utime(compiler, (1234, 1234))
                 self.assertNotEqual(auto.compile_device(root, root, "hip", "gfx1151"), result)
 
+    def test_cpu_tuning(self):
+        def fake_profile(factory, target, reference):
+            count = factory(None)
+            self.assertLessEqual(count, 12)
+            if count == 8:
+                raise ValueError("mismatch")
+            return {}, {4: .5, 12: .1}[count], {}
+        with patch.object(auto, "profile", side_effect=fake_profile):
+            choice, cost, _ = auto.tune_threads(lambda _, threads: threads, {}, 2, .6, 12)
+            self.assertEqual((choice, cost), (12, .1))
+            self.assertIsNone(auto.choose(cost, [("hip", .4)]))
+
+    def test_accel_sysfs_only(self):
+        import activity
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dev = root/"accel/accel0/device"
+            dev.mkdir(parents=True)
+            (dev/"driver").symlink_to("/drivers/amdxdna")
+            (dev/"npu_busy_percent").write_text("17")
+            row, = activity.nodes(root/"missing", root)
+            self.assertFalse(row["present"])
+            self.assertEqual(row["busy"],17)
+            (dev/"npu_busy_percent").write_text("102")
+            self.assertNotIn("busy", activity.nodes(root/"missing", root)[0])
+            p = root/"42"
+            (p/"fdinfo").mkdir(parents=True)
+            (p/"stat").write_text("42 (fixture) "+"1 "*20)
+            (p/"fdinfo/6").write_text("drm-driver: amdxdna_accel_driver\ndrm-client-id: 4\ndrm-engine-amdxdna_accel_driver: 18 ns\n")
+            self.assertEqual(list(activity.counters(42,root)[2].values()),[18])
+
     def test_phoenix(self):
         node = dict(node="accel0", driver="amdxdna", rw=True)
         host = auto.identify("x86_64", "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics",

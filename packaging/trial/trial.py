@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent
 BIN = ROOT / "bin" / platform.machine()
 sys.path.insert(0, str(ROOT / "tools"))
 from activity import Meter, nodes
+import device_memory
 from autodetect import detect, select as pick_backend
 from packed_options import HIP_FIELDS, CUDA_FIELDS
 from reference_service import cpu_limit, ResidentModel, create_server, pack_messages, Unavailable
@@ -93,14 +94,15 @@ def publish_activity(child, engine, stop, observer, models):
         try:
             current = models.current if models else engine
             if current is None:
-                stop.wait(1)
-                continue
-            if current is not active:
+                active = info = meter = None
+            elif current is not active:
                 meter = Meter(current.worker.process.pid)
                 info = receipt(current.worker.ready_info)
                 active = current
             frame = dict(runtime=info, hardware=getattr(engine, "hardware", None),
-                         decision=getattr(engine, "decision", ""), worker=meter.sample(), nodes=nodes(), last=current.last_generation,
+                         decision=getattr(engine, "decision", ""), worker=meter.sample() if meter else None, nodes=nodes(),
+                         last=current.last_generation if current else None,
+                         cards=device_memory.cards(), qualified=[d for d in models.devices if d!="cpu"] if models else [],
                          external=observer.sample() if observer else None)
             child.stdin.write(json.dumps(frame) + "\n")
             child.stdin.flush()
@@ -276,17 +278,18 @@ def main():
     decoder = BIN / "strato-decode"
     kernels = json.loads(subprocess.check_output([decoder, "--packed-kernels"]))
     model = model_path(state, args)
+    tuning = dict(threads=args.threads or min(2, cpu_limit()), limit=cpu_limit())
     def factory(target, path=model, digest=SHA, threads=None, *, panels=False):
         from qwen_catalog import LARGE
         native_qwen = digest == LARGE["Qwen3-4B-Q4_K_M"][1][0][1]
         binary = target[3] if target else decoder
         options = dict(gpu_target=target[:3]) if target else dict(
-            kernel="avx2" if kernels["avx2"] else "scalar", plan=("qwen16" if panels else "block") if native_qwen else "digit16", threads=threads or args.threads or min(2, cpu_limit()))
+            kernel="avx2" if kernels["avx2"] else "scalar", plan=("qwen16" if panels else "block") if native_qwen else "digit16", threads=threads or tuning["threads"])
         return ResidentModel(path, digest, BIN, binary, context=2048, timeout=180, **options)
     probe = {} if args.self_test else None
     qualified = []
     selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe,
-                                    qualified=qualified)
+                                    qualified=qualified, tuning=tuning if not args.threads and not args.self_test else None)
     try:
         resident = factory(selected)
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
@@ -309,7 +312,7 @@ def main():
             store = (Path(temp) if args.self_test else state) / "studio"
             password = initialize(store, args.self_test)
             from studio_models import StudioModels
-            models = StudioModels(state, engine, factory, args.threads or min(2, cpu_limit()),
+            models = StudioModels(state, engine, factory, tuning["threads"],
                                   selected, qualified, hardware, auto=args.backend == "auto" and not args.self_test)
             with studio(engine, node, store, args.port, observer, models) as child:
                 if args.self_test:

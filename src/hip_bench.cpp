@@ -46,7 +46,7 @@ int main(int argc,char** argv){
         const auto mib=parse(argv[2]);
         if(device>255||!mib||mib>4096)throw std::invalid_argument("device/budget outside preview limits");
         constexpr std::size_t rows=97,cols=768;
-        auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,rows);
+        auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,3*rows);
         const auto& d=context->device();
         std::mt19937 rng(1151);
         std::cout<<"{\"classification\":\"physical-" STRATO_GPU_NAME "-projector-candidate\",\"architecture\":\"" STRATO_GPU_ARCH "\",\"device\":"<<d.ordinal
@@ -73,6 +73,13 @@ int main(int argc,char** argv){
                     std::vector<float> x(cols);
                     for(auto& v:x)v=static_cast<float>(static_cast<int>(rng()%2001u)-1000)/127.0f;
                     const auto a=cpu.matvec(x),b=hip.matvec(x);
+                    if(!rep){
+                        strato::HipPackedMatrix tail(strato::PackedMatrix(7,cols,2,weights(7,cols,2,rng)),context);
+                        auto ref=tail.matvec(x);
+                        auto trio=hip.group(x,&tail,&hip);
+                        auto pair=tail.group(x,&hip);
+                        require(trio[0]==b&&trio[1]==ref&&trio[2]==b&&pair[0]==ref&&pair[1]==b);
+                    }
                     for(std::size_t r=0;r<rows;++r){
                         const auto w=cpu.row(r);double absolute=0;
                         for(std::size_t c=0;c<cols;++c)absolute+=std::abs(static_cast<double>(w[c])*x[c]);

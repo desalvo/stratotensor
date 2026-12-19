@@ -50,14 +50,19 @@ export function serverModels(show,reset,active){
  };
  function lock(value){
   pending=value;simultaneous.disabled=value;
-  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
+  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#native-race,#use-winner,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
  }
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
   const choices=[...(model?.devices||["cpu"])];
+  if(area==="bench"){
+   $("native-race").hidden=!choices.some(d=>/^(hip|cuda):/.test(d));
+   $("use-winner").hidden=true;
+   $("race-result").textContent="";
+  }
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
-  node.replaceChildren(...choices.map(d=>new Option(d==="auto"?"Auto · shared GPU":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":d,d)));
-  node.value=[preferred,choices.includes("auto")?"auto":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
+  node.replaceChildren(...choices.map(d=>new Option(d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":model?.runtime?d+" + CPU · experimental":d,d)));
+  node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
   $(area+"-threads").parentElement.hidden=!["cpu","native:cpu","native:digit16"].includes(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
@@ -218,13 +223,60 @@ export function serverModels(show,reset,active){
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
   }catch(e){out.textContent=e.message;}finally{lock(false);}
  };
+ let winner=null;
+ $("use-winner").onclick=()=>{
+  if(!winner||pending||active()||bench.value!==winner.model)return;
+  if($("native-history").childElementCount&&!confirm("Start a new chat using the measured profile?"))return;
+  choose(winner.model);devices("chat",winner.device);
+  if(winner.threads)$("chat-threads").value=String(winner.threads);
+ };
+ $("native-race").onclick=async()=>{
+  if(pending||active()||!confirm("Warm up and measure each native profile three times? This loads models and may take several minutes."))return;
+  const model=catalog.models.find(m=>m.id===bench.value);
+  const out=$("race-result"),runs=[],excluded=[];
+  const cpus=model.runtime?["native:digit16","native:cpu"]:["cpu"];
+  const profiles=[...cpus,...model.devices.filter(d=>/^(hip|cuda):/.test(d))];
+  const threads=Number($("bench-threads").value);
+  winner=null;$("use-winner").hidden=true;
+  lock(true);
+  try{
+   let sequence=null;
+   for(const device of profiles){
+    const spec={model:model.id,device,threads:cpus.includes(device)?threads:0};
+    const samples=[];
+    try{
+     let signature;
+     for(let i=0;i<4;i++){
+      out.textContent=device+" · "+(i?"measuring "+i+"/3":"warming up");
+      const r=await call({action:"benchmark",profile:spec});
+      if(!r.sequence||r.model!==model.id||r.device!==device||!(r.seconds>0)||
+          (signature&&signature!==r.sequence))throw Error("inconsistent results");
+      signature=r.sequence;
+      if(i)samples.push(r);
+     }
+     if(!sequence&&cpus.includes(device))sequence=signature;
+     if(!sequence||signature!==sequence)throw Error("no matching CPU sequence");
+     runs.push(samples.sort((a,b)=>a.seconds-b.seconds)[1]);
+    }catch(e){excluded.push(device+" · "+e.message);}
+   }
+   runs.sort((a,b)=>a.seconds-b.seconds);
+   const paired=runs.some(r=>r.gpuProjections>0)&&runs.some(r=>!r.gpuProjections);
+   if(paired){winner=runs[0];$("use-winner").hidden=false;}
+   out.textContent=[paired?"Median · matching tokens · CPU "+threads+" threads":"No matched CPU/GPU pair",
+    ...runs.map(r=>r.device+" "+r.rate.toFixed(2)+" tokens/s · "+(1000*r.seconds).toFixed(1)+" ms"),...excluded].join(" | ");
+  }finally{lock(false);}
+ };
  $("run-benchmark").onclick=async()=>{
   if(pending)return;
   lock(true);const status=$("bench-result"),spec=profile("bench");
   status.textContent="Loading model and measuring generation…";
   try{
    const r=await call({action:"benchmark",profile:spec});
-   status.textContent=r.device+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens";
+   status.textContent=r.device+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
+    (r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
+    (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
+    (r.gpuLaunches?" · "+r.gpuLaunches+" GPU launches":"")+
+    (r.gpuBytes?" · GPU weights "+(r.gpuBytes/2**20).toFixed(1)+" MiB":"");
    const item=document.createElement("li");item.textContent=r.model+" · "+(r.threads?r.threads+" CPU threads":r.backend)+" · "+status.textContent;
    $("bench-runs").prepend(item);
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();

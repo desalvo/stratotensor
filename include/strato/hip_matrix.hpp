@@ -2,6 +2,7 @@
 #pragma once
 #include "strato/packed_matrix.hpp"
 #include <memory>
+#include <array>
 #include <string>
 namespace strato {
 // Only the opt-in GPU targets link this implementation. The
@@ -24,6 +25,7 @@ public:
     HipProjectionContext& operator=(const HipProjectionContext&)=delete;
     const HipDeviceInfo& device()const noexcept;
     std::size_t device_weight_bytes()const noexcept;
+    std::uint64_t launches()const noexcept;
     std::uint64_t completed()const noexcept;
     std::size_t workspace_bytes()const noexcept;
     std::size_t budget_bytes()const noexcept;
@@ -34,7 +36,11 @@ class HipPackedMatrix {
     std::shared_ptr<HipProjectionContext> context_;
     std::unique_ptr<Buffer> device_;
 public:
+    using Outputs=std::array<std::vector<float>,3>;
+    Outputs group(std::span<const float> x,const HipPackedMatrix* second=nullptr,
+                  const HipPackedMatrix* third=nullptr)const;
     HipPackedMatrix();
+    explicit HipPackedMatrix(PackedMatrix host);
     HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context);
     ~HipPackedMatrix();
     HipPackedMatrix(HipPackedMatrix&&)noexcept;

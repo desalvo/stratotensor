@@ -5,6 +5,7 @@
 #include "strato/transformer_ops.hpp"
 #include "strato/packed_matrix.hpp"
 #include <functional>
+#include <array>
 #include <type_traits>
 #include <utility>
 namespace strato {
@@ -60,6 +61,12 @@ template<class Matrix> class BasicDecoder {
             return w.matvec(x);
         }else return linear(w,x,rows);
     }
+    static auto project_group(std::span<const float> x,const Matrix& a,std::size_t rows,
+                              const Matrix& b,std::size_t other,const Matrix* c=nullptr){
+        if constexpr(requires{a.group(x,&b,c);})return a.group(x,&b,c);
+        else return std::array<std::vector<float>,3>{project(a,x,rows),project(b,x,other),
+            c?project(*c,x,other):std::vector<float>{}};
+    }
     static std::vector<float> embedding_row(const Matrix& w,std::size_t token,std::size_t hidden){
         if constexpr(!std::is_same_v<Matrix,std::vector<float>>)return w.row(token);
         else{
@@ -114,7 +121,7 @@ public:
     }
     std::size_t position()const noexcept{return position_;}
     void reset()noexcept{for(auto& c:caches_)c.reset();position_=0;}
-    std::vector<float> step(std::size_t token){
+    std::vector<float> step(std::size_t token,bool need_logits=true){
         const auto& s=shape_;
         if(token>=s.vocab)throw std::out_of_range("token outside vocabulary");
         if(position_>=s.context)throw std::length_error("context exhausted");
@@ -124,15 +131,16 @@ public:
             for(std::size_t i=0;i<s.layers;++i){
                 const auto& l=weights_.layers[i];
                 auto n=rmsnorm(x,l.attention_norm,s.epsilon);
-                auto q=rope(project(l.q,n,s.heads*dim),s.heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
-                auto k=rope(project(l.k,n,kv),s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
-                auto v=project(l.v,n,kv);
-                caches_[i].append(k,v);
+                auto qkv=project_group(n,l.q,s.heads*dim,l.k,kv,&l.v);
+                auto q=rope(qkv[0],s.heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
+                auto k=rope(qkv[1],s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
+                caches_[i].append(k,qkv[2]);
                 residual(x,project(l.o,caches_[i].decode(q,s.heads),s.hidden));
                 n=rmsnorm(x,l.ff_norm,s.epsilon);
-                auto gate=project(l.gate,n,s.ff),up=project(l.up,n,s.ff);
-                residual(x,project(l.down,swiglu(gate,up),s.hidden));
+                auto pair=project_group(n,l.gate,s.ff,l.up,s.ff);
+                residual(x,project(l.down,swiglu(pair[0],pair[1]),s.hidden));
             }
+            if(!need_logits){++position_;return {};}
             auto logits=project(weights_.output.empty()?weights_.embedding:weights_.output,rmsnorm(x,weights_.final_norm,s.epsilon),s.vocab);
             ++position_;return logits;
         }catch(...){reset();throw;} // Never retain an inconsistent partial-layer cache.
@@ -145,7 +153,7 @@ public:
             throw std::length_error("generation exceeds context");
         for(auto t:prompt)if(t>=shape_.vocab)throw std::out_of_range("prompt token outside vocabulary");
         reset();std::vector<float> logits;
-        for(auto t:prompt)logits=step(t);
+        for(std::size_t i=0;i<prompt.size();++i)logits=step(prompt[i],i+1==prompt.size());
         std::vector<std::size_t> result;result.reserve(count);
         for(std::size_t i=0;i<count;++i){
             const auto next=greedy_token(logits);result.push_back(next);

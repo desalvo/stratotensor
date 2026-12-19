@@ -294,10 +294,13 @@ class ResidentModel:
             raise ValueError("invalid CPU thread count")
         limit = MAX_MODEL_BYTES
         self.qwen = plan in ("block", "qwen16")
-        if self.qwen:
+        if self.qwen or gpu_target is not None:
             from qwen_catalog import LARGE
-            if expected_sha != LARGE["Qwen3-4B-Q4_K_M"][1][0][1]:
+            pinned = expected_sha == LARGE["Qwen3-4B-Q4_K_M"][1][0][1]
+            if self.qwen and not pinned:
                 raise ValueError("large CPU plans restricted to pinned Qwen3 4B")
+            self.qwen = pinned
+        if self.qwen:
             if plan == "qwen16":
                 plan = "digit16"
             limit *= 3
