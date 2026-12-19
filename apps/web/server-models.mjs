@@ -39,9 +39,10 @@ export function serverModels(show,reset,active){
  }
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
-  const choices=model?.devices||["cpu"];
-  node.replaceChildren(...choices.map(d=>new Option(d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":d,d)));
-  node.value=[preferred,catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
+  const choices=[...(model?.devices||["cpu"])];
+  if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
+  node.replaceChildren(...choices.map(d=>new Option(d==="auto"?"Auto · shared GPU":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":d,d)));
+  node.value=[preferred,choices.includes("auto")?"auto":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
   $(area+"-threads").parentElement.hidden=!["cpu","native:cpu","native:digit16"].includes(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
@@ -138,6 +139,14 @@ export function serverModels(show,reset,active){
   const note=document.createElement("p");
   note.textContent=["CPU · "+data.maxThreads+" available threads",...(data.detected||[]).map(d=>"Detected · "+d),...(data.warnings||[])].join(" | ");
   list.append(note);
+  if(data.memory?.cards?.length||data.memory?.loads?.length){
+   const fmt=v=>v==null?"?":(v/2**30).toFixed(2)+" GiB";
+   const m=data.memory,line=document.createElement("p");
+   line.textContent=["GPU reserve "+m.reserveMiB+" MiB · cap "+m.capMiB+" MiB per worker",
+    ...m.cards.map(c=>c.node+" · VRAM "+fmt(c.vramUsed)+" / "+fmt(c.vramTotal)+" · outside native workers ≈ "+fmt(c.vramOutsideWorkers)+" · GTT "+fmt(c.gttUsed)+" · busy "+(c.busy??"?")+"%"),
+    ...m.loads.map(v=>"Free before load "+fmt(v.freeBytes)+" · budget "+v.budgetMiB+" MiB")].join(" | ");
+   list.append(line);
+  }
   for(const model of data.models){
    if(model.downloadBytes&&!model.installed&&!(admin&&model.partial))continue;
    const row=document.createElement("div");row.className="entry";

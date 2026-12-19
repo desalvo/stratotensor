@@ -65,6 +65,23 @@ def install():
     return True
 
 
+def check_render():
+    import grp
+    import pwd
+    try:
+        render = grp.getgrnam("render")
+        user = pwd.getpwnam("stratostudio")
+        if render.gr_gid not in os.getgrouplist(user.pw_name, user.pw_gid):
+            print("Studio GPU: stratostudio is not in render. For a shared GPU run usermod -aG render stratostudio and restart the service.", file=sys.stderr)
+        for node in [Path("/dev/kfd"), *Path("/dev/dri").glob("renderD[0-9]*")]:
+            if node.exists() and node.stat().st_gid != render.gr_gid:
+                print(f"Studio GPU: {node} gid={node.stat().st_gid}, render gid={render.gr_gid}. Check LXC device mapping.", file=sys.stderr)
+    except KeyError:
+        print("Studio GPU: missing render group. Check group and device mappings before enabling HIP.", file=sys.stderr)
+    except OSError as exc:
+        print("Studio GPU group check unavailable", exc, file=sys.stderr)
+
+
 def activate(created, count, live):
     # Image installs must not contact the host service manager. An upgrade
     # or reinstall must not undo the operator's decision to stop a service.
@@ -83,6 +100,7 @@ def activate(created, count, live):
 if __name__ == "__main__":
     os.umask(0o077)
     if os.getuid() == 0:
+        check_render()
         created = install()
         if len(sys.argv) == 2:
             activate(created, sys.argv[1], Path("/run/systemd/system").is_dir())

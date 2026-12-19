@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Read-only hardware pressure signals. No scanning other users' processes."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+MIB = 1024**2
+
+
+def setting(key, default, low, high):
+    raw = os.environ.get(key, str(default))
+    if not re.fullmatch(r"[0-9]{1,7}", raw) or not low <= int(raw) <= high:
+        raise ValueError(f"{key} must be {low}..{high} MiB")
+    return int(raw)
+
+
+def policy():
+    return dict(reserveMiB=setting("STRATO_GPU_RESERVE_MIB", 256, 0, 1048576),
+                capMiB=setting("STRATO_GPU_MAX_MIB", 1024, 1, 4096))
+
+
+def number(path):
+    try:
+        raw = path.read_text().strip()
+        return int(raw) if raw.isdigit() else None
+    except (OSError, ValueError):
+        return None
+
+
+def available(proc=Path("/proc"), root=Path("/sys/fs/cgroup")):
+    root = root.resolve()
+    bounds = []
+    try:
+        raw = (proc / "meminfo").read_text()
+        match = re.search(r"^MemAvailable:\s+(\d+) kB", raw, re.M)
+        if match:
+            bounds.append(int(match[1])*1024)
+    except OSError:
+        pass
+    try:
+        group = next(s[3:] for s in (proc/"self/cgroup").read_text().splitlines() if s.startswith("0::"))
+        folder = (root/group.lstrip("/")).resolve()
+        if not folder.is_relative_to(root) or not folder.is_dir():
+            folder = root
+    except (OSError, StopIteration):
+        folder = root
+    while True:
+        maximum, used = number(folder/"memory.max"), number(folder/"memory.current")
+        if maximum is not None and used is not None:
+            bounds.append(max(0, maximum-used))
+        if folder == root:
+            break
+        folder = folder.parent
+    return min(bounds) if bounds else None
+
+
+def budget(free, total, host, config):
+    if type(free) is not int or type(total) is not int or not 0 <= free <= total or total <= 0:
+        raise ValueError("invalid GPU memory report")
+    # UMA and device availability can cover the same bytes. Never add them.
+    room = min(free, host) if host is not None else free
+    cap = min(config["capMiB"], room//MIB - config["reserveMiB"])
+    if cap < 1:
+        raise ValueError(f"GPU reserve exhausted ({room//MIB} MiB available)")
+    return cap
+
+
+def probe(binary, ordinal):
+    raw = subprocess.check_output([binary, str(ordinal), "--memory"], timeout=12, text=True)
+    data = json.loads(raw)
+    if not isinstance(data, dict) or type(data.get("device")) is not int or data["device"] != ordinal:
+        raise ValueError("GPU memory probe mismatch")
+    config = policy()
+    host = available()
+    free, total = data.get("free"), data.get("total")
+    limit = budget(free, total, host, config)
+    return dict(**config, freeBytes=free, totalBytes=total, usedBeforeLoadBytes=total-free,
+                hostAvailableBytes=host, budgetMiB=limit)
+
+
+def clients(pids, proc):
+    # Count shared DRM clients once. Never expose a PID or inspect unrelated tasks.
+    values = {}
+    for pid in pids:
+        try:
+            for entry in (proc/str(pid)/"fdinfo").iterdir():
+                try:
+                    with entry.open() as stream:
+                        fields = dict(s.split(":", 1) for s in stream.read(16384).splitlines()
+                                      if s.startswith("drm-") and ":" in s)
+                except OSError:
+                    continue
+                pci = fields.get("drm-pdev", "").strip()
+                cid = fields.get("drm-client-id", "").strip()
+                if not pci or not cid.isdigit() or fields.get("drm-driver", "").strip() != "amdgpu":
+                    continue
+                for pool in ("vram", "gtt"):
+                    raw = fields.get("drm-memory-"+pool, "").strip()
+                    m = re.fullmatch(r"(\d+) (KiB|MiB|B)", raw)
+                    if m:
+                        key = (pci, cid, pool)
+                        size = int(m[1])*{"B":1, "KiB":1024, "MiB":MIB}[m[2]]
+                        values[key] = max(values.get(key, 0), size)
+        except OSError:
+            return None
+    return values
+
+
+def cards(pids=(), drm=Path("/sys/class/drm"), proc=Path("/proc")):
+    own = clients(pids, proc)
+    rows = []
+    for path in sorted(drm.glob("renderD[0-9]*"))[:16]:
+        dev = path/"device"
+        if not (dev/"mem_info_vram_used").exists():
+            continue
+        pci = dev.resolve().name
+        row = dict(node=path.name, busy=number(dev/"gpu_busy_percent"))
+        for pool in ("vram", "gtt"):
+            used = number(dev/f"mem_info_{pool}_used")
+            row[pool+"Used"] = used
+            row[pool+"Total"] = number(dev/f"mem_info_{pool}_total")
+            local = [size for (bus, _, kind), size in (own or {}).items() if bus == pci and kind == pool]
+            # Includes kernel, display and non-worker allocations. Missing != zero.
+            row[pool+"OutsideWorkers"] = (max(0, used-sum(local))
+                if used is not None and (local or not pids) else None)
+        rows.append(row)
+    return rows
+
+
+class Adaptive:
+    """Reconsider the startup GPU winner between default-model requests."""
+    def __init__(self):
+        self.until = 0
+
+    def prefer_cpu(self, rows, host, reserve, now=None):
+        now = time.monotonic() if now is None else now
+        busy = rows[0]["busy"] if len(rows) == 1 else None
+        if (host is not None and host <= reserve*MIB) or (busy is not None and 90 <= busy <= 100):
+            self.until = now + 15
+        elif now >= self.until and busy is not None and 70 <= busy <= 100 and self.until:
+            self.until = now + 5
+        elif now >= self.until:
+            self.until = 0
+        return now < self.until

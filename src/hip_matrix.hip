@@ -8,6 +8,9 @@
 #include "strato/hip_matrix.hpp"
 #include "strato/hip_quant.hpp"
 #include <cmath>
+#include <cstdlib>
+#include <charconv>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -87,6 +90,15 @@ struct HipProjectionContext::Impl {
         :info(hip_device_info(ordinal)),budget(cap),max_input(in_count),max_output(out_count){
         if(!budget||budget>info.free_bytes||!in_count||!out_count||in_count>131072||out_count>1000000)
             throw std::invalid_argument("invalid GPU device budget or workspace shape");
+        // Recheck in this context after the separate free-memory probe has exited.
+        if(const char* raw=std::getenv("STRATO_GPU_RESERVE_MIB")){
+            std::size_t reserve=0;
+            const auto end=raw+std::strlen(raw);
+            const auto result=std::from_chars(raw,end,reserve);
+            if(result.ec!=std::errc{}||result.ptr!=end||reserve>1048576||
+               reserve>(info.free_bytes-budget)/(1024*1024))
+                throw std::invalid_argument("GPU memory reserve unavailable");
+        }
         const auto ib=checked_product(in_count,sizeof(float)),ob=checked_product(out_count,sizeof(float));
         if(ib>budget||ob>budget-ib)throw std::length_error("GPU workspace exceeds device budget");
         workspace=ib+ob;

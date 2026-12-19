@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 import hashlib
+import device_memory as memory
 import shutil
 import subprocess
 import tempfile
@@ -29,16 +30,9 @@ from studio_bundled import BACKEND, BINARY, WEIGHTS, Bundled
 def check_panel_memory():
     # Conservative guard against a hard limit below weights + panels + KV.
     # Headroom and other workloads can still change after selection.
-    for path in (Path("/sys/fs/cgroup/memory.max"), Path("/proc/meminfo")):
-        try:
-            raw = path.read_text()
-        except OSError:
-            continue
-        if path.name == "meminfo":
-            raw = next((str(int(line.split()[1])*1024) for line in raw.splitlines()
-                        if line.startswith("MemAvailable:")), "")
-        if raw.strip().isdigit() and int(raw) < 6 * 1024**3:
-            raise Unavailable("insufficient memory for Qwen digit panels")
+    room = memory.available()
+    if room is not None and room < 6*1024**3 + memory.policy()["reserveMiB"]*memory.MIB:
+        raise Unavailable("insufficient memory for Qwen digit panels")
 
 
 def label(target):
@@ -46,9 +40,10 @@ def label(target):
 
 
 class StudioModels:
-    def __init__(self, state, primary, factory, threads, selected=None, qualified=(), hardware=None):
+    def __init__(self, state, primary, factory, threads, selected=None, qualified=(), hardware=None, *, auto=False):
         self.devices = {"cpu": None, **{label(t): t for t in qualified}}
         self.default_device = label(selected)
+        self.adaptive = memory.Adaptive() if auto and selected and selected[0] == "hip" else None
         self.hardware = hardware or {}
         self.providers = configured()
         self.downloads = Downloads(state)
@@ -62,6 +57,27 @@ class StudioModels:
             self.extra.close()
         self.extra = self.key = None
         self.current = self.primary
+
+    def pressure(self):
+        pids = []
+        loads = []
+        for engine in (self.primary, self.extra):
+            if getattr(engine, "memory", None) and engine.alive:
+                pids.append(engine.worker.process.pid)
+                loads.append(engine.memory)
+        return dict(**memory.policy(), cards=memory.cards(pids), loads=loads,
+                    hostAvailableBytes=memory.available())
+
+    def automatic(self):
+        if self.adaptive:
+            host = memory.available()
+            if self.adaptive.prefer_cpu(memory.cards(), host, memory.policy()["reserveMiB"]):
+                # Do not allocate a second CPU worker if the container is already full.
+                if host is not None and host < 512*memory.MIB and self.key != (DEFAULT, self.threads, "cpu"):
+                    raise Unavailable("insufficient memory for CPU fallback")
+                return self.select(dict(model=DEFAULT, device="cpu", threads=self.threads))
+        self.current = self.primary
+        return self.primary
 
     def catalog(self):
         native = [dict(id=name, installed=name == DEFAULT or (self.state / (name + ".gguf")).is_file(),
@@ -96,6 +112,7 @@ class StudioModels:
             except Unavailable:
                 warnings.append(kind + " · unavailable")
         return dict(default=DEFAULT, threads=self.threads, maxThreads=cpu_limit(), models=native,
+                    memory=self.pressure(), adaptive=bool(self.adaptive),
                     defaultDevice=self.default_device, warnings=warnings, download=self.downloads.status(),
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
 
@@ -171,6 +188,8 @@ class StudioModels:
         device = profile.get("device", self.default_device)
         if not isinstance(name, str) or type(threads) is not int or not isinstance(device, str):
             raise BadRequest("invalid model")
+        if device == "auto" and self.adaptive and name == DEFAULT and threads == 0:
+            return self.automatic()
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")
         if name == NATIVE_QWEN and device in ("native:cpu", "native:digit16"):
@@ -292,6 +311,8 @@ class StudioModels:
             return self.download(data["model"])
         if data.get("action") != "benchmark" or set(data) != {"action", "profile"}:
             raise BadRequest("invalid model operation")
+        if isinstance(data["profile"], dict) and data["profile"].get("device") == "auto":
+            raise BadRequest("benchmark requires explicit device")
         worker = self.select(data["profile"])
         messages = [dict(role="system", content="You are a helpful assistant."),
                     dict(role="user", content="Count from one to fifty in English.")]

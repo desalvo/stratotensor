@@ -287,8 +287,7 @@ class ResidentModel:
             if ((kernel, arch) not in (("hip", "gfx1103"), ("hip", "gfx1151"), ("cuda", "sm_121"))
                     or type(ordinal) is not int or not 0 <= ordinal <= 255):
                 raise ValueError("invalid GPU target")
-            backend_args = [f"--packed-kernel={kernel}", f"--{kernel}-device={ordinal}",
-                            f"--{kernel}-budget-mib=512"]
+            backend_args = [f"--packed-kernel={kernel}", f"--{kernel}-device={ordinal}"]
         else:
             backend_args = packed_args(packed, kernel, hip_device, hip_budget_mib)
         if type(threads) is not int or not 1 <= threads <= max(8, cpu_limit()):
@@ -331,6 +330,11 @@ class ResidentModel:
                                stdout=out, stderr=subprocess.DEVNULL, check=True, timeout=timeout)
             if not 1 <= reference.stat().st_size <= limit + 65536:
                 raise ValueError("invalid reference size")
+            if gpu_target is not None:
+                from device_memory import probe
+                self.memory = probe(Path(decoder).with_name("bench"), ordinal)
+                limit_mib = self.memory["budgetMiB"]
+                backend_args.append(f"--{kernel}-budget-mib={limit_mib}")
             command = [decoder, str(reference), "--worker"]
             if eos is not None:
                 command.append("--eos=" + str(eos))
@@ -344,7 +348,7 @@ class ResidentModel:
                                      or self.worker.ready_info.get("threads") != threads):
                 raise ValueError("worker CPU configuration mismatch")
             if gpu_target is not None:
-                verify_gpu_result(self.worker.ready_info, kernel, arch, ordinal, 512)
+                verify_gpu_result(self.worker.ready_info, kernel, arch, ordinal, limit_mib)
             elif kernel == "hip":
                 verify_gpu_result(self.worker.ready_info, "hip", "gfx1151", hip_device, hip_budget_mib)
             self.eos = eos
@@ -619,7 +623,8 @@ def create_server(engine, token, port, models=None):
                     return
                 try:
                     if self.path == "/v1/generate":
-                        self.reply(200, engine.generate(*args))
+                        default = models.automatic() if models is not None and models.adaptive else engine
+                        self.reply(200, default.generate(*args))
                     else:
                         cancelled = threading.Event()
                         with state_lock:
@@ -627,6 +632,8 @@ def create_server(engine, token, port, models=None):
                         try:
                             selected = models.select(profile, data.get("messages")) if profile is not None else engine
                             if models is not None and profile is None:
+                                if models.adaptive:
+                                    selected = models.automatic()
                                 models.current = selected
                             self.stream_response(rid, args, cancelled, selected)
                         except OSError:

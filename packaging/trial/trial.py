@@ -271,6 +271,7 @@ def main():
         return
     if args.threads is not None and args.backend in ("hip", "cuda"):
         parser.error("--threads applies to CPU only")
+    os.environ.setdefault("STRATO_GPU_RESERVE_MIB", "256")
     hardware = detect()
     decoder = BIN / "strato-decode"
     kernels = json.loads(subprocess.check_output([decoder, "--packed-kernels"]))
@@ -286,7 +287,16 @@ def main():
     qualified = []
     selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe,
                                     qualified=qualified)
-    with factory(selected) as engine:
+    try:
+        resident = factory(selected)
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        if not selected or args.backend != "auto":
+            raise
+        print(f"GPU became unavailable after qualification: {exc}", file=sys.stderr)
+        selected = None
+        reason += " · CPU after GPU load failure"
+        resident = factory(None)
+    with resident as engine:
         engine.hardware, engine.decision = hardware, reason
         if not args.self_test:
             print(json.dumps(dict(runtime=receipt(engine.worker.ready_info), hardware=hardware,
@@ -300,7 +310,7 @@ def main():
             password = initialize(store, args.self_test)
             from studio_models import StudioModels
             models = StudioModels(state, engine, factory, args.threads or min(2, cpu_limit()),
-                                  selected, qualified, hardware)
+                                  selected, qualified, hardware, auto=args.backend == "auto" and not args.self_test)
             with studio(engine, node, store, args.port, observer, models) as child:
                 if args.self_test:
                     smoke(args.port, password, engine.worker.ready_info, probe)

@@ -36,7 +36,14 @@ std::vector<std::uint8_t> weights(std::size_t rows,std::size_t cols,std::uint32_
 int main(int argc,char** argv){
     try{
         if(argc!=3)throw std::invalid_argument("usage: strato-hip-bench DEVICE BUDGET_MIB");
-        const auto device=parse(argv[1]),mib=parse(argv[2]);
+        const auto device=parse(argv[1]);
+        if(device<=255&&std::string_view(argv[2])=="--memory"){
+            const auto info=strato::hip_device_info(static_cast<int>(device));
+            std::cout<<"{\"device\":"<<info.ordinal<<",\"free\":"<<info.free_bytes
+                     <<",\"total\":"<<info.total_bytes<<"}\n";
+            return 0;
+        }
+        const auto mib=parse(argv[2]);
         if(device>255||!mib||mib>4096)throw std::invalid_argument("device/budget outside preview limits");
         constexpr std::size_t rows=97,cols=768;
         auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,rows);

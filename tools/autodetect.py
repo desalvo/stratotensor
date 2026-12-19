@@ -15,6 +15,7 @@ import tempfile
 import time
 
 from activity import nodes
+import device_memory as memory
 from chat_messages import pack_messages
 
 
@@ -118,6 +119,7 @@ def detect():
     visible = nodes()
     report = identify(platform.machine(), cpu, command(rocminfo), nvidia, visible, kfd)
     if sys.platform.startswith("linux"):
+        report["memory"] = dict(**memory.policy(), hostAvailableBytes=memory.available(), cards=memory.cards())
         report["access"] = dict(**hip_access(),
                                 hipcc=executable(sdk / "bin/hipcc"),
                                 nvcc=executable(Path(os.environ.get("CUDA_HOME", "/usr/local/cuda")) / "bin/nvcc"),
@@ -226,13 +228,13 @@ def profile(factory, target, reference=None):
     return expected, cost, stats
 
 
-def check_projection(rows, api, arch, ordinal):
+def check_projection(rows, api, arch, ordinal, budget=512):
     if len(rows) != 12 or not all(isinstance(row, dict) for row in rows):
         raise ValueError("Invalid projection output")
     header, *measurements = rows
     if (header.get("classification") != f"physical-{api}-projector-candidate"
             or header.get("architecture") != arch or type(header.get("device")) is not int
-            or header["device"] != ordinal or header.get("device_budget_bytes") != 512 * 1024**2
+            or header["device"] != ordinal or header.get("device_budget_bytes") != budget * 1024**2
             or any(row.get("equal") is not True or type(row.get("ggml_type")) is not int
                    or row.get("classification") != f"physical-{api}-synthetic-projection"
                    for row in measurements)
@@ -260,10 +262,13 @@ def select(root, cache, report, requested, factory, *, evidence=None, qualified=
         stage = "build"
         try:
             folder = compile_device(root, cache, api, arch)
+            stage = "memory"
+            entry["memory"] = memory.probe(folder/"bench", ordinal)
+            limit = entry["memory"]["budgetMiB"]
             stage = "projections"
-            check = subprocess.run([folder/"bench", str(ordinal), "512"], stdout=subprocess.PIPE,
+            check = subprocess.run([folder/"bench", str(ordinal), str(limit)], stdout=subprocess.PIPE,
                                    check=True, text=True, timeout=180)
-            check_projection([json.loads(row) for row in check.stdout.splitlines()], api, arch, ordinal)
+            check_projection([json.loads(row) for row in check.stdout.splitlines()], api, arch, ordinal, limit)
             entry["verified_formats"] = 11
             stage = "generation"
             target = (api, arch, ordinal, folder/"decoder")

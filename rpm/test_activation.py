@@ -20,3 +20,20 @@ for created, count, live, expected in (
         activate(created, count, live)
         assert run.call_args_list == expected
 print("Verified first install, offline install, existing store and upgrade policy")
+
+from types import SimpleNamespace
+import contextlib
+import io
+
+check_render = runpy.run_path(str(Path(__file__).with_name("initialize.py")))["check_render"]
+for groups in ([991], [991, 105]):
+    errors = io.StringIO()
+    with contextlib.redirect_stderr(errors), patch("os.getgrouplist", return_value=groups), \
+         patch("grp.getgrnam", return_value=SimpleNamespace(gr_gid=105)), \
+         patch("pwd.getpwnam", return_value=SimpleNamespace(pw_name="stratostudio", pw_gid=991)):
+        check_render()
+    assert ("usermod" in errors.getvalue()) == (105 not in groups)
+with contextlib.redirect_stderr(io.StringIO()) as errors, patch("grp.getgrnam", side_effect=KeyError):
+    check_render()
+assert "missing render" in errors.getvalue()
+print("Verified render group checks without changing permissions")

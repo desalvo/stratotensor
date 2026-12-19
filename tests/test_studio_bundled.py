@@ -53,6 +53,75 @@ with UnixStreamServer(arg("--host"), Handler) as server:
 '''
 
 
+class MemoryPolicy(unittest.TestCase):
+    def test_driver_and_uma_budget(self):
+        import device_memory as m
+        cfg = dict(capMiB=1024, reserveMiB=256)
+        self.assertEqual(m.budget(900*m.MIB, 2**32, 800*m.MIB, cfg), 544)
+        self.assertEqual(m.budget(2**32, 2**32, None, cfg), 1024)
+        for free in (-1, 200*m.MIB, 2**33, None, True):
+            with self.assertRaises(ValueError):
+                m.budget(free, 2**32, None, cfg)
+        with patch.dict(m.os.environ, STRATO_GPU_MAX_MIB="4097"):
+            with self.assertRaises(ValueError):
+                m.policy()
+        with patch.object(m.subprocess, "check_output", return_value='{"device":1,"free":1048576000,"total":2097152000}'), patch.object(m, "available", return_value=None), patch.object(m, "policy", return_value=cfg):
+            self.assertEqual(m.probe("bench", 1)["budgetMiB"], 744)
+            with self.assertRaises(ValueError):
+                m.probe("bench", 0)
+
+    def test_cgroup_and_drm(self):
+        import device_memory as m
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root/"self").mkdir()
+            (root/"self/cgroup").write_text("0::/slice/service")
+            (root/"meminfo").write_text("MemAvailable: 9999 kB")
+            (root/"slice/service").mkdir(parents=True)
+            (root/"slice/memory.current").write_text("4000")
+            (root/"slice/memory.max").write_text("6000")
+            self.assertEqual(m.available(root, root), 2000)
+            card = root/"renderD128"
+            card.mkdir()
+            gpu = root/"0000:01:00.0"
+            gpu.mkdir()
+            (card/"device").symlink_to(gpu)
+            (gpu/"mem_info_vram_used").write_text("8192")
+            fds = root/"4/fdinfo"
+            fds.mkdir(parents=True)
+            for fd in ("3", "7"):
+                (fds/fd).write_text("drm-pdev: 0000:01:00.0\ndrm-driver: amdgpu\ndrm-client-id: 9\ndrm-memory-vram: 2 KiB\n")
+            self.assertEqual(m.cards([4], root, root)[0]["vramOutsideWorkers"], 6144)
+            self.assertIsNone(m.cards([5], root, root)[0]["vramOutsideWorkers"])
+
+    def test_adaptive_hysteresis(self):
+        import device_memory as m
+        control = m.Adaptive()
+        self.assertTrue(control.prefer_cpu([dict(busy=92)], None, 256, 1))
+        self.assertTrue(control.prefer_cpu([dict(busy=7)], None, 256, 10))
+        self.assertTrue(control.prefer_cpu([dict(busy=75)], None, 256, 17))
+        self.assertFalse(control.prefer_cpu([dict(busy=40)], None, 256, 23))
+        self.assertFalse(control.prefer_cpu([dict(busy=95)]*2, None, 256, 24))
+        self.assertTrue(control.prefer_cpu([], 128*m.MIB, 256, 25))
+
+    def test_auto_routes_only_default(self):
+        import device_memory as m
+        from unittest.mock import Mock
+        gpu = ("hip", "gfx1151", 0, "test")
+        with tempfile.TemporaryDirectory() as tmp:
+            primary, factory = Mock(), Mock()
+            primary.model = Path(tmp)/"default"
+            primary.model.touch()
+            runtime = studio_models.StudioModels(Path(tmp), primary, factory, 1, gpu, [gpu], auto=True)
+            with patch.object(m, "cards", return_value=[dict(busy=99)]), patch.object(m, "available", return_value=2**31):
+                profile = dict(model=studio_models.DEFAULT, device="auto", threads=0)
+                self.assertIs(runtime.select(profile), factory.return_value)
+                self.assertIs(runtime.select(dict(profile, device="hip:gfx1151:0")), primary)
+                with self.assertRaises(BadRequest):
+                    runtime.run(dict(action="benchmark", profile=profile))
+                runtime.close()
+
+
 class PrivateProvider(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

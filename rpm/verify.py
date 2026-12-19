@@ -117,6 +117,7 @@ try:
     print("Administrator external name, TLS offload and origin rejection passed")
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
+    assert catalog["memory"]["reserveMiB"] == 256 and catalog["memory"]["capMiB"] == 1024
     assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 22
     assert sum(m.get("runtime") == "llama.cpp-cpu" for m in catalog["models"]) == 14
     def reject(data, status):
