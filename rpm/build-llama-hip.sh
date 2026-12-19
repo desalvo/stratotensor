@@ -29,7 +29,12 @@ for name in bench decoder; do
     if [[ $name == decoder ]]; then main=decode_model; fi
     g++ -std=c++20 -O3 -mno-fma -ffp-contract=off -DSTRATO_HAS_HIP -pthread \
         -I/src/include -c "/src/src/$main.cpp" -o main.o
-    hipcc --offload-arch="$arch" main.o matrix.o -Xlinker -lpthread -o "$out/$name"
+    # Non-RDC HIP compilation already embeds the gfx1151 device image in matrix.o.
+    # Link the host with the runtime explicitly. hipcc injects a versioned SDK RUNPATH.
+    g++ main.o matrix.o -pthread -L"$ROCM_PATH/lib" -Wl,-rpath-link,"$ROCM_PATH/lib" -lamdhip64 -o "$out/$name"
+    readelf -d "$out/$name" > dynamic
+    grep libamdhip64 dynamic
+    if grep -E 'RPATH|RUNPATH' dynamic; then exit 1; fi
 done
 echo "Compiling llama.cpp b13414 for $arch"
 cp -r /src/out/llama.cpp source

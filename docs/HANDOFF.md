@@ -536,3 +536,5 @@ Add an offline ROCm build helper and benchmark-only private llama.cpp HIP profil
 ## ST-46 · Prebuilt gfx1151 workers
 
 Build and package gfx1151 llama.cpp, native decoder and probe on EL10. Use hardware half conversion and tune full prefill tiles on gfx1151. The RPM supersedes the manual ST-45 build. Verify the signed package and collect warm hardware comparisons on Strix Halo.
+
+Link native gfx1151 host objects against the HIP runtime without embedding the builder SDK path. Run 50530393289 compiled llama.cpp HIP and the native workers but Rocky rejected versioned RUNPATH on bench and decoder. Package checks remain mandatory.

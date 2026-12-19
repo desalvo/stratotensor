@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`57116e6896ab209ebda0e79cc0afdbc0f1360bfa`](https://github.com/desalvo/stratotensor/commit/57116e6896ab209ebda0e79cc0afdbc0f1360bfa).
+Baseline source commit: [`6e932270a523e68f567c21acbfbfcb704a5965c5`](https://github.com/desalvo/stratotensor/commit/6e932270a523e68f567c21acbfbfcb704a5965c5).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -56,6 +56,8 @@ Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
 
 ## ST-46 · Prebuilt gfx1151 workers
+
+Link native gfx1151 host objects against the HIP runtime without embedding the builder SDK path.
 
 Build and package gfx1151 llama.cpp, native decoder and probe on EL10. Use hardware half conversion and tune full prefill tiles on gfx1151. The RPM supersedes the manual ST-45 build. Verify the signed package and collect warm hardware comparisons on Strix Halo.
 
