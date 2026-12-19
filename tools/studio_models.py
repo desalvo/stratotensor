@@ -25,7 +25,7 @@ MODELS = {
 from studio_import import install, installed
 from studio_providers import configured, ProviderModel, capabilities
 from qwen_download import Downloads, LARGE, ready, size, location
-from studio_bundled import BACKEND, BINARY, WEIGHTS, Bundled
+from studio_bundled import HIP_BINARY, HIP_BACKEND, BACKEND, BINARY, WEIGHTS, Bundled
 
 
 def check_panel_memory():
@@ -105,6 +105,10 @@ class StudioModels:
             raise Unavailable("invalid stored chat limit")
         return {"outputTokens": n}
 
+    def llama_devices(self):
+        return {"llama:" + key: target for key, target in self.devices.items()
+                if target and target[:2] == ("hip", "gfx1151")}
+
     def catalog(self):
         native = [dict(id=name, installed=name == DEFAULT or (self.state / (name + ".gguf")).is_file(),
                        sha256=digest, source="bartowski/SmolLM2-" + size + "-Instruct-GGUF")
@@ -123,6 +127,8 @@ class StudioModels:
                           for name, (repo, parts) in LARGE.items())
         for item in native:
             name = item["id"]
+            if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS) and self.llama_devices():
+                item["llamaDevices"] = list(self.llama_devices()) if HIP_BINARY.is_file() else []
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
@@ -207,7 +213,7 @@ class StudioModels:
             self.downloads.job = {}
         return self.catalog()
 
-    def select(self, profile, messages=None):
+    def select(self, profile, messages=None, *, benchmark=False):
         if not isinstance(profile, dict) or set(profile) not in ({"model", "threads"}, {"model", "threads", "device"}):
             raise BadRequest("invalid profile")
         name, threads = profile["model"], profile["threads"]
@@ -216,6 +222,25 @@ class StudioModels:
             raise BadRequest("invalid model")
         if device == "auto" and self.auto and name == DEFAULT and threads == 0:
             return self.automatic()
+        if device.startswith("llama:"):
+            target = self.llama_devices().get(device)
+            if (not benchmark or not target or not HIP_BINARY.is_file() or not 1 <= threads <= cpu_limit()
+                    or name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN):
+                raise BadRequest("invalid llama.cpp GPU benchmark")
+            if self.key != (name, threads, device) or not self.extra.alive:
+                self.close()
+                try:
+                    info = memory.probe(Path(target[3]).with_name("bench"), target[2], large=name == NATIVE_QWEN)
+                    payload = size(name) if name == NATIVE_QWEN else (self.state / (name + ".gguf")).stat().st_size
+                    if payload > info["budgetMiB"] * memory.MIB:
+                        raise Unavailable("llama.cpp weights exceed GPU budget")
+                    self.extra = Bundled(self.state, name, threads, target=target,
+                                         digest=MODELS[name][1] if name in MODELS else None)
+                except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
+                    raise Unavailable("llama.cpp HIP load or placement failed") from exc
+                self.key = (name, threads, device)
+            self.current = None
+            return ProviderModel(self.extra, name, HIP_BACKEND, messages)
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")
         if name == NATIVE_QWEN and (device in ("native:cpu", "native:digit16") or self.devices.get(device)):
@@ -351,7 +376,7 @@ class StudioModels:
         if isinstance(data["profile"], dict) and data["profile"].get("device") == "auto":
             raise BadRequest("benchmark requires explicit device")
         try:
-            worker = self.select(data["profile"])
+            worker = self.select(data["profile"], benchmark=True)
         except (BadRequest, Unavailable) as error:
             raise type(error)("benchmark-load") from error
         messages = [dict(role="system", content="You are a helpful assistant."),
@@ -375,6 +400,11 @@ class StudioModels:
         if not seconds > 0:
             raise Unavailable("timer unavailable")
         details = {}
+        if backend in (HIP_BACKEND, BACKEND):
+            details.update(getattr(worker.provider, "timings", {}))
+        if backend == HIP_BACKEND:
+            timing = "llama.cpp HIP + local API"
+            details.update(gpuLayers=worker.provider.layers, gpuModelMiB=worker.provider.buffer_mib)
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info
             details["gpuLaunches"] = result.get("gpu_launches", 0)

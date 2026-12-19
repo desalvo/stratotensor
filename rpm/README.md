@@ -375,3 +375,15 @@ python3 docs/examples/benchmark-studio.py --user admin --model SmolLM2-135M-Inst
 In Settings → Server · Internet access imposta i domini consentiti o vietati, le pagine iniziali e i plugin. In Chat scegli Web e inserisci un URL nel campo dedicato o nel messaggio. Senza URL la ricerca locale usa fino a sei pagine iniziali e sei link pertinenti sullo stesso sito. GitHub accetta owner/repo, GitHubRaw accetta owner/repo/ref/file, Dropbox accetta il percorso condiviso con la sua query. Evita link riservati. Il server legge pagine pubbliche HTML o testo via IPv4 sulle porte standard. Il modello riceve estratti non attendibili. Verifica le fonti. I contenuti possono finire nella cronologia salvata.
 
 In Settings → Server · Internet access configure domains, starting pages and read-only HTTPS plugin templates. Select Web in chat to open a public URL or search configured pages and relevant same-site links locally. The server checks every redirect. Public IPv4 HTTP(S) text and HTML only. No global index, browser scripts, OAuth or write access. Saved conversations may include untrusted excerpts. Avoid sensitive links and verify the cited pages.
+
+## llama.cpp HIP · gfx1151
+
+Per il benchmark llama.cpp HIP su gfx1151 installare CMake, Make, GCC C++, Clang di ROCm e i file di sviluppo HIP, hipBLAS e rocBLAS. Eseguire una volta stratotensor-build-llama-hip come root e aggiornare Server models. L’RPM include i sorgenti b13414. La compilazione usa ROCM_PATH (predefinito /opt/rocm) e JOBS (predefinito 4). Auto o HIP deve aver qualificato gfx1151. In Generation speed selezionare llama.cpp HIP oppure confrontare il dispositivo nativo con llama.cpp HIP sullo stesso GGUF. Il processo deve confermare tutti i layer sulla GPU e un buffer ROCm positivo. Il tempo API include il socket locale. Prima del caricamento viene verificata la dimensione del GGUF rispetto al limite GPU. Cache KV e aree temporanee possono richiedere memoria aggiuntiva.
+
+For a llama.cpp HIP benchmark on gfx1151, install CMake, Make, GCC C++, ROCm Clang, HIP, hipBLAS and rocBLAS development files. Run stratotensor-build-llama-hip as root once and refresh Server models. The RPM includes the pinned b13414 source. The build uses ROCM_PATH (default /opt/rocm) and JOBS (default 4). Auto or HIP must qualify gfx1151. In Generation speed select llama.cpp HIP or compare the native device with llama.cpp HIP on the same GGUF. The private worker must report all layers offloaded and a positive ROCm model buffer. The API time includes the local socket. The GGUF size is checked against the GPU budget before loading. KV and scratch allocations can require additional memory.
+
+```bash
+stratotensor-build-llama-hip
+```
+
+The optional binary lives in /usr/local/libexec/stratotensor-studio/llama-server-hip-b13414. Remove that local file and restart Studio to disable it. Rebuild if the pinned upstream version changes.

@@ -4,7 +4,11 @@ export function serverModels(show,reset,active){
  let token="",admin=false,catalog=null,pending=false,poll=0;
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
- const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:["cpu","native:cpu","native:digit16"].includes($(area+"-device").value)?Number($(area+"-threads").value):0});
+ const threaded=d=>["cpu","native:cpu","native:digit16"].includes(d)||d.startsWith("llama:");
+ const placement=r=>(r.gpuLayers?" · "+r.gpuLayers+" layers on GPU · "+r.gpuModelMiB.toFixed(1)+" MiB model buffer":"")+
+  (r.llamaPromptMs?" · prompt "+r.llamaPromptMs.toFixed(1)+" ms":"")+
+  (r.llamaDecodeRate?" · decode "+r.llamaDecodeRate.toFixed(2)+" tokens/s":"");
+ const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:threaded($(area+"-device").value)?Number($(area+"-threads").value):0});
  const simultaneous=document.createElement("button");
  simultaneous.type="button";simultaneous.hidden=true;
  simultaneous.textContent="Run CPU + GPU + NPU";
@@ -106,14 +110,24 @@ export function serverModels(show,reset,active){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
   const choices=[...(model?.devices||["cpu"])];
   if(area==="bench"){
+   const local=model?.llamaDevices||[],peer=$("compare-engine"),old=peer.value;
+   choices.push(...local);
+   const peers=catalog.models.filter(m=>m.provider&&m.installed);
+   peer.replaceChildren(...local.map(d=>new Option("llama.cpp HIP · same GGUF · "+d.slice(6),d)),
+    ...peers.map(m=>new Option(m.id+" · "+m.devices[0],m.id)));
+   if([...peer.options].some(o=>o.value===old))peer.value=old;
+   mixed();
+   $("compare-result").textContent=local.length?"":model?.llamaDevices?
+    "For llama.cpp HIP run stratotensor-build-llama-hip on the server as root, then refresh Server models.":
+    peers.length?"":"Configure a local comparison provider and refresh Server models.";
    $("native-race").hidden=!choices.some(d=>/^(hip|cuda):/.test(d));
    $("use-winner").hidden=true;
    $("race-result").textContent="";
   }
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
-  node.replaceChildren(...choices.map(d=>new Option(d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":model?.runtime?d+" + CPU · experimental":d,d)));
+  node.replaceChildren(...choices.map(d=>new Option(d.startsWith("llama:")?"llama.cpp HIP · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":model?.runtime?d+" + CPU · experimental":d,d)));
   node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
-  $(area+"-threads").parentElement.hidden=!["cpu","native:cpu","native:digit16"].includes(node.value);
+  $(area+"-threads").parentElement.hidden=!threaded(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
  bench.onchange=()=>devices("bench");
@@ -195,11 +209,6 @@ export function serverModels(show,reset,active){
    $("chat-default-tokens").value=data.outputTokens;
   }
   picker(data);monitor(data.download);
-  const peers=data.models.filter(m=>m.provider&&m.installed);
-  $("compare-engine").replaceChildren(...peers.map(m=>new Option(m.id+" · "+m.devices[0],m.id)));
-  mixed();
-  $("compare-result").textContent=peers.length?"":"Configure STRATO_OLLAMA_BASE, STRATO_LLAMACPP_BASE or STRATO_VLLM_BASE and refresh Server models.";
-
   for(const area of controls){
    const select=$(area+"-engine"),threads=$(area+"-threads");
    const before=select.value,n=Number(threads.value);
@@ -249,27 +258,32 @@ export function serverModels(show,reset,active){
  $("compare-run").onclick=async()=>{
   if(pending)return;
   const first=profile("bench"),out=$("compare-result");
-  const peer=catalog.models.find(m=>m.id===$("compare-engine").value);
-  if(!peer||!peer.provider)return;
-  if(first.model===peer.id){out.textContent="Select a different comparison model.";return;}
-  const second={model:peer.id,device:peer.devices[0],threads:0};
-  if(!confirm("Compare "+first.model+" with "+second.model+"? Check the checkpoint, quantization and device on both servers."))return;
+  const id=$("compare-engine").value;
+  const local=catalog.models.find(m=>m.id===first.model)?.llamaDevices?.includes(id);
+  const peer=catalog.models.find(m=>m.id===id&&m.provider);
+  if(!local&&!peer)return;
+  if(local?first.device===id:first.model===id){out.textContent="Select a different comparison device or model.";return;}
+  const second=local?{model:first.model,device:id,threads:Number($("bench-threads").value)}:
+   {model:peer.id,device:peer.devices[0],threads:0};
+  if(!confirm(local?"Compare "+first.device+" with llama.cpp HIP using the same GGUF?":
+   "Compare "+first.model+" with "+second.model+"? Check the checkpoint, quantization and device on both servers."))return;
   lock(true);
   try{
    const rates=[[],[]];
-   for(let round=0;round<=3;round++){
-    for(const i of round%2?[1,0]:[0,1]){
+   // The private engines share one worker slot. Warm each once before three runs.
+   for(let step=0;step<8;step++){
+     const round=local?step%4:Math.floor(step/2);
+     const i=local?Math.floor(step/4):(step%2)^(round%2);
      const spec=[first,second][i];
-     out.textContent=(round?"Run "+round+"/3":"Warmup")+" · "+spec.model;
+     out.textContent=(round?"Run "+round+"/3":"Warmup")+" · "+spec.model+" · "+spec.device;
      const r=await benchmark(spec);
      if(r.model!==spec.model||r.device!==spec.device||!(r.rate>0))throw Error("Invalid benchmark profile");
      if(round)rates[i].push(r);
-    }
    }
    const [a,b]=rates.map(rows=>rows.sort((x,y)=>x.rate-y.rate)[1]);
-   const describe=r=>r.model+" ("+r.device+(r.threads?", "+r.threads+" threads":"")+", "+r.timing+") "+r.rate.toFixed(2)+" tokens/s";
+   const describe=r=>r.model+" ("+r.device+(r.threads?", "+r.threads+" threads":"")+", "+r.timing+") "+r.rate.toFixed(2)+" tokens/s"+placement(r);
    const comparable=!a.timing.startsWith("native")&&rates.flat().every(r=>r.tokens===32&&r.promptTokens===a.promptTokens);
-   out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(a.rate/b.rate).toFixed(2)+"× · external setup unverified":" · different token counts or timing scopes, ratio omitted");
+   out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(a.rate/b.rate).toFixed(2)+"×"+(local?" · same GGUF":" · external setup unverified"):" · different token counts or timing scopes, ratio omitted");
    const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
   }catch(e){out.textContent=e.message;}finally{lock(false);}
@@ -329,7 +343,7 @@ export function serverModels(show,reset,active){
   try{
    const r=await benchmark(spec,true,resumeId);
    status.textContent=r.model+" · "+r.device+(r.threads?" · "+r.threads+" CPU threads":"")+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
-    (r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
+    placement(r)+(r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
     (r.gpuLaunches?" · "+r.gpuLaunches+" GPU launches":"")+
     (r.gpuBytes?" · GPU weights "+(r.gpuBytes/2**20).toFixed(1)+" MiB":"")+projectionTimes(r);

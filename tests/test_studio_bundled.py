@@ -28,6 +28,13 @@ assert Path(arg("--model")).read_bytes() == b"test"
 assert (Path.cwd().stat().st_mode & 0o777) == 0o700
 assert "--no-ui" in sys.argv and "--no-cache-prompt" in sys.argv
 
+if "--device" in sys.argv:
+    import os
+    assert arg("--device") == "ROCm0" and arg("--gpu-layers") == "all"
+    assert os.environ["HIP_VISIBLE_DEVICES"] == "2"
+    print("load_tensors: offloaded 37/37 layers to GPU", file=sys.stderr)
+    print("load_tensors: ROCm0 model buffer size = 2375.20 MiB", file=sys.stderr)
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -45,7 +52,7 @@ class Handler(BaseHTTPRequestHandler):
         assert self.path == "/v1/chat/completions"
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert body["model"] == arg("--alias")
-        self.send(dict(model=body["model"], choices=[dict(message=dict(content="Hello"), finish_reason="stop")],
+        self.send(dict(model=body["model"], timings=dict(prompt_ms=23, predicted_per_second=15), choices=[dict(message=dict(content="Hello"), finish_reason="stop")],
                        usage=dict(prompt_tokens=5, completion_tokens=1)))
 
 with UnixStreamServer(arg("--host"), Handler) as server:
@@ -292,6 +299,33 @@ class PrivateProvider(unittest.TestCase):
         job.thread = None
         self.runtime.remove(name)
         self.assertFalse(path.exists())
+
+    @patch("studio_models.memory.probe", return_value={"budgetMiB": 3072})
+    def test_llama_hip_benchmark(self, probe):
+        self.model.write_bytes(b"test")
+        gpu = "hip:gfx1151:2"
+        self.runtime.devices[gpu] = ("hip", "gfx1151", 2, "decoder")
+        profile = dict(self.profile, device="llama:" + gpu)
+        binary = studio_bundled.BINARY
+        with patch.object(studio_models, "HIP_BINARY", binary), patch.object(studio_bundled, "HIP_BINARY", binary):
+            item = next(m for m in self.runtime.catalog()["models"] if m["id"] == self.name)
+            self.assertEqual(item["llamaDevices"], [profile["device"]])
+            with self.assertRaises(BadRequest):
+                self.runtime.select(profile)
+            data = dict(action="benchmark", profile=profile)
+            result = self.runtime.run(data)
+            self.assertEqual(result["backend"], "llama.cpp-hip")
+            self.assertEqual(result["llamaPromptMs"], 23)
+            self.assertEqual(result["llamaDecodeRate"], 15)
+            self.assertEqual(result["gpuLayers"], 37)
+            self.assertEqual(result["gpuModelMiB"], 2375.2)
+            self.runtime.close()
+            binary.write_text(FIXTURE.replace("37/37", "0/37"))
+            with self.assertRaises(studio_models.Unavailable):
+                self.runtime.run(data)
+            binary.write_text(FIXTURE.replace("ROCm0 model", "CPU model"))
+            with self.assertRaises(studio_models.Unavailable):
+                self.runtime.run(data)
 
     def test_worker(self):
         self.model.write_bytes(b"test")

@@ -528,3 +528,7 @@ GPU row blocks reuse weights for up to eight prompt positions. Decode specialize
 ## ST-44 · Wave32 trials and mapped results
 
 Per-shape wave32 trials preserve K accumulation order. Strix Halo can map output and report launch through synchronization separately from host staging. User baseline on gfx1151 with early.25 measured Qwen3 4B at 5.68 tokens/s with 5011.6 ms in kernel plus readback versus digit16 at 19.80 tokens/s. SmolLM2 reached 51.06 versus 167.61. Repeat warm comparisons on device and check token parity before recommending HIP over CPU.
+
+## ST-45 · Private llama.cpp HIP benchmark
+
+Add an offline ROCm build helper and benchmark-only private llama.cpp HIP profiles with full layer and model buffer checks for qualified gfx1151. Compare the same GGUF with separate warmups and medians. See rpm/README.md. Test Qwen3 4B Q4_K_M and SmolLM2 on physical hardware. Keep native timing separate from API round trips. Evaluate packed activation dot products with explicit quality checks before changing default precision.

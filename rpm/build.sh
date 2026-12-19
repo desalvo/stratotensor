@@ -11,6 +11,9 @@ mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 cp out/StratoTensor-auto-linux-x86_64.tar.gz "$top/SOURCES/studio.tar.gz"
 cp rpm/{stratotensor-studio.service,stratotensor-studio,studio.conf,initialize.py} "$top/SOURCES/"
 bash rpm/build-provider.sh "$top/SOURCES"
+bash -n rpm/build-llama-hip.sh
+cp rpm/build-llama-hip.sh "$top/SOURCES/"
+tar --exclude=.git -C out --transform="s,^llama\.cpp,source," -czf "$top/SOURCES/llama-source.tar.gz" llama.cpp
 rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/stratotensor-studio-server.spec
 pkg=$(find "$top/RPMS" -name 'stratotensor-studio-server-*.rpm' -print -quit)
 rpm -K "$pkg"
@@ -27,6 +30,8 @@ test "$before" = "$(sha256sum "$db" "$secret")"
 rpm -V stratotensor-studio-server
 rpm -ql stratotensor-studio-server | grep /llama-LICENSE$
 rpm -ql stratotensor-studio-server | grep /llama-notices.tar.gz$
+test -x /usr/bin/stratotensor-build-llama-hip
+tar -tzf /usr/libexec/stratotensor-studio/llama-source.tar.gz source/CMakeLists.txt
 python3 -IB rpm/test_activation.py
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"

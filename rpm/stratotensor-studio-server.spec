@@ -15,6 +15,8 @@ Source4: initialize.py
 Source5: llama-server
 Source6: llama-LICENSE
 Source7: llama-notices.tar.gz
+Source8: llama-source.tar.gz
+Source9: build-llama-hip.sh
 Requires: python3 >= 3.11
 Requires: nodejs >= 20
 Requires: /usr/bin/curl
@@ -42,6 +44,8 @@ root=%{buildroot}%{_libexecdir}/stratotensor-studio
 mkdir -p "$root"
 cp -a apps bin docs native tools COMMIT trial.py "$root"/
 install -m755 %{SOURCE5} "$root/llama-server"
+install -m644 %{SOURCE8} "$root/llama-source.tar.gz"
+install -Dm755 %{SOURCE9} %{buildroot}%{_bindir}/stratotensor-build-llama-hip
 install -m644 %{SOURCE4} "$root/initialize.py"
 install -dm700 %{buildroot}/etc/stratotensor-studio
 install -Dm755 %{SOURCE2} %{buildroot}%{_bindir}/stratotensor-studio
@@ -72,6 +76,7 @@ if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
 %doc LEGGIMI.md README.md
 %{_libexecdir}/stratotensor-studio
 %{_bindir}/stratotensor-studio
+%{_bindir}/stratotensor-build-llama-hip
 /usr/lib/systemd/system/stratotensor-studio.service
 %dir %attr(0700,root,root) /etc/stratotensor-studio
 %config(noreplace) /etc/sysconfig/stratotensor-studio
