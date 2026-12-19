@@ -18,11 +18,11 @@ Aprire http://127.0.0.1:8765/web/. L'anteprima statica non dispone di autenticaz
 Overview riepiloga modelli, bozze di training e MCP e stato delle connessioni. Aprire il menu laterale per cambiare area e Settings per scegliere il tema. Un trattino o la dicitura offline indicano telemetria assente.
 
 ## 4. Modelli
-In Models → Server models l’amministratore sceglie Qwen model & size e Quantization. Controlla la licenza, lo spazio e la RAM. Con Download to server i modelli grandi si scaricano in background. Per riprendere scegli di nuovo la stessa variante. Qwen4 35B-A3B richiede tre file. Dopo le verifiche scegli New chat o Benchmark. Download to device salva una copia nel browser. Delete from server elimina i pesi condivisi. Per Qwen3 4B Q4_K_M scegli anche StratoTensor CPU sperimentale in Device. Digit16 usa 3,02 GiB extra.
+In Models → Server models l’amministratore sceglie Qwen model & size e Quantization. Controlla la licenza, lo spazio e la RAM. Con Download to server i modelli grandi si scaricano in background. Per riprendere scegli di nuovo la stessa variante. Qwen4 35B-A3B richiede tre file. Dopo le verifiche scegli New chat o Benchmark. Download to device salva una copia nel browser. Delete from server elimina i pesi condivisi. Per Qwen3 4B Q4_K_M Device offre CPU nativa e GPU ibride verificate all’avvio. Digit16 usa 3,02 GiB extra.
 
 In Chat scegli il modello. Con + allega al turno una foto PNG, JPEG o WebP oppure audio WAV o MP3 fino a 3 MiB sui modelli abilitati. Conferma l’invio al provider locale solo dopo aver verificato destinazione, cronologia, memoria ed estratti. In Chat options scegli dispositivo e thread CPU.
 
-Benchmark this model copia le scelte in Benchmarks. Run benchmark genera fino a 32 token. Compare with another engine confronta due mediane dopo il riscaldamento. Usa gli stessi pesi e la stessa quantizzazione. I tempi dei provider includono la chiamata API. Controlla dispositivo e thread su ciascun server.
+In Benchmarks scegli CPU e thread, poi Compare native CPU and GPU. Le mediane usano tre prove a token identici dopo il riscaldamento. Puoi avviare una chat col profilo più rapido. Run benchmark genera fino a 32 token. Con altri motori usa pesi e quantizzazione uguali. I tempi dei provider includono la chiamata API.
 
 ## 5. Chat e conoscenza
 La bozza multimodale rimane nel browser. In Knowledge la credenziale dedicata serve solo in modalità singolo operatore. Inserire ID ed etichetta, caricare un file .txt UTF-8 o incollare il testo, controllarlo e premere Add or replace source (massimo 256 KiB).

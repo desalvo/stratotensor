@@ -18,11 +18,11 @@ Open http://127.0.0.1:8765/web/. This static preview has no authentication and m
 Overview summarizes model references, training and MCP drafts and connection status. Open the sidebar to switch views and use Settings to choose a theme. A dash or an offline indicator means telemetry is unavailable.
 
 ## 4. Models
-In Models → Server models the administrator chooses Qwen model & size and Quantization. Check the license, disk space and RAM. Download to server transfers large models in the background. Select the same variant again to resume. Qwen4 35B-A3B requires three files. After verification choose New chat or Benchmark. Download to device saves a browser copy. Delete from server removes shared weights. For Qwen3 4B Q4_K_M, Device also offers experimental StratoTensor CPU. Digit16 uses 3.02 GiB extra.
+In Models → Server models the administrator chooses Qwen model & size and Quantization. Check the license, disk space and RAM. Download to server transfers large models in the background. Select the same variant again to resume. Qwen4 35B-A3B requires three files. After verification choose New chat or Benchmark. Download to device saves a browser copy. Delete from server removes shared weights. For Qwen3 4B Q4_K_M, Device also offers native CPU and qualified hybrid GPUs. Digit16 uses 3.02 GiB extra.
 
 Choose a model in Chat. On enabled models use + to attach one PNG, JPEG, WebP, WAV or MP3 up to 3 MiB for this turn. Review the destination, history, memory and excerpts before confirming delivery to a local provider. Choose device and CPU threads in Chat options.
 
-Benchmark this model copies the selections to Benchmarks. Run benchmark generates up to 32 tokens. Compare with another engine compares two medians after warmup. Match weights and quantization. Provider timings include the API call. Check the device and thread count on each server.
+In Benchmarks choose CPU and threads, then Compare native CPU and GPU. Medians use three runs with identical tokens after warmup. You can start a chat with the fastest profile. Run benchmark generates up to 32 tokens. Match weights and quantization across engines. Provider timings include the API call.
 
 ## 5. Chat and knowledge
 Multimodal drafts stay in the browser. In Knowledge, only single-operator mode needs a separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).
