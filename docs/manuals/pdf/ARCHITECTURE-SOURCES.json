@@ -1,5 +1,5 @@
 {
-  "commit": "ce9a71d5136f64ee59874a71f854787edac6baf6",
+  "commit": "762e563a4c5511ce390f4c47bd9ecd496b396dc6",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -188,7 +188,7 @@
     "tools/accounts.py": "4568cd064a0f7de9ed0d7e31075af5ddadcc5ab46e49d26bcd45c2df8c872615",
     "tools/activity.py": "5bd5630e49ca8c1e564d5d5099166f0b389a26b2078907f025f377eda00a6c67",
     "tools/architecture-index.py": "404a2c311fe699e6ea6527ed8171af0d69b2c96a6b1e41ab695bd5257b9a9879",
-    "tools/autodetect.py": "1471129393ab4fc7e5815794810080137ab5af709e6a2fc5f6fe095c9f5158ef",
+    "tools/autodetect.py": "41d8e074569be7828d1c3861016725a520e145e6357cc20692d6e71fcc461cd8",
     "tools/capture-studio.sh": "84ab534ddc0e75924a81d5f30844dafda88780e591199a05d3356fa96135f883",
     "tools/chat_messages.py": "e76bf8fb218623f6e482d203d1550d8ebf86ae70b329c6d34e5a0587c361d5d5",
     "tools/device_memory.py": "dd42f409eecf120e95e8eee362cce1efc9e97613587a93ed5e37a6510719917f",
@@ -226,13 +226,17 @@
     "tools/training_jobs.py": "4214b43b0bc6cabafeff8de5f96654cab2c6b54ee6cff00efb117f8fc5dc71aa",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
-  "changed_since_previous_publication": [],
+  "changed_since_previous_publication": [
+    "tools/autodetect.py"
+  ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [],
+    "hardware": [
+      "tools/autodetect.py"
+    ],
     "inference": [],
     "quant": [],
     "training": [],
