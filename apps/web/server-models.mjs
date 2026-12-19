@@ -4,7 +4,29 @@ export function serverModels(show,reset,active){
  let token="",admin=false,catalog=null,pending=false,poll=0;
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
- const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:$(area+"-device").value==="cpu"?Number($(area+"-threads").value):0});
+ const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:["cpu","native:cpu"].includes($(area+"-device").value)?Number($(area+"-threads").value):0});
+ const simultaneous=document.createElement("button");
+ simultaneous.type="button";simultaneous.hidden=true;
+ simultaneous.textContent="Run CPU + GPU + NPU";
+ $("compare-run").after(simultaneous);
+ function mixed(){
+  const gpu=catalog?.models.find(m=>m.id===catalog.default)?.devices.find(d=>/^(hip|cuda):/.test(d)&&(catalog.defaultDevice==="cpu"||catalog.defaultDevice===d));
+  const npu=catalog?.models.find(m=>m.id===$("compare-engine").value&&m.devices.includes("lemonade:npu"))?.id;
+  simultaneous.hidden=!(admin&&gpu&&npu);
+  return {gpu,npu};
+ }
+ $("compare-engine").addEventListener("change",mixed);
+ simultaneous.onclick=async()=>{
+  if(pending||active())return;
+  const {gpu,npu}=mixed(),out=$("compare-result");
+  if(!gpu||!npu||!confirm("Send three independent counting requests? "+catalog.default+" on CPU and "+gpu+", plus "+npu+" on its reported NPU."))return;
+  lock(true);
+  try{
+   out.textContent="Measuring concurrent requests…";
+   const r=await call({action:"simultaneous",gpu,npu});
+   out.textContent=r.results.map(v=>v.device+" "+(v.tokens/v.seconds).toFixed(2)+" tokens/s").join(" · ")+" · "+r.requestsPerSecond.toFixed(2)+" requests/s · request overlap "+r.overlapSeconds.toFixed(3)+" s · "+r.gpuProjections+" GPU projections · NPU placement reported by provider";
+  }catch(e){out.textContent=e.message;}finally{lock(false);}
+ };
  async function call(data){
   const res=await fetch("/api/v1/server/models",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
     body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(245000)});
@@ -12,15 +34,15 @@ export function serverModels(show,reset,active){
   return res.json();
  }
  function lock(value){
-  pending=value;
+  pending=value;simultaneous.disabled=value;
   for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
  }
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
   const choices=model?.devices||["cpu"];
-  node.replaceChildren(...choices.map(d=>new Option(d==="cpu"?"CPU":model?.provider?d+" (provider reported)":d,d)));
+  node.replaceChildren(...choices.map(d=>new Option(d==="native:cpu"?"StratoTensor CPU (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":d,d)));
   node.value=[preferred,catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
-  $(area+"-threads").parentElement.hidden=node.value!=="cpu";
+  $(area+"-threads").parentElement.hidden=!["cpu","native:cpu"].includes(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
  bench.onchange=()=>devices("bench");
@@ -99,6 +121,7 @@ export function serverModels(show,reset,active){
   picker(data);monitor(data.download);
   const peers=data.models.filter(m=>m.provider&&m.installed);
   $("compare-engine").replaceChildren(...peers.map(m=>new Option(m.id+" · "+m.devices[0],m.id)));
+  mixed();
   $("compare-result").textContent=peers.length?"":"Configure STRATO_OLLAMA_BASE, STRATO_LLAMACPP_BASE or STRATO_VLLM_BASE and refresh Server models.";
 
   for(const area of controls){

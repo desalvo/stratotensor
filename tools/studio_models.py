@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Pinned Studio downloads and one extra resident worker under the inference lock."""
+from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
 import hashlib
 import shutil
 import subprocess
@@ -8,6 +11,7 @@ from pathlib import Path
 
 from reference_service import BadRequest, Unavailable, pack_messages, cpu_limit
 
+NATIVE_QWEN = "Qwen3-4B-Q4_K_M"
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
 MODELS = {
     DEFAULT: ("135M", "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"),
@@ -56,7 +60,8 @@ class StudioModels:
                                source=source, sha256=digest, devices=["cpu"], runtime=BACKEND)
                           for name, (source, _, digest) in WEIGHTS.items())
             native.extend(dict(id=name, installed=ready(self.state, name), source=repo,
-                               devices=["cpu"], runtime=BACKEND, downloadBytes=size(name),
+                               devices=["cpu", "native:cpu"] if name == NATIVE_QWEN else ["cpu"],
+                               runtime=BACKEND, downloadBytes=size(name),
                                parts=len(parts), digests=[part[1] for part in parts])
                           for name, (repo, parts) in LARGE.items())
         for item in native:
@@ -151,8 +156,23 @@ class StudioModels:
         device = profile.get("device", self.default_device)
         if not isinstance(name, str) or type(threads) is not int or not isinstance(device, str):
             raise BadRequest("invalid model")
-        if not (1 <= threads <= cpu_limit() if device == "cpu" else threads == 0):
+        if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu") else threads == 0):
             raise BadRequest("invalid threads")
+        if name == NATIVE_QWEN and device == "native:cpu":
+            folder = location(self.state, name)
+            filename, digest, _ = LARGE[name][1][0]
+            path = folder / filename
+            if folder.is_symlink() or path.is_symlink() or not path.is_file():
+                raise BadRequest("install Qwen3 first")
+            if self.key != (name, threads, device) or not self.extra.alive:
+                self.close()
+                try:
+                    self.extra = self.factory(None, path, digest, threads)
+                except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
+                    raise Unavailable("native Qwen3 load failed") from exc
+                self.key = (name, threads, device)
+            self.current = self.extra
+            return self.extra
         if (name in WEIGHTS or name in LARGE) and BINARY.is_file():
             installed_cpu = ready(self.state, name) if name in LARGE else (self.state / (name + ".gguf")).is_file()
             if device != "cpu" or not installed_cpu:
@@ -193,11 +213,58 @@ class StudioModels:
         self.current = self.extra
         return self.extra
 
+    def simultaneous(self, gpu, npu):
+        # The caller owns the generation lock. Reuse the primary and one extra
+        # worker. Never send user data to the external provider.
+        provider = self.providers.get("lemonade")
+        if (not isinstance(gpu, str) or not self.devices.get(gpu)
+                or self.default_device not in ("cpu", gpu) or not provider
+                or not isinstance(npu, str) or not npu.startswith("lemonade/")
+                or provider.inventory().get(npu[9:]) != "lemonade:npu"):
+            raise BadRequest("qualified GPU and loaded Lemonade NPU required")
+        cpu = self.select(dict(model=DEFAULT, device="cpu", threads=self.threads))
+        accelerator = self.select(dict(model=DEFAULT, device=gpu, threads=0))
+        messages = [dict(role="system", content="You are a helpful assistant."),
+                    dict(role="user", content="Count from one to fifty in English.")]
+        ids = [w.prepare("chatml", pack_messages(messages), 32) for w in (cpu, accelerator)]
+        if ids[0] != ids[1]:
+            raise Unavailable("different input tokens")
+        barrier = threading.Barrier(3, timeout=10)
+
+        def measure(i):
+            barrier.wait()
+            start = time.monotonic()
+            if i == 2:
+                r = provider.complete(npu[9:], "lemonade:npu", messages, 32)
+                if provider.inventory().get(npu[9:]) != "lemonade:npu":
+                    raise Unavailable("NPU placement changed")
+                count = r["native_generated_tokens"]
+            else:
+                w = (cpu, accelerator)[i]
+                r = w.worker.generate(ids[i], 32)
+                w.record_generation(r)
+                count = len(r["tokens"])
+            return start, time.monotonic(), count, r
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            rows = list(pool.map(measure, range(3)))
+        projections = rows[1][3].get("gpu_projections", 0)
+        if not projections or rows[0][3]["tokens"] != rows[1][3]["tokens"]:
+            raise Unavailable("GPU execution or parity check failed")
+        span = max(r[1] for r in rows) - min(r[0] for r in rows)
+        overlap = max(0, min(r[1] for r in rows) - max(r[0] for r in rows))
+        return dict(seconds=span, overlapSeconds=overlap, gpuProjections=projections,
+                    requestsPerSecond=3/span, results=[
+                        dict(device=device, model=name, tokens=r[2], seconds=r[1]-r[0])
+                        for r, device, name in zip(rows, ("cpu", gpu, "lemonade:npu"), (DEFAULT, DEFAULT, npu))])
+
     def run(self, data):
         if not isinstance(data, dict):
             raise BadRequest("invalid model request")
         if data == {"action": "list"}:
             return self.catalog()
+        if data.get("action") == "simultaneous" and set(data) == {"action", "gpu", "npu"}:
+            return self.simultaneous(data["gpu"], data["npu"])
         if data.get("action") == "import" and set(data) == {"action", "repo", "revision", "file"}:
             install(self.state, self.factory, data["repo"], data["revision"], data["file"])
             return self.catalog()
@@ -221,7 +288,7 @@ class StudioModels:
             result = worker.generate("chatml", pack_messages(messages), 32)
             tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]
             backend, timing = worker.worker.ready_info["backend"], "native prefill + generation"
-            if profile["device"] != "cpu" and not result.get("gpu_projections", 0) > 0:
+            if profile["device"] not in ("cpu", "native:cpu") and not result.get("gpu_projections", 0) > 0:
                 raise Unavailable("no GPU execution evidence")
         if not seconds > 0:
             raise Unavailable("timer unavailable")

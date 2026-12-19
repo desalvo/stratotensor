@@ -75,6 +75,60 @@ class PrivateProvider(unittest.TestCase):
         self.runtime = studio_models.StudioModels(self.root, object(), None, 1)
         self.addCleanup(self.runtime.close)
 
+    def test_simultaneous(self):
+        from unittest.mock import Mock
+        import time
+        runtime = self.runtime
+        gpu = "hip:gfx1151:0"
+        runtime.devices[gpu] = ("hip", "gfx1151", 0, "test")
+        cpu, acc, npu = Mock(), Mock(), Mock()
+        runtime.providers = {"lemonade": npu}
+        runtime.primary, runtime.factory = cpu, Mock(return_value=acc)
+        cpu.model = self.model
+        self.model.touch()
+        cpu.prepare.return_value = acc.prepare.return_value = [1, 2]
+        npu.inventory.return_value = {"x": "lemonade:npu"}
+        def simulate(**kw):
+            time.sleep(.025)
+            return dict(tokens=[7], **kw)
+        cpu.worker.generate.side_effect = lambda *_: simulate()
+        acc.worker.generate.side_effect = lambda *_: simulate(gpu_projections=6)
+        npu.complete.side_effect = lambda *_: simulate(native_generated_tokens=1)
+        data = dict(action="simultaneous", gpu=gpu, npu="lemonade/x")
+        r = runtime.run(data)
+        self.assertEqual(len(r["results"]), 3)
+        self.assertEqual(r["gpuProjections"], 6)
+        self.assertGreater(r["requestsPerSecond"], 0)
+        npu.inventory.return_value = {"x": "lemonade:cpu"}
+        with self.assertRaises(BadRequest):
+            runtime.run(data)
+        npu.inventory.return_value = {"x": "lemonade:npu"}
+        acc.worker.generate.side_effect = lambda *_: simulate(gpu_projections=0)
+        with self.assertRaises(studio_models.Unavailable):
+            runtime.run(data)
+
+    def test_remove(self):
+        self.model.symlink_to(self.root / "fixture")
+        for value in (self.name, "../fixture", studio_models.DEFAULT, "ollama/test"):
+            with self.assertRaises(BadRequest):
+                self.runtime.remove(value)
+        self.model.unlink()
+        self.model.touch()
+        self.runtime.remove(self.name)
+        self.assertFalse(self.model.exists())
+        name = next(iter(studio_models.LARGE))
+        path = self.root / (".partial-" + name)
+        path.mkdir()
+        (path / studio_models.LARGE[name][1][0][0]).touch()
+        job = self.runtime.downloads
+        job.job = dict(model=name)
+        job.thread = threading.current_thread()
+        with self.assertRaises(BadRequest):
+            self.runtime.remove(name)
+        job.thread = None
+        self.runtime.remove(name)
+        self.assertFalse(path.exists())
+
     def test_worker(self):
         self.model.write_bytes(b"test")
         result = self.runtime.run(dict(action="benchmark", profile=self.profile))

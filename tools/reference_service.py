@@ -84,7 +84,7 @@ def parse_request(raw):
         raise BadRequest("invalid generation request") from error
 
 
-def snapshot_model(source, destination, expected):
+def snapshot_model(source, destination, expected, limit=MAX_MODEL_BYTES):
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise ValueError("expected lowercase SHA256 digest")
     digest = hashlib.sha256()
@@ -93,12 +93,12 @@ def snapshot_model(source, destination, expected):
         raise ValueError("not a regular model file")
     with Path(source).open("rb") as src:
         metadata = os.fstat(src.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or not 1 <= metadata.st_size <= MAX_MODEL_BYTES:
+        if not stat.S_ISREG(metadata.st_mode) or not 1 <= metadata.st_size <= limit:
             raise ValueError("invalid model size or format")
         with Path(destination).open("xb") as dst:
             while chunk := src.read(1024 * 1024):
                 size += len(chunk)
-                if size > MAX_MODEL_BYTES:
+                if size > limit:
                     raise ValueError("model exceeds snapshot limit")
                 digest.update(chunk)
                 dst.write(chunk)
@@ -114,7 +114,7 @@ def valid_ids(ids, max_count, vocab):
 
 class Worker:
     """One native process, one outstanding request; failed transport is terminal."""
-    def __init__(self, command, context, timeout):
+    def __init__(self, command, context, timeout, limit=MAX_MODEL_BYTES):
         self.timeout = timeout
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, bufsize=0)
@@ -124,7 +124,7 @@ class Worker:
             if (info.get("protocol") != "STRWORK1" or info.get("ready") is not True
                     or info.get("context") != context or type(info.get("vocab")) is not int
                     or not 1 <= info["vocab"] <= 1_000_000
-                    or any(type(info.get(k)) is not int or not 0 <= info[k] <= MAX_MODEL_BYTES
+                    or any(type(info.get(k)) is not int or not 0 <= info[k] <= limit
                            for k in ("kv_payload_bytes", "weight_payload_bytes"))):
                 raise Unavailable("invalid worker handshake")
         except BaseException:
@@ -293,10 +293,17 @@ class ResidentModel:
             backend_args = packed_args(packed, kernel, hip_device, hip_budget_mib)
         if type(threads) is not int or not 1 <= threads <= max(8, cpu_limit()):
             raise ValueError("invalid CPU thread count")
+        limit = MAX_MODEL_BYTES
+        self.qwen = plan == "block"
+        if self.qwen:
+            from qwen_catalog import LARGE
+            if expected_sha != LARGE["Qwen3-4B-Q4_K_M"][1][0][1]:
+                raise ValueError("block plan restricted to pinned Qwen3 4B")
+            limit *= 3
         if plan is not None:
-            if plan != "digit16" or not packed or kernel == "hip":
+            if plan not in ("block", "digit16") or not packed or kernel == "hip":
                 raise ValueError("digit16 requires packed CPU")
-            backend_args.extend(["--plan=digit16", f"--threads={threads}"])
+            backend_args.extend([f"--plan={plan}", f"--threads={threads}"])
         elif threads != 1:
             raise ValueError("threads require an explicit CPU plan")
         if not 1 <= timeout <= 600:
@@ -308,7 +315,7 @@ class ResidentModel:
         try:
             base = Path(self.tmp.name)
             self.model = base / "model.gguf"
-            snapshot_model(Path(model).resolve(strict=True), self.model, expected_sha)
+            snapshot_model(Path(model).resolve(strict=True), self.model, expected_sha, limit)
             self.tokenizer = str((Path(rust_bin) / "strato-tokenize").resolve(strict=True))
             exporter = str((Path(rust_bin) / "strato-export-decoder").resolve(strict=True))
             decoder = str(Path(decoder).resolve(strict=True))
@@ -320,13 +327,15 @@ class ResidentModel:
             with reference.open("xb") as out:
                 subprocess.run([exporter, str(self.model), str(context), *(["--packed"] if packed else [])],
                                stdout=out, stderr=subprocess.DEVNULL, check=True, timeout=timeout)
-            if not 1 <= reference.stat().st_size <= MAX_MODEL_BYTES + 65536:
+            if not 1 <= reference.stat().st_size <= limit + 65536:
                 raise ValueError("invalid reference size")
             command = [decoder, str(reference), "--worker"]
             if eos is not None:
                 command.append("--eos=" + str(eos))
             command.extend(backend_args)
-            self.worker = Worker(command, context, timeout)
+            self.worker = Worker(command, context, timeout, limit)
+            if self.qwen and os.name == "posix":
+                reference.unlink()
             if plan is not None and (self.worker.ready_info.get("plan") != plan
                                      or self.worker.ready_info.get("threads") != threads):
                 raise ValueError("worker CPU configuration mismatch")
@@ -376,7 +385,7 @@ class ResidentModel:
             text = self.tokenize("decode", " ".join(map(str, tokens)).encode("ascii"))
         except subprocess.SubprocessError:
             raise Unavailable("output decoding failed") from None
-        return dict(response, prompt_format="smollm-chatml" if operation == "chatml" else "raw-text",
+        return dict(response, prompt_format=("qwen3-chatml" if self.qwen else "smollm-chatml") if operation == "chatml" else "raw-text",
                     prompt_tokens=len(ids), prompt_token_ids=ids,
                     text=text.decode("utf-8", errors="replace"),
                     finish_reason="eos" if tokens[-1] == self.eos else "length",
