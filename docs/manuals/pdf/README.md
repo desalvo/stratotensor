@@ -1,6 +1,6 @@
 # StratoTensor 0.1.0 — PDF publications
 
-Development preview, not a release candidate. Rendered from source commit `12e4b19c562e603b0cf2768bc1cf8e85539f404c`.
+Development preview, not a release candidate. Rendered from source commit `f5e4963482a90cfd2f09d4051d77cb58750211e2`.
 
 | Publication | English | Italiano |
 |---|---|---|

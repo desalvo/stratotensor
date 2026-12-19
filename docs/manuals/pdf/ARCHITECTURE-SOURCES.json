@@ -1,5 +1,5 @@
 {
-  "commit": "12e4b19c562e603b0cf2768bc1cf8e85539f404c",
+  "commit": "f5e4963482a90cfd2f09d4051d77cb58750211e2",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -226,17 +226,13 @@
     "tools/training_jobs.py": "4214b43b0bc6cabafeff8de5f96654cab2c6b54ee6cff00efb117f8fc5dc71aa",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
-  "changed_since_previous_publication": [
-    "tools/autodetect.py"
-  ],
+  "changed_since_previous_publication": [],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "tools/autodetect.py"
-    ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
