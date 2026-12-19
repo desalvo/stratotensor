@@ -302,7 +302,7 @@ class ResidentModel:
             limit *= 3
         if plan is not None:
             if plan not in ("block", "digit16") or not packed or kernel == "hip":
-                raise ValueError("digit16 requires packed CPU")
+                raise ValueError("requested plan requires packed CPU")
             backend_args.extend([f"--plan={plan}", f"--threads={threads}"])
         elif threads != 1:
             raise ValueError("threads require an explicit CPU plan")
@@ -334,8 +334,6 @@ class ResidentModel:
                 command.append("--eos=" + str(eos))
             command.extend(backend_args)
             self.worker = Worker(command, context, timeout, limit)
-            if self.qwen and os.name == "posix":
-                reference.unlink()
             if plan is not None and (self.worker.ready_info.get("plan") != plan
                                      or self.worker.ready_info.get("threads") != threads):
                 raise ValueError("worker CPU configuration mismatch")

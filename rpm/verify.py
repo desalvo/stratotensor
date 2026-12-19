@@ -168,7 +168,7 @@ try:
             native = dict(profile, device="native:cpu")
             trial = post(route, dict(action="benchmark", profile=native))
             assert trial["tokens"] > 0 and trial["backend"] == "cpu-ggml-packed-reference"
-            print("Native Qwen3 4B CPU", trial, flush=True)
+            print("Native Qwen3 4B CPU", trial["tokens"], trial["rate"], "tokens/s", trial, flush=True)
             req.data = json.dumps(dict(payload, profile=native, request_id="2"*32)).encode()
             with urllib.request.urlopen(req, timeout=245) as stream:
                 native_events = [json.loads(line) for line in stream]
