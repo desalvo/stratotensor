@@ -1,5 +1,5 @@
 {
-  "commit": "138299b5a0149e4ee1f398e0b22342f72e90eb8a",
+  "commit": "9056696b62379f29656f061b1925747f2bca33eb",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -104,11 +104,11 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "cca2dd8077fa490ee6c33fe028686217fdb7fbc0a8f2cf0ff489355ba10e2671",
+    "docs/manuals/architecture/chapters.json": "2406aaafe14c84f935a0efd2b6ede64c235dfbe4cbdf03f589db53d738a0af3d",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
-    "docs/personal-memory.md": "2f81ba04b44fbec48a9df0cb2175fa5bdb7179752f5e6523ff665adc41a5aeab",
+    "docs/personal-memory.md": "33cad766d947df5a44d87a12846f6f0a1455746674ab5561ef7fa2442a642b5b",
     "docs/plugins-and-updates.md": "9f14f02b3ff07e46f67c672c12e6fc1ad91c67e96636d59092f89ef483ff2a46",
     "docs/rag.md": "bbc54b1baa326877502824697986097ffc5ec351015f741ba5b5db6667847c7f",
     "docs/rc-criteria.md": "39905383a34d0df45f05675b160ad303b0f1b7e313bf60fe9657e58cf096b077",
@@ -227,7 +227,8 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/inference-session.test.mjs"
+    "docs/manuals/architecture/chapters.json",
+    "docs/personal-memory.md"
   ],
   "chapter_review": {
     "foundations": [],
@@ -240,7 +241,9 @@
     "training": [],
     "rag": [],
     "mcp": [],
-    "memory": [],
+    "memory": [
+      "docs/personal-memory.md"
+    ],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
