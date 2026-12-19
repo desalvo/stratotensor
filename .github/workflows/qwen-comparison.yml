@@ -17,6 +17,14 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -IB benchmarks/qwen/test_downloads.py
+      - name: Build native candidate from this commit
+        run: |
+          cargo build --manifest-path rust/strato-model/Cargo.toml --release --locked --offline --bins
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2 --target strato-decode
+          mkdir candidate
+          cp tools/reference_service.py candidate/candidate_worker.py
+          cp build/strato-decode rust/strato-model/target/release/strato-{tokenize,export-decoder} candidate/
       - name: Fetch last tested main RPM
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,7 +44,7 @@ jobs:
       - name: Run real single-user CPU trials
         run: |
           mkdir results
-          docker run --rm -v "$PWD/package:/packages:ro" -v "$PWD/ollama:/opt/ollama:ro" \
+          docker run --rm -v "$PWD/candidate:/candidate:ro" -v "$PWD/package:/packages:ro" -v "$PWD/ollama:/opt/ollama:ro" \
             -v "$PWD/benchmarks/qwen:/bench:ro" -v "$PWD/results:/results" \
             quay.io/rockylinux/rockylinux:10 bash -euc '
             dnf -qy install /packages/*.rpm util-linux-core

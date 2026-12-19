@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Compare three local serving paths on one pinned GGUF in a disposable EL10 guest."""
+"""Compare serving paths and native CPU candidates on one pinned GGUF in a disposable EL10 guest."""
 from contextlib import ExitStack, contextmanager
 import json
 import os
@@ -11,7 +11,9 @@ import tempfile
 import time
 
 sys.path.insert(0, "/usr/libexec/stratotensor-studio/tools")
-from reference_service import cpu_limit
+from reference_service import cpu_limit, pack_messages
+sys.path.insert(0, "/candidate")
+from candidate_worker import Worker
 from studio_bundled import BINARY
 from studio_models import StudioModels
 from qwen_download import LARGE, verified_path
@@ -46,6 +48,40 @@ def process(command, url):
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
+
+
+def native_trials(state, model):
+    # Reuse the same verified file after stopping the three provider processes.
+    # This measures worker time. Never combine with provider API rate ratios.
+    stream_path = state / "packed"
+    with stream_path.open("xb") as stream:
+        subprocess.run(["/candidate/strato-export-decoder", model, "512", "--packed"],
+                       stdout=stream, timeout=180, check=True)
+    messages = [dict(role="system", content="You are a helpful assistant."),
+                dict(role="user", content="Count from one to fifty in English.")]
+    encoded = subprocess.check_output(["/candidate/strato-tokenize", model, "chatml"],
+                                      input=pack_messages(messages), timeout=30)
+    ids = list(map(int, encoded.split()))
+    trial = dict(context=512, promptIds=ids, scope="resident prefill and generation", plans={})
+    baseline = None
+    for plan in ("block", "digit16"):
+        command = ["/candidate/strato-decode", stream_path, "--worker", "--plan=" + plan,
+                   f"--threads={THREADS}", "--packed-kernel=avx2", "--eos=151645"]
+        worker = Worker(command, 512, 240, 3 * 1024**3)
+        try:
+            rows = [worker.generate(ids, 32) for _ in range(4)]
+            tokens = rows[0]["tokens"]
+            assert all(row["tokens"] == tokens for row in rows)
+            if baseline is None:
+                baseline = tokens
+            median = statistics.median(len(tokens)/r["prefill_and_generate_seconds"] for r in rows[1:])
+            trial["plans"][plan] = dict(ready=worker.ready_info, warmup=rows[0], runs=rows[1:],
+                                        median=median, equalToBlock=baseline == tokens)
+            print("Native median", plan, median, "tokens/s", len(ids), len(tokens),
+                  "same IDs", baseline == tokens, "panel bytes", worker.ready_info["index_bytes"], flush=True)
+        finally:
+            worker.close()
+    return trial
 
 
 def main(state):
@@ -85,6 +121,7 @@ def main(state):
                 print("Qwen", i, label, result["promptTokens"], result["tokens"], result["rate"], flush=True)
                 if i:
                     results["runs"].setdefault(label, []).append(result)
+    results["native"] = native_trials(state, path)
     for label, rows in results["runs"].items():
         results["median"][label] = statistics.median(r["rate"] for r in rows)
     first = results["runs"]["studio"]

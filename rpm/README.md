@@ -8,6 +8,14 @@ In Studio, open [localhost:8765](http://localhost:8765/) or the configured exter
 
 In Studio apri [localhost:8765](http://localhost:8765/) o l'indirizzo esterno configurato. Da early.6, GET e HEAD su `/` o `/web` reindirizzano a `/web/` con HTTP 307. Nelle versioni precedenti apri direttamente `/web/`. Per lo stato usa `/api/v1/status`.
 
+## Strix Halo LXC · Gestione modelli / Model management
+
+[Diagnostica HIP, GID, render node, CPU + GPU + NPU](../docs/accelerators.md)
+
+In Models → Server models un amministratore può eliminare una copia condivisa con Delete from server oppure scartare un trasferimento interrotto con Delete partial download. Le chat salvate restano disponibili. Il modello di avvio e i provider esterni sono protetti. Per Qwen3 4B Q4_K_M scegli il motore nel menu Device di Chat o Benchmarks.
+
+In Models → Server models administrators can delete a local model for all users or discard an interrupted download. Saved chats remain available. Startup weights and remote providers are protected. For Qwen3 4B Q4_K_M select the CPU engine under Device in Chat or Benchmarks.
+
 ## DNF firmato / Signed DNF · Rocky Linux 10 x86_64
 
 Alla prima installazione verifica il digest del pacchetto di configurazione e il fingerprint della chiave pubblica con una fonte fidata. Il pacchetto abilita la verifica GPG sia degli RPM sia dei metadati. DNF può chiedere conferma per entrambi. Accetta solo il fingerprint riportato sotto.

@@ -25,7 +25,7 @@ curl http://127.0.0.1:8765/api/v1/devices
 Per Studio, installare il pacchetto corrispondente, creare /etc/stratotensor/server.env di proprietà root con STRATO_STUDIO=1 e riavviare il servizio. Usare loopback o port forwarding SSH. Non pubblicare endpoint non autenticati. Un acceleratore rilevato non è necessariamente un backend eseguibile.
 
 ## 4. Modelli e riferimento numerico
-Studio mantiene SmolLM2 e un secondo worker su richiesta. L’RPM include llama.cpp per Qwen su CPU. In /etc/sysconfig/stratotensor-studio usa STRATO_BACKEND=auto per HIP e CUDA sui modelli nativi. Per provider locali configura STRATO_LEMONADE_BASE, STRATO_OLLAMA_BASE, STRATO_LLAMACPP_BASE o STRATO_VLLM_BASE con indirizzi come http://127.0.0.1:8000/v1 e riavvia stratotensor-studio. I thread locali rispettano affinità e quota cgroup v2. La chat compatibile Ollama usa il modello predefinito.
+Studio mantiene SmolLM2 e un secondo worker su richiesta. L’RPM include llama.cpp per Qwen su CPU. In /etc/sysconfig/stratotensor-studio usa STRATO_BACKEND=auto per HIP e CUDA sui modelli nativi. Per provider locali configura STRATO_LEMONADE_BASE, STRATO_OLLAMA_BASE, STRATO_LLAMACPP_BASE o STRATO_VLLM_BASE con indirizzi come http://127.0.0.1:8000/v1 e riavvia stratotensor-studio. I thread locali rispettano affinità e quota cgroup v2. La chat compatibile Ollama usa il modello predefinito. Per HIP in LXC esegui --detect come stratostudio. Verifica il GID di /dev/kfd e del render node AMD. Qwen3 4B Q4_K_M offre anche il decoder CPU nativo sperimentale.
 
 Ispezionare un GGUF locale immutabile:
 ```sh

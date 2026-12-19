@@ -1,6 +1,48 @@
 # Heterogeneous accelerator roadmap (candidate evaluation)
 
-## Studio early.12 execution paths
+## Diagnosi HIP in Proxmox LXC su Strix Halo
+
+La presenza di /dev/kfd indica che il nodo è visibile. Per HIP servono anche accesso in lettura e scrittura e un render node della GPU AMD. Con permessi 0660 il gruppo visualizzato nel CT può avere un nome diverso da quello dello stesso GID sull’host. Verifica prima di cambiare la configurazione.
+
+Nel CT Rocky, come root, esegui
+
+```bash
+id stratostudio
+ls -ln /dev/kfd /dev/dri/renderD*
+runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
+pid=$(systemctl show -p MainPID --value stratotensor-studio)
+grep -E '^(Uid|Gid|Groups):' "/proc/$pid/status"
+```
+
+La diagnostica prova ad aprire i nodi in lettura e scrittura. ENOENT indica un percorso mancante. Per EACCES verifica GID numerici, gruppi e ACL. Per EPERM controlla anche le regole dei dispositivi del CT e le restrizioni del servizio. Se entrambi i nodi sono accessibili, verifica rocminfo come stratostudio, hipcc e ROCM_PATH, poi il log del test delle proiezioni. Auto può scegliere la CPU anche quando HIP supera le verifiche.
+
+Per il solo servizio RPM puoi assegnare entrambi i device al gruppo già esistente stratostudio. Nel CT ricava il GID con `id -g stratostudio`. Evita di aggiungere il servizio a systemd-coredump e di concedere accesso a tutti. Se i device sono condivisi usa un gruppo GPU dedicato con tutti gli utenti previsti.
+
+Sull’host verifica il PCI ID AMD e la configurazione del CT. In questo esempio 123, 995 e renderD128 sono segnaposto. Usa gli slot dei due dispositivi se esistono già oppure slot liberi. Conserva le altre opzioni e non duplicare eventuali bind mount manuali. Pianifica un fermo del CT per applicare le modifiche.
+
+```bash
+CT=123
+GID_CT=995
+pct config "$CT"
+ls -l /dev/dri/by-path/*-render
+for node in /sys/class/drm/renderD*; do echo "$node $(cat "$node/device/vendor")"; done
+# AMD vendor 0x1002. Only after checking the paths, slots and GID
+pct set "$CT" --dev0 "path=/dev/kfd,gid=$GID_CT,mode=0660" \\
+              --dev1 "path=/dev/dri/renderD128,gid=$GID_CT,mode=0660"
+```
+
+Dopo l’arresto e il nuovo avvio del CT ripeti la diagnostica e verifica `journalctl -u stratotensor-studio -b`. Il dispositivo /dev/accel/accel0 per XDNA richiede una configurazione separata e l’accesso per l’utente che esegue il provider. Vedi anche [configurazione LXC](../packaging/trial/LEGGIMI.md) e [dispositivi ROCm](https://rocm.docs.amd.com/en/latest/install/docker-containers.html).
+
+## Studio model administration and performance
+
+In Models → Server models, an administrator can use Delete from server after confirmation. The operation removes the shared local copy for everyone, closes its resident worker and preserves chat history. Startup weights and remote providers are protected. A stopped transfer can be resumed or discarded with Delete partial download. Active transfers are protected. Reload the catalog in other sessions.
+
+Qwen3-4B-Q4_K_M offers llama.cpp CPU and experimental StratoTensor CPU in Chat and Benchmarks. Native uses 512 context tokens, a private verified snapshot and a packed export. Allow around 5 GB of temporary space in addition to the download and enough memory for 2,491,323,904 weight bytes, 150,994,944 KV bytes and working buffers. Other imports keep their previous limits. The native timer covers prefill and generation while the bundled provider includes a local API call. Do not rank different timing scopes.
+
+In Benchmarks select a loaded Lemonade model reporting exactly lemonade:npu as comparison target. An administrator sees Run CPU + GPU + NPU when a qualified GPU is available. The test reuses the default CPU and GPU workers for identical fixed requests and sends a third fixed request to Lemonade. It verifies native output IDs, GPU projection counts and the provider placement before and after the call. Overlap measures wall time shared by three requests including transport. The result gives request throughput and each stream's token rate. It does not measure chip occupancy or partition one model among three devices.
+
+
+## Studio early.12 execution paths (baseline)
 
 - The [Rocky 10 Studio RPM](../rpm/README.md) includes an on-demand CPU provider for the curated Qwen2.5, Qwen3 and Qwen4 text entries. The large models use pinned files in private service storage, verified on load. See the [catalog](../tools/qwen_catalog.py) for every digest. The execution backend is llama.cpp-cpu. It uses a private socket, one slot and the requested CPU thread count for both prompt and generation. Its reported throughput includes the local API round trip after worker startup. No NPU or GPU execution is attributed to these entries.
 

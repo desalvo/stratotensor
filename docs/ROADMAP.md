@@ -1,4 +1,18 @@
 # 0.1.0 roadmap
+
+## RC sequence and native alternatives
+
+1. Keep the existing engines available through Studio. Qualify the pinned Qwen3 4B Q4_K_M native CPU path against identical weights, templates and token IDs. Extend the quality panel beyond short arithmetic to Italian, code, multi-turn prompts and long contexts. Gate larger dense variants on explicit tensor layouts and memory bounds. Treat Qwen4 MoE routing, expert placement and split weight validation as separate work.
+2. On Strix Halo in LXC, verify service device opens, actual HIP projections and parity. Measure the effect of CPU affinity, thread count, UMA pressure, prefill block width and fused Q/K scaling. Test independent CPU, GPU and provider NPU requests together and separately. Record actual XDNA counters before claiming NPU acceleration. Prototype GPU prefill with CPU sampling and a small NPU draft model with exact target verification. Reject speculative routing if transfer, contention or rejection costs exceed the measured saving.
+3. Compare warm and cold latency, TTFT, decode tokens/s, p95 request latency, power and peak memory against standalone llama.cpp, Ollama, Lemonade and vLLM where supported. Publish prompt IDs, model digest, precision, hardware, context, concurrency, cache policy and distributions. Require equal output quality and a reproducible gain over the fastest eligible baseline before promoting an optimization. Keep the previous path selectable on regressions. All [other RC requirements](rc-criteria.md) remain in force.
+
+### After RC qualification
+
+- `stratotensor-native` will own model lifecycle, continuous batching, KV reuse, cancellation and an OpenAI-compatible endpoint. Preserve existing client contracts and compare against the separate reference service.
+- `stratotensor-llamacpp` will evaluate direct library calls with an isolated worker fallback. Retain the current bundled process until parity, ABI, licensing and fault isolation are verified.
+- `stratotensor-rocm`, `stratotensor-cuda` and `stratotensor-xdna` will expose capability discovery, allocation, measured device work and backend-specific scheduling. Test shared-memory bandwidth and transfer costs on gfx1151 before enabling mixed execution automatically.
+- `stratotensor-lemonade` will retain provider interoperability as a baseline while native device discovery, model placement and hybrid scheduling mature. Keep vendor drivers and supported runtime libraries. Require independent signed installation, disable, rollback and compatibility checks for all plugins.
+
 The 0.1.0 preview has a resident CPU model and measured [CPU comparisons](../.handoff/early.40.md). Full acceptance remains open.
 
 - [x] Opt-in account memory across chats with editable preferences, bounded topic selection, per-conversation pause, CLI management and encrypted backup round trip.

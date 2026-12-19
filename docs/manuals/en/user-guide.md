@@ -18,7 +18,7 @@ Open http://127.0.0.1:8765/web/. This static preview has no authentication and m
 Overview summarizes model references, training and MCP drafts and connection status. Open the sidebar to switch views and use Settings to choose a theme. A dash or an offline indicator means telemetry is unavailable.
 
 ## 4. Models
-In Models → Server models the administrator chooses Qwen model & size and Quantization. Check the license, disk space and RAM. Download to server transfers large models in the background. Select the same variant again to resume. Qwen4 35B-A3B requires three files. After verification choose New chat or Benchmark. Download to device saves a browser copy.
+In Models → Server models the administrator chooses Qwen model & size and Quantization. Check the license, disk space and RAM. Download to server transfers large models in the background. Select the same variant again to resume. Qwen4 35B-A3B requires three files. After verification choose New chat or Benchmark. Download to device saves a browser copy. Delete from server removes shared weights. For Qwen3 4B Q4_K_M, Device also offers experimental StratoTensor CPU.
 
 In Chat choose Model, Device and, on CPU, one to all threads available to the service. Start with New chat. Local providers receive conversation history, memory, attachments and excerpts included in the prompt. Check the destination before confirming. The provider returns the text in one response.
 

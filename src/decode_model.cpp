@@ -115,7 +115,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
         backend.threads,digit);
     if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
         if(digit)
-            plan->compile(decoder,budget-cache-weights,backend.plan!="digit8",backend.kernel==strato::PackedKernel::avx2);
+            plan->compile(decoder,s.qwen_dim?4*budget:budget-cache-weights,backend.plan!="digit8",backend.kernel==strato::PackedKernel::avx2);
         if(backend.plan=="layered")plan->build_index(decoder,budget-cache-weights,backend.kernel==strato::PackedKernel::avx2);
     }
     if(plan){
@@ -334,7 +334,7 @@ int main(int argc,char** argv){
                 hip_budget_set=true;hip_budget_mib=parse(option.substr(option.find('=')+1));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
-        if(qwen&&(hip||audit||(plan!="serial"&&plan!="block")))throw std::invalid_argument("Qwen3 requires serial or block CPU");
+        if(qwen&&(hip||audit||(plan!="serial"&&plan!="block"&&plan!="digit16")))throw std::invalid_argument("Qwen3 requires serial, block or digit16 CPU");
         if((hip&&(plan_set||threads_set))||(plan=="serial"&&threads!=1))
             throw std::invalid_argument("plan incompatible with backend or thread count");
         if(hip){
