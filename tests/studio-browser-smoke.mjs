@@ -13,7 +13,7 @@ import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
 const upstreamToken="a".repeat(64),clientToken="b".repeat(64),knowledgeToken="c".repeat(64);
 const turns=[];
-let active=null,stop;
+let active=null,stop,removed=false;
 const upstream=createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
  if(req.url==="/health"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({ready:true,mode:"resident-reference"}));}
@@ -21,8 +21,13 @@ const upstream=createServer(async(req,res)=>{
  const data=JSON.parse(body);
  if(req.url==="/v1/models"){
   res.setHeader("Content-Type","application/json");
-  return res.end(JSON.stringify(data.action==="list"?{default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"},
+  if(data.action==="remove"){
+   assert.equal(data.model,"local");
+   removed=true;
+  }
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{default:"test",threads:2,maxThreads:16,models:[{id:"test",devices:["cpu","hip:gfx1151:0"],installed:true,source:"test/model"},
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
+    ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",installed:true,devices:["ollama:provider"]}]}:
     {...data.profile,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
  }
@@ -257,6 +262,17 @@ try{
   await login("admin");
   assert.ok(await page.locator("#overview").isVisible());
   await nav("models");
+  await waitUntil(async()=>Boolean(await page.inputValue("#qwen-size")),"server catalog loaded");
+  const remove=page.locator("#engine-list button").filter({hasText:"Delete from server"});
+  assert.equal(await remove.count(),1);
+  page.once("dialog", dialog=>dialog.dismiss());
+  await remove.click();
+  assert.equal(removed,false);
+  page.once("dialog", dialog=>dialog.accept());
+  await remove.click();
+  await page.locator("#engine-message").filter({hasText:"Removed · local"}).waitFor();
+  assert.equal(removed,true);
+  assert.equal(await remove.count(),0);
   assert.equal(await page.inputValue("#qwen-size"),"Qwen4-35B-A3B");
   assert.equal(await page.inputValue("#qwen-quant"),"Qwen4-35B-A3B-Q4_K_M");
   await page.locator("#engine-list button").filter({hasText:"New chat"}).first().click();
