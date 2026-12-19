@@ -268,6 +268,10 @@ try{
   await page.setViewportSize({width:1440,height:1000});
   await login("admin");
   assert.ok(await page.locator("#overview").isVisible());
+  await page.reload();
+  await page.locator("#overview").waitFor({state:"visible"});
+  await waitUntil(async()=> (await page.locator("#account-status").textContent()).startsWith("Signed in"),"session restored");
+  assert.equal(await page.locator("#sign-in").isVisible(),false);
   await nav("models");
   await waitUntil(async()=>Boolean(await page.inputValue("#qwen-size")),"server catalog loaded");
   await nav("settings");

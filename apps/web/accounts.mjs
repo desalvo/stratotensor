@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Session and enrollment secrets live only in this tab.
+// Bearer tokens stay in memory. A per-tab handle requires a separate HttpOnly cookie.
 import {loginScreen} from "./login.mjs";
 const $=id=>document.getElementById(id);
 function node(tag,text,cls){
@@ -37,12 +37,22 @@ function detail(parent,title){
 export function accountPanel(connect){
  let token="",user=null,providers=[],avatars=false,working=false;
  const panel=$("account-panel"),status=$("account-status");
+ const tabKey="strato.tab";
+ function tab(value){
+  try{
+   if(value===undefined)return sessionStorage.getItem(tabKey);
+   if(value)sessionStorage.setItem(tabKey,value);
+   else{sessionStorage.removeItem(tabKey);sessionStorage.removeItem("strato.benchmark");}
+  }catch{}
+ }
  async function call(op,body={}){
   const headers={"Content-Type":"application/json"};
+  const resume=["login","sso-redeem","resume","logout"].includes(op);
+  if(resume)headers["X-Studio-Tab"]="1";
   if(op==="me"&&avatars)headers["X-Studio-Avatar"]="1";
   if(token)headers.Authorization="Bearer "+token;
   const r=await fetch("/api/v1/account/"+op,{method:"POST",headers,body:JSON.stringify(body),
-    redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
+    redirect:"error",credentials:resume?"same-origin":"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
   const data=await r.json();
   if(!r.ok){
    const messages={capacity:"Insufficient Library capacity. Reduce the pending quota or expand storage.",
@@ -64,14 +74,30 @@ export function accountPanel(connect){
  }
  async function login(op,body){
   const result=await call(op,body);token=result.token;user=result.user;
-  setTimeout(()=>location.reload(),Math.max(0,result.expires*1000-Date.now()));
+  if(op!=="resume")tab(null);
+  tab(result.tab||null);
+  setTimeout(()=>{tab(null);location.reload();},Math.max(0,result.expires*1000-Date.now()));
   panel.replaceChildren();
   await render();
   await connect(token,user);
   status.textContent="Signed in. Open Library to manage your files or Plugins to check available services.";
  }
- function start(config,enabled){
+ async function start(config,enabled){
   providers=config;avatars=enabled;
+  const id=tab();
+  if(id){
+   $("sign-in").inert=true;
+   $("login-message").textContent="Restoring session…";
+   try{
+    await login("resume",{tab:id});
+    document.documentElement.removeAttribute("data-login");
+    $("main").focus();
+    return;
+   }catch(e){
+    if(token){tab(null);location.reload();return;}
+    if(e.code==="unauthorized")tab(null);
+   }finally{$("sign-in").inert=false;}
+  }
   loginScreen(config,login);
  }
  function change(op,data){
@@ -264,7 +290,7 @@ export function accountPanel(connect){
   panel.append(node("h2",user.name+" · "+user.role));
   button(panel,"Sign out",()=>run(async()=>{
    try{await call("logout");}catch(e){if(e.code!=="unauthorized")throw e;}
-   location.reload();
+   tab(null);location.reload();
   }));
   button(panel,"Refresh account",()=>run(render));
   const current=await call("me");user=current.user;

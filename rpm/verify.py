@@ -182,7 +182,19 @@ try:
         device = item["devices"][0]
         threads = (catalog["maxThreads"] if i == 0 else min(i+1, catalog["maxThreads"])) if device == "cpu" else 0
         profile = dict(model=name, threads=threads, device=device)
-        result = post(route, dict(action="benchmark", profile=profile))
+        if name == "Qwen3-4B-Q4_K_M":
+            # Run through the same short requests as Studio, retaining the
+            # existing synchronous path for other profiles and API clients.
+            job = os.urandom(16).hex()
+            result = post(route, dict(action="benchmark-start", id=job, profile=profile))
+            for _ in range(245):
+                if not result.get("pending"):
+                    break
+                time.sleep(1)
+                result = post(route, dict(action="benchmark-status", id=job))
+            assert not result.get("pending")
+        else:
+            result = post(route, dict(action="benchmark", profile=profile))
         assert result["threads"] == threads and result["device"] == device and result["model"] == name
         assert result["tokens"] > 0 and result["rate"] == result["tokens"] / result["seconds"]
         if name == catalog["default"]:

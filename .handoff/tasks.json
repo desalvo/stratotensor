@@ -613,5 +613,17 @@
       "tests/test_studio_bundled.py",
       "rpm/verify.py"
     ]
+  },
+  {
+    "id": "ST-42",
+    "title": "Verify reload and Qwen benchmark recovery through the field proxy",
+    "status": "in_progress",
+    "evidence": [
+      "apps/control/knowledge-proxy.mjs",
+      "apps/web/accounts.mjs",
+      "apps/web/server-models.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "rpm/verify.py"
+    ]
   }
 ]

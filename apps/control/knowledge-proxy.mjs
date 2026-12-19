@@ -3,14 +3,14 @@
 import {validateProviders,federation} from "./identity-providers.mjs";
 import {gravatar} from "./avatar.mjs";
 import {spawn} from "node:child_process";
-import {timingSafeEqual} from "node:crypto";
+import {randomBytes,createHash,timingSafeEqual} from "node:crypto";
 import {existsSync} from "node:fs";
 import {isAbsolute} from "node:path";
 import {fileURLToPath} from "node:url";
 const adapter=fileURLToPath(new URL("../../tools/knowledge_rpc.py",import.meta.url));
 const sheetActions=["preview-sheet","ingest-sheet"];
 export const knowledgeRoutes=new Map(["list","search","ingest","delete","ingest-url","refresh-url",...sheetActions].map(action=>["/api/v1/knowledge/"+action,action]));
-const operations=["login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
+const operations=["resume","login","sso-redeem","me","logout","change-password","mfa-start","mfa-confirm","mfa-disable",
  "audit","audit-verify","avatar-preference","directory","add","approve","edit","disable","remove","reset-password","reset-mfa","group-add","group-edit","group-remove"];
 export const managedRoutes=new Map([
  ["/api/v1/server/models","server-models"],
@@ -42,6 +42,58 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
  }
  function envelope(key,body){
   return Buffer.concat([Buffer.from('{"token":"'+key+'","body":'),body,Buffer.from('}')]);
+ }
+ // Tab handles alone never authorize requests. The second half is a host-only
+ // HttpOnly cookie scoped to resume. Revalidate the original session on every reload.
+ const resumes=new Map(),benchmarks=new Map();
+ const fingerprint=value=>createHash("sha256").update(value).digest("hex");
+ function prune(map){
+  for(const [id,entry] of map)if(entry.until<=Date.now())map.delete(id);
+ }
+ function cookie(res,origin,id,value){
+  res.setHeader("Set-Cookie","studio-"+id+"="+value+"; Path=/api/v1/account/resume; HttpOnly; SameSite=Strict"+
+   (origin.startsWith("https:")?"; Secure":"")+(value?"":"; Max-Age=0"));
+ }
+ function remember(req,res,result){
+  if(!req.studioOrigin||req.headers.origin!==req.studioOrigin||req.headers["x-studio-tab"]!=="1")return;
+  prune(resumes);
+  if(resumes.size>=4096)resumes.delete(resumes.keys().next().value);
+  const id=randomBytes(16).toString("hex"),proof=randomBytes(32).toString("hex");
+  resumes.set(id,{proof:fingerprint(proof),key:result.token,origin:req.studioOrigin,until:result.expires*1000});
+  cookie(res,req.studioOrigin,id,proof);
+  result.tab=id;
+ }
+ async function resume(req,data,reply){
+  const id=data.tab,entry=resumes.get(id);
+  const rejected=()=>reply(401,{error:"unauthorized"});
+  if(!entry||entry.until<=Date.now()||req.studioOrigin!==entry.origin||req.headers.origin!==entry.origin||
+     req.headers["x-studio-tab"]!=="1")return rejected();
+  const values=(req.headers.cookie||"").split(/; */).filter(v=>v.startsWith("studio-"+id+"="));
+  if(values.length!==1||fingerprint(values[0].split("=")[1])!==entry.proof)return rejected();
+  const me=await invoke("account-me",envelope(entry.key,Buffer.from("{}")));
+  if(!me.ok){if(me.error==="unauthorized")resumes.delete(id);return rejected();}
+  return reply(200,{token:entry.key,user:me.data.user,expires:entry.until/1000,tab:id});
+ }
+ // One execution per session/request ID, even when the initial response is lost.
+ function benchmark(key,data,reply){
+  prune(benchmarks);
+  if(!/^[a-f0-9]{32}$/.test(data.id)||typeof data.id!=="string")return reply(400,invalid);
+  const id=fingerprint(key)+":"+data.id;
+  let job=benchmarks.get(id);
+  if(data.action==="benchmark-start"){
+   const spec=JSON.stringify(data.profile);
+   if(!spec||spec.length>4096)return reply(400,invalid);
+   if(job&&job.spec!==spec)return reply(409,{error:"Profile changed"});
+   if(!job){
+    if(benchmarks.size>=512)return reply(429,{error:"Benchmark capacity"});
+    job={spec,until:Date.now()+900000};
+    benchmarks.set(id,job);
+    const finish=(status,body)=>{job.result={status,body};job.until=Date.now()+300000;};
+    void models({action:"benchmark",profile:data.profile},finish).catch(()=>finish(503,unavailable));
+   }
+  }
+  if(!job)return reply(404,{error:"Benchmark unavailable"});
+  return job.result?reply(job.result.status,job.result.body):reply(202,{pending:true,id:data.id});
  }
  const expected=Buffer.from("Bearer "+token);
  // SQLite serializes changes. Allow independent clients to upload and read
@@ -107,7 +159,7 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
  async function handle(req,res,reply){
   let action=knowledgeRoutes.get(req.url)||(accounts&&managedRoutes.get(req.url));
   const key=session(req);
-  if(accounts?(!key&&!["login","account-sso-redeem","sandbox-redeem"].includes(action)):!authorized(req))return reply(401,{error:"Unauthorized"});
+  if(accounts?(!key&&!["account-resume","login","account-sso-redeem","sandbox-redeem"].includes(action)):!authorized(req))return reply(401,{error:"Unauthorized"});
   if(req.method!=="POST")return reply(405,{error:"Method not allowed"});
   if(!action)return reply(404,{error:"Not found"});
   if((action==="ingest-url"||action==="refresh-url")&&!webHosts)return reply(403,{error:"Web knowledge import disabled"});
@@ -122,10 +174,12 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
     try{
      const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));
      if(!data||Array.isArray(data)||typeof data!=="object")return reply(400,invalid);
+     if(action==="account-resume")return await resume(req,data,reply);
      if(action==="server-models"){
       if(!models)return reply(404,invalid);
       const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));
       if(!identity.ok)return reply(401,{error:"Unauthorized"});
+      if(["benchmark-start","benchmark-status"].includes(data.action))return benchmark(key,data,reply);
       if(["web-search","web-settings","web-save","web-list"].includes(data.action)){
        if(["web-settings","web-save"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
        if(body.length>65536)return reply(400,invalid);
@@ -161,6 +215,12 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
     if(status)return reply(status,{error:result.error});
    }
    if(result?.ok===true&&result.data&&typeof result.data==="object"){
+    if(accounts&&["login","federated"].includes(action))remember(req,res,result.data);
+    if(accounts&&action==="account-logout"){
+     for(const [id,entry] of resumes)if(entry.key===key){
+      resumes.delete(id);cookie(res,entry.origin,id,"");
+     }
+    }
     if(accounts&&action==="account-me"&&req.headers["x-studio-avatar"]==="1"){
      busy--;released=true;
      result.data.avatar=await gravatar(result.data.user,avatars);

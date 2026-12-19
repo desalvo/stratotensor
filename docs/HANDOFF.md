@@ -516,3 +516,7 @@ Base f71f5b9e65ad3d1b05bed1722abdbc209fe53178. Tiled native GPU prefill, bounded
 ## ST-41 · 2026-12-19
 
 Hardware now labels the sampled native model above its GPU weights, workspace and budget. Startup device selection is separate and identifies SmolLM2. Overview shows the same sampled model. Model identity travels with the sampled worker. No native identity is inferred for external providers. Field report on early.22 showed 2375.2 MiB of HIP weights, 32 generated in 10.882 s and 15656 projections. Keep startup timings separate.
+
+## ST-42 · 2026-12-19
+
+Studio restores a validated session on same-tab reload. Single benchmarks reconnect by job ID, including after reload. Comparison samples use the same short requests. The generic browser network error does not isolate the original failure. Reload requires the tab handle, the matching HttpOnly cookie, the same control process and the original active account session. Login lifetime is unchanged. Completed results stay in process memory for five minutes. A comparison series is not restored after reload.

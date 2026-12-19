@@ -27,15 +27,45 @@ export function serverModels(show,reset,active){
    out.textContent=r.results.map(v=>v.device+" "+(v.tokens/v.seconds).toFixed(2)+" tokens/s").join(" · ")+" · "+r.requestsPerSecond.toFixed(2)+" requests/s · request overlap "+r.overlapSeconds.toFixed(3)+" s · "+r.gpuProjections+" GPU projections · NPU placement reported by provider";
   }catch(e){out.textContent=e.message;}finally{lock(false);}
  };
+ async function benchmark(profile,remember=false,resumeId=""){
+  const id=resumeId||crypto.randomUUID().replaceAll("-","");
+  const started=Date.now(),session=token;
+  let action=resumeId?"benchmark-status":"benchmark-start",failures=0;
+  if(remember)try{sessionStorage.setItem("strato.benchmark",id);}catch{}
+  while(Date.now()-started<270000){
+   if(session!==token)throw Error("Session changed.");
+   try{
+    const r=await call(action==="benchmark-start"?{action,id,profile}:{action,id});
+    if(!r.pending){
+     if(remember)try{sessionStorage.removeItem("strato.benchmark");}catch{}
+     return r;
+    }
+    action="benchmark-status";failures=0;
+   }catch(e){
+    if(!(e instanceof TypeError||e.name==="TimeoutError"||e.retry)){
+     if(remember)try{sessionStorage.removeItem("strato.benchmark");}catch{}
+     throw e;
+    }
+    if(++failures>=5)throw Error(remember?"Connection interrupted. Reload to check the benchmark result.":"Connection interrupted during comparison.");
+   }
+   if(remember)$("bench-result").textContent=(failures?"Reconnecting":"Benchmark running")+" · "+Math.floor((Date.now()-started)/1000)+" s";
+   await new Promise(resolve=>setTimeout(resolve,failures?1500:700));
+  }
+  throw Error("Benchmark timed out. Check the model service.");
+ }
  async function call(data){
   const res=await fetch("/api/v1/server/models",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-    body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(245000)});
+    body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(data.action.startsWith("benchmark-")?12000:245000)});
   if(!res.ok&&data.action.startsWith("web-"))throw Error("Web request failed ("+res.status+"). Check settings, public URL and supported content.");
-  if(!res.ok&&data.action==="benchmark"){
+  if(!res.ok&&data.action.startsWith("benchmark-")){
+   if([502,504].includes(res.status))throw Object.assign(Error("Gateway unavailable"),{retry:true});
+   if(res.status===404)throw Error("Benchmark expired or server restarted. Run it again.");
+   if(res.status===401)throw Error("Session expired. Sign in again.");
+   if(res.status===429)throw Object.assign(Error("Server busy. Wait for the active request to finish."),{retry:data.action==="benchmark-status"});
    const reason=(await res.json().catch(()=>({})))?.error;
    if(reason==="benchmark-load")throw Error("Profile selection or model loading failed (HTTP "+res.status+"). Check installation, threads and free memory.");
    if(reason==="benchmark-generation")throw Error("Tokenization or generation failed (HTTP "+res.status+").");
-   throw Error(({400:"Benchmark rejected. Check model, device, threads and context.",502:"Gateway lost the model service.",503:"Worker unavailable during load or generation.",504:"Gateway timeout during benchmark."})[res.status]||"Benchmark HTTP "+res.status);
+   throw Error(({400:"Benchmark rejected. Check model, device, threads and context.",503:"Worker unavailable during load or generation."})[res.status]||"Benchmark HTTP "+res.status);
   }
   if(!res.ok)throw Error(({400:"Unsupported model, device or settings. Import requires a compatible public single-file GGUF up to 1 GiB (16 imports maximum).",401:"Please sign in again.",403:"Administrator access required.",429:"Server busy. Retry when the current request finishes.",503:"Could not load or verify this model. Check storage, network access and server logs."})[res.status]||"Model service unavailable.");
   return res.json();
@@ -218,7 +248,7 @@ export function serverModels(show,reset,active){
     for(const i of round%2?[1,0]:[0,1]){
      const spec=[first,second][i];
      out.textContent=(round?"Run "+round+"/3":"Warmup")+" · "+spec.model;
-     const r=await call({action:"benchmark",profile:spec});
+     const r=await benchmark(spec);
      if(r.model!==spec.model||r.device!==spec.device||!(r.rate>0))throw Error("Invalid benchmark profile");
      if(round)rates[i].push(r);
     }
@@ -258,7 +288,7 @@ export function serverModels(show,reset,active){
      let signature;
      for(let i=0;i<4;i++){
       out.textContent=device+" · "+(i?"measuring "+i+"/3":"warming up");
-      const r=await call({action:"benchmark",profile:spec});
+      const r=await benchmark(spec);
       if(!r.sequence||r.model!==model.id||r.device!==device||!(r.seconds>0)||
           (signature&&signature!==r.sequence))throw Error("inconsistent results");
       signature=r.sequence;
@@ -278,13 +308,14 @@ export function serverModels(show,reset,active){
      (r.gpuBytes?" · "+(r.gpuBytes/2**20).toFixed(1)+" MiB · "+r.gpuLaunches+" launches":"")),...excluded].join(" | ");
   }finally{lock(false);}
  };
- $("run-benchmark").onclick=async()=>{
+ $("run-benchmark").onclick=()=>runSingle();
+ async function runSingle(resumeId=""){
   if(pending)return;
   lock(true);const status=$("bench-result"),spec=profile("bench");
   status.textContent="Loading model and measuring generation…";
   try{
-   const r=await call({action:"benchmark",profile:spec});
-   status.textContent=r.device+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
+   const r=await benchmark(spec,true,resumeId);
+   status.textContent=r.model+" · "+r.device+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
     (r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
     (r.gpuLaunches?" · "+r.gpuLaunches+" GPU launches":"")+
@@ -338,7 +369,14 @@ export function serverModels(show,reset,active){
    await call({action:"web-save",config});await webOptions();$("web-status").textContent="Saved.";
   }catch(e){$("web-status").textContent=e.message;}
  };
- return {async login(key,user){catalog=null;token=key;admin=user.role==="admin";$("server-models").hidden=false;await refresh();await webOptions().catch(()=>{});},
+ return {async login(key,user){catalog=null;token=key;admin=user.role==="admin";$("server-models").hidden=false;await refresh();await webOptions().catch(()=>{});
+   let saved;
+   try{saved=sessionStorage.getItem("strato.benchmark");}catch{}
+   if(saved&&/^[a-f0-9]{32}$/.test(saved)){
+    show("benchmarks");await runSingle(saved);
+    if(!catalog)await refresh();
+   }
+  },
   async web(query){
    const source=$("web-source").value;
    if(!source||$("web-tools").hidden)return [];
