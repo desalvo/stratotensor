@@ -148,35 +148,46 @@ try:
     from studio_models import DEFAULT, MODELS
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work)
-        sock = str(folder / "startup.sock")
         env = bundled.hip_environment(folder, 0)
         weights = folder / "model.gguf"
         bundled.snapshot_model(home / ".stratotensor-trial" / (DEFAULT + ".gguf"), weights, MODELS[DEFAULT][1])
-        cmd = bundled.server_command(bundled.HIP_BINARY, sock, weights, DEFAULT, 2,
-                                     bundled.hip_options("none", "0"))
-        with subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL) as proc:
-            try:
-                for _ in range(300):
-                    assert proc.poll() is None, "HIP executable exited before health check"
-                    conn = bundled.UnixConnection(sock, 2)
-                    try:
-                        conn.request("GET", "/v1/health")
-                        response = conn.getresponse()
-                        if response.status == 200 and json.load(response)["status"] == "ok":
-                            break
-                    except OSError:
-                        pass
-                    finally:
-                        conn.close()
-                    time.sleep(.1)
-                else:
-                    raise TimeoutError("HIP executable failed to load pinned SmolLM2")
-            finally:
-                proc.terminate()
+        # Keep a regression check against the actual pinned logger. The CPU
+        # model buffer comes from the same LLAMA_LOG_INFO site as the ROCm one.
+        for legacy in (True, False):
+            trace = folder / "startup.log"
+            sock = str(folder / ("legacy.sock" if legacy else "current.sock"))
+            cmd = bundled.server_command(bundled.HIP_BINARY, sock, weights, DEFAULT, 2,
+                                         bundled.hip_options("none", "0"))
+            if legacy:
+                cmd[cmd.index("--log-verbosity") + 1] = "3"
+            with trace.open("wb") as stream, subprocess.Popen(
+                    cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT) as proc:
                 try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+                    for _ in range(300):
+                        assert proc.poll() is None, "HIP executable exited before health check"
+                        conn = bundled.UnixConnection(sock, 2)
+                        try:
+                            conn.request("GET", "/v1/health")
+                            response = conn.getresponse()
+                            if response.status == 200 and json.load(response)["status"] == "ok":
+                                break
+                        except OSError:
+                            pass
+                        finally:
+                            conn.close()
+                        time.sleep(.1)
+                    else:
+                        raise TimeoutError("HIP executable failed to load pinned SmolLM2")
+                finally:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+            evidence = b"model buffer size" in trace.read_bytes()
+            print(f"HIP binary legacy={legacy} model buffer record visible={evidence}", flush=True)
+            if not legacy:
+                assert evidence, "llama.cpp model buffer evidence suppressed"
     print("Verified HIP binary loads pinned SmolLM2 over a private socket (no offload)", flush=True)
 
     check_resident(catalog["default"])

@@ -35,6 +35,7 @@ assert "--no-ui" in sys.argv and "--no-cache-prompt" in sys.argv
 
 if "--device" in sys.argv:
     import os
+    assert arg("--log-verbosity") == "4"
     assert arg("--device") == "ROCm0" and arg("--gpu-layers") == "all"
     assert os.environ["HIP_VISIBLE_DEVICES"] == "2"
     print("load_tensors: offloaded 37/37 layers to GPU", file=sys.stderr)

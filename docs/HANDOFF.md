@@ -542,3 +542,5 @@ Link native gfx1151 host objects against the HIP runtime without embedding the b
 ## ST-47 · HIP startup diagnostics
 
 Check llama.cpp HIP device visibility and runtime dependencies, use the enumerated device for launch and placement checks, and show bounded errors in benchmark results. The owner reported HTTP 503 with SmolLM2 on early.29. The legacy error discarded the cause. Verify on Strix Halo and capture the GUI result. RPM CI additionally loads the pinned model through the HIP-linked server with offload disabled on the CPU runner.
+
+Enable b13414 trace level for mandatory HIP layer and model buffer evidence. Check legacy and current verbosity with the packaged HIP server on SmolLM2. The owner confirmed ROCm0 with 114679 MiB free. Device visibility alone cannot establish offload.

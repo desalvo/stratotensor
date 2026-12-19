@@ -81,8 +81,10 @@ def hip_device(folder, env):
 
 
 def hip_options(device, layers="all"):
+    # b13414 common/log.cpp maps LLAMA_LOG_INFO (GGML_LOG_LEVEL_INFO)
+    # to LOG_LEVEL_TRACE. Level 3 hides both required load_tensors records.
     return ["--device", device, "--gpu-layers", layers, "--fit", "off",
-            "--log-colors", "off", "--log-verbosity", "3"]
+            "--log-colors", "off", "--log-verbosity", "4"]
 
 
 def server_command(binary, sock, model, name, threads, options):
