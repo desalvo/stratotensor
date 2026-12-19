@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 from contextlib import contextmanager
 import json
+import tempfile
 import sys
 import unittest
 from unittest.mock import patch
@@ -12,6 +13,59 @@ from reference_service import Unavailable, Worker
 
 
 class Discovery(unittest.TestCase):
+    def test_hip_sdk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            opt, usr = Path(tmp)/"opt", Path(tmp)/"usr"
+            def compiler(root):
+                path = root/"bin/hipcc"
+                path.parent.mkdir(parents=True)
+                path.touch()
+                return path
+            first = opt/"rocm-7.2.4"
+            tool = compiler(first)
+            with patch.dict(auto.os.environ, ROCM_PATH=str(opt/"rocm")):
+                sdk, report = auto.hip_sdk(opt, usr)
+                self.assertIsNone(sdk)
+                self.assertIn(str(tool), report["checked"])
+                tool.chmod(0o700)
+                self.assertEqual(auto.hip_sdk(opt, usr)[0], first)
+                other = compiler(usr)
+                other.chmod(0o700)
+                self.assertIn("multiple", auto.hip_sdk(opt, usr)[1]["error"])
+                other.unlink()
+                other.symlink_to(tool)
+                self.assertEqual(auto.hip_sdk(opt, usr)[0], first)
+                (opt/"rocm").symlink_to(first)
+                self.assertEqual(auto.hip_sdk(opt, usr)[0], opt/"rocm")
+                auto.os.environ["ROCM_PATH"] = str(opt/"missing")
+                self.assertIsNone(auto.hip_sdk(opt, usr)[0])
+                auto.os.environ["ROCM_PATH"] = str(usr)
+                self.assertEqual(auto.hip_sdk(opt, usr)[0], usr)
+
+    def test_hip_build_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"COMMIT").write_text("a"*40)
+            (root/"native/src").mkdir(parents=True)
+            (root/"native/src/hip_matrix.hip").touch()
+            sdk = root/"rocm-7.2.4"
+            (sdk/"bin").mkdir(parents=True)
+            compiler = sdk/"bin/hipcc"
+            compiler.touch()
+            compiler.chmod(0o700)
+            with patch.object(auto, "require_hip"), patch.object(auto, "hip_sdk", return_value=(sdk, {})), \
+                    patch.object(auto.shutil, "which", return_value="/usr/bin/g++"), \
+                    patch.object(auto.subprocess, "run") as run:
+                result = auto.compile_device(root, root, "hip", "gfx1151")
+                self.assertEqual(run.call_count, 5)
+                for call in run.call_args_list:
+                    self.assertEqual(call.kwargs["env"]["ROCM_PATH"], str(sdk))
+                self.assertIn(str(sdk/"lib"), run.call_args.args[0])
+                self.assertEqual(auto.compile_device(root, root, "hip", "gfx1151"), result)
+                self.assertEqual(run.call_count, 5)
+                auto.os.utime(compiler, (1234, 1234))
+                self.assertNotEqual(auto.compile_device(root, root, "hip", "gfx1151"), result)
+
     def test_phoenix(self):
         node = dict(node="accel0", driver="amdxdna", rw=True)
         host = auto.identify("x86_64", "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics",

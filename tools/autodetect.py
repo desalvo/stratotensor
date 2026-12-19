@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded host discovery and local validation of optional accelerator builds."""
 import errno
+import hashlib
 import stat
 import json
 import os
@@ -106,8 +107,10 @@ def require_hip():
 def detect():
     cpu = re.search(r"^model name\s*:\s*(.+)", read(Path("/proc/cpuinfo")), re.M)
     cpu = cpu[1] if cpu else read(Path("/proc/device-tree/model")).strip("\0") or platform.processor()
-    sdk = Path(os.environ.get("ROCM_PATH", "/opt/rocm"))
-    rocminfo = shutil.which("rocminfo") or sdk / "bin/rocminfo"
+    sdk, hip = hip_sdk()
+    rocminfo = (sdk or Path(os.environ.get("ROCM_PATH") or "/opt/rocm")) / "bin/rocminfo"
+    if not executable(rocminfo):
+        rocminfo = shutil.which("rocminfo")
     kfd = []
     for path in sorted(Path("/sys/class/kfd/kfd/topology/nodes").glob("*/properties"))[:64]:
         match = re.search(r"^gfx_target_version\s+(\d+)", read(path), re.M)
@@ -121,14 +124,54 @@ def detect():
     if sys.platform.startswith("linux"):
         report["memory"] = dict(**memory.policy(), hostAvailableBytes=memory.available(), cards=memory.cards())
         report["access"] = dict(**hip_access(),
-                                hipcc=executable(sdk / "bin/hipcc"),
+                                hipcc=bool(sdk), hip_sdk=hip,
                                 nvcc=executable(Path(os.environ.get("CUDA_HOME", "/usr/local/cuda")) / "bin/nvcc"),
                                 gxx=bool(shutil.which("g++")))
     return report
 
 
 def executable(path):
-    return path.is_absolute() and path.is_file() and os.access(path, os.X_OK)
+    try:
+        return path.is_absolute() and path.is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
+
+
+def hip_sdk(opt=Path("/opt"), system=Path("/usr")):
+    """Resolve the same SDK for diagnostics, compilation and linking."""
+    default = opt / "rocm"
+    configured = Path(os.environ.get("ROCM_PATH") or default)
+    roots = [configured]
+    if configured == default:
+        # Never choose between unrelated toolchain releases by sorting versions.
+        try:
+            roots.extend(sorted(p for p in opt.glob("rocm-*")
+                                if re.fullmatch(r"rocm-[0-9]+(?:[.-][0-9]+)*", p.name))[:32])
+        except OSError:
+            pass
+        roots.append(system)
+    report = dict(checked=[], root=None, error=None)
+    found = {}
+    for root in roots:
+        compiler = root / "bin/hipcc"
+        report["checked"].append(str(compiler))
+        if executable(compiler):
+            try:
+                found.setdefault(compiler.resolve(strict=True), root)
+            except (RuntimeError, OSError):
+                continue
+            if root == configured:
+                break
+    if len(found) == 1:
+        sdk = next(iter(found.values()))
+        report["root"] = str(sdk)
+        return sdk, report
+    if found:
+        report["error"] = "multiple HIP compilers, set ROCM_PATH to one SDK"
+    else:
+        report["error"] = ("hipcc missing or not executable, check ROCM_PATH and matching HIP development packages "
+                           "(RPM: dnf provides '*/bin/hipcc')")
+    return None, report
 
 
 def compile_device(root, cache, api, arch):
@@ -137,7 +180,9 @@ def compile_device(root, cache, api, arch):
         raise ValueError("Unknown device architecture")
     if api == "hip":
         require_hip()
-        sdk = Path(os.environ.get("ROCM_PATH", "/opt/rocm"))
+        sdk, report = hip_sdk()
+        if sdk is None:
+            raise ValueError(report["error"] + " | checked " + ", ".join(report["checked"]))
         compiler = sdk / "bin/hipcc"
         flags = ["--offload-arch="+arch, "-ffp-contract=off", "-DSTRATO_HAS_HIP"]
         if arch == "gfx1103":
@@ -153,13 +198,24 @@ def compile_device(root, cache, api, arch):
     commit = (root / "COMMIT").read_text().strip()
     if not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("Invalid trial revision")
-    destination = cache / f"{commit}-{arch}"
+    suffix = ""
+    if api == "hip":
+        # Invalidate linked binaries when the SDK symlink or compiler changes.
+        identity = (str(sdk.resolve()), str(compiler.resolve()), compiler.stat().st_mtime_ns)
+        suffix = "-" + hashlib.sha256(repr(identity).encode()).hexdigest()[:16]
+    destination = cache / f"{commit}-{arch}{suffix}"
     if destination.is_dir() and not destination.is_symlink():
         return destination
+    if not shutil.which("g++"):
+        raise ValueError("g++ unavailable for accelerator build (RPM: install gcc-c++)")
+    env = os.environ.copy()
+    if api == "hip":
+        env["ROCM_PATH"] = str(sdk)
+        env["PATH"] = str(sdk / "bin") + os.pathsep + os.environ.get("PATH", os.defpath)
     with tempfile.TemporaryDirectory(dir=cache) as work:
         tmp = Path(work)
         def run(*cmd):
-            subprocess.run(cmd, check=True, stdout=sys.stderr, timeout=300, cwd=tmp)
+            subprocess.run(cmd, check=True, stdout=sys.stderr, timeout=300, cwd=tmp, env=env)
         matrix = tmp / ("matrix." + extension)
         shutil.copyfile(source / "src/hip_matrix.hip", matrix)
         common = ["-std=c++20", "-O3", "-I"+str(source / "include")]
@@ -170,7 +226,7 @@ def compile_device(root, cache, api, arch):
             run("g++", *common, *(f for f in flags if f.startswith("-D")), "-pthread",
                 "-c", source / ("src/"+main+".cpp"), "-o", "main.o")
             run(compiler, *flags[:1], "main.o", "matrix.o", "-Xlinker", "-rpath",
-                "-Xlinker", str(sdk / "lib"), "-Xlinker", "-lpthread", "-o", built / name)
+                "-Xlinker", str(sdk / ("lib64" if sdk == Path("/usr") and Path("/usr/lib64").is_dir() else "lib")), "-Xlinker", "-lpthread", "-o", built / name)
         built.rename(destination)
     return destination
 

@@ -98,11 +98,16 @@ The RPM checks render group membership and GPU device group IDs without granting
 ## HIP · Radeon 8060S
 
 ```bash
-command -v hipcc
-ls -l /opt/rocm*/bin/hipcc
+grep '^ROCM_PATH=' /etc/sysconfig/stratotensor-studio
+runuser -u stratostudio -- sh -c 'command -v g++; ls -l /opt/rocm*/bin/hipcc /usr/bin/hipcc'
+dnf list --available rocm-hip-runtime-devel
 dnf provides '*/bin/hipcc'
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
 ```
+
+Con il valore predefinito Studio cerca prima /opt/rocm/bin/hipcc. Se manca cerca nelle installazioni versionate /opt/rocm-* e in /usr. Nel campo access.hip_sdk di --detect controlla checked, root ed error. Se trova più compilatori distinti imposta ROCM_PATH nella configurazione del servizio per scegliere la radice precisa. Ripeti --detect passando lo stesso valore con env. Per vedere i pacchetti disponibili esegui i comandi dentro il container. Se il repository AMD corrispondente è configurato, verifica la transazione proposta da dnf install rocm-hip-runtime-devel gcc-c++ prima di confermare. Evita modifiche al driver del nodo Proxmox o ai link globali condivisi con MTA e Ollama.
+
+With the default setting Studio prefers /opt/rocm/bin/hipcc, then probes versioned /opt/rocm-* roots and /usr. Inspect checked, root and error under access.hip_sdk in --detect. If multiple distinct compilers exist, set ROCM_PATH in the service configuration to select one SDK root. Repeat --detect with the same value via env. Run package checks inside the container. With the matching AMD repository enabled, review the transaction proposed by dnf install rocm-hip-runtime-devel gcc-c++ before confirming. Leave Proxmox host drivers and global links used by MTA and Ollama alone.
 
 Verifica gfx1151, hipcc, gxx, kfd_rw e render_rw con l’utente del servizio. Usa ROCM_PATH per la directory dell’SDK che contiene bin/hipcc. Se manca il compilatore, seleziona i pacchetti di sviluppo HIP della stessa versione del runtime. Su Proxmox assegna i dispositivi necessari a un gruppo dedicato con il GID del container, preservando l’accesso degli altri servizi. [Indicazioni LXC](../packaging/trial/LEGGIMI.md). Evita di aggiungere il servizio a gruppi di sistema estranei. Prova HIP sulla porta 8877 libera prima di impostare STRATO_BACKEND=auto o hip in /etc/sysconfig/stratotensor-studio. Riavvia con systemctl restart stratotensor-studio. Se necessario ripristina cpu.
 
