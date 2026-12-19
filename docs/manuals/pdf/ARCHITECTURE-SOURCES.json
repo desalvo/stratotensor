@@ -1,5 +1,5 @@
 {
-  "commit": "01c194e7944bc7fd4f88d4e04e6ca9126f4bd477",
+  "commit": "99ac6e770f948da658168efda75e18cdf610d3d3",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -118,7 +118,7 @@
     "include/strato/activation_draft.hpp": "3f9877e1eb7eec523be9b589a7995b189da80c485e9333246d6c132faba10ded",
     "include/strato/attention.hpp": "051f5b22b4ab5e6b39096ad73ba358b2e1c7d26571e9861d13e868e4ccf0ad36",
     "include/strato/core.hpp": "633e08ab2d75cb8c242910327aec5420029055a741fa6d95a01630d2d2c0b367",
-    "include/strato/decoder.hpp": "ed2eb48b9703e663ee441740bbe64c446ca6b476508a8989e2d4b67abdf0e38f",
+    "include/strato/decoder.hpp": "dca94b5d2549d6f33b5acd9f996b1129f26c35f1036cba330297a8121a0f3158",
     "include/strato/digit_panel.hpp": "903df4ed13ffb71c8ff0c08718cccb57275c03997e10951aed10c41f9bca4a8a",
     "include/strato/gpu_target.hpp": "edc989ae0ee0fee22549970ab0ac3cc4a47b8a6d7a57268ead81a1cc1da9f54b",
     "include/strato/hip_matrix.hpp": "b4cb47a0124c6c67c571915c6c4da2a800c4e37257d627ed9c761dd7836626bd",
@@ -128,7 +128,7 @@
     "include/strato/packed_columns.hpp": "4a11aeefcb38ee41320d17b4179267e1a1a0ceb4df807977723b46377b102bb1",
     "include/strato/packed_matrix.hpp": "bb19e21bf1841c9406865ce04f662e8a8af9adad1a44df608ab50919683d687d",
     "include/strato/packed_ops.hpp": "d81fc262cc5678d6cf880b6202235b64e5680ec52f4f4e27ca243fb46484726b",
-    "include/strato/packed_plan.hpp": "916d77f35ef578d74a71e1e8ca6eb34ec512923e72c4c57bc0b784e473137634",
+    "include/strato/packed_plan.hpp": "1de5787d26fe6f25af63dea25d2f792d9a7ddd6f3f5731bab643c275c441013c",
     "include/strato/precision_audit.hpp": "c1468feb13831ead9d5f73ccee6c3d0c8344c5ec6d4713b2dcd342a7d3a3c9c5",
     "include/strato/quantization.hpp": "0a0b61b6e8c17c19b5100230a1dcdb42afffd6739ba530f1be17220b89e4beb2",
     "include/strato/runtime.hpp": "0e6e279a7adcdb89f4f215aa4c6c2a62118766adb1323d70e5cd8ad7eb088591",
@@ -136,7 +136,7 @@
     "include/strato/server/linux_io.hpp": "9fc22e28aa9f4bf8b0f9df8d46bd528bd1b54538db7b64c3a375e27cfa6c3ee2",
     "include/strato/server/resident.hpp": "69146cf2e0be24f1510e99c20e0e8d2233d7fd4168d9173c74a82bd2e43ef5e0",
     "include/strato/simd.hpp": "354344af3ff6210714e578e16d5154c3ef2b273e2f88faf684daf05f118e1162",
-    "include/strato/transformer_ops.hpp": "963421617ed3e41420e51edb9b3c9eafea3fb5fc1dccc8cd926f7d9ed96a849f",
+    "include/strato/transformer_ops.hpp": "58be619fa9f18333f200736c155f16616b379f2b62da7faf53865249dda97336",
     "include/strato/verified_draft.hpp": "49963d889de12e81472bd198681d2e10a420fdd586cded29d926cb2434c19b79",
     "packaging/backup": "a4f74aa5cec81591c6cba182cfda6fd749efe915b32f6f1ae3341c4224f47d16",
     "packaging/build-preview.sh": "056370c9b4e21f334aa23ab1ac7ccf0e4c52518437b778056c8e82fcaf37c7fb",
@@ -161,21 +161,21 @@
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
     "rust/strato-model/Cargo.lock": "ba5af3918faaba759c993cc9caf845c6f873a9cc05fbf84dde278c701b29ca63",
     "rust/strato-model/Cargo.toml": "15d11824615326e45a88561c9ce2dad8336817d52d714b8977f6d3662722223e",
-    "rust/strato-model/src/bin/strato-export-decoder.rs": "01d61f56db04e9df1ed0f0d86078d6031df11bff92a17fa6461fcdb76863290f",
+    "rust/strato-model/src/bin/strato-export-decoder.rs": "4bc30b3c8cab80e714623a924772e670c8aa75cb272732d21193b52c708c1961",
     "rust/strato-model/src/bin/strato-tokenize.rs": "d80ae28ed44d31f607380bd2582950dd93aff1f9e5437c1fc4ea9ff524d4caee",
     "rust/strato-model/src/chat.rs": "7c97d62b0153869cfcc3e84b04ebf2dcde1c8206b6396c44e70e29fdc24477d2",
     "rust/strato-model/src/decode.rs": "acf882b7d847a5fdf0d0deaf3752a1791d1ec1bf39b0e9d6386da4acd6b42574",
-    "rust/strato-model/src/lib.rs": "eb413dd8e33c02a30993283859145ee8d15141be09f7574e19f03d826b20cdb3",
-    "rust/strato-model/src/llama.rs": "308a50fdb74f2bb2ad545c128c3e71fffc2f25d3469610627b0bbdd7826074ec",
+    "rust/strato-model/src/lib.rs": "1d6b74d7592fe98b6a551ac23ae906e09ed2107e0af9480a4f854c136bf235bf",
+    "rust/strato-model/src/llama.rs": "818c79537330c0b0b774c8ac93fd1f0f5e41231f91ebba993ed74143306f6dfa",
     "rust/strato-model/src/main.rs": "d4be0c593c4ce2d66ca73ab10b796c3522e1bdc790690ccc3d927805abfab8fd",
-    "rust/strato-model/src/tokenizer.rs": "a4a62f926c8344fc0392cd474184c2b6fa38383b4c720198eee9f18f5d0140f5",
+    "rust/strato-model/src/tokenizer.rs": "1473b3121e07c26849bcb19f779d12bfcc26037485a8c65dc2008c575dc3739c",
     "rust/strato-model/src/unicode_categories.rs": "7b57237e116a41bf41ad1a1ca71e02f65ba021dfa2c9ab8d3bdf7df860558a1a",
     "rust/strato-native/Cargo.lock": "83244ceda5cbaa9b08d29f8cf99c621d21ab9a9adcc21970c7489b362bf8fea2",
     "rust/strato-native/Cargo.toml": "e92c21a54fb419167c55c69bc9cc8daf514ec5ecc3e3e27057699a029a0cfa2d",
     "rust/strato-native/build.rs": "5a3c76a83fdf3a350777b4cb24bdd2d86d8a3cd8919ee57b0fb88098bf35b8d7",
     "rust/strato-native/src/lib.rs": "970904e4dfab797ff2e6241f5d4a64aae0f08056c8e070e941ee4cbb12eb4977",
     "src/abi.cpp": "062a8772ebaa0e7fa377b88e96bca0472d860db06f7d6246e73e650c32c082cf",
-    "src/decode_model.cpp": "ced74d4c4b3d44c7aa4720240b478aaf7f4058dbe66ec454417fe423365157e4",
+    "src/decode_model.cpp": "5d3762bf5dcf4014ec8f3ae7d3a12c6ea5d05543f1115a00062e2ca4eaace978",
     "src/devices.cpp": "4a00c0c85fac9b8a1d08886d04204a23cef1df96912f877aeb385dc5c02c9611",
     "src/hip_bench.cpp": "b466e8bc188ce0c1a7a06413519da600b3ff4716b29cfc967931741bfbb4462d",
     "src/hip_matrix.hip": "942bbb7ed9544040ab56bded796ffa3900462708c8feb9c284e6a5aa03231966",
@@ -226,26 +226,31 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/control/knowledge-proxy.mjs",
-    "apps/web/server-models.mjs",
-    "tools/autodetect.py",
-    "tools/studio_models.py"
+    "include/strato/decoder.hpp",
+    "include/strato/packed_plan.hpp",
+    "include/strato/transformer_ops.hpp",
+    "rust/strato-model/src/bin/strato-export-decoder.rs",
+    "rust/strato-model/src/lib.rs",
+    "rust/strato-model/src/llama.rs",
+    "rust/strato-model/src/tokenizer.rs",
+    "src/decode_model.cpp"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
-    "transformer": [],
-    "architecture": [],
-    "hardware": [
-      "tools/autodetect.py"
+    "transformer": [
+      "rust/strato-model/src/tokenizer.rs",
+      "include/strato/decoder.hpp"
     ],
-    "inference": [],
+    "architecture": [],
+    "hardware": [],
+    "inference": [
+      "include/strato/packed_plan.hpp"
+    ],
     "quant": [],
     "training": [],
     "rag": [],
-    "mcp": [
-      "apps/control/knowledge-proxy.mjs"
-    ],
+    "mcp": [],
     "memory": [],
     "multimodal": [],
     "cluster": [],
