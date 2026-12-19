@@ -167,19 +167,19 @@ void launch_wave(Group batch,const float* input,float* output,unsigned rows,unsi
 #endif
 }
 
-// Alternate on real layer calls. Exclude one warmup per candidate, then
-// choose the lower median only if the new path clears a 3% noise margin.
+// Alternate on real layer calls. Each candidate gets a warmup and three
+// samples. Wide blocks reuse the weights for the full prompt tile.
 struct ProjectionTrial {
-    unsigned used=0;
-    bool winner=false;
-    double samples[2][3]{};
-    bool wave()const noexcept{return used<8?(used&1u)!=0:winner;}
-    void record(double seconds){
-        if(used>=8)return;
-        if(used>=2)samples[used&1u][used/2-1]=seconds;
-        if(++used==8){
-            for(auto& row:samples)std::sort(row,row+3);
-            winner=samples[1][1]<0.97*samples[0][1];
+    unsigned used=0,winner=0;
+    double samples[3][3]{};
+    unsigned plan(unsigned ways)const noexcept{return used<4*ways?used%ways:winner;}
+    void record(double seconds,unsigned ways){
+        if(used>=4*ways)return;
+        if(used>=ways)samples[used%ways][used/ways-1]=seconds;
+        if(++used==4*ways){
+            for(unsigned k=0;k<ways;++k)std::sort(samples[k],samples[k]+3);
+            for(unsigned k=1;k<ways;++k)
+                if(samples[k][1]<0.97*samples[winner][1])winner=k;
         }
     }
 };
@@ -391,14 +391,16 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
         if(auto it=p.trials.find(shape);it!=p.trials.end())trial=&it->second;
         else if(p.trials.size()<256)trial=&p.trials[shape];
     }
-    const bool wave=trial&&trial->wave();
+    const unsigned ways=n>8&&p.info.architecture=="gfx1151"?3u:2u;
+    const unsigned plan=trial?trial->plan(ways):0;
+    const bool wave=plan==1;
     std::vector<float> y(rows_total*n);
     p.activate();
     try{
         const auto begin=std::chrono::steady_clock::now();
         check(STRATO_GPU_API(Memcpy)(p.input,activations.data(),activations.size()*sizeof(float),STRATO_GPU_API(MemcpyHostToDevice)),"GPU activation upload");
         const auto submitted=std::chrono::steady_clock::now();
-        const auto run=wave?(n==1?launch_wave<1>:n<=4?launch_wave<4>:launch_wave<8>):
+        const auto run=plan==2?launch_rows<16>:wave?(n==1?launch_wave<1>:n<=4?launch_wave<4>:launch_wave<8>):
                             (n==1?launch_rows<1>:n<=4?launch_rows<4>:launch_rows<8>);
         run(batch,p.input,p.output,static_cast<unsigned>(rows_total),static_cast<unsigned>(cols()),static_cast<unsigned>(n));
         check(STRATO_GPU_API(GetLastError)(),"GPU packed GEMV launch");
@@ -414,7 +416,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
         p.upload_seconds+=std::chrono::duration<double>(submitted-begin).count();
         p.compute_return_seconds+=std::chrono::duration<double>(returned-submitted).count();
         for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
-        if(trial)trial->record(std::chrono::duration<double>(returned-submitted).count());
+        if(trial)trial->record(std::chrono::duration<double>(returned-submitted).count(),ways);
         if(wave)++p.wave_launches;
         p.completed+=count*n;
         ++p.launches;

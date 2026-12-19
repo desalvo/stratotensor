@@ -670,5 +670,22 @@
       "docs/manuals/architecture/chapters.json",
       "rpm/build-llama-hip.sh"
     ]
+  },
+  {
+    "id": "ST-46",
+    "title": "Verify prebuilt gfx1151 workers, full prefill tiles and runtime compatibility on Strix Halo.",
+    "status": "in_progress",
+    "evidence": [
+      "rpm/build-llama-hip.sh",
+      "rpm/build.sh",
+      "rpm/stratotensor-studio-server.spec",
+      "tools/autodetect.py",
+      "tools/studio_bundled.py",
+      "src/hip_matrix.hip",
+      "include/strato/hip_quant.hpp",
+      "src/hip_bench.cpp",
+      "tests/test_autodetect.py",
+      "rpm/README.md"
+    ]
   }
 ]

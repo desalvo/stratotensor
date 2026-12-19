@@ -1,30 +1,49 @@
 #!/bin/bash
 # SPDX-License-Identifier: EUPL-1.2
-# Build from the same pinned upstream tree as the private CPU server.
+# Cross-compile for the APU in the disposable EL10 builder. Never require /dev/kfd here.
 set -euo pipefail
-export ROCM_PATH=${ROCM_PATH:-/opt/rocm}
+out=$1
+cat >/etc/yum.repos.d/strato-rocm.repo <<'REPO'
+[strato-rocm]
+name=ROCm 7.2.4 EL10
+baseurl=https://repo.radeon.com/rocm/el10/7.2.4/main
+enabled=0
+gpgcheck=1
+gpgkey=https://repo.radeon.com/rocm/rocm.gpg.key
+REPO
+dnf -y --enablerepo=strato-rocm --setopt=install_weak_deps=False install \
+    rocm-llvm rocm-device-libs hipcc hip-devel hipblas-devel rocblas-devel numactl-libs zlib-devel
+dnf clean all
+export ROCM_PATH=/opt/rocm
 export PATH="$ROCM_PATH/llvm/bin:$ROCM_PATH/bin:/usr/bin:/bin"
-test "$EUID" = 0 || { echo "Run as root to install the local HIP worker." >&2; exit 1; }
-for cmd in clang++ cmake make tar; do command -v "$cmd"; done
+export LD_LIBRARY_PATH="$ROCM_PATH/lib:$ROCM_PATH/lib64"
 work=$(mktemp -d)
-dest=/usr/local/libexec/stratotensor-studio
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-tar -xzf /usr/libexec/stratotensor-studio/llama-source.tar.gz
+arch=gfx1151
+echo "Compiling StratoTensor for $arch"
+hipcc -std=c++20 -O3 -ffp-contract=off -DSTRATO_HAS_HIP --offload-arch="$arch" \
+    -I/src/include -c /src/src/hip_matrix.hip -o matrix.o
+for name in bench decoder; do
+    main=hip_bench
+    if [[ $name == decoder ]]; then main=decode_model; fi
+    g++ -std=c++20 -O3 -mno-fma -ffp-contract=off -DSTRATO_HAS_HIP -pthread \
+        -I/src/include -c "/src/src/$main.cpp" -o main.o
+    hipcc --offload-arch="$arch" main.o matrix.o -Xlinker -lpthread -o "$out/$name"
+done
+echo "Compiling llama.cpp b13414 for $arch"
+cp -r /src/out/llama.cpp source
+rm -rf source/.git
 cmake -S source -B build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-  -DCMAKE_HIP_COMPILER="$(command -v clang++)" -DCMAKE_HIP_COMPILER_ROCM_ROOT="$ROCM_PATH" \
-  -DCMAKE_HIP_ARCHITECTURES=gfx1151 -DGGML_HIP=ON -DGGML_HIP_RCCL=OFF \
-  -DCMAKE_INSTALL_RPATH="$ROCM_PATH/lib;$ROCM_PATH/lib64" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+  -DCMAKE_HIP_COMPILER="$ROCM_PATH/llvm/bin/clang++" -DCMAKE_HIP_COMPILER_ROCM_ROOT="$ROCM_PATH" \
+  -DCMAKE_HIP_ARCHITECTURES="$arch" -DGGML_HIP=ON -DGGML_HIP_RCCL=OFF \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O1 -march=x86-64-v3 -DNDEBUG" -DCMAKE_SKIP_RPATH=ON \
   -DBUILD_SHARED_LIBS=OFF -DGGML_STATIC=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=OFF \
   -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF -DLLAMA_OPENSSL=OFF \
   -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF \
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON \
   -DLLAMA_BUILD_NUMBER=13414 -DLLAMA_BUILD_COMMIT=ce8635e3
-cmake --build build --parallel "${JOBS:-4}" --target llama-server
-build/bin/llama-server --list-devices 2>&1 | tee devices
-grep -Eq 'ROCm[0-9]+:' devices || { echo "No ROCm device found" >&2; exit 1; }
-install -d -m755 "$dest"
-install -m755 build/bin/llama-server "$dest/llama-server-hip-b13414.new"
-mv -f "$dest/llama-server-hip-b13414.new" "$dest/llama-server-hip-b13414"
-echo "Refresh Server models in Studio."
+cmake --build build --parallel 3 --target llama-server
+install -m755 build/bin/llama-server "$out/llama-server-hip"
+"$out/llama-server-hip" --version

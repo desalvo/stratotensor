@@ -118,7 +118,7 @@ export function serverModels(show,reset,active){
    if([...peer.options].some(o=>o.value===old))peer.value=old;
    mixed();
    $("compare-result").textContent=local.length?"":model?.llamaDevices?
-    "For llama.cpp HIP run stratotensor-build-llama-hip on the server as root, then refresh Server models.":
+    "Install the Studio server RPM with the gfx1151 llama.cpp HIP worker and refresh Server models.":
     peers.length?"":"Configure a local comparison provider and refresh Server models.";
    $("native-race").hidden=!choices.some(d=>/^(hip|cuda):/.test(d));
    $("use-winner").hidden=true;

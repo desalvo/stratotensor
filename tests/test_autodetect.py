@@ -13,6 +13,18 @@ from reference_service import Unavailable, Worker
 
 
 class Discovery(unittest.TestCase):
+    def test_packaged_hip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "gfx1151"
+            folder.mkdir()
+            for name in ("bench", "decoder"):
+                (folder/name).touch(mode=0o755)
+            with patch.object(auto, "require_hip") as access, patch.object(auto, "hip_sdk") as sdk:
+                self.assertEqual(auto.compile_device(root, root, "hip", "gfx1151"), folder)
+                access.assert_called_once()
+                sdk.assert_not_called()
+
     def test_hip_sdk(self):
         with tempfile.TemporaryDirectory() as tmp:
             opt, usr = Path(tmp)/"opt", Path(tmp)/"usr"

@@ -27,6 +27,10 @@ STRATO_HD inline std::uint32_t word(const std::uint8_t* b) noexcept {
 }
 STRATO_HD inline float half(const std::uint8_t* b) noexcept {
     const auto h=std::uint32_t(b[0])|(std::uint32_t(b[1])<<8);
+#if defined(__HIP_DEVICE_COMPILE__) && defined(__gfx1151__)
+    // Native binary16 conversion for packed scales. Keep FP32 weights and FP64 sums.
+    return static_cast<float>(__builtin_bit_cast(_Float16,static_cast<std::uint16_t>(h)));
+#else
     const auto exp=(h>>10)&31u,sign=(h&0x8000u)<<16;
     auto frac=h&1023u;
     if(exp==31)return bits_float(sign|0x7f800000u|(frac?0x00400000u:0u));
@@ -36,6 +40,7 @@ STRATO_HD inline float half(const std::uint8_t* b) noexcept {
     std::uint32_t binary32_exp=113;
     while(!(frac&1024u)){frac<<=1;--binary32_exp;}
     return bits_float(sign|(binary32_exp<<23)|((frac&1023u)<<13));
+#endif
 }
 STRATO_HD inline int signed_byte(std::uint8_t v) noexcept {
     return v<128?static_cast<int>(v):static_cast<int>(v)-256;

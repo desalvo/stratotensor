@@ -15,7 +15,7 @@ from studio_providers import LocalProvider
 from qwen_download import LARGE, verified_path
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
-HIP_BINARY = Path("/usr/local/libexec/stratotensor-studio/llama-server-hip-b13414")
+HIP_BINARY = BINARY.parent / "gfx1151" / "llama-server-hip"
 HIP_BACKEND = "llama.cpp-hip"
 BACKEND = "llama.cpp-cpu"
 WEIGHTS = {
@@ -64,6 +64,7 @@ class Bundled(LocalProvider):
             env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "LC_ALL": "C.UTF-8"}
             options = ["--log-disable"]
             if target:
+                env["LD_LIBRARY_PATH"] = "/opt/rocm/lib:/opt/rocm/lib64"
                 env["HIP_VISIBLE_DEVICES"] = str(target[2])
                 options = ["--device", "ROCm0", "--gpu-layers", "all", "--fit", "off",
                            "--log-colors", "off"]

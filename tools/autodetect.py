@@ -189,6 +189,9 @@ def compile_device(root, cache, api, arch):
         raise ValueError("Unknown device architecture")
     if api == "hip":
         require_hip()
+        packaged = root / arch
+        if arch == "gfx1151" and all(executable(packaged / name) for name in ("bench", "decoder")):
+            return packaged
         sdk, report = hip_sdk()
         if sdk is None:
             raise ValueError(report["error"] + " | checked " + ", ".join(report["checked"]))

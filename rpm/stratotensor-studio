@@ -8,5 +8,6 @@ fi
 umask 077
 export HOME=/var/lib/stratotensor-studio
 export PATH=/usr/bin:/bin
+export LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64
 cd /usr/libexec/stratotensor-studio
 exec /usr/bin/python3 -IB trial.py --no-browser "$@"

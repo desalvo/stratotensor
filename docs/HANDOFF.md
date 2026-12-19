@@ -532,3 +532,7 @@ Per-shape wave32 trials preserve K accumulation order. Strix Halo can map output
 ## ST-45 · Private llama.cpp HIP benchmark
 
 Add an offline ROCm build helper and benchmark-only private llama.cpp HIP profiles with full layer and model buffer checks for qualified gfx1151. Compare the same GGUF with separate warmups and medians. See rpm/README.md. Test Qwen3 4B Q4_K_M and SmolLM2 on physical hardware. Keep native timing separate from API round trips. Evaluate packed activation dot products with explicit quality checks before changing default precision.
+
+## ST-46 · Prebuilt gfx1151 workers
+
+Build and package gfx1151 llama.cpp, native decoder and probe on EL10. Use hardware half conversion and tune full prefill tiles on gfx1151. The RPM supersedes the manual ST-45 build. Verify the signed package and collect warm hardware comparisons on Strix Halo.
