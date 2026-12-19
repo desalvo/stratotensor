@@ -625,5 +625,18 @@
       "tests/studio-browser-smoke.mjs",
       "rpm/verify.py"
     ]
+  },
+  {
+    "id": "ST-43",
+    "title": "Measure GPU weight reuse and benchmark reconnection on gfx1151",
+    "status": "in_progress",
+    "evidence": [
+      "src/hip_matrix.hip",
+      "src/hip_bench.cpp",
+      "src/decode_model.cpp",
+      "apps/web/server-models.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "docs/accelerators.md"
+    ]
   }
 ]

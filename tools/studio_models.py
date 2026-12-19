@@ -378,6 +378,9 @@ class StudioModels:
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info
             details["gpuLaunches"] = result.get("gpu_launches", 0)
+            if details["gpuLaunches"] and "gpu_compute_return_seconds" in result:
+                details["uploadMs"] = result["gpu_upload_seconds"] * 1000
+                details["computeReturnMs"] = result["gpu_compute_return_seconds"] * 1000
             details["gpuBytes"] = info.get("device_weight_payload_bytes", 0)
             details["firstMs"] = result["first_token_seconds"]*1000
             decode = result["decode_seconds"]

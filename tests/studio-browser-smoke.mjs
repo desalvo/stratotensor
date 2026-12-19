@@ -12,7 +12,7 @@ import {join} from "node:path";
 import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
 const upstreamToken="a".repeat(64),clientToken="b".repeat(64),knowledgeToken="c".repeat(64);
-const turns=[];
+const turns=[];let benchmarkCalls=0;
 let active=null,stop,removed=false,outputTokens=512;
 const upstream=createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
@@ -21,6 +21,7 @@ const upstream=createServer(async(req,res)=>{
  const data=JSON.parse(body);
  if(req.url==="/v1/models"){
   res.setHeader("Content-Type","application/json");
+  if(data.action==="benchmark")benchmarkCalls++;
   if(data.action==="set-chat-options")outputTokens=data.outputTokens;
   if(["set-chat-options","chat-options"].includes(data.action))return res.end(JSON.stringify({outputTokens}));
   if(data.action==="remove"){
@@ -298,8 +299,23 @@ try{
   assert.equal(await page.inputValue("#bench-threads"),"12");
   await page.selectOption("#bench-device","hip:gfx1151:0");
   assert.equal(await page.isVisible("#bench-threads"),false);
+  // Drop the response after the server accepted this measurement.
+  const priorCalls=benchmarkCalls;
+  let lostStart=false;
+  const dropStart=async route=>{
+   if(!lostStart&&route.request().postDataJSON()?.action==="benchmark-start"){
+    lostStart=true;
+    const response=await route.fetch();
+    assert.equal(response.status(),202);
+    await route.abort("aborted");
+   }else await route.continue();
+  };
+  await page.route("**/api/v1/server/models",dropStart);
   await page.click("#run-benchmark");
   await page.locator("#bench-result").filter({hasText:"4.00 tokens/s"}).waitFor();
+  await page.unroute("**/api/v1/server/models",dropStart);
+  assert.ok(lostStart);
+  assert.equal(benchmarkCalls,priorCalls+1);
   await page.click("#compare-panel summary");
   page.once("dialog", dialog=>dialog.accept());
   await page.click("#compare-run");

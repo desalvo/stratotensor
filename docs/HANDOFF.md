@@ -520,3 +520,7 @@ Hardware now labels the sampled native model above its GPU weights, workspace an
 ## ST-42 · 2026-12-19
 
 Studio restores a validated session on same-tab reload. Single benchmarks reconnect by job ID, including after reload. Comparison samples use the same short requests. The generic browser network error does not isolate the original failure. Reload requires the tab handle, the matching HttpOnly cookie, the same control process and the original active account session. Login lifetime is unchanged. Completed results stay in process memory for five minutes. A comparison series is not restored after reload.
+
+## ST-43 · 2026-12-19
+
+GPU row blocks reuse weights for up to eight prompt positions. Decode specializes Q4_K and Q6_K. Benchmarks separate activation upload from kernel launch through readback and retry browser aborts with the original job ID. Local CPU simulation passed 11 layouts and partial tiles with ASan/UBSan (leak detection unavailable). 28 Python tests passed. Synthetic fetch abort and timeout recovery passed. Device compilation, physical timings and Safari validation remain open. See docs/accelerators.md for the operator measurement.

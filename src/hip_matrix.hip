@@ -8,6 +8,7 @@
 #include "strato/hip_matrix.hpp"
 #include "strato/hip_quant.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <charconv>
@@ -23,16 +24,41 @@ void check(STRATO_GPU_API(Error_t) code,const char* operation){
 }
 struct Projection {
     const std::uint8_t* weights;
-    std::size_t rows,width,bytes;
-    std::uint32_t type;
+    std::size_t rows,row_bytes;
+    unsigned shift,bytes,type;
 };
 struct Group { Projection part[3]; };
-__global__ void packed_gemv(Group group,const float* x,float* y,std::size_t cols){
-    // One block per row. All lanes select the same matrix and quantization.
-    const auto row=static_cast<std::size_t>(blockIdx.x);
-    x+=blockIdx.y*cols;
-    y+=blockIdx.y*(group.part[0].rows+group.part[1].rows+group.part[2].rows);
-    auto local=row;
+
+// The 128 lanes visit the same columns, in the same order, as scalar GEMV.
+// Consume both halves of a K block while their scale metadata is live.
+template<unsigned N>
+__device__ inline void accumulate_positions(double (&sums)[N],float w,const float* x,
+                                             unsigned cols,unsigned count){
+#pragma unroll
+    for(unsigned t=0;t<N;++t){
+        if(N==1||t<count)sums[t]+=static_cast<double>(w)*static_cast<double>(x[t*cols]);
+    }
+}
+template<unsigned Type,unsigned N>
+__device__ inline void k_rows(double (&sums)[N],const std::uint8_t* data,
+                              const float* x,unsigned cols,unsigned count){
+    constexpr unsigned bytes=Type==12?144:210;
+    const unsigned lane=threadIdx.x;
+    for(unsigned base=0;base<cols;base+=256,data+=bytes){
+        const float a=hip_quant::value(Type,data,lane);
+        const float b=hip_quant::value(Type,data,lane+128);
+        accumulate_positions(sums,a,x+base+lane,cols,count);
+        accumulate_positions(sums,b,x+base+lane+128,cols,count);
+    }
+}
+template<unsigned N>
+__global__ void packed_gemv(Group group,const float* x,float* y,unsigned cols,unsigned positions){
+    const unsigned row=blockIdx.x,lane=threadIdx.x,first=blockIdx.y*N;
+    const unsigned count=positions-first<N?positions-first:N;
+    const auto rows=group.part[0].rows+group.part[1].rows+group.part[2].rows;
+    x+=first*cols;
+    y+=first*rows;
+    std::size_t local=row;
     unsigned index=0;
     while(index<2 && local>=group.part[index].rows){
         local-=group.part[index].rows;
@@ -40,33 +66,46 @@ __global__ void packed_gemv(Group group,const float* x,float* y,std::size_t cols
     }
     const auto m=group.part[index];
     if(local>=m.rows)return;
-    const auto width=m.width,block_bytes=m.bytes;
-    const auto type=m.type;
-    const auto* data=m.weights+local*(cols/width)*block_bytes;
-    const auto lane=threadIdx.x;
-    double sum=0;
-    for(std::size_t c=lane;c<cols;c+=block_threads){
-        const auto w=hip_quant::value(type,data+(c/width)*block_bytes,c%width);
-        sum+=static_cast<double>(w)*static_cast<double>(x[c]);
+    const auto* data=m.weights+local*m.row_bytes;
+    double sums[N]{};
+    if(m.type==12)k_rows<12>(sums,data,x,cols,count);
+    else if(m.type==14)k_rows<14>(sums,data,x,cols,count);
+    else{
+        const unsigned mask=(1u<<m.shift)-1u;
+        for(unsigned c=lane;c<cols;c+=block_threads){
+            const auto w=hip_quant::value(m.type,data+(c>>m.shift)*m.bytes,c&mask);
+            accumulate_positions(sums,w,x+c,cols,count);
+        }
     }
-    __shared__ double reduction[block_threads];
-    reduction[lane]=sum;
+    __shared__ double reduction[N][block_threads];
+#pragma unroll
+    for(unsigned t=0;t<N;++t)reduction[t][lane]=sums[t];
     __syncthreads();
-    // Preserve the original pairings at offsets 64, 32, 16, ... 1.
-    // The first wave reads four partial sums per lane. Other waves
-    // have finished publishing their values before the single barrier.
     static_assert(block_threads==128);
     if(lane<32){
-        double v=(reduction[lane]+reduction[lane+64])+
-                 (reduction[lane+32]+reduction[lane+96]);
-        for(unsigned stride=16;stride;stride/=2)
+#pragma unroll
+        for(unsigned t=0;t<N;++t){
+            if(N>1&&t>=count)continue;
+            const auto* r=reduction[t];
+            double v=(r[lane]+r[lane+64])+(r[lane+32]+r[lane+96]);
+            for(unsigned stride=16;stride;stride/=2)
 #ifdef STRATO_HAS_CUDA
-            v+=__shfl_down_sync(0xffffffffu,v,stride,32);
+                v+=__shfl_down_sync(0xffffffffu,v,stride,32);
 #else
-            v+=__shfl_down(v,stride,32);
+                v+=__shfl_down(v,stride,32);
 #endif
-        if(!lane)y[row]=static_cast<float>(v);
+            if(!lane)y[t*rows+row]=static_cast<float>(v);
+        }
     }
+}
+template<unsigned N>
+void launch_rows(Group batch,const float* input,float* output,unsigned rows,unsigned cols,unsigned n){
+    const dim3 grid(rows,(n+N-1)/N);
+#ifdef STRATO_HAS_CUDA
+    packed_gemv<N><<<grid,block_threads>>>(batch,input,output,cols,n);
+#else
+    hipLaunchKernelGGL(packed_gemv<N>,grid,dim3(block_threads),0,0,batch,input,output,cols,n);
+#endif
 }
 }
 HipDeviceInfo hip_device_info(int ordinal){
@@ -104,6 +143,7 @@ struct HipProjectionContext::Impl {
     std::size_t width=1;
     bool poisoned=false;
     std::uint64_t completed=0,launches=0;
+    double upload_seconds=0,compute_return_seconds=0;
     Impl(int ordinal,std::size_t cap,std::size_t in_count,std::size_t out_count)
         :info(hip_device_info(ordinal)),budget(cap),max_input(in_count),max_output(out_count){
         if(!budget||budget>info.free_bytes||!in_count||!out_count||in_count>131072||out_count>1000000)
@@ -153,6 +193,8 @@ HipProjectionContext::~HipProjectionContext()=default;
 const HipDeviceInfo& HipProjectionContext::device()const noexcept{return p_->info;}
 std::size_t HipProjectionContext::device_weight_bytes()const noexcept{return p_->weight_bytes;}
 std::uint64_t HipProjectionContext::launches()const noexcept{return p_->launches;}
+double HipProjectionContext::upload_seconds()const noexcept{return p_->upload_seconds;}
+double HipProjectionContext::compute_return_seconds()const noexcept{return p_->compute_return_seconds;}
 std::uint64_t HipProjectionContext::completed()const noexcept{return p_->completed;}
 std::size_t HipProjectionContext::workspace_bytes()const noexcept{return p_->workspace;}
 std::size_t HipProjectionContext::budget_bytes()const noexcept{return p_->budget;}
@@ -217,22 +259,26 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
     for(unsigned i=0;i<count;++i){
         const auto& m=*matrices[i];
         const auto layout=ggml_layout(m.host_.ggml_type());
-        batch.part[i]={static_cast<const std::uint8_t*>(m.device_->data),m.rows(),layout.width,layout.bytes,m.host_.ggml_type()};
+        if(layout.width!=1&&layout.width!=32&&layout.width!=256)throw std::invalid_argument("GPU block width");
+        const unsigned shift=layout.width==256?8u:layout.width==32?5u:0u;
+        batch.part[i]={static_cast<const std::uint8_t*>(m.device_->data),m.rows(),
+                       (m.cols()>>shift)*layout.bytes,shift,static_cast<unsigned>(layout.bytes),m.host_.ggml_type()};
     }
     auto& p=*context_->p_;
     std::vector<float> y(rows_total*n);
     p.activate();
     try{
+        const auto begin=std::chrono::steady_clock::now();
         check(STRATO_GPU_API(Memcpy)(p.input,activations.data(),activations.size()*sizeof(float),STRATO_GPU_API(MemcpyHostToDevice)),"GPU activation upload");
-#ifdef STRATO_HAS_CUDA
-        packed_gemv<<<dim3(static_cast<unsigned>(rows_total),static_cast<unsigned>(n)),block_threads>>>(
-#else
-        hipLaunchKernelGGL(packed_gemv,dim3(static_cast<unsigned>(rows_total),static_cast<unsigned>(n)),dim3(block_threads),0,0,
-#endif
-                          batch,p.input,p.output,cols());
+        const auto submitted=std::chrono::steady_clock::now();
+        const auto run=n==1?launch_rows<1>:n<=4?launch_rows<4>:launch_rows<8>;
+        run(batch,p.input,p.output,static_cast<unsigned>(rows_total),static_cast<unsigned>(cols()),static_cast<unsigned>(n));
         check(STRATO_GPU_API(GetLastError)(),"GPU packed GEMV launch");
         // Blocking D2H on the same default stream waits for the entire group.
         check(STRATO_GPU_API(Memcpy)(y.data(),p.output,y.size()*sizeof(float),STRATO_GPU_API(MemcpyDeviceToHost)),"GPU result download");
+        const auto returned=std::chrono::steady_clock::now();
+        p.upload_seconds+=std::chrono::duration<double>(submitted-begin).count();
+        p.compute_return_seconds+=std::chrono::duration<double>(returned-submitted).count();
         for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
         p.completed+=count*n;
         ++p.launches;

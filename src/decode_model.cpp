@@ -65,6 +65,7 @@ struct ExecutionBackend {
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
     const strato::HipProjectionContext* gpu=nullptr;
     std::uint64_t before=0,launch_start=0;
+    double upload_start=0,compute_return_start=0;
 #endif
 };
 void backend_fields(const ExecutionBackend& backend){
@@ -87,7 +88,9 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
     std::cout<<'{';backend_fields(backend);
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
     if(backend.gpu)std::cout<<",\"gpu_projections\":"<<(backend.gpu->completed()-backend.before)
-                             <<",\"gpu_launches\":"<<(backend.gpu->launches()-backend.launch_start);
+                             <<",\"gpu_launches\":"<<(backend.gpu->launches()-backend.launch_start)
+                             <<",\"gpu_upload_seconds\":"<<(backend.gpu->upload_seconds()-backend.upload_start)
+                             <<",\"gpu_compute_return_seconds\":"<<(backend.gpu->compute_return_seconds()-backend.compute_return_start);
 #endif
     std::cout<<",\"screened_rows\":"<<stats.screened<<",\"refined_rows\":"<<stats.refined;
     std::cout<<",\"first_token_seconds\":"<<first<<",\"decode_seconds\":"<<generate-first
@@ -128,7 +131,12 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
     auto request=[&](const std::vector<std::size_t>& ids,std::size_t n,bool resident,bool streaming=false){
         const auto start=Clock::now();
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
-        if(backend.gpu){backend.before=backend.gpu->completed();backend.launch_start=backend.gpu->launches();}
+        if(backend.gpu){
+            backend.before=backend.gpu->completed();
+            backend.launch_start=backend.gpu->launches();
+            backend.upload_start=backend.gpu->upload_seconds();
+            backend.compute_return_start=backend.gpu->compute_return_seconds();
+        }
 #endif
         bool cancelled=false;
         double first=0;

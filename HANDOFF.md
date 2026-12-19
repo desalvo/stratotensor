@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`334bbc8a01c355ffae650fde576c3f761a44239b`](https://github.com/desalvo/stratotensor/commit/334bbc8a01c355ffae650fde576c3f761a44239b).
+Baseline source commit: [`25a7e82f34577bc46171118e016bc7aff5bbc7ee`](https://github.com/desalvo/stratotensor/commit/25a7e82f34577bc46171118e016bc7aff5bbc7ee).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-43 · Projection reuse and interrupted benchmarks
+
+GPU row blocks reuse weights for up to eight prompt positions. Decode specializes Q4_K and Q6_K. Benchmarks separate activation upload from kernel launch through readback and retry browser aborts with the original job ID. Local CPU simulation passed 11 layouts and partial tiles with ASan/UBSan (leak detection unavailable). 28 Python tests passed. Synthetic fetch abort and timeout recovery passed. Device compilation, physical timings and Safari validation remain open.
 
 ## ST-42 · Reload and benchmarks
 

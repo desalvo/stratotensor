@@ -151,3 +151,11 @@ Prompt projections now share a launch and two transfers across up to 16 position
 Per Qwen3-4B-Q4_K_M il limite automatico sale a 3072 MiB, sempre entro la disponibilità di host, cgroup e dispositivo dopo la riserva. Un valore esplicito in /etc/sysconfig/stratotensor-studio prevale, anche se mantenuto da un vecchio RPM. Per usare i limiti automatici commentare STRATO_GPU_MAX_MIB e riavviare stratotensor-studio. Verificare in Models la memoria assegnata. Compare usa digit16 per Qwen salvo selezione esplicita di native:cpu. Dopo il riscaldamento confronta le mediane di tre prove con sequenze identiche.
 
 An existing explicit STRATO_GPU_MAX_MIB overrides automatic limits. Comment it out and restart stratotensor-studio to use 3072 MiB for native Qwen3 and 1024 MiB otherwise. Host and GPU headroom still apply. The race uses digit16 for Qwen unless the block CPU is explicitly selected. It requires identical token sequences after warm-up and takes three timed samples.
+
+## Qwen3 4B Q4_K_M · early.24 field baseline
+
+The operator measured 31 input and 32 generated tokens on gfx1151. HIP used 2375.2 MiB of packed weights, 15656 GPU projections and 4784 launches. TTFT was 4867.0 ms and decode ran at 5.23 tokens/s, for 10.791 s total. CPU digit16 on eight threads took 363.1 ms to first token, decoded at 20.90 tokens/s and finished in 1.846 s. Sequence parity was not independently verified.
+
+The new kernel processes a 31-token prompt in four row passes per layer projection. Launch count can remain 4784. Host timings include synchronization and exclude initial model load. Repeat on identical profiles and compare matching token sequences before claiming a speedup.
+
+Il nuovo kernel riusa ogni peso per un massimo di otto posizioni. Per il prompt da 31 token i passaggi sulle righe per ogni proiezione del livello scendono da 31 a quattro. I lanci possono restare 4784. I tempi di caricamento delle attivazioni e di calcolo con ritorno dei risultati includono le sincronizzazioni osservate dalla CPU. Il caricamento iniziale dei pesi è escluso.

@@ -27,6 +27,15 @@ export function serverModels(show,reset,active){
    out.textContent=r.results.map(v=>v.device+" "+(v.tokens/v.seconds).toFixed(2)+" tokens/s").join(" · ")+" · "+r.requestsPerSecond.toFixed(2)+" requests/s · request overlap "+r.overlapSeconds.toFixed(3)+" s · "+r.gpuProjections+" GPU projections · NPU placement reported by provider";
   }catch(e){out.textContent=e.message;}finally{lock(false);}
  };
+ function interrupted(error){
+  // WebKit can abort either fetch itself or the subsequent response body read.
+  return error instanceof TypeError||["AbortError","TimeoutError","NetworkError"].includes(error?.name)||
+   /fetch (?:is |was )?aborted|load failed|network connection was lost/i.test(error?.message||"")||error?.retry;
+ }
+ function projectionTimes(r){
+  if(!Number.isFinite(r.uploadMs)||!Number.isFinite(r.computeReturnMs))return "";
+  return " · activation upload "+r.uploadMs.toFixed(1)+" ms · kernel + readback "+r.computeReturnMs.toFixed(1)+" ms";
+ }
  async function benchmark(profile,remember=false,resumeId=""){
   const id=resumeId||crypto.randomUUID().replaceAll("-","");
   const started=Date.now(),session=token;
@@ -42,23 +51,23 @@ export function serverModels(show,reset,active){
     }
     action="benchmark-status";failures=0;
    }catch(e){
-    if(!(e instanceof TypeError||e.name==="TimeoutError"||e.retry)){
+    if(!interrupted(e)){
      if(remember)try{sessionStorage.removeItem("strato.benchmark");}catch{}
      throw e;
     }
-    if(++failures>=5)throw Error(remember?"Connection interrupted. Reload to check the benchmark result.":"Connection interrupted during comparison.");
+    if(++failures>=8)throw Error(remember?"Connection interrupted. Reload to retrieve this benchmark.":"Connection interrupted during comparison.");
    }
-   if(remember)$("bench-result").textContent=(failures?"Reconnecting":"Benchmark running")+" · "+Math.floor((Date.now()-started)/1000)+" s";
-   await new Promise(resolve=>setTimeout(resolve,failures?1500:700));
+   if(remember)$("bench-result").textContent=(failures?"Reconnecting · attempt "+failures:"Benchmark running")+" · "+Math.floor((Date.now()-started)/1000)+" s";
+   await new Promise(resolve=>setTimeout(resolve,failures?Math.min(5000,500*2**(failures-1)):700));
   }
   throw Error("Benchmark timed out. Check the model service.");
  }
  async function call(data){
   const res=await fetch("/api/v1/server/models",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-    body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(data.action.startsWith("benchmark-")?12000:245000)});
+    body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(data.action.startsWith("benchmark-")?25000:245000)});
   if(!res.ok&&data.action.startsWith("web-"))throw Error("Web request failed ("+res.status+"). Check settings, public URL and supported content.");
   if(!res.ok&&data.action.startsWith("benchmark-")){
-   if([502,504].includes(res.status))throw Object.assign(Error("Gateway unavailable"),{retry:true});
+   if([408,502,504].includes(res.status))throw Object.assign(Error("Gateway unavailable"),{retry:true});
    if(res.status===404)throw Error("Benchmark expired or server restarted. Run it again.");
    if(res.status===401)throw Error("Session expired. Sign in again.");
    if(res.status===429)throw Object.assign(Error("Server busy. Wait for the active request to finish."),{retry:data.action==="benchmark-status"});
@@ -305,7 +314,7 @@ export function serverModels(show,reset,active){
    out.textContent=[paired?"Median · matching tokens · CPU "+threads+" threads":"No matched CPU/GPU pair",
     ...runs.map(r=>r.device+" "+r.rate.toFixed(2)+" tokens/s · "+(1000*r.seconds).toFixed(1)+" ms"+
      (r.firstMs!=null?" · first "+r.firstMs.toFixed(1)+" ms":"")+(r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
-     (r.gpuBytes?" · "+(r.gpuBytes/2**20).toFixed(1)+" MiB · "+r.gpuLaunches+" launches":"")),...excluded].join(" | ");
+     (r.gpuBytes?" · "+(r.gpuBytes/2**20).toFixed(1)+" MiB · "+r.gpuLaunches+" launches":"")+projectionTimes(r)),...excluded].join(" | ");
   }finally{lock(false);}
  };
  $("run-benchmark").onclick=()=>runSingle();
@@ -315,12 +324,12 @@ export function serverModels(show,reset,active){
   status.textContent="Loading model and measuring generation…";
   try{
    const r=await benchmark(spec,true,resumeId);
-   status.textContent=r.model+" · "+r.device+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
+   status.textContent=r.model+" · "+r.device+(r.threads?" · "+r.threads+" CPU threads":"")+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
     (r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
     (r.gpuLaunches?" · "+r.gpuLaunches+" GPU launches":"")+
-    (r.gpuBytes?" · GPU weights "+(r.gpuBytes/2**20).toFixed(1)+" MiB":"");
-   const item=document.createElement("li");item.textContent=r.model+" · "+(r.threads?r.threads+" CPU threads":r.backend)+" · "+status.textContent;
+    (r.gpuBytes?" · GPU weights "+(r.gpuBytes/2**20).toFixed(1)+" MiB":"")+projectionTimes(r);
+   const item=document.createElement("li");item.textContent=status.textContent;
    $("bench-runs").prepend(item);
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
   }catch(e){status.textContent=e.message;}finally{lock(false);}

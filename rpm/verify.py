@@ -200,6 +200,7 @@ try:
         if name == catalog["default"]:
             assert len(result["sequence"]) == 64 and result["firstMs"] > 0
             assert result["gpuBytes"] == 0
+            assert "uploadMs" not in result and "computeReturnMs" not in result
             if result["tokens"] > 1:
                 assert result["decodeRate"] > 0
         payload = dict(messages=[{"role": "system", "content": "Be concise."}] + body["messages"], max_new_tokens=8, profile=profile,
