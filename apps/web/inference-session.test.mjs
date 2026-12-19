@@ -9,7 +9,8 @@ test("ChatML session sends explicit alternating messages and does not mutate pri
 });
 test("bounded requests and reserved marker checks",()=>{
  for(const bad of ["","   ","<|im_start|>","é".repeat(8192)])assert.throws(()=>conversationRequest([],bad,4));
- assert.throws(()=>conversationRequest([],"x",257));
+ for(const n of [257,512,1024])assert.equal(conversationRequest([],"x",n).max_new_tokens,n);
+ for(const n of [0,1025,1.5])assert.throws(()=>conversationRequest([],"x",n));
  assert.throws(()=>conversationRequest([{role:"assistant",content:"bad"}],"x",4));
  assert.throws(()=>conversationRequest(Array.from({length:32},(_,i)=>({role:i%2?"assistant":"user",content:"x"})),"x",4));
  assert.equal(localCredential("b".repeat(64)),true);assert.equal(localCredential("B".repeat(64)),false);
@@ -32,4 +33,10 @@ test("reject missing terminal, duplicate events, invalid counts, foreign ID and 
  }
  const cancelled={...done,finish_reason:"cancelled",generated_tokens:0,native_generated_tokens:1};
  assert.deepEqual(await readInferenceStream(bytes([start,cancelled]),{requestId:id,maxTokens:2}),cancelled);
+});
+test("short length result requires explicit native context exhaustion",async()=>{
+ const opts={requestId:id,maxTokens:512};
+ await assert.rejects(readInferenceStream(bytes([start,token,token2,done]),opts));
+ const terminal=await readInferenceStream(bytes([start,token,token2,{...done,context_limited:true,prompt_tokens:2046}]),opts);
+ assert.equal(terminal.context_limited,true);
 });

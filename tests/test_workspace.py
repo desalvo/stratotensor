@@ -176,7 +176,7 @@ class Workspace(unittest.TestCase):
 
     def test_training_isolation_disable_and_restart(self):
         import training_jobs
-        args = dict(name="Private experiment", dataset="abac "*80, mode="scratch", steps=25,
+        args = dict(name="Private experiment", dataset="abaz "*80, mode="scratch", steps=25,
                     seed=17, tokenizer="char")
         self.fail(self.b, "training-submit", **args)
         self.fail(self.b, "sandbox-plugin-set", name="training", enabled=True)
@@ -221,7 +221,7 @@ class Workspace(unittest.TestCase):
         self.call(self.b, "training-submit", **args)
         self.fail(self.b, "training-submit", **args)
         audit = json.dumps(self.call(self.a,"account-audit"))
-        self.assertNotIn("abac", audit)
+        self.assertNotIn("abaz", audit)
         self.assertNotIn("Private experiment", audit)
         self.call(self.a,"account-disable",name="bob")
         with closing(sqlite3.connect(self.path/"knowledge.sqlite3")) as db:
