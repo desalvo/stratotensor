@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: EUPL-1.2
 const $=id=>document.getElementById(id);
+const llamaName=d=>d.startsWith("llama:cuda:")?"llama.cpp CUDA":"llama.cpp HIP";
 const hipErrors={
  probe:"Cannot read GPU memory. Check access to /dev/kfd and the render node.",
  budget:"The GGUF exceeds the GPU budget. Check GPU reserve and worker limits in Server models.",
  weights:"The selected GGUF is missing or failed verification. Check the installed model.",
  storage:"Cannot prepare the private model copy. Check free space and permissions.",
- binary:"The HIP executable cannot start. Check the installed Studio server RPM.",
- runtime:"Cannot initialize ROCm. Check the ROCm 7.2 runtime and library path.",
+ binary:"The GPU executable cannot start. Check the installed Studio server RPM.",
+ runtime:"Cannot initialize the GPU runtime. Check ROCm or CUDA libraries and the driver.",
  hipblas:"Cannot load libhipblas.so.3. Install the matching ROCm hipBLAS runtime.",
  hipblaslt:"Cannot load libhipblaslt.so.1. Install the matching ROCm hipBLASLt runtime.",
  rocblas:"Cannot load rocBLAS or its GPU data. Check librocblas.so.5 and the gfx1151 libraries.",
- device:"The HIP worker cannot identify the selected GPU. Check device access and visibility.",
+ device:"The GPU worker cannot identify the selected GPU. Check device access and visibility.",
  allocation:"GPU allocation failed. Free memory for model weights, context and scratch buffers.",
  placement:"Full GPU offload could not be verified. No GPU rate was recorded.",
- timeout:"The HIP worker timed out during startup. Check the server journal.",
- startup:"The HIP worker exited during startup. Check the server journal for the exit status.",
- generation:"The HIP worker failed during generation. The next run will start a new worker."
+ timeout:"The GPU worker timed out during startup. Check the server journal.",
+ startup:"The GPU worker exited during startup. Check the server journal for the exit status.",
+ generation:"The GPU worker failed during generation. The next run will start a new worker."
 };
 export function serverModels(show,reset,active){
  let token="",admin=false,catalog=null,pending=false,poll=0;
@@ -98,7 +99,7 @@ export function serverModels(show,reset,active){
    if(res.status===429)throw Object.assign(Error("Server busy. Wait for the active request to finish."),{retry:data.action==="benchmark-status"});
    const reason=(await res.json().catch(()=>({})))?.error;
    if(typeof reason==="string"&&reason.startsWith("benchmark-hip-")&&Object.hasOwn(hipErrors,reason.slice(14)))
-    throw Error("llama.cpp HIP · "+hipErrors[reason.slice(14)]+" ("+reason+")");
+    throw Error("llama.cpp GPU · "+hipErrors[reason.slice(14)]+" ("+reason+")");
    if(reason==="benchmark-load")throw Error("Profile selection or model loading failed (HTTP "+res.status+"). Check installation, threads and free memory.");
    if(reason==="benchmark-generation")throw Error("Tokenization or generation failed (HTTP "+res.status+").");
    throw Error(({400:"Benchmark rejected. Check model, device, threads and context.",503:"Worker unavailable during load or generation."})[res.status]||"Benchmark HTTP "+res.status);
@@ -132,19 +133,19 @@ export function serverModels(show,reset,active){
    const local=model?.llamaDevices||[],peer=$("compare-engine"),old=peer.value;
    choices.push(...local);
    const peers=catalog.models.filter(m=>m.provider&&m.installed);
-   peer.replaceChildren(...local.map(d=>new Option("llama.cpp HIP · same GGUF · "+d.slice(6),d)),
+   peer.replaceChildren(...local.map(d=>new Option(llamaName(d)+" · same GGUF · "+d.slice(6),d)),
     ...peers.map(m=>new Option(m.id+" · "+m.devices[0],m.id)));
    if([...peer.options].some(o=>o.value===old))peer.value=old;
    mixed();
    $("compare-result").textContent=local.length?"":model?.llamaDevices?
-    "Install the Studio server RPM with the gfx1151 llama.cpp HIP worker and refresh Server models.":
+    "Install a matching llama.cpp GPU plugin and refresh Server models.":
     peers.length?"":"Configure a local comparison provider and refresh Server models.";
    $("native-race").hidden=!choices.some(d=>/^(hip|cuda):/.test(d));
    $("use-winner").hidden=true;
    $("race-result").textContent="";
   }
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
-  node.replaceChildren(...choices.map(d=>new Option(d.startsWith("llama:")?"llama.cpp HIP · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":model?.runtime?d+" + CPU · experimental":d,d)));
+  node.replaceChildren(...choices.map(d=>new Option(d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":model?.runtime?d+" + CPU · experimental":d,d)));
   node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
   $(area+"-threads").parentElement.hidden=!threaded(node.value);
  }
@@ -242,6 +243,11 @@ export function serverModels(show,reset,active){
   const note=document.createElement("p");
   note.textContent=["CPU · "+data.maxThreads+" available threads",...(data.detected||[]).map(d=>"Detected · "+d),...(data.warnings||[])].join(" | ");
   list.append(note);
+  if(Array.isArray(data.gpuPlugins)){
+   const plugins=document.createElement("p");
+   plugins.textContent="GPU plugins · "+(data.gpuPlugins.join(" · ")||"None installed");
+   list.append(plugins);
+  }
   if(data.memory?.cards?.length||data.memory?.loads?.length){
    const fmt=v=>v==null?"?":(v/2**30).toFixed(2)+" GiB";
    const m=data.memory,line=document.createElement("p");
@@ -284,7 +290,7 @@ export function serverModels(show,reset,active){
   if(local?first.device===id:first.model===id){out.textContent="Select a different comparison device or model.";return;}
   const second=local?{model:first.model,device:id,threads:Number($("bench-threads").value)}:
    {model:peer.id,device:peer.devices[0],threads:0};
-  if(!confirm(local?"Compare "+first.device+" with llama.cpp HIP using the same GGUF?":
+  if(!confirm(local?"Compare "+first.device+" with "+llamaName(id)+" using the same GGUF?":
    "Compare "+first.model+" with "+second.model+"? Check the checkpoint, quantization and device on both servers."))return;
   lock(true);
   try{

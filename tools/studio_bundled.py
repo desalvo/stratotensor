@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """RPM private provider. Only pinned weights, private Unix socket, no TCP."""
 import http.client
+import device_memory as memory
 from pathlib import Path
 import math
 import os
@@ -17,7 +18,9 @@ from studio_providers import LocalProvider
 from qwen_download import LARGE, verified_path
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
-HIP_BINARY = BINARY.parent / "gfx1151" / "llama-server-hip"
+HIP_BINARY = BINARY.parent / "plugins/llamacpp-hip/llama-server-hip"
+CUDA_BINARY = BINARY.parent / "plugins/llamacpp-cuda/llama-server-cuda"
+CUDA_BACKEND = "llama.cpp-cuda"
 HIP_BACKEND = "llama.cpp-hip"
 BACKEND = "llama.cpp-cpu"
 WEIGHTS = {
@@ -60,10 +63,10 @@ def hip_environment(folder, ordinal):
                 LD_LIBRARY_PATH=":".join(dict.fromkeys(libraries)), HIP_VISIBLE_DEVICES=str(ordinal))
 
 
-def hip_device(folder, env):
+def hip_device(folder, env, *, api="hip", payload=None, large=False):
     # Query the same binary under the exact device mask used for inference.
     try:
-        result = subprocess.run([str(HIP_BINARY), "--list-devices"], env=env, cwd=folder,
+        result = subprocess.run([str(CUDA_BINARY if api == "cuda" else HIP_BINARY), "--list-devices"], env=env, cwd=folder,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, timeout=20)
     except OSError as exc:
@@ -72,12 +75,28 @@ def hip_device(folder, env):
         raise HipBenchmarkError("timeout") from exc
     if result.returncode:
         reason = hip_failure(result.stdout) or "runtime"
-        print(f"llama.cpp HIP device check: {reason}, exit {result.returncode}", file=sys.stderr, flush=True)
+        print(f"llama.cpp GPU device check: {reason}, exit {result.returncode}", file=sys.stderr, flush=True)
         raise HipBenchmarkError(reason)
-    devices = re.findall(rb"^\s*((?:ROCm|HIP)\d+):[ \t]", result.stdout, re.M | re.I)
+    prefix = rb"CUDA" if api == "cuda" else rb"(?:ROCm|HIP)"
+    devices = re.findall(rb"^[ \t]*(" + prefix + rb"\d+):[ \t]+(.*)$", result.stdout, re.M | re.I)
     if len(devices) != 1:
         raise HipBenchmarkError("device")
-    return devices[0].decode("ascii")
+    if payload is not None:
+        # llama.cpp must also work without the native projection plugin.
+        available = re.search(rb"\((\d+) MiB, (\d+) MiB free\)", devices[0][1])
+        if not available:
+            raise HipBenchmarkError("probe")
+        total, free = (int(value) * memory.MIB for value in available.groups())
+        config = memory.policy()
+        if large and "STRATO_GPU_MAX_MIB" not in os.environ:
+            config["capMiB"] = 3072
+        try:
+            budget = memory.budget(free, total, memory.available(), config)
+        except ValueError as exc:
+            raise HipBenchmarkError("probe") from exc
+        if payload > budget * memory.MIB:
+            raise HipBenchmarkError("budget")
+    return devices[0][0].decode("ascii")
 
 
 def hip_options(device, layers="all"):
@@ -109,8 +128,9 @@ class Bundled(LocalProvider):
     kind = "bundled"
     path = "/v1"
 
-    def __init__(self, state, name, threads, *, target=None, digest=None):
-        self.backend = HIP_BACKEND if target else BACKEND
+    def __init__(self, state, name, threads, *, target=None, digest=None, payload=None):
+        cuda = target and target[0] == "cuda"
+        self.backend = CUDA_BACKEND if cuda else HIP_BACKEND if target else BACKEND
         self.failure = None
         self.layers = 0
         self.buffer_mib = 0
@@ -125,8 +145,12 @@ class Bundled(LocalProvider):
             env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "LC_ALL": "C.UTF-8"}
             options = ["--log-disable"]
             if target:
-                env = hip_environment(folder, target[2])
-                self.device = hip_device(folder, env)
+                if cuda:
+                    env.update(CUDA_VISIBLE_DEVICES=str(target[2]), CUDA_DEVICE_ORDER="PCI_BUS_ID",
+                               LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
+                else:
+                    env = hip_environment(folder, target[2])
+                self.device = hip_device(folder, env, api=target[0], payload=payload, large=name in LARGE)
                 options = hip_options(self.device)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
@@ -134,7 +158,7 @@ class Bundled(LocalProvider):
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
-            cmd = server_command(HIP_BINARY if target else BINARY, self.socket, model, name, threads, options)
+            cmd = server_command(CUDA_BINARY if cuda else HIP_BINARY if target else BINARY, self.socket, model, name, threads, options)
             self.process = subprocess.Popen(cmd,
                 cwd=folder, env=env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if target else subprocess.DEVNULL,
@@ -157,7 +181,7 @@ class Bundled(LocalProvider):
                 if not self.alive:
                     self.reader.join(timeout=2)
                 reason = self.failure or ("timeout" if self.alive else "startup")
-                print(f"llama.cpp HIP startup: {reason}, exit {self.process.poll()}", file=sys.stderr, flush=True)
+                print(f"llama.cpp GPU startup: {reason}, exit {self.process.poll()}", file=sys.stderr, flush=True)
                 raise HipBenchmarkError(reason)
             raise Unavailable("bundled provider did not start")
         except BaseException:

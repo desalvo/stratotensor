@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Explicit operator-owned packed backend selection; no automatic fallback."""
+from gpu_plugins import TARGETS
+
 HIP_FIELDS = ("backend", "packed_kernel", "device_weight_payload_bytes",
               "device_workspace_bytes", "device_budget_bytes", "hip_device",
               "hip_architecture", "hip_runtime_version", "hip_driver_version")
@@ -27,7 +29,7 @@ def verify_hip_result(info, device, budget_mib):
 
 def verify_gpu_result(info, api, arch, device, budget_mib):
     """Require the requested backend, architecture, ordinal and positive allocations."""
-    if (api, arch) not in (("cuda", "sm_121"), ("hip", "gfx1151"), ("hip", "gfx1103")):
+    if (api, arch) not in TARGETS:
         raise ValueError("unsupported accelerator")
     budget = budget_mib * 1024 * 1024
     indices = ("device_weight_payload_bytes", "device_workspace_bytes",

@@ -16,6 +16,7 @@ import tempfile
 import time
 
 from activity import nodes
+import gpu_plugins
 import device_memory as memory
 from chat_messages import pack_messages
 
@@ -65,6 +66,9 @@ def identify(machine, cpu, agents, nvidia, visible, kfd=()):
             continue
         idx, name, cap = bits
         report["gpus"].append(f"{name[:80]} · compute {cap}")
+        arch = "sm_" + cap.replace(".", "")
+        if machine == "x86_64" and arch in gpu_plugins.ARCHES["cuda"]:
+            report["candidates"].append(("cuda", arch, int(idx)))
         if machine in ("aarch64", "arm64") and "GB10" in name and cap == "12.1":
             report["platform"] = "GB10 / DGX Spark class"
             report["candidates"].append(("cuda", "sm_121", int(idx)))
@@ -185,13 +189,18 @@ def host_command(source, main, flags):
 
 def compile_device(root, cache, api, arch):
     source = root / "native"
-    if (api, arch) not in (("cuda", "sm_121"), ("hip", "gfx1103"), ("hip", "gfx1151")):
+    if (api, arch) not in gpu_plugins.TARGETS:
         raise ValueError("Unknown device architecture")
     if api == "hip":
         require_hip()
-        packaged = root / arch
-        if arch == "gfx1151" and all(executable(packaged / name) for name in ("bench", "decoder")):
-            return packaged
+    packaged = gpu_plugins.discover(root).get(("native", api, arch))
+    if packaged:
+        return packaged
+    # The portable archives retain their SDK build path. An RPM installation
+    # never silently rebuilds a plugin that the admin removed.
+    if (root / "plugins").is_dir():
+        raise ValueError(f"Install stratotensor-plugin-native-{api} for {arch}")
+    if api == "hip":
         sdk, report = hip_sdk()
         if sdk is None:
             raise ValueError(report["error"] + " | checked " + ", ".join(report["checked"]))
@@ -203,7 +212,7 @@ def compile_device(root, cache, api, arch):
     else:
         sdk = Path(os.environ.get("CUDA_HOME", "/usr/local/cuda"))
         compiler = sdk / "bin/nvcc"
-        flags = ["-arch=sm_121", "--fmad=false", "-DSTRATO_HAS_CUDA"]
+        flags = ["-arch=" + arch, "--fmad=false", "-DSTRATO_HAS_CUDA", "-DSTRATO_CUDA_" + arch.upper()]
         extension = "cu"
     if not executable(compiler):
         raise ValueError(f"{api} SDK compiler unavailable")

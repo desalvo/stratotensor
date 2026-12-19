@@ -16,13 +16,19 @@ class Discovery(unittest.TestCase):
     def test_packaged_hip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            folder = root / "gfx1151"
-            folder.mkdir()
+            folder = root / "plugins/native-hip/gfx1151"
+            folder.mkdir(parents=True)
+            manifest = folder.parent / "plugin.json"
+            manifest.write_text(json.dumps(dict(id="native-hip", protocol=1, architectures=["gfx1151"])))
             for name in ("bench", "decoder"):
                 (folder/name).touch(mode=0o755)
             with patch.object(auto, "require_hip") as access, patch.object(auto, "hip_sdk") as sdk:
                 self.assertEqual(auto.compile_device(root, root, "hip", "gfx1151"), folder)
                 access.assert_called_once()
+                sdk.assert_not_called()
+                manifest.unlink()
+                with self.assertRaisesRegex(ValueError, "stratotensor-plugin-native-hip"):
+                    auto.compile_device(root, root, "hip", "gfx1151")
                 sdk.assert_not_called()
 
     def test_hip_sdk(self):
@@ -137,6 +143,26 @@ class Discovery(unittest.TestCase):
         item = auto.identify("x86_64", "Ryzen AI Max+ 395", "Name: gfx1030\n Name: gfx1151", "", [])
         self.assertEqual(item["candidates"], [("hip", "gfx1151", 1)])
         self.assertEqual(auto.identify("x86_64", "", "", "", [], ["gfx1151"])["candidates"][0][1], "gfx1151")
+
+    def test_plugin_protocol_and_vendor(self):
+        import gpu_plugins
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for api, arch in (("cuda", "sm_89"), ("hip", "gfx1151")):
+                folder = root / ("plugins/llamacpp-" + api)
+                folder.mkdir(parents=True)
+                manifest = folder / "plugin.json"
+                worker = folder / ("llama-server-" + api)
+                worker.touch(mode=0o755)
+                for protocol in (2, 1):
+                    manifest.write_text(json.dumps(dict(id=folder.name, protocol=protocol, architectures=[arch])))
+                    available = gpu_plugins.discover(root)
+                    self.assertEqual(("llamacpp", api, arch) in available, protocol == 1)
+                worker.unlink()
+                worker.symlink_to(sys.executable)
+                self.assertNotIn(("llamacpp", api, arch), gpu_plugins.discover(root))
+        report = auto.identify("x86_64", "host", "", "1, NVIDIA GPU, 8.9", [])
+        self.assertIn(("cuda", "sm_89", 1), report["candidates"])
 
     def test_spark(self):
         item = auto.identify("aarch64", "Arm", "", "0, NVIDIA GB10, 12.1", [])

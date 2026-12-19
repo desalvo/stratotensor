@@ -703,5 +703,23 @@
       "rpm/verify.py",
       "rpm/stratotensor-studio-server.spec"
     ]
+  },
+  {
+    "id": "ST-48",
+    "title": "Qualify dynamically discovered native and llama.cpp HIP and CUDA plugins on physical hardware.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/gpu_plugins.py",
+      "tools/studio_bundled.py",
+      "tools/studio_models.py",
+      "tools/autodetect.py",
+      "rpm/gpu-plugin.spec",
+      "rpm/package-plugins.sh",
+      "rpm/build-cuda.sh",
+      "rpm/build-llama-hip.sh",
+      "dnf/prepare.sh",
+      ".github/workflows/studio-rpm.yml",
+      "rpm/README.md"
+    ]
   }
 ]

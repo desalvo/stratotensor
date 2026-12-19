@@ -15,7 +15,12 @@ bash rpm/build-provider.sh "$top/SOURCES"
 rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/stratotensor-studio-server.spec
 pkg=$(find "$top/RPMS" -name 'stratotensor-studio-server-*.rpm' -print -quit)
 rpm -K "$pkg"
-dnf -qy install "$pkg"
+dnf -qy --setopt=install_weak_deps=False install "$pkg"
+root=/usr/libexec/stratotensor-studio
+test -d "$root/plugins" && test -z "$(ls -A "$root/plugins")"
+bash rpm/package-plugins.sh hip "$top/SOURCES" "$1"
+dnf -qy install /result/stratotensor-plugin-*-hip-*.rpm
+rpm -V stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
 secret=/etc/stratotensor-studio/initial-admin-password
 db=/var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
 test "$(stat -c '%u:%a' "$secret")" = 0:600
@@ -31,15 +36,18 @@ rpm -ql stratotensor-studio-server | grep /llama-notices.tar.gz$
 # Require real linked GPU binaries even on builders with no GPU devices.
 rpm -qpR "$pkg" > /tmp/requirements
 if grep -Ei 'lib(amdhip|rocblas|hipblas|hsa-runtime)' /tmp/requirements; then exit 1; fi
-gpu=/usr/libexec/stratotensor-studio/gfx1151
-for tool in llama-server-hip bench decoder; do
+gpu=$root/plugins
+for tool in llamacpp-hip/llama-server-hip native-hip/{gfx1151,gfx1103}/{bench,decoder}; do
     test -x "$gpu/$tool"
     LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 ldd "$gpu/$tool" | tee /tmp/deps
     grep -q libamdhip64 /tmp/deps
     if grep -q 'not found' /tmp/deps; then exit 1; fi
-    grep -aq gfx1151 "$gpu/$tool"
+    case "$tool" in
+        */gfx1103/*) grep -aq gfx1103 "$gpu/$tool" ;;
+        *) grep -aq gfx1151 "$gpu/$tool" ;;
+    esac
 done
-LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 "$gpu/llama-server-hip" --version
+LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 "$gpu/llamacpp-hip/llama-server-hip" --version
 python3 -IB rpm/test_activation.py
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
@@ -47,6 +55,9 @@ rm "$secret"
 /usr/bin/python3 -IB /usr/libexec/stratotensor-studio/initialize.py
 test ! -e "$secret"
 echo "Verified automatic initialization, reinstall and credential removal"
+dnf -qy --noautoremove remove stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
+rpm -V stratotensor-studio-server
+test -z "$(ls -A "$root/plugins")"
 cp "$pkg" /result/
 cd /result
 sha256sum *.rpm > SHA256SUMS

@@ -376,21 +376,34 @@ In Settings → Server · Internet access imposta i domini consentiti o vietati,
 
 In Settings → Server · Internet access configure domains, starting pages and read-only HTTPS plugin templates. Select Web in chat to open a public URL or search configured pages and relevant same-site links locally. The server checks every redirect. Public IPv4 HTTP(S) text and HTML only. No global index, browser scripts, OAuth or write access. Saved conversations may include untrusted excerpts. Avoid sensitive links and verify the cited pages.
 
-## llama.cpp HIP · gfx1151
+## GPU plugins · EL10 x86_64
 
-L’RPM del server Studio EL10 include gli eseguibili gfx1151 per decoder nativo, verifica delle proiezioni e llama.cpp b13414. Servono le librerie runtime ROCm 7.2 compatibili, incluse hipBLAS e rocBLAS, e i permessi del servizio su KFD e sul nodo di rendering. Su questo dispositivo non occorre compilare localmente. Con Auto o HIP attivo e gfx1151 qualificato selezionare llama.cpp HIP in Generation speed o confrontare sullo stesso GGUF. Il server verifica tutti i layer e un buffer ROCm positivo. Lo stesso RPM si installa anche su sistemi con sola CPU senza ROCm.
+EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegliere hip per AMD gfx1151 o gfx1103 e cuda per NVIDIA con capacità di calcolo 8.6, 8.9 o 12.0. DNF risolve le dipendenze runtime dai repository del produttore abilitati. Driver e accesso ai dispositivi rimangono a carico del sistema ospitante. Aggiornare Server models per rileggere i manifest installati. In modalità Auto i nuovi processi nativi devono superare i controlli su proiezioni e token. Riavviare il servizio dopo un aggiornamento o per sostituire il processo residente iniziale. La versione portabile GB10 resta separata.
 
-The EL10 Studio server RPM includes gfx1151 executables for the native decoder, projection check and llama.cpp b13414. Install compatible ROCm 7.2 runtime libraries including hipBLAS and rocBLAS and allow the service account to access KFD and the render node. No local compilation is needed for this target. With Auto or HIP enabled and gfx1151 qualified, select llama.cpp HIP under Generation speed or compare on the same GGUF. All layers and a positive ROCm model buffer must be reported. CPU-only hosts can install the same RPM without ROCm.
+EL10 x86_64 uses separate native and llama.cpp GPU plugins. Choose hip for AMD gfx1151 or gfx1103 and cuda for NVIDIA compute capabilities 8.6, 8.9 or 12.0. DNF resolves runtime dependencies from enabled vendor repositories. The host supplies the driver and device access. Refresh Server models to rescan installed manifests. In Auto mode new native workers must pass projection and token checks. Restart the service after an upgrade or to replace a resident startup worker. The portable GB10 build remains separate.
+
+Each plugin declares the matching Studio server release. Either engine can be installed alone. The examples below install both engines. Choose the commands for the hardware in use. CPU-only installations can use the server package alone. Existing HIP hosts get weak recommendations when the AMD runtime is present. Use the explicit commands to ensure the plugins are installed.
+
+### AMD · ROCm 7.2
 
 ```bash
-rpm -ql stratotensor-studio-server | grep /gfx1151/
-LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 ldd /usr/libexec/stratotensor-studio/gfx1151/llama-server-hip
+dnf install --refresh stratotensor-studio-server stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
+systemctl restart stratotensor-studio
 ```
+
+### NVIDIA · CUDA 13.1
+
+```bash
+dnf install --refresh stratotensor-studio-server stratotensor-plugin-native-cuda stratotensor-plugin-llamacpp-cuda
+systemctl restart stratotensor-studio
+```
+
+The service reads protocol 1 manifests under /usr/libexec/stratotensor-studio/plugins and starts isolated executable workers. llama.cpp uses a private socket for benchmarks. Select the native engine for chat. CUDA llama.cpp includes compute 8.6 PTX for newer supported targets. The native CUDA worker has separate binaries per listed architecture. Hardware qualification and timing remain device-specific.
 
 ## llama.cpp HIP diagnostics
 
-Prima di caricare un GGUF, Studio chiede al binario llama.cpp HIP installato di elencare i dispositivi con la stessa visibilità del benchmark. Sono richiesti una sola GPU visibile, tutti i layer trasferiti e un buffer del modello su quella GPU. Il risultato distingue problemi di runtime e BLAS, accesso al dispositivo, limiti di memoria, verifica del modello, caricamento e avvio. Il browser riceve solo messaggi predefiniti. Se è presente il runtime HIP di AMD, DNF può installare anche le librerie BLAS consigliate dai repository abilitati.
+Prima di caricare un GGUF, Studio chiede al binario llama.cpp HIP installato di elencare i dispositivi con la stessa visibilità del benchmark. Sono richiesti una sola GPU visibile, tutti i layer trasferiti e un buffer del modello su quella GPU. Il risultato distingue problemi di runtime e BLAS, accesso al dispositivo, limiti di memoria, verifica del modello, caricamento e avvio. Il browser riceve solo messaggi predefiniti. Il plugin llama.cpp richiede BLAS.
 
-Before loading a GGUF, Studio asks the installed llama.cpp HIP executable to enumerate devices under the same visibility mask as the benchmark. A single visible GPU, full layer offload and a positive model buffer on that GPU are required. The result area distinguishes runtime and BLAS failures, device access, memory limits, model verification, placement and startup. The browser receives fixed diagnostics only. If the AMD HIP runtime is installed, DNF can also install recommended BLAS libraries from enabled repositories.
+Before loading a GGUF, Studio asks the installed llama.cpp HIP executable to enumerate devices under the same visibility mask as the benchmark. A single visible GPU, full layer offload and a positive model buffer on that GPU are required. The result area distinguishes runtime and BLAS failures, device access, memory limits, model verification, placement and startup. The browser receives fixed diagnostics only. The matching llama.cpp plugin requires BLAS.
 
 Runtime libraries for the EL10 build include libamdhip64.so.7, libhipblas.so.3, librocblas.so.5 and libhipblaslt.so.1. Use a matching ROCm installation. The installed binary smoke test explicitly disables offload on the CPU-only runner. GPU placement remains mandatory in the HIP benchmark.

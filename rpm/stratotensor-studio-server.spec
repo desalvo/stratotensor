@@ -15,16 +15,9 @@ Source4: initialize.py
 Source5: llama-server
 Source6: llama-LICENSE
 Source7: llama-notices.tar.gz
-Source8: llama-server-hip
-Source9: bench
-Source10: decoder
-# Only optional accelerator workers need ROCm. Preserve dependency scanning elsewhere.
-%global __requires_exclude_from ^%{_libexecdir}/stratotensor-studio/gfx1151/.*$
-# Only request the optional BLAS runtime on existing AMD HIP installations.
-# The same RPM must remain usable with no AMD repository on CPU-only machines.
-Recommends: (hipblas if hip-runtime-amd)
-Recommends: (rocblas if hip-runtime-amd)
-Recommends: (hipblaslt if hip-runtime-amd)
+# Preserve HIP on upgrades when matching AMD packages can be resolved.
+Recommends: (stratotensor-plugin-native-hip = %{version}-%{release} if hip-runtime-amd)
+Recommends: (stratotensor-plugin-llamacpp-hip = %{version}-%{release} if hip-runtime-amd)
 Requires: python3 >= 3.11
 Requires: nodejs >= 20
 Requires: /usr/bin/curl
@@ -40,8 +33,7 @@ Requires(pre): /usr/bin/getent
 Self-contained development build for Rocky Linux 10. Runs Studio and its
 resident worker as a dedicated account. Includes a private llama.cpp CPU
 provider for Qwen over a Unix socket. The model is fetched on first start
-with a pinned SHA-256. Includes native and llama.cpp HIP executables for gfx1151.
-ROCm runtime libraries are optional and external.
+with a pinned SHA-256. Native and llama.cpp GPU workers are separate optional plugins.
 
 %prep
 %setup -q -n StratoTensor
@@ -53,9 +45,7 @@ root=%{buildroot}%{_libexecdir}/stratotensor-studio
 mkdir -p "$root"
 cp -a apps bin docs native tools COMMIT trial.py "$root"/
 install -m755 %{SOURCE5} "$root/llama-server"
-install -Dm755 %{SOURCE8} "$root/gfx1151/llama-server-hip"
-install -m755 %{SOURCE9} "$root/gfx1151/bench"
-install -m755 %{SOURCE10} "$root/gfx1151/decoder"
+mkdir -p "$root/plugins"
 install -m644 %{SOURCE4} "$root/initialize.py"
 install -dm700 %{buildroot}/etc/stratotensor-studio
 install -Dm755 %{SOURCE2} %{buildroot}%{_bindir}/stratotensor-studio

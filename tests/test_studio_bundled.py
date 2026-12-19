@@ -330,7 +330,7 @@ class PrivateProvider(unittest.TestCase):
         self.runtime.devices[gpu] = ("hip", "gfx1151", 2, "decoder")
         profile = dict(self.profile, device="llama:" + gpu)
         binary = studio_bundled.BINARY
-        with patch.object(studio_models, "HIP_BINARY", binary), patch.object(studio_bundled, "HIP_BINARY", binary):
+        with patch("gpu_plugins.discover", return_value={("llamacpp", "hip", "gfx1151"): binary.parent}), patch.object(studio_bundled, "HIP_BINARY", binary):
             item = next(m for m in self.runtime.catalog()["models"] if m["id"] == self.name)
             self.assertEqual(item["llamaDevices"], [profile["device"]])
             with self.assertRaises(BadRequest):
@@ -356,7 +356,7 @@ class PrivateProvider(unittest.TestCase):
         self.runtime.devices[gpu] = ("hip", "gfx1151", 0, "decoder")
         data = dict(action="benchmark", profile=dict(self.profile, device="llama:" + gpu, model=studio_models.DEFAULT))
         binary = studio_bundled.BINARY
-        with patch.object(studio_models, "HIP_BINARY", binary), patch.object(studio_bundled, "HIP_BINARY", binary):
+        with patch("gpu_plugins.discover", return_value={("llamacpp", "hip", "gfx1151"): binary.parent}), patch.object(studio_bundled, "HIP_BINARY", binary):
             with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-weights"):
                 self.runtime.run(data)
             (self.root / (studio_models.DEFAULT + ".gguf")).write_bytes(b"test")
@@ -368,6 +368,29 @@ class PrivateProvider(unittest.TestCase):
             with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-hipblas"):
                 self.runtime.run(data)
             self.assertIsNone(self.runtime.extra)
+
+    def test_llama_plugin_independent_of_native(self):
+        self.runtime.hardware = dict(candidates=[("cuda", "sm_89", 1), ("hip", "gfx1151", 0)])
+        with patch("gpu_plugins.discover") as discover:
+            for api, arch, ordinal in (("cuda", "sm_89", 1), ("hip", "gfx1151", 0)):
+                discover.return_value = {("llamacpp", api, arch): self.root}
+                catalog = self.runtime.catalog()
+                self.assertEqual(catalog["gpuPlugins"], ["llamacpp-" + api])
+                item = catalog["models"][0]
+                self.assertEqual(item["llamaDevices"], [f"llama:{api}:{arch}:{ordinal}"])
+                self.assertEqual(item["devices"], ["cpu"])
+            discover.return_value = {}
+            self.assertNotIn("llamaDevices", self.runtime.catalog()["models"][0])
+
+    def test_cuda_boundary(self):
+        from subprocess import CompletedProcess
+        with patch("studio_bundled.subprocess.run") as run:
+            run.return_value = CompletedProcess([], 0, b"Available devices:\n  CUDA0: RTX (8192 MiB, 8000 MiB free)\n")
+            self.assertEqual(studio_bundled.hip_device(self.root, {}, api="cuda"), "CUDA0")
+            with self.assertRaisesRegex(studio_models.Unavailable, "device"):
+                studio_bundled.hip_device(self.root, {}, api="hip")
+            with self.assertRaisesRegex(studio_models.Unavailable, "budget"):
+                studio_bundled.hip_device(self.root, {}, api="cuda", payload=100*1024**3)
 
     def test_worker(self):
         self.model.write_bytes(b"test")

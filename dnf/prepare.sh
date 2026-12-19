@@ -33,9 +33,17 @@ for n in 2 3; do
 done
 if [[ -n "${SOURCE_RUN:-}" ]]; then
   [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]]
-  file=stratotensor-studio-server-0.1.0-0.early.$BUILD.el10.x86_64.rpm
+  names=(studio-server)
   gh run download "$SOURCE_RUN" -n studio-server-el10-x86_64 -D verified
-  gh release download "$tag" -p "$file" -D published
-  cmp "verified/$file" "published/$file"
-  if [[ ! -f "$dest/$file" ]]; then cp "verified/$file" incoming/; fi
+  if compgen -G 'verified/stratotensor-plugin-native-hip-*.rpm' >/dev/null; then
+    gh run download "$SOURCE_RUN" -n studio-cuda-el10-x86_64 -D cuda
+    cp cuda/*.rpm verified/
+    names+=(plugin-{native,llamacpp}-{hip,cuda})
+  fi
+  gh release download "$tag" -p "*-0.early.$BUILD.el10.x86_64.rpm" -D published
+  for name in "${names[@]}"; do
+    file="stratotensor-$name-0.1.0-0.early.$BUILD.el10.x86_64.rpm"
+    cmp "verified/$file" "published/$file"
+    if [[ ! -f "$dest/$file" ]]; then cp "verified/$file" incoming/; fi
+  done
 fi

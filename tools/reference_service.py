@@ -20,7 +20,7 @@ import threading
 import time
 
 from chat_messages import MAX_JSON, pack_messages, unique_object
-from packed_options import CUDA_FIELDS, HIP_FIELDS, packed_args, verify_gpu_result
+from packed_options import TARGETS, CUDA_FIELDS, HIP_FIELDS, packed_args, verify_gpu_result
 
 MAX_MODEL_BYTES = 1024 * 1024 * 1024
 MAX_REPLY = 256 * 1024
@@ -294,7 +294,7 @@ class ResidentModel:
             if kernel != "scalar" or not packed or hip_device is not None or hip_budget_mib is not None or plan:
                 raise ValueError("GPU target conflicts with backend options")
             kernel, arch, ordinal = gpu_target
-            if ((kernel, arch) not in (("hip", "gfx1103"), ("hip", "gfx1151"), ("cuda", "sm_121"))
+            if ((kernel, arch) not in TARGETS
                     or type(ordinal) is not int or not 0 <= ordinal <= 255):
                 raise ValueError("invalid GPU target")
             backend_args = [f"--packed-kernel={kernel}", f"--{kernel}-device={ordinal}"]

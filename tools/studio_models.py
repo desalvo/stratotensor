@@ -7,6 +7,7 @@ import hashlib
 import sys
 import os
 import device_memory as memory
+import gpu_plugins
 import shutil
 import subprocess
 import tempfile
@@ -26,7 +27,7 @@ MODELS = {
 from studio_import import install, installed
 from studio_providers import configured, ProviderModel, capabilities
 from qwen_download import Downloads, LARGE, ready, size, location
-from studio_bundled import HIP_BINARY, HIP_BACKEND, BACKEND, BINARY, WEIGHTS, Bundled
+from studio_bundled import CUDA_BACKEND, HIP_BACKEND, BACKEND, BINARY, WEIGHTS, Bundled
 
 
 def check_panel_memory():
@@ -49,6 +50,7 @@ class StudioModels:
         self.auto = auto
         self.hardware = hardware or {}
         self.providers = configured()
+        self.plugins = gpu_plugins.discover()
         self.downloads = Downloads(state)
         self.state, self.primary, self.factory = state, primary, factory
         self.threads = threads
@@ -107,10 +109,37 @@ class StudioModels:
         return {"outputTokens": n}
 
     def llama_devices(self):
-        return {"llama:" + key: target for key, target in self.devices.items()
-                if target and target[:2] == ("hip", "gfx1151")}
+        found = gpu_plugins.discover()
+        targets = {label(t): tuple(t) for t in self.hardware.get("candidates", [])}
+        targets.update({key: target for key, target in self.devices.items() if target})
+        return {"llama:" + key: t for key, t in targets.items()
+                if ("llamacpp", t[0], t[1]) in found}
+
+    def refresh_plugins(self):
+        found = gpu_plugins.discover()
+        if found == self.plugins:
+            return
+        previous, self.plugins = self.plugins, found
+        if self.key and self.key[2].startswith("llama:") and self.key[2] not in self.llama_devices():
+            self.close()
+        for key, target in list(self.devices.items()):
+            if target and ("native", *target[:2]) in previous and ("native", *target[:2]) not in found:
+                if key != self.default_device:
+                    if self.key and self.key[2] == key:
+                        self.close()
+                    del self.devices[key]
+        candidates = [t for t in self.hardware.get("candidates", [])
+                      if ("native", *t[:2]) in found and label(t) not in self.devices]
+        if self.auto and candidates:
+            import autodetect
+            qualified = []
+            autodetect.select(gpu_plugins.ROOT, self.state, {"candidates": candidates},
+                              "auto", self.factory, qualified=qualified)
+            self.devices.update({label(t): t for t in qualified})
 
     def catalog(self):
+        self.refresh_plugins()
+        llama = self.llama_devices()
         native = [dict(id=name, installed=name == DEFAULT or (self.state / (name + ".gguf")).is_file(),
                        sha256=digest, source="bartowski/SmolLM2-" + size + "-Instruct-GGUF")
                   for name, (size, digest) in MODELS.items()]
@@ -128,8 +157,8 @@ class StudioModels:
                           for name, (repo, parts) in LARGE.items())
         for item in native:
             name = item["id"]
-            if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS) and self.llama_devices():
-                item["llamaDevices"] = list(self.llama_devices()) if HIP_BINARY.is_file() else []
+            if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS) and llama:
+                item["llamaDevices"] = list(llama)
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
@@ -145,6 +174,7 @@ class StudioModels:
             except Unavailable:
                 warnings.append(kind + " · unavailable")
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
+                    gpuPlugins=sorted({engine + "-" + api for engine, api, _ in self.plugins}),
                     memory=self.pressure(), adaptive=self.auto,
                     defaultDevice=self.default_device, warnings=warnings, download=self.downloads.status(),
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
@@ -225,20 +255,21 @@ class StudioModels:
             return self.automatic()
         if device.startswith("llama:"):
             target = self.llama_devices().get(device)
-            if (not benchmark or not target or not HIP_BINARY.is_file() or not 1 <= threads <= cpu_limit()
+            if (not benchmark or not target or not 1 <= threads <= cpu_limit()
                     or name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN):
                 raise BadRequest("invalid llama.cpp GPU benchmark")
             if self.key != (name, threads, device) or not self.extra.alive:
                 self.close()
                 try:
-                    info = memory.probe(Path(target[3]).with_name("bench"), target[2], large=name == NATIVE_QWEN)
+                    info = (memory.probe(Path(target[3]).with_name("bench"), target[2],
+                                         large=name == NATIVE_QWEN) if len(target) == 4 else None)
                 except (ValueError, OSError, subprocess.SubprocessError) as exc:
                     raise HipBenchmarkError("probe") from exc
                 try:
                     payload = size(name) if name == NATIVE_QWEN else (self.state / (name + ".gguf")).stat().st_size
-                    if payload > info["budgetMiB"] * memory.MIB:
+                    if info and payload > info["budgetMiB"] * memory.MIB:
                         raise HipBenchmarkError("budget")
-                    self.extra = Bundled(self.state, name, threads, target=target,
+                    self.extra = Bundled(self.state, name, threads, target=target, payload=payload,
                                          digest=MODELS[name][1] if name in MODELS else None)
                 except HipBenchmarkError:
                     raise
@@ -386,7 +417,7 @@ class StudioModels:
         try:
             worker = self.select(data["profile"], benchmark=True)
         except HipBenchmarkError as error:
-            print(f"llama.cpp HIP benchmark: {error}", file=sys.stderr, flush=True)
+            print(f"llama.cpp GPU benchmark: {error}", file=sys.stderr, flush=True)
             raise
         except (BadRequest, Unavailable) as error:
             raise type(error)("benchmark-load") from error
@@ -398,7 +429,7 @@ class StudioModels:
             try:
                 result = worker.complete(messages, 32)
             except Unavailable as exc:
-                if worker.backend == HIP_BACKEND:
+                if worker.backend in (HIP_BACKEND, CUDA_BACKEND):
                     self.close()
                     raise HipBenchmarkError("generation") from exc
                 raise
@@ -417,10 +448,10 @@ class StudioModels:
         if not seconds > 0:
             raise Unavailable("timer unavailable")
         details = {}
-        if backend in (HIP_BACKEND, BACKEND):
+        if backend in (HIP_BACKEND, CUDA_BACKEND, BACKEND):
             details.update(getattr(worker.provider, "timings", {}))
-        if backend == HIP_BACKEND:
-            timing = "llama.cpp HIP + local API"
+        if backend in (HIP_BACKEND, CUDA_BACKEND):
+            timing = "llama.cpp " + backend.split("-")[-1].upper() + " + local API"
             details.update(gpuLayers=worker.provider.layers, gpuModelMiB=worker.provider.buffer_mib)
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info

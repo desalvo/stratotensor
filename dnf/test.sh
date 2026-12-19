@@ -18,6 +18,14 @@ dnf -qy upgrade "$name"
 latest=$(basename "$(ls -1v /feed/dnf/stratotensor-studio-server-*.rpm | tail -1)" .rpm)
 test "$(rpm -q "$name")" = "$latest"
 rpm -V "$name"
+if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
+    for plugin in {native,llamacpp}-{hip,cuda}; do
+        version=${latest#stratotensor-studio-server-}
+        test -f "/feed/dnf/stratotensor-plugin-$plugin-$version.rpm"
+        dnf -q --disablerepo='*' --enablerepo=stratotensor-early list --available "stratotensor-plugin-$plugin"
+    done
+    test -z "$(ls -A /usr/libexec/stratotensor-studio/plugins)"
+fi
 dnf -qy downgrade "$name-0.1.0-0.early.2.el10.x86_64"
 test "$(rpm -q "$name")" = "$name-0.1.0-0.early.2.el10.x86_64"
 test "$before" = "$(sha256sum "$db")"

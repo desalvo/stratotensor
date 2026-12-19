@@ -172,8 +172,16 @@ Per Q4_K e Q6_K il processo alterna riduzioni a 128 e 32 thread per riga nelle p
 
 Riavviare con STRATO_GPU_WAVE32=0 per disattivare le prove o STRATO_HIP_MAPPED_OUTPUT=0 per forzare la copia dal dispositivo. Confrontare prove a caldo con gli stessi dati.
 
-## EL10 gfx1151
+## EL10 gfx1151 · early.29–31
 
 The EL10 Studio server RPM includes gfx1151 executables for the native decoder, projection check and llama.cpp b13414. Install compatible ROCm 7.2 runtime libraries including hipBLAS and rocBLAS and allow the service account to access KFD and the render node. No local compilation is needed for this target. With Auto or HIP enabled and gfx1151 qualified, select llama.cpp HIP under Generation speed or compare on the same GGUF. All layers and a positive ROCm model buffer must be reported. CPU-only hosts can install the same RPM without ROCm. With 9 to 16 positions a third candidate processes the full tile per row, requiring twelve calls for selection. Packed scale conversion uses native binary16.
 
 L’RPM del server Studio EL10 include gli eseguibili gfx1151 per decoder nativo, verifica delle proiezioni e llama.cpp b13414. Servono le librerie runtime ROCm 7.2 compatibili, incluse hipBLAS e rocBLAS, e i permessi del servizio su KFD e sul nodo di rendering. Su questo dispositivo non occorre compilare localmente. Con Auto o HIP attivo e gfx1151 qualificato selezionare llama.cpp HIP in Generation speed o confrontare sullo stesso GGUF. Il server verifica tutti i layer e un buffer ROCm positivo. Lo stesso RPM si installa anche su sistemi con sola CPU senza ROCm. Da 9 a 16 posizioni si prova una terza variante che elabora tutte le posizioni per riga. Servono dodici chiamate per la selezione. Le scale sono convertite con binary16 nativo.
+
+## GPU plugin packages
+
+EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegliere hip per AMD gfx1151 o gfx1103 e cuda per NVIDIA con capacità di calcolo 8.6, 8.9 o 12.0. DNF risolve le dipendenze runtime dai repository del produttore abilitati. Driver e accesso ai dispositivi rimangono a carico del sistema ospitante. Aggiornare Server models per rileggere i manifest installati. In modalità Auto i nuovi processi nativi devono superare i controlli su proiezioni e token. Riavviare il servizio dopo un aggiornamento o per sostituire il processo residente iniziale. La versione portabile GB10 resta separata.
+
+EL10 x86_64 uses separate native and llama.cpp GPU plugins. Choose hip for AMD gfx1151 or gfx1103 and cuda for NVIDIA compute capabilities 8.6, 8.9 or 12.0. DNF resolves runtime dependencies from enabled vendor repositories. The host supplies the driver and device access. Refresh Server models to rescan installed manifests. In Auto mode new native workers must pass projection and token checks. Restart the service after an upgrade or to replace a resident startup worker. The portable GB10 build remains separate.
+
+[Install the plugin RPMs](../rpm/README.md#gpu-plugins--el10-x86_64)

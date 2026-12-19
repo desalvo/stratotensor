@@ -42,20 +42,48 @@ jobs:
       - id: verify
         run: |
           cd result
-          file="stratotensor-studio-server-0.1.0-0.early.${GITHUB_RUN_NUMBER}.el10.x86_64.rpm"
-          test -s "$file"
-          sha256sum "$file" > "$file.sha256"
-          echo "digest=$(cut -d' ' -f1 "$file.sha256")" >> "$GITHUB_OUTPUT"
+          test "$(ls *.rpm | wc -l)" = 3
+          echo "digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: studio-server-el10-x86_64
           path: result/
           if-no-files-found: error
+  cuda:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ggml-org/llama.cpp
+          ref: ce8635e3eeda898d63529232e5c8da116b92b875
+          path: out/llama.cpp
+          persist-credentials: false
+      - name: Build CUDA 13 plugins
+        id: verify
+        run: |
+          mkdir result
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" \
+            quay.io/rockylinux/rockylinux:10 bash /src/rpm/build-cuda.sh "$GITHUB_RUN_NUMBER"
+          cd result
+          test "$(ls *.rpm | wc -l)" = 2
+          sha256sum -c SHA256SUMS
+          echo "digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: studio-cuda-el10-x86_64
+          path: result/
+          if-no-files-found: error
   publish-early:
     if: github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'
-    needs: el10
+    needs: [el10, cuda]
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 12
     concurrency: studio-server-early
     permissions:
       actions: read
@@ -66,24 +94,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EXPECTED: ${{ needs.el10.outputs.digest }}
+          CUDA_SUM: ${{ needs.cuda.outputs.digest }}
         run: |
           set -euo pipefail
           tag=server-packages-early
-          file="stratotensor-studio-server-0.1.0-0.early.${GITHUB_RUN_NUMBER}.el10.x86_64.rpm"
-          gh run download "$GITHUB_RUN_ID" --name studio-server-el10-x86_64 --dir result
+          gh run download "$GITHUB_RUN_ID" --name studio-server-el10-x86_64 --dir server
+          gh run download "$GITHUB_RUN_ID" --name studio-cuda-el10-x86_64 --dir cuda
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ && "$CUDA_SUM" =~ ^[0-9a-f]{64}$ ]]
+          echo "$EXPECTED  server/SHA256SUMS" | sha256sum -c -
+          echo "$CUDA_SUM  cuda/SHA256SUMS" | sha256sum -c -
+          (cd server && sha256sum -c SHA256SUMS)
+          (cd cuda && sha256sum -c SHA256SUMS)
+          gh release view "$tag" --json isPrerelease,isDraft | jq -e '.isPrerelease and (.isDraft | not)'
+          mkdir result
+          cp server/*.rpm cuda/*.rpm result/
           cd result
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
-          echo "$EXPECTED  $file" | sha256sum -c -
-          sha256sum "$file" > "$file.sha256"
-          if gh release view "$tag" --json isPrerelease,isDraft > release.json; then
-            jq -e '.isPrerelease and (.isDraft | not)' release.json
-            gh release upload "$tag" "$file.sha256" "$file"
-          else
-            gh release create "$tag" --prerelease --latest=false --target "$GITHUB_SHA" \
-              --title 'StratoTensor Studio Server · Early RPM' \
-              --notes 'Rocky Linux 10 x86_64 evaluation builds. Unsigned RPMs with individual SHA-256 files. Installation and updates: https://github.com/desalvo/stratotensor/blob/main/rpm/README.md' \
-              "$file.sha256" "$file"
-          fi
-          gh release download "$tag" -p "$file" -p "$file.sha256" --dir verify
-          cmp "$file" "verify/$file"
-          cmp "$file.sha256" "verify/$file.sha256"
+          assets=()
+          for name in studio-server plugin-{native,llamacpp}-{hip,cuda}; do
+            file="stratotensor-$name-0.1.0-0.early.$GITHUB_RUN_NUMBER.el10.x86_64.rpm"
+            test -s "$file"
+            sha256sum "$file" > "$file.sha256"
+            assets+=("$file" "$file.sha256")
+          done
+          gh release upload "$tag" "${assets[@]}"
+          gh release download "$tag" -p "*-0.early.$GITHUB_RUN_NUMBER.el10.x86_64.rpm*" -D verify
+          for file in "${assets[@]}"; do cmp "$file" "verify/$file"; done

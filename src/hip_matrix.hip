@@ -198,7 +198,7 @@ HipDeviceInfo hip_device_info(int ordinal){
     check(STRATO_GPU_API(GetDeviceProperties)(&prop,ordinal),"hipGetDeviceProperties");
 #ifdef STRATO_HAS_CUDA
     std::string architecture="sm_"+std::to_string(prop.major)+std::to_string(prop.minor);
-    if(std::string(prop.name).find("GB10")==std::string::npos)
+    if(architecture=="sm_121"&&std::string(prop.name).find("GB10")==std::string::npos)
         throw std::invalid_argument("CUDA trial requires GB10");
 #else
     std::string architecture(prop.gcnArchName);

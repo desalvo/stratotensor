@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`359911396e6201d7f968a2b9f1b779cbb5981358`](https://github.com/desalvo/stratotensor/commit/359911396e6201d7f968a2b9f1b779cbb5981358).
+Baseline source commit: [`7321a8f36b8c6cdfbc8ec9721b50403aede4abfb`](https://github.com/desalvo/stratotensor/commit/7321a8f36b8c6cdfbc8ec9721b50403aede4abfb).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -54,6 +54,10 @@ Studio early.17 adds render membership and device GID checks, native HIP/CUDA lo
 Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block and digit16 beside bundled llama.cpp, administrator deletion of local models and partial downloads, HIP device-open diagnostics and an opt-in three-request CPU/GPU/Lemonade NPU benchmark. Keep llama.cpp as the Qwen default. Physical accelerator validation, single-model heterogeneous scheduling and performance leadership remain open.
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
+
+## ST-48 · Dynamic GPU packages
+
+Split native and llama.cpp GPU workers into four EL10 plugin RPMs with runtime dependencies, versioned discovery, independent benchmarks and signed DNF distribution. See rpm/README.md. Native startup workers stay resident until restart. Validate the AMD and NVIDIA builds and collect physical device tests. The GB10 portable target is separate.
 
 ## ST-47 · HIP startup diagnostics
 
