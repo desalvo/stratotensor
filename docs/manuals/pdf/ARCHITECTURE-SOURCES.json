@@ -1,5 +1,5 @@
 {
-  "commit": "d2103caeabd7db7f9a47a7595b67f421b9f61465",
+  "commit": "27044c6262e2d8284e21284984fea54703654ca2",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -95,7 +95,7 @@
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
-    "docs/accelerators.md": "566506372fdbb1747f75af86b3aacec61290fed2b75fcf9a3ed3187325556a8a",
+    "docs/accelerators.md": "25614779cc65bde8a0e7ebf262dedfd241260d3fe75b7f7ddfc4a98d919a72da",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
     "docs/cluster.md": "ff861799ff3b46d116023904b4a4beb99e0781313ccbac0f4d1e26d1bb61d2ae",
     "docs/cpu-training.md": "ee3cf09ace3049e512a8e3f9bfa08fbbea9e4c350a3d807057222b0d484c0549",
@@ -104,7 +104,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "59a745abaa35112d7ec3272aad3722db8658cbcda4439c8ef726faf9459a63cf",
+    "docs/manuals/architecture/chapters.json": "cca2dd8077fa490ee6c33fe028686217fdb7fbc0a8f2cf0ff489355ba10e2671",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
@@ -150,8 +150,8 @@
     "packaging/systemd/stratotensor-plugin-update.service": "f9f8e6fa1642645d1d53319309326f64e2563abd8e5dfd1dcda679db237b6715",
     "packaging/systemd/stratotensor-plugin-update.timer": "beaaacc4136d730796363aa6fe7dae3fa0fc5a92bdd9cc231055dd5cf44c4e0a",
     "packaging/systemd/stratotensor.service": "2941a6f271dc623880525dfe14aee40c3ca0d9f222287c1b5e2f54bce226d68c",
-    "packaging/trial/LEGGIMI.md": "c0dc1aa31572cefb9b545db731b33c195a76d71e4425d94962fbd06ae8873c0a",
-    "packaging/trial/README.md": "4b7e228eb6dce702e73bc154d1fbc8b26b2d9b6aa2cbe2c2b88742ba2a9090f5",
+    "packaging/trial/LEGGIMI.md": "603390228c4ffb0c483941a0166de9fe9b3e6daaa607e0d373414584d3497c43",
+    "packaging/trial/README.md": "eefa70df4175ea68766c364bc790e82eec80718404cd7fb8f3862b1c1e268fae",
     "packaging/trial/Start.command": "b475a7cf26bf629c5c6622ebe2597939381f10e29022d8940510b7c3d7218f41",
     "packaging/trial/build.py": "515bcc9e8d5e7530c56cc888f1b591c2390d61a8a346e978ad01bafdd4217107",
     "packaging/trial/server.sh": "307bf7fc116c2800bf82655794d7602a444d698b170b7c9f22ab2451da1bc71c",
@@ -227,25 +227,18 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/server-models.mjs",
-    "packaging/trial/trial.py",
-    "src/hip_bench.cpp",
-    "src/hip_matrix.hip",
-    "tools/autodetect.py",
-    "tools/device_memory.py",
-    "tools/reference_service.py",
-    "tools/studio_models.py"
+    "docs/accelerators.md",
+    "docs/manuals/architecture/chapters.json",
+    "packaging/trial/LEGGIMI.md",
+    "packaging/trial/README.md"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
-    "architecture": [
-      "tools/reference_service.py"
-    ],
+    "architecture": [],
     "hardware": [
-      "tools/autodetect.py",
-      "src/hip_matrix.hip"
+      "docs/accelerators.md"
     ],
     "inference": [],
     "quant": [],
@@ -258,9 +251,7 @@
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/trial/trial.py"
-    ],
+    "deployment": [],
     "engineering": []
   }
 }
