@@ -1,5 +1,5 @@
 {
-  "commit": "ae9bf8764e4c6f8a84c7f799e7862d16408c20b9",
+  "commit": "5d74eb9c1ecf4d574d2913d834e9ce73005134ac",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -232,24 +232,13 @@
     "tools/training_jobs.py": "4214b43b0bc6cabafeff8de5f96654cab2c6b54ee6cff00efb117f8fc5dc71aa",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
-  "changed_since_previous_publication": [
-    "apps/web/server-models.mjs",
-    "docs/accelerators.md",
-    "docs/manuals/architecture/chapters.json",
-    "src/ggml_worker.cpp",
-    "tools/gpu_plugins.py",
-    "tools/studio_bundled.py",
-    "tools/studio_ggml.py",
-    "tools/studio_models.py"
-  ],
+  "changed_since_previous_publication": [],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "docs/accelerators.md"
-    ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
