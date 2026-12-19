@@ -498,5 +498,27 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50478980056",
       "https://github.com/desalvo/stratotensor/actions/runs/50479220870"
     ]
+  },
+  {
+    "id": "ST-35",
+    "title": "Separate Chat and advanced controls, persist live generation budgets and enable opt-in provider media input",
+    "status": "done",
+    "evidence": [
+      "apps/web/index.html",
+      "apps/web/server-models.mjs",
+      "tools/studio_models.py",
+      "tools/studio_providers.py",
+      "tools/reference_service.py",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs",
+      "rpm/README.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50481005536",
+      "https://github.com/desalvo/stratotensor/actions/runs/50480641361",
+      "https://github.com/desalvo/stratotensor/actions/runs/50480641301",
+      "https://github.com/desalvo/stratotensor/actions/runs/50480641384",
+      "https://github.com/desalvo/stratotensor/actions/runs/50481204571",
+      "https://github.com/desalvo/stratotensor/actions/runs/50481312508",
+      "https://github.com/desalvo/stratotensor/actions/runs/50481522022"
+    ]
   }
 ]
