@@ -2,7 +2,7 @@
 
 ## English
 
-In an authenticated Studio session, open **Chat → Personal memory → Manage memory**. The mode applies across devices for the signed-in account. Operator tokens have no personal profile.
+In an authenticated Studio session, open **Chat options → Personal memory → Manage memory**. The mode applies across devices for the signed-in account. Operator tokens have no personal profile.
 
 | Mode | What goes to the local model | Automatic updates |
 |---|---|---|
@@ -14,13 +14,13 @@ Choose **Matching topic** for a project detail like “I run StratoTensor on Roc
 
 Recognizable name declarations such as “My name is Mira” are reserved for direct questions like “What is my name?”. Asking about an unrelated topic or mentioning a name in passing leaves the introduction out of the profile context. “Do not use memory” skips note selection and learning for this turn. These shortcuts use simple English and Italian patterns. For reliable control use the pause button. Earlier turns already in the chat can contain your name.
 
-**Pause for this chat** applies to subsequent turns. **New conversation** clears the pause and the current message history. Earlier replies can still contain personal details. Review them before sharing. **Forget** removes one note. **Forget all and turn off** clears your profile notes and disables memory. These actions leave existing messages and previous backups intact. Deleting a conversation does not remove independent memories.
+**Pause for this chat** applies to subsequent turns. **New chat** clears the pause and the current message history. Earlier replies can still contain personal details. Review them before sharing. **Forget** removes one note. **Forget all and turn off** clears your profile notes and disables memory. These actions leave existing messages and previous backups intact. Deleting a conversation does not remove independent memories.
 
 ## Italiano
 
-Accedi a Studio e apri **Chat → Personal memory → Manage memory**. La scelta vale per il tuo account anche su altri dispositivi. La memoria parte spenta. Con **Use saved notes only** il modello riceve note già salvate. Con **Adaptive** può anche registrare dichiarazioni brevi e dirette dopo aver salvato una risposta completa.
+Accedi a Studio e apri **Chat options → Personal memory → Manage memory**. La scelta vale per il tuo account anche su altri dispositivi. La memoria parte spenta. Con **Use saved notes only** il modello riceve note già salvate. Con **Adaptive** può anche registrare dichiarazioni brevi e dirette dopo aver salvato una risposta completa.
 
-Per una preferenza generale prova «Preferisco risposte brevi». Per un’informazione legata a un argomento prova «Ricorda che uso Rocky Linux per StratoTensor». Attendi la conferma, apri **New conversation** e chiedi «Come avvio StratoTensor su Linux?». Sotto la risposta trovi il numero di note fornite al modello. Il modello può ignorare una preferenza o ripeterla nella risposta. Rileggi il testo prima di condividerlo.
+Per una preferenza generale prova «Preferisco risposte brevi». Per un’informazione legata a un argomento prova «Ricorda che uso Rocky Linux per StratoTensor». Attendi la conferma, apri **New chat** e chiedi «Come avvio StratoTensor su Linux?». Sotto la risposta trovi il numero di note fornite al modello. Il modello può ignorare una preferenza o ripeterla nella risposta. Rileggi il testo prima di condividerlo.
 
 Il server riserva le presentazioni riconoscibili, ad esempio «Mi chiamo Mira», alle richieste dirette come «Come mi chiamo?». Una semplice menzione del nome o una domanda su un altro argomento lascia la presentazione fuori dal contesto personale. «Non usare la mia memoria» sospende la selezione delle note e l’apprendimento per il singolo turno. Queste scorciatoie riconoscono alcune formule italiane e inglesi. Per un controllo esplicito usa il pulsante di pausa. I messaggi precedenti della chat possono già contenere il nome.
 

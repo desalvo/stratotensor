@@ -93,7 +93,7 @@ To keep the question and the next answer too, open Artifacts and choose Export c
 
 ## 13. Searching across languages
 
-With an account and RAG enabled, open Chat options and save your selection in My RAG documents. Under Retrieval method, choose Keywords for literal terms and codes, Semantic for concepts or Hybrid to combine both rankings.
+With RAG enabled, save sources under Chat options → My RAG documents. Under Retrieval method, choose Keywords for literal terms and codes, Semantic for concepts or Hybrid to combine both rankings.
 
 Try a text file containing “The Aster archive keeps backups for 17 days.” Activate it and search for “salvataggi giorni” in Hybrid. The built-in English/Italian glossary connects both terms. The server may instead use a specialized local vocabulary.
 
@@ -105,7 +105,7 @@ If the vocabulary misses your terms, try Keywords. Use Search in to narrow the s
 
 ## 14. Personal memory
 
-In Chat options, open Personal memory and choose Manage memory. The default is Off. Use saved notes only applies existing notes. Adaptive can also remember a short statement such as “I prefer brief replies” after a completed text turn. Start a new conversation to try it. The count beneath the answer tells you how many notes the model received.
+Go to Chat options → Personal memory → Manage memory (initially Off). Use saved notes only applies existing notes. Adaptive can also remember a short statement such as “I prefer brief replies” after a completed text turn. Try New chat. The reply shows how many notes the model received.
 
 Use Matching topic for project details and General preference for recurring choices. Edit or forget a note from the list. Pause for this chat skips recall and learning on later turns. New conversation resets that pause. Forget all and turn off clears the notes. Chat history and older backups remain separate. Keep secrets out of messages. Review replies for personal details before sharing them.
 
