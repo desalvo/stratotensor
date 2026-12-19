@@ -275,12 +275,12 @@ def main():
     decoder = BIN / "strato-decode"
     kernels = json.loads(subprocess.check_output([decoder, "--packed-kernels"]))
     model = model_path(state, args)
-    def factory(target, path=model, digest=SHA, threads=None):
+    def factory(target, path=model, digest=SHA, threads=None, *, panels=False):
         from qwen_catalog import LARGE
         native_qwen = digest == LARGE["Qwen3-4B-Q4_K_M"][1][0][1]
         binary = target[3] if target else decoder
         options = dict(gpu_target=target[:3]) if target else dict(
-            kernel="avx2" if kernels["avx2"] else "scalar", plan="block" if native_qwen else "digit16", threads=threads or args.threads or min(2, cpu_limit()))
+            kernel="avx2" if kernels["avx2"] else "scalar", plan=("qwen16" if panels else "block") if native_qwen else "digit16", threads=threads or args.threads or min(2, cpu_limit()))
         return ResidentModel(path, digest, BIN, binary, context=512, timeout=180, **options)
     probe = {} if args.self_test else None
     qualified = []

@@ -4,7 +4,7 @@ export function serverModels(show,reset,active){
  let token="",admin=false,catalog=null,pending=false,poll=0;
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
- const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:["cpu","native:cpu"].includes($(area+"-device").value)?Number($(area+"-threads").value):0});
+ const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:["cpu","native:cpu","native:digit16"].includes($(area+"-device").value)?Number($(area+"-threads").value):0});
  const simultaneous=document.createElement("button");
  simultaneous.type="button";simultaneous.hidden=true;
  simultaneous.textContent="Run CPU + GPU + NPU";
@@ -40,9 +40,9 @@ export function serverModels(show,reset,active){
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
   const choices=model?.devices||["cpu"];
-  node.replaceChildren(...choices.map(d=>new Option(d==="native:cpu"?"StratoTensor CPU (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":d,d)));
+  node.replaceChildren(...choices.map(d=>new Option(d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":d,d)));
   node.value=[preferred,catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
-  $(area+"-threads").parentElement.hidden=!["cpu","native:cpu"].includes(node.value);
+  $(area+"-threads").parentElement.hidden=!["cpu","native:cpu","native:digit16"].includes(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
  bench.onchange=()=>devices("bench");
@@ -195,7 +195,7 @@ export function serverModels(show,reset,active){
   status.textContent="Loading model and measuring generation…";
   try{
    const r=await call({action:"benchmark",profile:spec});
-   status.textContent=r.device+" · "+r.timing+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens";
+   status.textContent=r.device+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens";
    const item=document.createElement("li");item.textContent=r.model+" · "+(r.threads?r.threads+" CPU threads":r.backend)+" · "+status.textContent;
    $("bench-runs").prepend(item);
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();

@@ -26,6 +26,21 @@ from qwen_download import Downloads, LARGE, ready, size, location
 from studio_bundled import BACKEND, BINARY, WEIGHTS, Bundled
 
 
+def check_panel_memory():
+    # Conservative guard against a hard limit below weights + panels + KV.
+    # Headroom and other workloads can still change after selection.
+    for path in (Path("/sys/fs/cgroup/memory.max"), Path("/proc/meminfo")):
+        try:
+            raw = path.read_text()
+        except OSError:
+            continue
+        if path.name == "meminfo":
+            raw = next((str(int(line.split()[1])*1024) for line in raw.splitlines()
+                        if line.startswith("MemAvailable:")), "")
+        if raw.strip().isdigit() and int(raw) < 6 * 1024**3:
+            raise Unavailable("insufficient memory for Qwen digit panels")
+
+
 def label(target):
     return ":".join(map(str, target[:3])) if target else "cpu"
 
@@ -60,7 +75,7 @@ class StudioModels:
                                source=source, sha256=digest, devices=["cpu"], runtime=BACKEND)
                           for name, (source, _, digest) in WEIGHTS.items())
             native.extend(dict(id=name, installed=ready(self.state, name), source=repo,
-                               devices=["cpu", "native:cpu"] if name == NATIVE_QWEN else ["cpu"],
+                               devices=["cpu", "native:cpu", "native:digit16"] if name == NATIVE_QWEN else ["cpu"],
                                runtime=BACKEND, downloadBytes=size(name),
                                parts=len(parts), digests=[part[1] for part in parts])
                           for name, (repo, parts) in LARGE.items())
@@ -156,9 +171,9 @@ class StudioModels:
         device = profile.get("device", self.default_device)
         if not isinstance(name, str) or type(threads) is not int or not isinstance(device, str):
             raise BadRequest("invalid model")
-        if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu") else threads == 0):
+        if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")
-        if name == NATIVE_QWEN and device == "native:cpu":
+        if name == NATIVE_QWEN and device in ("native:cpu", "native:digit16"):
             folder = location(self.state, name)
             filename, digest, _ = LARGE[name][1][0]
             path = folder / filename
@@ -167,7 +182,10 @@ class StudioModels:
             if self.key != (name, threads, device) or not self.extra.alive:
                 self.close()
                 try:
-                    self.extra = self.factory(None, path, digest, threads)
+                    fast = device == "native:digit16"
+                    if fast:
+                        check_panel_memory()
+                    self.extra = self.factory(None, path, digest, threads, panels=fast)
                 except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
                     raise Unavailable("native Qwen3 load failed") from exc
                 self.key = (name, threads, device)
@@ -288,10 +306,11 @@ class StudioModels:
             result = worker.generate("chatml", pack_messages(messages), 32)
             tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]
             backend, timing = worker.worker.ready_info["backend"], "native prefill + generation"
-            if profile["device"] not in ("cpu", "native:cpu") and not result.get("gpu_projections", 0) > 0:
+            if profile["device"] not in ("cpu", "native:cpu", "native:digit16") and not result.get("gpu_projections", 0) > 0:
                 raise Unavailable("no GPU execution evidence")
         if not seconds > 0:
             raise Unavailable("timer unavailable")
         return dict(**profile, backend=backend, timing=timing, tokens=tokens,
+                    indexBytes=worker.worker.ready_info.get("index_bytes", 0) if not isinstance(worker, ProviderModel) else 0,
                     gpuProjections=result.get("gpu_projections", 0),
                     promptTokens=result["prompt_tokens"], seconds=seconds, rate=tokens / seconds)

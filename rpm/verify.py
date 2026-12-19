@@ -164,15 +164,17 @@ try:
             assert result["backend"] == "llama.cpp-cpu" and result["gpuProjections"] == 0
             print("Real Qwen CPU run", name, result["tokens"], "tokens", result["rate"], "tokens/s", flush=True)
         if name == "Qwen3-4B-Q4_K_M":
-            assert "native:cpu" in item["devices"]
-            native = dict(profile, device="native:cpu")
-            trial = post(route, dict(action="benchmark", profile=native))
-            assert trial["tokens"] > 0 and trial["backend"] == "cpu-ggml-packed-reference"
-            print("Native Qwen3 4B CPU", trial["tokens"], trial["rate"], "tokens/s", trial, flush=True)
-            req.data = json.dumps(dict(payload, profile=native, request_id="2"*32)).encode()
-            with urllib.request.urlopen(req, timeout=245) as stream:
-                native_events = [json.loads(line) for line in stream]
-            assert native_events[-1]["type"] == "done" and native_events[-1]["generated_tokens"] > 0
+            for choice in ("native:cpu", "native:digit16"):
+                assert choice in item["devices"]
+                native = dict(profile, device=choice)
+                trial = post(route, dict(action="benchmark", profile=native))
+                assert trial["tokens"] > 0 and trial["backend"] == "cpu-ggml-packed-reference"
+                assert (trial["indexBytes"] > 0) == (choice == "native:digit16")
+                print("Native Qwen3 4B CPU", choice, trial["tokens"], trial["rate"], "tokens/s", trial, flush=True)
+                req.data = json.dumps(dict(payload, profile=native, request_id=("2" if choice=="native:cpu" else "3")*32)).encode()
+                with urllib.request.urlopen(req, timeout=245) as stream:
+                    native_events = [json.loads(line) for line in stream]
+                assert native_events[-1]["type"] == "done" and native_events[-1]["generated_tokens"] > 0
         if item.get("provider"):
             assert events[1] == dict(type="completion", text="Hello", generated_tokens=2)
         print("Verified benchmark and streamed chat", name, device, threads, "threads", flush=True)

@@ -27,7 +27,7 @@ pct config "$CT"
 ls -l /dev/dri/by-path/*-render
 for node in /sys/class/drm/renderD*; do echo "$node $(cat "$node/device/vendor")"; done
 # AMD vendor 0x1002. Only after checking the paths, slots and GID
-pct set "$CT" --dev0 "path=/dev/kfd,gid=$GID_CT,mode=0660" \\
+pct set "$CT" --dev0 "path=/dev/kfd,gid=$GID_CT,mode=0660" \
               --dev1 "path=/dev/dri/renderD128,gid=$GID_CT,mode=0660"
 ```
 
@@ -91,3 +91,19 @@ Keep the compatibility worker while qualifying a native implementation. A Studio
 | Device plugin alongside Lemonade | Select a supported compiled graph, track device memory and refuse unreported fallback | Compare end-to-end runs on the target device, verify actual execution with independent driver counters and track transfers and energy. Keep driver, firmware and model license checks separate. |
 
 For a single interactive client, measure warm latency before replacing a process boundary. For concurrent clients, separately measure aggregate tokens/s, queue time and tail latency under the same arrival pattern. Single-request figures cannot establish a vLLM throughput advantage. A device plugin still needs a compatible runtime, drivers and kernels. Reimplementing service management alone provides no evidence of faster inference.
+
+## Qwen3 4B CPU experiment
+
+The Device selector offers **llama.cpp CPU** (default), **StratoTensor CPU · block** and **StratoTensor CPU · digit16** for Qwen3-4B-Q4_K_M. Both StratoTensor paths are experimental. Digit16 builds a second layout of the quantized weights, reuses prepared input across compatible matrices and batches up to eight prefill positions on eligible SIMD hardware. Budget an additional 3,237,806,080 bytes (3.02 GiB) for the panel on this checkpoint. The loader caps extra panels at 4 GiB. Below 6 GiB available system memory or a visible cgroup v2 memory ceiling under 6 GiB, the fast option rejects startup. This check cannot reserve memory or guarantee success. Include the OS, other workers, shared GPU allocations and temporary files when sizing the CT.
+
+[Four-thread Rocky 10 comparison](https://github.com/desalvo/stratotensor/actions/runs/50439686394) on the same host and pinned GGUF. One warm-up followed by three measurements per path, 31 input and 32 generated tokens per call. Provider paths ran first, then native workers. All figures exclude model load and compilation.
+
+| Execution path | Median tokens/s | Timing scope |
+| --- | ---: | --- |
+| Native block | 1.210 | Resident prefill and generation |
+| Native digit16 | 7.355 | Resident prefill and generation |
+| Studio early.13 bundled llama.cpp | 7.015 | Local API |
+| Standalone llama.cpp | 6.925 | Local API |
+| Ollama | 7.820 | Local API |
+
+The two native paths at 3c2bbfb returned identical token IDs for this prompt. Digit16 improved native throughput by 6.08×. Native context capacity was 512 versus 4096 for the providers. Template, cache and timing differences preclude a direct engine speed claim. See the run artifact for measurements and IDs. Repeat quality, memory and latency tests on the deployment hardware.

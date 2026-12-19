@@ -294,11 +294,13 @@ class ResidentModel:
         if type(threads) is not int or not 1 <= threads <= max(8, cpu_limit()):
             raise ValueError("invalid CPU thread count")
         limit = MAX_MODEL_BYTES
-        self.qwen = plan == "block"
+        self.qwen = plan in ("block", "qwen16")
         if self.qwen:
             from qwen_catalog import LARGE
             if expected_sha != LARGE["Qwen3-4B-Q4_K_M"][1][0][1]:
-                raise ValueError("block plan restricted to pinned Qwen3 4B")
+                raise ValueError("large CPU plans restricted to pinned Qwen3 4B")
+            if plan == "qwen16":
+                plan = "digit16"
             limit *= 3
         if plan is not None:
             if plan not in ("block", "digit16") or not packed or kernel == "hip":
@@ -334,6 +336,10 @@ class ResidentModel:
                 command.append("--eos=" + str(eos))
             command.extend(backend_args)
             self.worker = Worker(command, context, timeout, limit)
+            if self.qwen and plan == "digit16":
+                panel = self.worker.ready_info.get("index_bytes")
+                if type(panel) is not int or not 0 < panel <= 4 * MAX_MODEL_BYTES:
+                    raise ValueError("missing Qwen digit panel")
             if plan is not None and (self.worker.ready_info.get("plan") != plan
                                      or self.worker.ready_info.get("threads") != threads):
                 raise ValueError("worker CPU configuration mismatch")
