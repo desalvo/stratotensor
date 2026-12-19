@@ -504,3 +504,7 @@ Studio early.19 resolves HIP SDKs in /opt/rocm, versioned /opt/rocm-* and /usr. 
 ## ST-37 · GCC 14
 
 EL10 HIP host build fixed in early.20. Both objects tested under stratostudio. On gfx1151 check projections and Auto timing next. See state.json for CI.
+
+## ST-38 · Hybrid inference
+
+See root HANDOFF.md for the early.20 baseline and early.21 field checks. ST-32 remains open.

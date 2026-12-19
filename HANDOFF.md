@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`12e4b19c562e603b0cf2768bc1cf8e85539f404c`](https://github.com/desalvo/stratotensor/commit/12e4b19c562e603b0cf2768bc1cf8e85539f404c).
+Baseline source commit: [`d7d99aae3e4e5755a6d7b061c0e166cf9011bb97`](https://github.com/desalvo/stratotensor/commit/d7d99aae3e4e5755a6d7b061c0e166cf9011bb97).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -23,9 +23,15 @@ Estimated implementation progress is 88%. The point since 87% reflects tested ex
 
 [Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 18 bilingual chapters with reproducible figures and source references. Both PDF editions are published directly in [docs/manuals/pdf](docs/manuals/pdf/README.md); both HTML editions are live on [GitHub Pages](https://desalvo.github.io/stratotensor/). See [scope and publication evidence](docs/HANDOFF.md#handbook-publication).
 
-[External chat](docs/ollama.md) is available through the Studio control server. 25 of 37 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
+[External chat](docs/ollama.md) is available through the Studio control server. 26 of 38 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
 
 [Rocky Linux Studio Server RPM](rpm/README.md) includes the authenticated application, CPU decoder and optional HIP sources. [Early prerelease](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) includes the auto-initializing RPM and checksum. [Signed early DNF setup](rpm/README.md) is preferred for Rocky 10. [Rocky tamper tests](https://github.com/desalvo/stratotensor/actions/runs/50376876496) cover metadata and RPM payload rejection. [ST-23](rpm/README.md) delivers external HTTPS access in signed early.4 with local defaults. [ST-24](docs/kubernetes-haproxy.md) covers the shared stratotensor listener in early.5 and Kubernetes proxy trust. [ST-25](rpm/README.md) fixes the root URL for local and proxied Studio in signed early.6. [ST-26](rpm/README.md) adds server model downloads, CPU threads and model-specific chat and benchmarks in early.8. [ST-27](docs/accelerators.md) adds device selection, local model providers, CPU scaling and HF import in early.9. [ST-28](rpm/README.md) bundles the Qwen CPU engine with signed early.11. [ST-29](rpm/README.md) expands the catalog and records a same-file comparison in early.12. Verify Qwen4, vLLM, systemd, NPU and GPU on a physical host next.
+
+## ST-38 · Native hybrid inference
+
+Studio early.21 groups QKV and gate/up projections, skips unused prefill logits, adds experimental bounded Qwen3 4B Q4_K_M offload, tunes default CPU threads against qualified GPUs and separates worker counters from live board activity. [Instructions and limitations](docs/accelerators.md).
+
+The operator measured SmolLM2 on early.20 at 139.07 tokens/s with 12 CPU threads versus 20.80 with HIP gfx1151. The short run had 28 input tokens, 9 output tokens and 7596 projections. In a separate local CPU simulation with matching token counts, the new grouping required 4329 launches and matched the synthetic CPU sequence. ST-32 remains open. Recheck the new kernel on Strix Halo, compare equal output sequences in Benchmarks and inspect the accel0 node inside the container.
 
 ## ST-37 · GCC host compilation
 

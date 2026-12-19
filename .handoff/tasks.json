@@ -552,5 +552,28 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50484174534",
       "https://github.com/desalvo/stratotensor/actions/runs/50484437537"
     ]
+  },
+  {
+    "id": "ST-38",
+    "title": "Implement grouped projections, native hybrid Qwen3 routing, startup thread selection and live board measurements",
+    "status": "done",
+    "evidence": [
+      "tools/autodetect.py",
+      "tools/activity.py",
+      "tools/studio_models.py",
+      "src/hip_matrix.hip",
+      "src/hip_bench.cpp",
+      "include/strato/decoder.hpp",
+      "tests/test_autodetect.py",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs",
+      "docs/accelerators.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50486873535",
+      "https://github.com/desalvo/stratotensor/actions/runs/50486873543",
+      "https://github.com/desalvo/stratotensor/actions/runs/50486873619",
+      "https://github.com/desalvo/stratotensor/actions/runs/50486873576",
+      "https://github.com/desalvo/stratotensor/actions/runs/50487508397",
+      "https://github.com/desalvo/stratotensor/actions/runs/50487800315"
+    ]
   }
 ]
