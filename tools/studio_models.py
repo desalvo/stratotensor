@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Pinned Studio downloads and one extra resident worker under the inference lock."""
 import hashlib
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -17,7 +18,7 @@ MODELS = {
 
 from studio_import import install, installed
 from studio_providers import configured, ProviderModel
-from qwen_download import Downloads, LARGE, ready, size
+from qwen_download import Downloads, LARGE, ready, size, location
 from studio_bundled import BACKEND, BINARY, WEIGHTS, Bundled
 
 
@@ -58,6 +59,12 @@ class StudioModels:
                                devices=["cpu"], runtime=BACKEND, downloadBytes=size(name),
                                parts=len(parts), digests=[part[1] for part in parts])
                           for name, (repo, parts) in LARGE.items())
+        for item in native:
+            name = item["id"]
+            item["removable"] = name != DEFAULT and item["installed"]
+            if name in LARGE and not item["installed"]:
+                item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
+                item["removable"] = item["partial"]
         warnings = []
         for kind, provider in self.providers.items():
             try:
@@ -99,6 +106,42 @@ class StudioModels:
                     raise Unavailable("digest mismatch")
             path.chmod(0o600)
             path.replace(dest)
+        return self.catalog()
+
+    def busy(self, name):
+        job = self.downloads
+        return job.job.get("model") == name and job.thread and job.thread.is_alive()
+
+    def remove(self, name):
+        # Serialized with selection and generation. Never accept a client path.
+        if not isinstance(name, str) or name == DEFAULT or self.busy(name):
+            raise BadRequest("protected or busy model")
+        files = None
+        if name in WEIGHTS or name in MODELS:
+            path = self.state / (name + ".gguf")
+        elif name in LARGE:
+            path = location(self.state, name)
+            if not path.exists():
+                path = self.state / (".partial-" + name)
+            files = {f for f, _, _ in LARGE[name][1]}
+        else:
+            meta = next((m for m in installed(self.state) if m["id"] == name), None)
+            if not meta:
+                raise BadRequest("unknown local model")
+            path = self.state / ("hf-" + meta["sha256"])
+            files = {"model.gguf", "manifest.json"}
+        if path.is_symlink() or not (path.is_dir() if files else path.is_file()):
+            raise BadRequest("invalid model storage")
+        if files and any(p.name not in files or p.is_symlink() or not p.is_file() for p in path.iterdir()):
+            raise BadRequest("unexpected model contents")
+        if self.key and self.key[0] == name:
+            self.close()
+        if files:
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+        if self.downloads.job.get("model") == name:
+            self.downloads.job = {}
         return self.catalog()
 
     def select(self, profile, messages=None):
@@ -158,6 +201,8 @@ class StudioModels:
         if data.get("action") == "import" and set(data) == {"action", "repo", "revision", "file"}:
             install(self.state, self.factory, data["repo"], data["revision"], data["file"])
             return self.catalog()
+        if data.get("action") == "remove" and set(data) == {"action", "model"}:
+            return self.remove(data["model"])
         if data.get("action") == "download" and set(data) == {"action", "model"}:
             return self.download(data["model"])
         if data.get("action") != "benchmark" or set(data) != {"action", "profile"}:

@@ -173,6 +173,13 @@ try:
     assert model["sha256"] == catalog["models"][0]["sha256"]
     assert post(route, dict(action="benchmark", profile=dict(model=model["id"], device="cpu", threads=1)))["rate"] > 0
     print("Verified revision-pinned Hugging Face import and benchmark", flush=True)
+    for protected in (catalog["default"], "lemonade/test", "../invalid"):
+        reject(dict(action="remove", model=protected), 400)
+    for local in (model["id"], "Qwen3-4B-Q4_K_M", catalog["models"][1]["id"]):
+        after = post(route, dict(action="remove", model=local))
+        assert not any(m["id"] == local and m["installed"] for m in after["models"])
+        reject(dict(action="remove", model=local), 400)
+    print("Verified local model removal and protected models", flush=True)
     fixture.switch = True
     reject(dict(action="benchmark", profile=dict(model="lemonade/test", device="lemonade:npu", threads=0)), 503)
     print("Rejected simulated NPU to CPU switch", flush=True)

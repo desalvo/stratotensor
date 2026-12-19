@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded host discovery and local validation of optional accelerator builds."""
+import errno
+import stat
 import json
 import os
 from pathlib import Path
@@ -67,6 +69,39 @@ def identify(machine, cpu, agents, nvidia, visible, kfd=()):
     return report
 
 
+def probe_node(path):
+    info = dict(path=str(path), rw=False)
+    try:
+        mode = path.lstat()
+        info.update(gid=mode.st_gid, mode=oct(stat.S_IMODE(mode.st_mode)))
+        if not stat.S_ISCHR(mode.st_mode):
+            return dict(info, error="not a character device")
+        fd = os.open(path, os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW)
+        os.close(fd)
+        info["rw"] = True
+    except OSError as exc:
+        info["error"] = errno.errorcode.get(exc.errno, str(exc.errno))
+    return info
+
+
+def hip_access():
+    cards = [probe_node(p) for p in sorted(Path("/dev/dri").glob("renderD[0-9]*"))[:64]]
+    kfd = probe_node(Path("/dev/kfd"))
+    return dict(kfd_rw=kfd["rw"], render_rw=any(c["rw"] for c in cards),
+                nodes=[kfd, *cards], uid=os.geteuid(), groups=sorted({os.getegid(), *os.getgroups()}))
+
+
+def require_hip():
+    access = hip_access()
+    if access["kfd_rw"] and access["render_rw"]:
+        return
+    errors = [f"{n['path']} {n['error']} gid={n.get('gid','?')} mode={n.get('mode','?')}"
+              for n in access["nodes"] if not n["rw"]]
+    if len(access["nodes"]) == 1:
+        errors.append("no visible /dev/dri/renderD*")
+    raise ValueError(f"HIP uid={access['uid']} groups={access['groups']} " + ", ".join(errors))
+
+
 def detect():
     cpu = re.search(r"^model name\s*:\s*(.+)", read(Path("/proc/cpuinfo")), re.M)
     cpu = cpu[1] if cpu else read(Path("/proc/device-tree/model")).strip("\0") or platform.processor()
@@ -83,8 +118,7 @@ def detect():
     visible = nodes()
     report = identify(platform.machine(), cpu, command(rocminfo), nvidia, visible, kfd)
     if sys.platform.startswith("linux"):
-        report["access"] = dict(kfd_rw=os.access("/dev/kfd", os.R_OK | os.W_OK),
-                                render_rw=any(n["node"].startswith("render") and n["rw"] for n in visible),
+        report["access"] = dict(**hip_access(),
                                 hipcc=executable(sdk / "bin/hipcc"),
                                 nvcc=executable(Path(os.environ.get("CUDA_HOME", "/usr/local/cuda")) / "bin/nvcc"),
                                 gxx=bool(shutil.which("g++")))
@@ -100,9 +134,7 @@ def compile_device(root, cache, api, arch):
     if (api, arch) not in (("cuda", "sm_121"), ("hip", "gfx1103"), ("hip", "gfx1151")):
         raise ValueError("Unknown device architecture")
     if api == "hip":
-        if not os.access("/dev/kfd", os.R_OK | os.W_OK) or not any(
-                n["node"].startswith("render") and n["rw"] for n in nodes()):
-            raise ValueError("HIP requires access to /dev/kfd and a render node")
+        require_hip()
         sdk = Path(os.environ.get("ROCM_PATH", "/opt/rocm"))
         compiler = sdk / "bin/hipcc"
         flags = ["--offload-arch="+arch, "-ffp-contract=off", "-DSTRATO_HAS_HIP"]

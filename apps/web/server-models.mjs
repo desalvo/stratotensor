@@ -50,6 +50,16 @@ export function serverModels(show,reset,active){
   }
   poll=setTimeout(pollStatus,5000);
  }
+ async function removeModel(model){
+  if(pending||active()){$("engine-message").textContent="Finish the current operation first.";return;}
+  if(!confirm("Delete "+model.id+" from shared server storage for all users? This cannot be undone. Saved chats will remain."))return;
+  lock(true);
+  try{
+   const data=await call({action:"remove",model:model.id});
+   if(chat.value===model.id)reset();
+   render(data);$("engine-message").textContent="Removed · "+model.id;
+  }catch(e){$("engine-message").textContent=e.message;}finally{lock(false);}
+ }
  async function download(model){
   if(pending||model.installed)return;
   if(catalog.download?.status==="running"&&model.downloadBytes){$("engine-message").textContent="A download is already running.";return;}
@@ -106,7 +116,7 @@ export function serverModels(show,reset,active){
   note.textContent=["CPU · "+data.maxThreads+" available threads",...(data.detected||[]).map(d=>"Detected · "+d),...(data.warnings||[])].join(" | ");
   list.append(note);
   for(const model of data.models){
-   if(model.downloadBytes&&!model.installed)continue;
+   if(model.downloadBytes&&!model.installed&&!(admin&&model.partial))continue;
    const row=document.createElement("div");row.className="entry";
    const info=document.createElement("div"),name=document.createElement("strong"),status=document.createElement("small");
    name.textContent=model.id;name.style.overflowWrap="anywhere";
@@ -123,6 +133,7 @@ export function serverModels(show,reset,active){
     });
     button("Benchmark",()=>{bench.value=model.id;devices("bench");show("benchmarks");});
    }else if(admin)button("Download to server",()=>download(model));
+   if(admin&&model.removable)button(model.partial?"Delete partial download":"Delete from server",()=>removeModel(model));
    const link=document.createElement("a");link.href="https://huggingface.co/"+model.source;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Model card";
    if(model.source)actions.append(link);row.append(actions);list.append(row);
   }
