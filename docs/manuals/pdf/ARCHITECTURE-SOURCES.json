@@ -1,5 +1,5 @@
 {
-  "commit": "764e8fb28f348e22e450075bf810ff081d4fcc6d",
+  "commit": "ca808b9cb16512244321a401633ed904106d7237",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -46,7 +46,7 @@
     "apps/shared/workflows.mjs": "8f8399bbe00def56fc399b30798437d1e6523cf083e9544b73f3630a192f4bd2",
     "apps/web/README.md": "708be19a151875699379e41d04d6a4f6740e77e44e73012408512924bbfe94d5",
     "apps/web/accounts.mjs": "eb43e9e56d11c18a9b00d6b7a56f2c8abf2d4644d7500f23fd2b39d24fc11071",
-    "apps/web/app.mjs": "775d03d75a3907bb0aedea79b776b136b433174c1a9b1c2f29ff83307527a291",
+    "apps/web/app.mjs": "d09eebbb24584ffcd733ce50c08432cd8c65ffa52172b63002247794d3b7301b",
     "apps/web/artifact-export.mjs": "0d839a697161bda26ba6913f98549db7ae0bfe582b93822697d549551a2c1c05",
     "apps/web/artifact-export.test.mjs": "0cdde955d748898e0bbc5c89761e80ff2a59929a8ed2c52615464e534a040007",
     "apps/web/assets/hero.svg": "1fd6cd76c6684aa83f28f79e9f13122760438e01fb35baff6ba541794b2de152",
@@ -54,7 +54,7 @@
     "apps/web/assets/topology.svg": "0a5c85465f63d382d3ebcb2fb3311dbb0c4510d0d8500edcaacfcea57d6c1c65",
     "apps/web/catalog.mjs": "336143da491c91bf8ad8b1d29e705237e3eb0e0375f89f6aa2ec333b59dbd802",
     "apps/web/catalog.test.mjs": "f47f92a253e14a2b965c4a4774177a10273346e17eb1cba0cf83873fe84b2918",
-    "apps/web/index.html": "6477abf757db0f63af990037c1decc00b940684cd3470c12b14151f674b0058d",
+    "apps/web/index.html": "e2e8077ac77d21db11d0449b7beb4c6fdfb7b3da0bf38b7b6e616373f4aa89e7",
     "apps/web/inference-session.mjs": "315e5fe6c868f4128c24e323e716e3a173240c8b2e9c4737e2c9257cbf2f524f",
     "apps/web/inference-session.test.mjs": "678abd37e41a2ddd870612518a32d977247c493a841449b3b06325ddd564462f",
     "apps/web/knowledge-session.mjs": "cef5691f22110f7ef224115b42ad3fa8e63d0a185501978e8e617df68b4d015b",
@@ -104,7 +104,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "886049b715a7f653f8aa1f6e0b2509f1eee59ba243060e9237aff555f0a39593",
+    "docs/manuals/architecture/chapters.json": "7f323eaab7f75bd7a767e4c5c4b56d1188d85e9be87af4ebc8d29088114b704f",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
@@ -156,7 +156,7 @@
     "packaging/trial/build.py": "515bcc9e8d5e7530c56cc888f1b591c2390d61a8a346e978ad01bafdd4217107",
     "packaging/trial/server.sh": "307bf7fc116c2800bf82655794d7602a444d698b170b7c9f22ab2451da1bc71c",
     "packaging/trial/stratotensor-trial.service.in": "df2e90c8061abbb1fd6ea4234f9832ca1f870b2fa3a6166b821ae6e27bdcea66",
-    "packaging/trial/trial.py": "4124ca40e7d6600e94c8185843159ca227ff2bf409a5b0dae9ef7b8f365e3737",
+    "packaging/trial/trial.py": "444134d92eb044795cde39353af76d7ab7f7b533df4962da3a0460bf68d3c9a9",
     "packaging/trial/universal.py": "c1cbacdac9a64bbaace6e9491e97650ce910a77cd5c8f0c30f2055f7c015b876",
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
     "rust/strato-model/Cargo.lock": "ba5af3918faaba759c993cc9caf845c6f873a9cc05fbf84dde278c701b29ca63",
@@ -221,62 +221,39 @@
     "tools/render-manuals.py": "7d5ab1d82b56432f4d19b391863207d344b29bd6df34acb780382d4b655eac85",
     "tools/studio_bundled.py": "1b9754d6366d41d867253dbfe7932fcafb7a941d4ce4f12d9c9764652558262a",
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
-    "tools/studio_models.py": "6907fc8f43e632cc31f5fe9e5f9a1b31670c39676815e0532fe952e939512ea3",
+    "tools/studio_models.py": "0b8c19bec942a3cf24b01fffd0f8e45819dabcdab71af419b4bf0e02ad717a1d",
     "tools/studio_providers.py": "8363ea43a50e0ef4f6da6923f33bca20572664f528405fe549e935e75a87a975",
     "tools/tiny_transformer.py": "a0180f20e904e364d88c65b203ed8c593311592cd1fce1913a89e273d31ef9b5",
     "tools/training_jobs.py": "4214b43b0bc6cabafeff8de5f96654cab2c6b54ee6cff00efb117f8fc5dc71aa",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/control/inference-proxy.mjs",
-    "apps/control/knowledge-proxy.mjs",
     "apps/web/app.mjs",
     "apps/web/index.html",
-    "apps/web/server-models.mjs",
-    "docs/accelerators.md",
     "docs/manuals/architecture/chapters.json",
-    "include/strato/decoder.hpp",
-    "include/strato/hip_matrix.hpp",
-    "src/decode_model.cpp",
-    "src/hip_bench.cpp",
-    "src/hip_matrix.hip",
-    "tools/chat_web.py",
-    "tools/device_memory.py",
-    "tools/reference_service.py",
+    "packaging/trial/trial.py",
     "tools/studio_models.py"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
-    "transformer": [
-      "include/strato/decoder.hpp"
-    ],
-    "architecture": [
-      "apps/control/inference-proxy.mjs",
-      "tools/reference_service.py"
-    ],
-    "hardware": [
-      "src/hip_matrix.hip",
-      "docs/accelerators.md"
-    ],
+    "transformer": [],
+    "architecture": [],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
-    "rag": [
-      "tools/chat_web.py"
-    ],
-    "mcp": [
-      "apps/control/knowledge-proxy.mjs"
-    ],
-    "memory": [
-      "apps/control/inference-proxy.mjs"
-    ],
+    "rag": [],
+    "mcp": [],
+    "memory": [],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [],
+    "deployment": [
+      "packaging/trial/trial.py"
+    ],
     "engineering": []
   }
 }
