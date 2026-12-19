@@ -1,5 +1,5 @@
 {
-  "commit": "60b46d21a7e720d7327a6e341baac2256b95be95",
+  "commit": "138299b5a0149e4ee1f398e0b22342f72e90eb8a",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -56,7 +56,7 @@
     "apps/web/catalog.test.mjs": "f47f92a253e14a2b965c4a4774177a10273346e17eb1cba0cf83873fe84b2918",
     "apps/web/index.html": "9bb98103248d1133910c6aa6e9636d78b0b41fd4f6634e5cbd466de346757b5f",
     "apps/web/inference-session.mjs": "315e5fe6c868f4128c24e323e716e3a173240c8b2e9c4737e2c9257cbf2f524f",
-    "apps/web/inference-session.test.mjs": "8f94aec2ecdd740707e16d063612fac3b6ac33e6c4221189c98f8ecf83056b01",
+    "apps/web/inference-session.test.mjs": "678abd37e41a2ddd870612518a32d977247c493a841449b3b06325ddd564462f",
     "apps/web/knowledge-session.mjs": "cef5691f22110f7ef224115b42ad3fa8e63d0a185501978e8e617df68b4d015b",
     "apps/web/knowledge-session.test.mjs": "3eae17a8d5e4eea93e4a28ca173d016c74c5d0a58bd1f3cfea8d31226a792725",
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
@@ -227,47 +227,26 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/control/inference-proxy.mjs",
-    "apps/control/knowledge-proxy.mjs",
-    "apps/shared/inference-stream.mjs",
-    "apps/web/app.mjs",
-    "apps/web/index.html",
-    "apps/web/inference-session.mjs",
-    "apps/web/server-models.mjs",
-    "apps/web/style.css",
-    "packaging/trial/trial.py",
-    "src/decode_model.cpp",
-    "tools/reference_service.py",
-    "tools/studio_models.py",
-    "tools/studio_providers.py"
+    "apps/web/inference-session.test.mjs"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
-    "architecture": [
-      "apps/control/inference-proxy.mjs",
-      "tools/reference_service.py"
-    ],
+    "architecture": [],
     "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
     "rag": [],
-    "mcp": [
-      "apps/control/knowledge-proxy.mjs"
-    ],
-    "memory": [
-      "apps/control/inference-proxy.mjs"
-    ],
+    "mcp": [],
+    "memory": [],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/trial/trial.py"
-    ],
+    "deployment": [],
     "engineering": []
   }
 }
