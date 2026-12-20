@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/native-qwen.yml', 'tests/native_qwen.py', 'rust/strato-model/src/**', 'include/strato/decoder.hpp', 'include/strato/packed_plan.hpp', 'src/decode_model.cpp']
+    paths: ['.github/workflows/native-qwen.yml', 'tests/native_qwen.py', 'tests/qwen_quality.py', 'tests/test_qwen_quality.py', 'rust/strato-model/src/**', 'include/strato/decoder.hpp', 'include/strato/packed_plan.hpp', 'src/decode_model.cpp']
 permissions:
   contents: read
 jobs:
@@ -19,4 +19,11 @@ jobs:
           cargo build --manifest-path rust/strato-model/Cargo.toml --release --locked --offline --bins
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2 --target strato-decode
+      - run: PYTHONPATH=tools python3 -B tests/test_qwen_quality.py
       - run: PYTHONPATH=tools python3 -u tests/native_qwen.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && hashFiles('native-quality.json') != ''
+        with:
+          name: native-qwen-quality
+          path: native-quality.json
+          retention-days: 10

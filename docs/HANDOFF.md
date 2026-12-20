@@ -754,3 +754,10 @@ Three local etcd members survived leader loss, refused minority operations and r
 
 
 Italiano · Prova di quorum superata. Verifiche aggiunte alle anteprime DEB, RPM e OCI sulle due architetture.
+
+## ST-84 / ST-85 · Native quality
+
+Decouple the real server smoke test from fixture-only Python imports and compare Qwen3 numeric and source answers across block and digit16, including EOS and reordered facts. Both native package jobs passed at 6aee257. The OCI harness failed importing a test-only dependency. The isolated import and two strict scorer tests now pass locally. Await fresh container and native model evidence.
+
+
+Italiano · Corretto il test OCI e aggiunte cinque prove di qualità sul modello Qwen3 nativo.

@@ -1323,7 +1323,28 @@
       "packaging/test_evidence.py",
       "packaging/verify-preview.sh",
       "https://github.com/desalvo/stratotensor/actions/runs/50691894895/job/156420868529",
-      "https://github.com/desalvo/stratotensor/actions/runs/50691895021"
+      "https://github.com/desalvo/stratotensor/actions/runs/50691895021",
+      ".github/workflows/native-qwen.yml",
+      "docs/benchmarks-gfx1151.md",
+      "tests/native_qwen.py",
+      "tests/native_server_smoke.py",
+      "tests/qwen_quality.py",
+      "tests/test_qwen_quality.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692280238"
+    ]
+  },
+  {
+    "id": "ST-85",
+    "title": "Qualify exact Qwen3 numeric and handover JSON outputs on both native CPU plans.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/native-qwen.yml",
+      "docs/benchmarks-gfx1151.md",
+      "tests/native_qwen.py",
+      "tests/native_server_smoke.py",
+      "tests/qwen_quality.py",
+      "tests/test_qwen_quality.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692280238"
     ]
   }
 ]

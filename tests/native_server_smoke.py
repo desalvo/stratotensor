@@ -16,7 +16,6 @@ import time
 from contextlib import contextmanager
 
 from decoder_bridge import fixture as gguf_fixture
-from worker_smoke import fixture as worker_fixture
 
 def port():
     with socket.socket() as s:
@@ -69,6 +68,7 @@ def native_process(server, rust, decoder, model, digest, context, secret, timeou
             proc.wait()
 
 def fake_tools(tmp):
+    from worker_smoke import fixture as worker_fixture
     # Explicit fixture-only executable tools: Python is used in the test
     # scaffolding, never by the production binary. The worker is real C++.
     model = tmp / "fixture.bin"

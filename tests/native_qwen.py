@@ -61,6 +61,8 @@ def main():
             outputs.append(tokens)
             assert answer.strip() == "4"
         assert outputs[0] == outputs[1]
+        from qwen_quality import measure
+        measure(name, ref, tokenizer)
 
 
 if __name__ == "__main__":

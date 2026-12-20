@@ -157,3 +157,9 @@ Coordinatore sperimentale, recupero cifrato e prove di perdita del quorum. Resta
 Three local etcd members survived leader loss, refused minority operations and recovered seven job records with one paused. Add two-architecture OCI inference tests, SPDX package inventories and build provenance.
 
 Prova di quorum superata. Verifiche aggiunte alle anteprime DEB, RPM e OCI sulle due architetture.
+
+### ST-84 / ST-85 · Native quality
+
+Decouple the real server smoke test from fixture-only Python imports and compare Qwen3 numeric and source answers across block and digit16, including EOS and reordered facts.
+
+Corretto il test OCI e aggiunte cinque prove di qualità sul modello Qwen3 nativo.
