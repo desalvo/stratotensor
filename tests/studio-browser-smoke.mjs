@@ -43,8 +43,8 @@ const upstream=createServer(async(req,res)=>{
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
-    {...data.profile,ggmlSelection:data.profile.ggmlMode==="lookahead"?"graph":data.profile.ggmlMode,ggmlDecisions:32,gpuLayers:31,
-     ggmlPasses:15,ggmlProposed:20,ggmlAccepted:16,
+    {...data.profile,...(data.profile.device.startsWith("ggml:")?{gpuModelMiB:98.9,ggmlSelection:data.profile.ggmlMode==="lookahead"?"graph":data.profile.ggmlMode,ggmlDecisions:32,gpuLayers:31,
+     ...(data.profile.ggmlMode==="lookahead"?{ggmlPasses:15,ggmlProposed:20,ggmlAccepted:16}:{})}:{}),
      callSeconds:data.profile.ggmlMode==="graph"||data.profile.device.startsWith("hip:")?1:2,finishReason:"length",
      outputDigest:(data.profile.device.startsWith("ggml:")?"b":"a").repeat(64),sequence:"abc",gpuProjections:data.profile.device.startsWith("hip:")?10:0,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
  }

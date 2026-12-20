@@ -18,6 +18,14 @@ assert home.stat().st_uid == os.getuid() and home.stat().st_mode & 0o777 == 0o70
 # Compile the installed host units as the service user, without a GPU SDK.
 # Syntax-only checks miss GCC's always_inline failures during optimization.
 root = Path("/usr/libexec/stratotensor-studio")
+# Check the actual shipped module under the service account. A partial
+# placement record must not suppress the rest of the benchmark result.
+subprocess.run(["node","--input-type=module","-e","""
+import assert from 'node:assert/strict';
+import {placement} from './apps/web/server-models.mjs';
+assert.equal(placement({gpuLayers:31}), ' · 31 layers on GPU');
+assert.match(placement({gpuLayers:31,gpuModelMiB:98.92}), /98[.]9 MiB model buffer/);
+"""], cwd=root,check=True,timeout=20)
 sys.path.insert(0, str(root / "tools"))
 from autodetect import host_command
 with tempfile.TemporaryDirectory() as work:

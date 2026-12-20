@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {localMedian,localProfiles,samplingReport} from "./server-models.mjs";
+import {localMedian,localProfiles,samplingReport,placement} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("compare one local GGUF, exclude provider and auto",()=>{
  const m={installed:true,devices:["cpu","auto",device],llamaDevices:["llama:"+device],
@@ -36,4 +36,13 @@ test("direct ggml compares identical outputs, stops and placement after independ
   assert.throws(()=>samplingReport(spec,{...verify,...diff},host,graph));
  assert.throws(()=>samplingReport(spec,verify,host,host));
  assert.throws(()=>samplingReport(spec,verify,host,graph.slice(1)));
+});
+
+test("partial GPU telemetry never hides a benchmark result",()=>{
+ assert.equal(placement({}),"");
+ assert.equal(placement({gpuLayers:31})," · 31 layers on GPU");
+ assert.equal(placement({gpuLayers:31,gpuModelMiB:null,llamaPromptMs:"unknown"})," · 31 layers on GPU");
+ assert.equal(placement({gpuLayers:31,gpuModelMiB:98.921})," · 31 layers on GPU · 98.9 MiB model buffer");
+ assert.equal(placement({gpuLayers:7,totalLayers:10,expertCacheMiB:512,hostExpertMiB:2048}),
+  " · 7/10 layers · 512 MiB GPU cache for 2048 MiB host experts");
 });

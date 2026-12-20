@@ -47,14 +47,24 @@ const hipErrors={
  startup:"The GPU worker exited during startup. Check the server journal for the exit status.",
  generation:"The GPU worker failed during generation. The next run will start a new worker."
 };
+export function placement(r){
+ const fields=[];
+ if(r.gpuLayers>0){
+  fields.push(r.totalLayers?r.gpuLayers+"/"+r.totalLayers+" layers":r.gpuLayers+" layers on GPU");
+  if(r.expertCacheMiB>0&&r.hostExpertMiB>0)
+   fields.push(r.expertCacheMiB+" MiB GPU cache for "+r.hostExpertMiB+" MiB host experts");
+  else if(r.totalLayers&&r.fitLimitMiB>0)fields.push("auto-fit "+r.fitLimitMiB+" MiB");
+  if(Number.isFinite(r.gpuModelMiB)&&r.gpuModelMiB>0)fields.push(r.gpuModelMiB.toFixed(1)+" MiB model buffer");
+ }
+ if(Number.isFinite(r.llamaPromptMs)&&r.llamaPromptMs>0)fields.push("prompt "+r.llamaPromptMs.toFixed(1)+" ms");
+ if(Number.isFinite(r.llamaDecodeRate)&&r.llamaDecodeRate>0)fields.push("decode "+r.llamaDecodeRate.toFixed(2)+" tokens/s");
+ return fields.map(field=>" · "+field).join("");
+}
 export function serverModels(show,reset,active){
  let token="",admin=false,catalog=null,pending=false,poll=0;
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
  const threaded=d=>["cpu","native:cpu","native:digit16"].includes(d)||d.startsWith("llama:")||d.startsWith("ggml:");
- const placement=r=>(r.gpuLayers?" · "+r.gpuLayers+(r.totalLayers?"/"+r.totalLayers+" layers"+(r.expertCacheMiB?" · "+r.expertCacheMiB+" MiB GPU cache for "+r.hostExpertMiB+" MiB host experts":" · auto-fit "+r.fitLimitMiB+" MiB"):" layers on GPU")+" · "+r.gpuModelMiB.toFixed(1)+" MiB model buffer":"")+
-  (r.llamaPromptMs?" · prompt "+r.llamaPromptMs.toFixed(1)+" ms":"")+
-  (r.llamaDecodeRate?" · decode "+r.llamaDecodeRate.toFixed(2)+" tokens/s":"");
  const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:threaded($(area+"-device").value)?Number($(area+"-threads").value):0});
  const simultaneous=document.createElement("button");
  simultaneous.type="button";simultaneous.hidden=true;

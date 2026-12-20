@@ -630,3 +630,9 @@ Implementation estimate held at 94%. CPU proposals and selective reads are measu
 See [reference CPU and factor experiments](moe.md) and [sampling protocol](benchmarks-gfx1151.md). The low-rank tool measures approximations without writing checkpoints. Keep the new sampling path opt-in.
 
 Italiano · La lettura su richiesta ha risparmiato il 58,7% dei pesi al primo passo. La fattorizzazione calibrata riduce il volume a costo di alcune decisioni diverse. Verificare su hardware reale cache Qwen4, selezione in blocco e plugin NPU.
+
+## ST-65 · Browser recovery
+
+Preserve benchmark output on partial GPU records, scope the comparison fixture to the direct worker and test the installed module. Separate first-token cost from steady-state bandwidth estimates. Bootstrap for ecbad20 stopped at the browser benchmark recovery assertion. Early.41 must stay blocked. All 71 local Node tests and the module check passed after correction. Browser CI and matching RPM qualification pending.
+
+Italiano · La simulazione di confronto attribuiva strati GPU anche ad altri motori senza indicare la memoria. Studio ora mostra i dati disponibili. Verificare il recupero del benchmark e la pubblicazione firmata sulla revisione corretta.
