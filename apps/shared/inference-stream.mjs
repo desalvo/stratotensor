@@ -2,6 +2,16 @@
 // Shared strict NDJSON reader. Text records are complete snapshots, not deltas:
 // a byte-fallback UTF-8 character may change when its next token arrives.
 import {citationReview} from "./citations.mjs";
+// Copy only bounded public counters. Never forward a worker log or model path.
+export function benchmarkAdmission(error,a){
+ if(!["benchmark-hip-budget","benchmark-hip-cache"].includes(error)||
+    !["host","shared","gpu"].includes(a?.pool))return null;
+ const {pool,weightsMiB,reserveMiB,budgetMiB,capMiB,cacheMinMiB}=a;
+ if(![weightsMiB,reserveMiB,budgetMiB,capMiB].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2**31)||
+    cacheMinMiB!==(error==="benchmark-hip-cache"?256:0)||!weightsMiB||
+    (capMiB&&budgetMiB>capMiB))return null;
+ return {pool,weightsMiB,reserveMiB,budgetMiB,capMiB,cacheMinMiB};
+}
 // The private Qwen worker verifies complete GGUF sets before startup.
 export function inferenceDeadline(profile,configured){
  if(configured!==undefined)return configured;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import {inferenceDeadline} from "../shared/inference-stream.mjs";
+import {benchmarkAdmission,inferenceDeadline} from "../shared/inference-stream.mjs";
 const $=id=>document.getElementById(id);
 const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":d.startsWith("llama:experts:")?" · MoE expert cache (experimental)":"");
 const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[]),...(m?.expertDevices||[])];
@@ -91,6 +91,17 @@ const hipErrors={
  startup:"The GPU worker exited during startup. Check the server journal for the exit status.",
  generation:"The GPU worker failed during generation. The next run will start a new worker."
 };
+export function admissionMessage(reason,report){
+ const a=benchmarkAdmission(reason,report);
+ if(!a)return "";
+ const pool={shared:"Unified memory",gpu:"GPU memory",host:"Host / cgroup"}[a.pool];
+ const limit=a.pool==="host"?"":a.capMiB?" · effective cap "+a.capMiB+" MiB":" · automatic limit";
+ const cache=a.cacheMinMiB?" · cache minimum "+a.cacheMinMiB+" MiB":"";
+ const gap=a.weightsMiB+a.cacheMinMiB-a.budgetMiB;
+ const shortfall=gap>0&&a.budgetMiB>0?" · short by "+gap+" MiB":"";
+ return " · "+pool+limit+" · reserve "+a.reserveMiB+" MiB · usable "+a.budgetMiB+
+  " MiB · weights "+a.weightsMiB+" MiB"+cache+shortfall;
+}
 export function phaseTiming(r){
  const fields=[];
  if(Number.isSafeInteger(r.gpuSyncs)){
@@ -218,12 +229,12 @@ export function serverModels(show,reset,active){
    if([408,502,504].includes(res.status))throw Object.assign(Error("Gateway unavailable"),{retry:true});
    if(res.status===404)throw Error("Benchmark expired or server restarted. Run it again.");
    if(res.status===401)throw Error("Session expired. Sign in again.");
-   const reason=(await res.json().catch(()=>({})))?.error;
+   const failure=await res.json().catch(()=>({})),reason=failure?.error;
    if(typeof reason==="string"&&Object.hasOwn(diagnostics,reason))throw Error(diagnostics[reason]+" ("+reason+")");
    if(res.status===429)throw Object.assign(Error("Server busy. Wait for the active request to finish."),{retry:true});
    if(res.status===409)throw Error("The benchmark profile changed. Start a new run.");
    if(typeof reason==="string"&&reason.startsWith("benchmark-hip-")&&Object.hasOwn(hipErrors,reason.slice(14)))
-    throw Error("GPU · "+hipErrors[reason.slice(14)]+" ("+reason+")");
+    throw Error("GPU · "+hipErrors[reason.slice(14)]+admissionMessage(reason,failure.admission)+" ("+reason+")");
    if(reason==="benchmark-load")throw Error("Profile selection or model loading failed (HTTP "+res.status+"). Check installation, threads and free memory.");
    if(reason==="benchmark-generation")throw Error("Tokenization or generation failed (HTTP "+res.status+").");
    throw Error(({400:"Invalid benchmark request (HTTP 400). Reload Studio and verify the installed server version.",503:"Worker unavailable during load or generation."})[res.status]||"Benchmark HTTP "+res.status);

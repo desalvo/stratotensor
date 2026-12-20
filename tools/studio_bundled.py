@@ -89,16 +89,23 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
             raise HipBenchmarkError("probe")
         total, free = (int(value) * memory.MIB for value in available.groups())
         config = memory.worker_policy(state, moe)
+        shared = memory.unified(arch)
+        pool = "shared" if shared else "gpu"
         try:
             host = memory.available()
-            budget = memory.budget(free, total, host, config, shared=memory.unified(arch))
+            budget = memory.budget(free, total, host, config, shared=shared)
+        except memory.ReserveExhausted as exc:
+            raise HipBenchmarkError("budget", memory.admission(payload, config, pool, 0)) from exc
         except ValueError as exc:
             raise HipBenchmarkError("probe") from exc
         if fit is not None:
             # llama.cpp optimizes GPU residency. Allow room for the entire
             # model on the host as well, including on cgroup-limited UMA.
-            if host is None or host < payload + config["reserveMiB"] * memory.MIB:
+            if host is None:
                 raise HipBenchmarkError("budget")
+            host_limit = max(0, host // memory.MIB - config["reserveMiB"])
+            if payload > host_limit * memory.MIB:
+                raise HipBenchmarkError("budget", memory.admission(payload, config, "host", host_limit))
             budget = min(fit.get("limit", budget), budget)
             if fit.get("experts"):
                 # Keep the entire verified GGUF set admissible. Host experts
@@ -106,19 +113,19 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
                 # additional copy. Round payload up before computing slack.
                 weights = (payload + memory.MIB - 1) // memory.MIB
                 if not moe or weights > budget:
-                    raise HipBenchmarkError("budget")
+                    raise HipBenchmarkError("budget", memory.admission(payload, config, pool, budget))
                 requested = min(4096, payload // (8 * memory.MIB))
                 # On discrete GPUs the host copy does not consume VRAM.
                 # Retain the full-model ceiling and verify actual device
                 # buffers + cache against the limit in read_placement.
-                room = budget - weights if memory.unified(arch) else budget
+                room = budget - weights if shared else budget
                 cache = min(requested, room)
                 if cache < 256:
-                    raise HipBenchmarkError("cache")
+                    raise HipBenchmarkError("cache", memory.admission(payload, config, pool, budget, cache=True))
                 fit.update(cache=cache, requested=requested, weights=weights)
             fit.update(limit=budget, margin=free//memory.MIB - budget)
         elif payload > budget * memory.MIB:
-            raise HipBenchmarkError("budget")
+            raise HipBenchmarkError("budget", memory.admission(payload, config, pool, budget))
     return devices[0][0].decode("ascii")
 
 

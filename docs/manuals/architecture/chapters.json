@@ -701,7 +701,7 @@
       "19.9 · Esperimenti riproducibili",
       "In Training scegliere From scratch e MoE top-2. Jobs conta 2.560 assegnazioni per 80 passi di 16 posizioni. Evaluate on new text confronta la perdita con il genitore disponibile. Continue aggiorna tutti i pesi. LoRA e QLoRA adattano query, valore e uscita. La CLI multistrato accumula i gradienti prima di Adam e valuta file separati in bit per byte. La cache KV privata scade quando cambiano le posizioni assolute. JSON di Studio e NPZ della CLI sono distinti dai GGUF.",
       "19.10 · Memoria e distribuzione",
-      "In Settings → Server · GPU memory lo zero usa il minimo tra GPU, sistema e cgroup per Strix Halo, Phoenix e GB10 o la VRAM libera su GPU dedicate. Si applicano riserva e limiti configurati. Gli esperti distribuiti scambiano attivazioni all-to-all. Qui il training CPU usa un solo host. Qualità e scalabilità restano da verificare."
+      "In Settings → Server · GPU memory lo zero usa il minimo tra GPU, sistema e cgroup per Strix Halo, Phoenix e GB10 o la VRAM libera su GPU dedicate. Se la memoria non basta, il benchmark indica budget, riserva, pesi e deficit in MiB. Gli esperti distribuiti scambiano attivazioni all-to-all. Qui il training CPU usa un solo host. Qualità e scalabilità restano da verificare."
     ],
     "en": [
       "XIX · Sparse models",
@@ -726,7 +726,7 @@
       "19.9 · Reproducible experiments",
       "In Training choose From scratch and top-2 MoE. Jobs reports 2,560 assignments for 80 steps of 16 positions. Evaluate on new text compares loss to the available parent. Continue updates all weights. LoRA and QLoRA adapt query, value and output. The multilayer CLI accumulates gradients before Adam and scores separate files in bits per byte. Private KV entries expire when absolute positions shift. Studio JSON and CLI NPZ are separate from inference GGUF files.",
       "19.10 · Memory and distribution",
-      "In Settings → Server · GPU memory, zero uses the minimum of device, system and cgroup headroom for Strix Halo, Phoenix and GB10 or free VRAM on dedicated devices. Apply the reserve and tighter configured limit. Distributed experts exchange activations all-to-all. CPU training here uses one host. Quality and scale still need validation."
+      "In Settings → Server · GPU memory, zero uses the minimum of device, system and cgroup headroom for Strix Halo, Phoenix and GB10 or free VRAM on dedicated devices. Memory refusals can show the budget, reserve, weights and shortfall in MiB. Distributed experts exchange activations all-to-all. CPU training here uses one host. Quality and scale still need validation."
     ],
     "eq": [
       "S=\\mathrm{TopK}(W_r x,k),\\quad g_i=\\frac{e^{z_i}}{\\sum_{j\\in S}e^{z_j}},\\quad z=W_r x",

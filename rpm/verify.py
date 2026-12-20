@@ -22,7 +22,9 @@ root = Path("/usr/libexec/stratotensor-studio")
 # placement record must not suppress the rest of the benchmark result.
 subprocess.run(["node","--input-type=module","-e","""
 import assert from 'node:assert/strict';
-import {placement} from './apps/web/server-models.mjs';
+import {admissionMessage,placement} from './apps/web/server-models.mjs';
+assert.match(admissionMessage("benchmark-hip-cache",{pool:"shared",weightsMiB:31387,
+  reserveMiB:4352,budgetMiB:31642,cacheMinMiB:256,capMiB:0}), /short by 1 MiB/);
 assert.equal(placement({gpuLayers:31}), ' · 31 layers on GPU');
 assert.match(placement({gpuLayers:31,gpuModelMiB:98.92}), /98[.]9 MiB model buffer/);
 """], cwd=root,check=True,timeout=20)

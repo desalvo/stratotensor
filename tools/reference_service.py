@@ -68,7 +68,8 @@ class HipBenchmarkError(Unavailable):
                          "hipblas", "rocblas", "hipblaslt", "device", "allocation",
                          "placement", "timeout", "startup", "generation"))
 
-    def __init__(self, reason):
+    def __init__(self, reason, admission=None):
+        self.admission = admission if reason in ("budget", "cache") else None
         super().__init__("benchmark-hip-" + (reason if reason in self.reasons else "startup"))
 
 
@@ -671,7 +672,10 @@ def create_server(engine, token, port, models=None):
                             "benchmark-profile","benchmark-missing","benchmark-device","benchmark-threads",
                             "benchmark-moe","benchmark-evidence"):
                         code = "model operation failed"
-                    self.reply(400 if isinstance(error,BadRequest) else 503, {"error":code})
+                    result = {"error":code}
+                    if isinstance(error, HipBenchmarkError) and error.admission:
+                        result["admission"] = error.admission
+                    self.reply(400 if isinstance(error,BadRequest) else 503, result)
                 except (ValueError, RecursionError):
                     self.reply(400, {"error": "invalid model request"})
                 except (OSError, Unavailable, subprocess.SubprocessError):

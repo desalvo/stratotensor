@@ -702,3 +702,11 @@ Recover missed Studio builds from successful main CI and transfer only the teste
 [Rocky test](https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156269880886) and [archive failure](https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156271412287). The old glob uploaded 3,354,067,522 bytes including a previous snapshot. Check the actual public job and RPM version. A successful handoff job can coexist with a skipped public job.
 
 Italiano · La build 49 ha superato i test Rocky. Dopo il timeout il secondo tentativo ha cercato il nome errato. Verificare su Pages la versione installata dal job public e la dipendenza Lemonade. Stable resta in preparazione.
+
+## ST-79 · Memory diagnostics
+
+Show the limiting memory pool, reserve, effective ceiling, usable budget and GGUF footprint on measured benchmark refusals. Distinguish an exhausted reserve from an invalid GPU probe. a97e789 passed Bootstrap, signed early.49 installation, upgrade and rollback on Rocky, and archive comparison. Local admission changes passed 8 JS tests and 34/37 Python provider tests. Three socket fixtures require CI. Verify public Pages, packaged Studio and physical gfx1151.
+
+Check the [single archive](https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156295342139) and the public job separately. This snapshot retained builds 34, 36, 37, 39, 40, 42, 44, 45, 48 and 49. The new benchmark response contains only a fixed pool identifier and bounded integer counters. Auto-fit remains available when the full GGUF exceeds the cap.
+
+Italiano · La build 49 ha superato firma e verifica dell’archivio singolo. Controllare a parte l’installazione da Pages. Il benchmark mostra il deficit misurato prima del caricamento. Con un limite inferiore ai pesi, per Qwen3 resta disponibile auto-fit e si nasconde il profilo ggml completo.

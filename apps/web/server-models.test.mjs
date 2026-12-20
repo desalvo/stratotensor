@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
+import {benchmarkAdmission} from "../shared/inference-stream.mjs";
+import {admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("compare one local GGUF, exclude provider and auto",()=>{
  const m={installed:true,devices:["cpu","auto",device],llamaDevices:["llama:"+device],
@@ -78,4 +79,17 @@ test("MoE reports configured top-k separately from cache and model residency",()
  assert.match(placement({gpuLayers:41,activeExperts:4,expertCount:64}),/MoE top-4 of 64/);
  assert.match(placement({gpuLayers:41,fitLimitMiB:34350,cacheTargetMiB:2963,cacheRequestedMiB:3923,
   weightSetMiB:31387}),/cache target 2963 of 3923 MiB · weights 31387 MiB · budget 34350 MiB/);
+});
+
+test("memory admission reports the limiting pool and never forwards worker text",()=>{
+ const reason="benchmark-hip-cache",a={pool:"shared",weightsMiB:31387,budgetMiB:31642,reserveMiB:4352,capMiB:0,cacheMinMiB:256};
+ assert.deepEqual(benchmarkAdmission(reason,{...a,path:"private"}),a);
+ assert.match(admissionMessage(reason,a),/Unified memory · automatic limit · reserve 4352 MiB · usable 31642 MiB · weights 31387 MiB · cache minimum 256 MiB · short by 1 MiB/);
+ for(const bad of [{pool:"secret"},{weightsMiB:"31387"},{reserveMiB:Infinity},{capMiB:-1},{budgetMiB:1.5},{cacheMinMiB:0}])
+  assert.equal(admissionMessage(reason,{...a,...bad}),"");
+ assert.equal(admissionMessage(reason), "");
+ assert.equal(admissionMessage("benchmark-hip-startup",a), "");
+ const full={...a,pool:"gpu",cacheMinMiB:0,capMiB:31000,budgetMiB:31000};
+ assert.match(admissionMessage("benchmark-hip-budget",full),/effective cap 31000 MiB.*short by 387 MiB/);
+ assert.doesNotMatch(admissionMessage("benchmark-hip-budget",{...full,pool:"host",capMiB:0}),/automatic limit/);
 });

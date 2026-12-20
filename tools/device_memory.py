@@ -86,6 +86,23 @@ def available(proc=Path("/proc"), root=Path("/sys/fs/cgroup")):
     return min(bounds) if bounds else None
 
 
+class ReserveExhausted(ValueError):
+    """Valid memory report, but the reserve leaves no usable MiB."""
+    def __init__(self, room, config):
+        super().__init__(f"GPU reserve exhausted ({room//MIB} MiB available)")
+        self.config = config
+
+
+def admission(payload, config, pool, limit, *, cache=False):
+    """Describe the failing admission check, never the device or file path."""
+    if not {"capMiB", "reserveMiB"} <= config.keys():
+        return None
+    return dict(pool=pool, weightsMiB=(payload + MIB - 1)//MIB,
+                reserveMiB=config["reserveMiB"], budgetMiB=limit,
+                capMiB=config["capMiB"] if pool != "host" else 0,
+                cacheMinMiB=256 if cache else 0)
+
+
 def budget(free, total, host, config, *, shared=True):
     if type(free) is not int or type(total) is not int or not 0 <= free <= total or total <= 0:
         raise ValueError("invalid GPU memory report")
@@ -93,7 +110,7 @@ def budget(free, total, host, config, *, shared=True):
     room = min(free, host) if shared and host is not None else free
     cap = min(config["capMiB"] or MAX_MIB, room//MIB - config["reserveMiB"])
     if cap < 1:
-        raise ValueError(f"GPU reserve exhausted ({room//MIB} MiB available)")
+        raise ReserveExhausted(room, config)
     return cap
 
 

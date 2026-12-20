@@ -144,11 +144,52 @@ class MemoryPolicy(unittest.TestCase):
             self.assertEqual(result["cache"],34350-weights)
             self.assertLess(result["cache"],result["requested"])
             self.assertEqual(plan(weights+256)["cache"],256)
-            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-cache"):
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-cache") as refusal:
                 plan(weights+255)
-            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-budget"):
+            self.assertEqual(refusal.exception.admission, dict(pool="shared", capMiB=0, reserveMiB=4352,
+                budgetMiB=weights+255, weightsMiB=weights, cacheMinMiB=256))
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-budget") as refusal:
                 plan(weights-1)
+            self.assertEqual(refusal.exception.admission["pool"],"host")
+            self.assertEqual(refusal.exception.admission["budgetMiB"],weights-1)
             self.assertEqual(plan(weights,"sm_89")["cache"],payload//(8*mib))
+
+    def test_memory_refusal_is_distinct_from_an_invalid_probe(self):
+        import subprocess
+        mib = studio_bundled.memory.MIB
+        cfg = dict(capMiB=0,reserveMiB=4352)
+        with patch("studio_bundled.subprocess.run") as run, patch("device_memory.available",return_value=64000*mib), \
+                patch("device_memory.worker_policy",return_value=cfg):
+            for arch,pool in (("sm_89","gpu"),("gfx1151","shared")):
+                for free,limit,expected in ((4352,0,0),(4353,0,1),(64000,123,123)):
+                    cfg["capMiB"]=limit
+                    run.return_value=subprocess.CompletedProcess([],0,f"ROCm0: test (65536 MiB, {free} MiB free)".encode())
+                    with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-budget") as refusal:
+                        studio_bundled.hip_device(Path("/tmp"),{},arch=arch,payload=123*mib+1,moe=True)
+                    self.assertEqual(refusal.exception.admission,dict(pool=pool,capMiB=limit,reserveMiB=4352,
+                        budgetMiB=expected,weightsMiB=124,cacheMinMiB=0))
+            run.return_value=subprocess.CompletedProcess([],0,b"ROCm0: test (1024 MiB, 10000 MiB free)")
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-probe") as invalid:
+                studio_bundled.hip_device(Path("/tmp"),{},arch="gfx1151",payload=mib,moe=True)
+            self.assertIsNone(invalid.exception.admission)
+
+    def test_benchmark_admission_response(self):
+        import reference_service as service
+        from unittest.mock import Mock
+        # Run the real request handler with an in-memory transport.
+        models = Mock()
+        with patch.object(service.ThreadingHTTPServer,"__init__",return_value=None) as start:
+            service.create_server(None,"a"*64,0,models)
+        handler = start.call_args.args[1]
+        http = Mock(path="/v1/models")
+        http.read_body.return_value = b'{"action":"benchmark"}'
+        report = dict(pool="shared",reserveMiB=4352,capMiB=0,weightsMiB=31387,budgetMiB=31642,cacheMinMiB=256)
+        models.run.side_effect = service.HipBenchmarkError("cache",report)
+        handler.do_POST(http)
+        http.reply.assert_called_once_with(503,{"error":"benchmark-hip-cache","admission":report})
+        models.run.side_effect = service.HipBenchmarkError("private path",report)
+        handler.do_POST(http)
+        http.reply.assert_called_with(503,{"error":"benchmark-hip-startup"})
 
     def test_fit_evidence(self):
         from unittest.mock import Mock
@@ -481,6 +522,9 @@ class PrivateProvider(unittest.TestCase):
             self.assertEqual(entry()["architecture"],"MoE")
             self.assertEqual(entry()["llamaDevices"],[])
             self.assertEqual(entry()["fitDevices"],["llama:fit:"+gpu])
+            qwen3 = next(m for m in self.runtime.catalog()["models"] if m["id"]==studio_models.NATIVE_QWEN)
+            self.assertEqual(qwen3["ggmlDevices"],[])
+            self.assertEqual(qwen3["fitDevices"],["llama:fit:"+gpu])
             with self.assertRaises(BadRequest):
                 self.runtime.select(dict(profile,model=studio_models.DEFAULT,device="llama:fit:"+gpu),[{}])
             os.environ.pop("STRATO_GPU_MAX_MIB")
@@ -749,9 +793,15 @@ class PrivateProvider(unittest.TestCase):
             with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-weights"):
                 self.runtime.run(data)
             (self.root / (studio_models.DEFAULT + ".gguf")).write_bytes(b"test")
-            probe.return_value = {"budgetMiB": 0}
-            with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-budget"):
+            probe.return_value = {"budgetMiB": 0,"capMiB":0,"reserveMiB":256}
+            with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-budget") as denied:
                 self.runtime.run(data)
+            self.assertEqual(denied.exception.admission["weightsMiB"],1)
+            probe.side_effect = studio_models.memory.ReserveExhausted(0,probe.return_value)
+            with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-budget") as empty:
+                self.runtime.run(data)
+            self.assertEqual(empty.exception.admission,denied.exception.admission)
+            probe.side_effect = None
             probe.return_value = {"budgetMiB": 1024}
             binary.write_text("#!/bin/sh\necho 'libhipblas.so.3: cannot open shared object' >&2\nexit 127\n")
             with self.assertRaisesRegex(studio_models.Unavailable, "benchmark-hip-hipblas"):

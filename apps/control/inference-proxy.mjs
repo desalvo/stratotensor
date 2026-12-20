@@ -4,7 +4,7 @@ import {citationReview,ragPrefix,suppliedCount} from "../shared/citations.mjs";
 import {model,parseOllama,routes} from "./ollama.mjs";
 import {request} from "node:http";
 import {createHmac,randomBytes,timingSafeEqual} from "node:crypto";
-import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
+import {benchmarkAdmission,inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 const benchmarkErrors=new Set(["benchmark-load","benchmark-generation","benchmark-context","benchmark-workload",
  "benchmark-profile","benchmark-missing","benchmark-device","benchmark-threads","benchmark-moe","benchmark-evidence",
  ...["probe","budget","cache","moeplugin","weights","storage","binary","runtime","hipblas","rocblas","hipblaslt",
@@ -255,7 +255,10 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
   busy=true;
   try{
    const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)),data.action==="benchmark"?inferenceDeadline(data.profile,configured):timeout);
-   if(data.action==="benchmark"&&[400,503].includes(r.status)&&benchmarkErrors.has(r.data?.error))return reply(r.status,{error:r.data.error});
+   if(data.action==="benchmark"&&[400,503].includes(r.status)&&benchmarkErrors.has(r.data?.error)){
+    const admission=benchmarkAdmission(r.data.error,r.data.admission);
+    return reply(r.status,{error:r.data.error,...(admission?{admission}:{})});
+   }
    return r.status===200?reply(200,r.data):reply([400,429].includes(r.status)?r.status:503,unavailable);
   }catch{return reply(503,unavailable);}
   finally{busy=false;}

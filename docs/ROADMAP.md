@@ -115,3 +115,9 @@ Verificare il modello completo su HIP e CUDA, confrontare i tempi per fase e la 
 Confirm early.49 or later by installing from Pages after recovery. Keep the two channels independent.
 
 Verificare il recupero con installazione da Pages di early.49 o successiva. Mantenere separati i due canali.
+
+### ST-79 · Benchmark diagnostics
+
+Verify the reported pre-load headroom on gfx1151 using the experimental Qwen4 cache with the operator ceiling and automatic sizing.
+
+Confrontare il budget indicato su gfx1151 con il limite dell’operatore e il dimensionamento automatico della cache sperimentale di Qwen4.

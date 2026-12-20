@@ -1190,7 +1190,31 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50636301797",
       "https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156269880886",
       "https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156271412287",
-      "https://github.com/desalvo/stratotensor/actions/runs/50640466450/job/156262803819"
+      "https://github.com/desalvo/stratotensor/actions/runs/50640466450/job/156262803819",
+      "https://github.com/desalvo/stratotensor/actions/runs/50651654651",
+      "https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156294368020",
+      "https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156295342139"
+    ]
+  },
+  {
+    "id": "ST-79",
+    "title": "Explain measured benchmark memory refusals and keep direct GPU choices consistent with the server cap.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/device_memory.py",
+      "tools/studio_models.py",
+      "tools/studio_bundled.py",
+      "tools/reference_service.py",
+      "apps/shared/inference-stream.mjs",
+      "apps/control/inference-proxy.mjs",
+      "apps/web/server-models.mjs",
+      "tests/test_studio_bundled.py",
+      "apps/control/accounts.test.mjs",
+      "apps/web/server-models.test.mjs",
+      "rpm/verify.py",
+      "docs/benchmarks-gfx1151.md",
+      "docs/moe.md",
+      "docs/manuals/architecture/chapters.json"
     ]
   }
 ]

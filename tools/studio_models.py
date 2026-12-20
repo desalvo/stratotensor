@@ -272,7 +272,7 @@ class StudioModels:
                     item["expertDevices"] = [d.replace("llama:","llama:experts:",1) for d in item["llamaDevices"]]
                     item["ggmlDevices"] = [] if over_limit else sparse
                 else:
-                    item["ggmlDevices"] = [] if name in LARGE and name != NATIVE_QWEN else direct
+                    item["ggmlDevices"] = [] if over_limit or (name in LARGE and name != NATIVE_QWEN) else direct
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = name != pending and (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
@@ -401,14 +401,22 @@ class StudioModels:
                     or getattr(self.extra, "sampling", None) != sampling):
                 self.close()
                 try:
+                    payload = installed_bytes(self.state,name) if name in LARGE else (self.state / (name + ".gguf")).stat().st_size
+                except FileNotFoundError as exc:
+                    raise HipBenchmarkError("weights") from exc
+                except OSError as exc:
+                    raise HipBenchmarkError("storage") from exc
+                pool = "shared" if memory.unified(target[1]) else "gpu"
+                try:
                     info = (memory.probe(Path(target[3]).with_name("bench"), target[2],
                                          state=self.state, arch=target[1], moe=name in QWEN_MOE) if len(target) == 4 else None)
+                except memory.ReserveExhausted as exc:
+                    raise HipBenchmarkError("budget", memory.admission(payload, exc.config, pool, 0)) from exc
                 except (ValueError, OSError, subprocess.SubprocessError) as exc:
                     raise HipBenchmarkError("probe") from exc
                 try:
-                    payload = installed_bytes(self.state,name) if name in LARGE else (self.state / (name + ".gguf")).stat().st_size
                     if info and not fit and payload > info["budgetMiB"] * memory.MIB:
-                        raise HipBenchmarkError("budget")
+                        raise HipBenchmarkError("budget", memory.admission(payload, info, pool, info["budgetMiB"]))
                     args = dict(target=target, payload=payload, digest=MODELS[name][1] if name in MODELS else None)
                     if fit or experts:
                         args["fit"] = {"limit":info["budgetMiB"]} if info else {}

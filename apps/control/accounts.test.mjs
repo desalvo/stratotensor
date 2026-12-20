@@ -65,6 +65,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  execFileSync(process.execPath,[cli,"account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
  const probe=createServer(),port=await listen(probe);await close(probe);
  const base="http://127.0.0.1:"+port+"/api/v1/";
+ const admission={pool:"shared",weightsMiB:31387,budgetMiB:31642,reserveMiB:4352,capMiB:0,cacheMinMiB:256};
  let fixtureCalls=0,generated=0;
  const model=createServer(async(req,res)=>{
   assert.equal(req.headers.authorization,"Bearer "+"a".repeat(64));
@@ -79,6 +80,10 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
     return res.end(JSON.stringify({indexMs:1,searchMs:.2,hits:[{id:"north",text:"Fixture"}]}));
    }
    if(data.action==="benchmark"){
+    if(data.profile?.workload==="moe"){
+     res.statusCode=503;
+     return res.end(JSON.stringify({error:"benchmark-hip-cache",admission:{...admission,log:"private"},stderr:"private"}));
+    }
     generated++;
     assert.deepEqual(data.evidence,[{id:"north",text:"Fixture"}]);
     return res.end(JSON.stringify({tokens:80}));
@@ -232,6 +237,8 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
   }
   throw Error("No benchmark completion");
  };
+ await request("server/models",bench("c","moe"),token,202);
+ assert.deepEqual(await status("c",503),{error:"benchmark-hip-cache",admission});
  await request("server/models",bench("a","mcp"),token,202);
  assert.equal((await status("a",400)).error,"benchmark-mcp-off");
  assert.equal(fixtureCalls,0);
