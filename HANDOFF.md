@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`42e397177236e6b296494fbe5bdddafdb773ceec`](https://github.com/desalvo/stratotensor/commit/42e397177236e6b296494fbe5bdddafdb773ceec).
+Baseline source commit: [`693b1293cff6e5942101586a8414ba6e5a915592`](https://github.com/desalvo/stratotensor/commit/693b1293cff6e5942101586a8414ba6e5a915592).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`42e397177236e6b296494fbe5bdddafdb773ceec`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## Verified early.50 · ST-77 through ST-81
+
+Signed early.50 from f17019f installed from Pages on Rocky 10 with automatic Lemonade dependency. Ten retained builds. Qwen4 comparison client at 693b129. 693b129 Bootstrap and 28 comparison tests passed. Early.50 passed signed upgrade, rollback, database preservation and public install. RAG and MCP package samples each passed 3/4 source checks and are ineligible. Full Qwen4 on physical HIP and CUDA remains open. [Public install](https://github.com/desalvo/stratotensor/actions/runs/50658604043/job/156316121329) · [Package tests](https://github.com/desalvo/stratotensor/actions/runs/50652248874/job/156302524523).
 
 ## ST-80 · Qwen4 field comparison
 

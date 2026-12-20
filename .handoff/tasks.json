@@ -1135,7 +1135,8 @@
       "docs/manuals/architecture/chapters.json",
       "benchmarks/studio_moe.py",
       "benchmarks/test_studio_moe.py",
-      "benchmarks/README.md"
+      "benchmarks/README.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50652248874/job/156302524523"
     ]
   },
   {
@@ -1181,7 +1182,9 @@
       "dnf/test.sh",
       "dnf/test-prepare.py",
       "packaging/repositories/stage.sh",
-      "docs/distribution.md"
+      "docs/distribution.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50658604043/job/156316121329",
+      "https://github.com/desalvo/stratotensor/actions/runs/50657775646/job/156313501697"
     ]
   },
   {
@@ -1201,7 +1204,9 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156294368020",
       "https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156295342139",
       "https://github.com/desalvo/stratotensor/actions/runs/50652494154/job/156296976876",
-      "https://github.com/desalvo/stratotensor/actions/runs/50652146373"
+      "https://github.com/desalvo/stratotensor/actions/runs/50652146373",
+      "https://github.com/desalvo/stratotensor/actions/runs/50658604043/job/156316121329",
+      "https://github.com/desalvo/stratotensor/actions/runs/50657775646/job/156313501697"
     ]
   },
   {
@@ -1224,17 +1229,30 @@
       "docs/moe.md",
       "docs/manuals/architecture/chapters.json",
       "https://github.com/desalvo/stratotensor/actions/runs/50652248820/job/156296206816",
-      "https://github.com/desalvo/stratotensor/actions/runs/50652248830"
+      "https://github.com/desalvo/stratotensor/actions/runs/50652248830",
+      "https://github.com/desalvo/stratotensor/actions/runs/50658604043/job/156316121329",
+      "https://github.com/desalvo/stratotensor/actions/runs/50657775646/job/156313501697"
     ]
   },
   {
     "id": "ST-80",
-    "title": "Collect reproducible multi-profile Qwen4 evidence through Studio and compare only matched calls.",
+    "title": "Implement a Studio Qwen4 report client with matched timing, placement and output checks.",
     "status": "done",
     "evidence": [
       "benchmarks/studio_moe.py",
       "benchmarks/test_studio_moe.py",
-      "benchmarks/README.md"
+      "benchmarks/README.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50652804955/job/156297942914",
+      "https://github.com/desalvo/stratotensor/actions/runs/50652804984"
+    ]
+  },
+  {
+    "id": "ST-81",
+    "title": "Identify missed source checks on the packaged RAG and MCP fixtures and verify retrieval versus generation on larger models.",
+    "status": "pending",
+    "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/50652248874/job/156302524523",
+      "tools/benchmark_cases.py"
     ]
   }
 ]
