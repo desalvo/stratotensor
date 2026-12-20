@@ -775,3 +775,10 @@ Add a POSIX archive CLI, mutual TLS client qualification and opt-in user timer. 
 
 
 Italiano · Archivio dei metadati dei job con TLS reciproco e timer facoltativo. La prova in CI usa un account temporaneo.
+
+## ST-87 / ST-88 · Native HIP long probe
+
+Qualify the client certificate, isolated restore and scheduled ledger CLI. Reproduce the reported Qwen3 long workload across native digit16, hybrid HIP and direct ggml with device-wide DRM sampling and strict token comparison. 32 local benchmark tests passed. The reported native call took 160.9036 s with 65.7931 s of overlapping GPU events. Profile native attention separately. Cluster run 50693221233 passed the authenticated three-member fault lab and real systemd timer.
+
+
+Italiano · Il comando --hip-long raccoglie i contatori sul carico lungo Qwen3. Verificati TLS reciproco e timer del registro job.

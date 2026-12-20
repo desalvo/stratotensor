@@ -300,6 +300,93 @@ def field(client, target, threads, tasks, report):
                 for task in tasks for prefix in PROFILES if prefix!="llama"))
 
 
+def amd_busy_samples(stop, result, root):
+    # Device-wide sysfs readings. Never infer a DRM index from a HIP ordinal.
+    devices = [p for p in sorted(root.glob("card[0-9]*/device"))
+               if re.fullmatch("card[0-9]+",p.parent.name) and (p/"gpu_busy_percent").is_file()]
+    samples = [{} for _ in devices]
+    while not stop.is_set():
+        for path,columns in zip(devices,samples):
+            for name in ("gpu_busy_percent","mem_busy_percent"):
+                try:
+                    value = int((path/name).read_text().strip())
+                except (ValueError,OSError):
+                    continue
+                if 0 <= value <= 100:
+                    columns.setdefault(name,[]).append(value)
+        stop.wait(.25)
+    for columns in samples:
+        result.append({k:dict(n=len(v),mean=round(statistics.mean(v),2),median=statistics.median(v),
+                              p95=sorted(v)[math.ceil(.95*len(v))-1],peak=max(v)) for k,v in columns.items()})
+
+
+def long_probe(client, target, threads, report, root=None):
+    from pathlib import Path
+    from threading import Event, Thread
+    catalog = client.post(ROUTE,{"action":"list"})
+    name="Qwen3-4B-Q4_K_M"
+    model=next((m for m in catalog["models"] if m["id"]==name and not m.get("provider")), {})
+    threads=min(threads,catalog["maxThreads"])
+    if (model.get("installed") is not True or model.get("digests")!=[NATIVE[name][1]]
+            or type(threads) is not int or threads<1):
+        raise ValueError("missing pinned Qwen3 or invalid thread count")
+    rows={}
+    report.update(schema="studio-hip-long-1",utc=datetime.now(timezone.utc).isoformat(),
+                  model=name,sha256=NATIVE[name][1],target=target,threads=threads,
+                  rows=rows,matchedNative=False,measurement="one call per profile, no ranking")
+    api=target.split(":")[0]
+    for device,backend in (("native:digit16","cpu-ggml-packed-reference"),(target,api+"-ggml-hybrid-reference"),
+                           ("ggml:"+target,"stratotensor-ggml-"+api)):
+        direct=device.startswith("ggml:")
+        if device not in model.get("ggmlDevices" if direct else "devices",[]):
+            rows[device]={"issue":"unavailable"}
+            continue
+        spec=dict(model=name,device=device,threads=0 if device==target else threads,workload="long")
+        print(device,"long",file=sys.stderr,flush=True)
+        counters=[]
+        stop=Event()
+        meter=Thread(target=amd_busy_samples,args=(stop,counters,root or Path("/sys/class/drm")),daemon=True)
+        meter.start()
+        try:
+            row=client.measure(spec)
+        except Refused as exc:
+            rows[device]=exc.details
+            if exc.details["http"] in (401,403,429) or exc.details.get("error")=="benchmark-uncertain":
+                raise
+            continue
+        finally:
+            stop.set()
+            meter.join(2)
+        positive=["promptTokens","tokens","callSeconds","firstMs"]
+        if device==target:
+            positive.extend(("gpuBytes","gpuProjections","gpuLaunches"))
+        if direct:
+            positive.extend(("gpuLayers","gpuModelMiB"))
+        if (any(row.get(k)!=v or type(row.get(k)) is not type(v) for k,v in spec.items())
+                or row.get("backend")!=backend or row.get("workloadVersion")!=1 or row.get("budget")!=192
+                or any(not number(row.get(k)) or row[k]<=0 for k in positive)
+                or row["tokens"]>192 or row.get("finishReason") not in ("eos","length")
+                or (row["finishReason"]=="length" and row["tokens"]!=192)
+                or not re.fullmatch("[a-f0-9]{64}",str(row.get("outputDigest")))
+                or (not direct and not re.fullmatch("[a-f0-9]{64}",str(row.get("sequence"))))):
+            rows[device]={"issue":"invalid execution evidence"}
+            continue
+        keys=(*METRICS,*positive,"gpuSyncs","gpuFused","gpuPipeline","gpuGraphRuns","gpuGraphFailures",
+              "gpuIntervals","gpuEventMs","waveLaunches","lane8Launches","gpuFP32","gpuINT8","gpuWMMA",
+              "gpuChecks","gpuRejected","uploadMs","submitMs","waitMs","computeReturnMs","encodeMs",
+              "detokenizeMs","prefillMs","firstDecisionMs","gpuAttentionMs","gpuAttentionThreads")
+        item=rows[device]={k:row[k] for k in keys if number(row.get(k))}
+        item.update(outputDigest=row["outputDigest"],finishReason=row["finishReason"],
+                    callTPS=row["tokens"]/row["callSeconds"],drmDuringRequest=counters)
+        if not direct:
+            item["sequence"]=row["sequence"]
+        if item.get("gpuIntervals") and item["gpuIntervals"]==item.get("gpuSyncs") and item.get("gpuEventMs"):
+            item["eventToCallRatio"]=item["gpuEventMs"]/(item["callSeconds"]*1000)
+    cpu,gpu=rows["native:digit16"],rows[target]
+    report["matchedNative"]=("sequence" in cpu and cpu["sequence"]==gpu.get("sequence")
+                             and signature(cpu)==signature(gpu))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--user", required=True)
@@ -310,7 +397,10 @@ def main():
     parser.add_argument("--model",choices=["Qwen4-35B-A3B-"+q for q in ("Q2_K","Q4_K_M","Q8_0")],default=MODEL)
     parser.add_argument("--suite",action="store_true",help="include the full mixed suite")
     parser.add_argument("--field",action="store_true",help="native CPU/GPU parity and Qwen4 Q4 MoE")
+    parser.add_argument("--hip-long",action="store_true",help="Qwen3 long CPU, native GPU and ggml diagnosis")
     args = parser.parse_args()
+    if args.hip_long and (args.suite or args.field or args.model!=MODEL or not re.fullmatch(r"hip:gfx[0-9]+:[0-9]+",args.target)):
+        parser.error("--hip-long requires a HIP target and no other suite")
     if args.field and (args.model != MODEL or not re.fullmatch(r"(hip:gfx[0-9]+|cuda:sm_[0-9]+):[0-9]+",args.target)):
         parser.error("field mode requires Q4_K_M and an explicit HIP/CUDA target")
     if not sys.stdin.isatty() or not 1<=args.threads<=4096 or not 1<=args.port<=65535:
@@ -326,6 +416,13 @@ def main():
             raise ValueError("invalid session")
         client.token = token
         try:
+            if args.hip_long:
+                report = {}
+                try:
+                    long_probe(client,args.target,args.threads,report)
+                finally:
+                    print(json.dumps(report,indent=2,allow_nan=False))
+                return 0 if report["matchedNative"] else 2
             if args.field:
                 report = {}
                 try:

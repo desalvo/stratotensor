@@ -215,5 +215,43 @@ class Field(unittest.TestCase):
         self.assertFalse(self.client.calls)
 
 
+class LongProbe(unittest.TestCase):
+    def test_native_long(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        self.enterContext(redirect_stderr(io.StringIO()))
+        root=Path(self.enterContext(TemporaryDirectory()))
+        device=root/"card2/device"
+        device.mkdir(parents=True)
+        (device/"gpu_busy_percent").write_text("40")
+        model="Qwen3-4B-Q4_K_M"
+        client=Mock()
+        client.post.return_value=dict(models=[dict(id=model,installed=True,digests=[bench.NATIVE[model][1]],
+            devices=["native:digit16",TARGET],ggmlDevices=["ggml:"+TARGET])],maxThreads=8)
+        overrides={}
+        def sample(spec):
+            key=spec["device"]
+            backend={"native:digit16":"cpu-ggml-packed-reference",TARGET:"hip-ggml-hybrid-reference",
+                     "ggml:"+TARGET:"stratotensor-ggml-hip"}[key]
+            row=dict(spec,backend=backend,workloadVersion=1,budget=192,promptTokens=1016,tokens=192,
+                     callSeconds=160,firstMs=109000,gpuProjections=1000,gpuBytes=21000,gpuLaunches=50,
+                     gpuLayers=37,gpuModelMiB=2100,finishReason="length",outputDigest="b"*64,
+                     sequence="a"*64,gpuIntervals=40,gpuSyncs=40,gpuEventMs=64000,text="private")
+            if key==TARGET:
+                row.update(overrides)
+            return row
+        client.measure.side_effect=sample
+        result={}
+        bench.long_probe(client,TARGET,8,result,root)
+        self.assertTrue(result["matchedNative"])
+        self.assertEqual(result["rows"][TARGET]["eventToCallRatio"],.4)
+        self.assertNotIn("private",json.dumps(result))
+        self.assertIn("ggml:"+TARGET,result["rows"])
+        for bad in (dict(gpuProjections=0),dict(sequence="d"*64),dict(outputDigest="c"*64),dict(tokens=91)):
+            overrides=bad
+            bench.long_probe(client,TARGET,8,result,root)
+            self.assertFalse(result["matchedNative"])
+
+
 if __name__=="__main__":
     unittest.main()

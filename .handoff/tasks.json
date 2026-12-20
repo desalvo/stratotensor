@@ -1372,7 +1372,7 @@
   {
     "id": "ST-87",
     "title": "Exercise mutual TLS client authentication, on-demand backups and scheduled job-ledger recovery.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/cluster.yml",
       "apps/cluster/coordinator.test.mjs",
@@ -1383,7 +1383,22 @@
       "docs/examples/stratotensor-ledger.timer",
       "docs/manuals/architecture/chapters.json",
       "https://github.com/desalvo/stratotensor/actions/runs/50692902220",
-      "https://github.com/desalvo/stratotensor/actions/runs/50692902450"
+      "https://github.com/desalvo/stratotensor/actions/runs/50692902450",
+      "benchmarks/studio_moe.py",
+      "benchmarks/test_studio_moe.py",
+      "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50693221233/job/156425018035"
+    ]
+  },
+  {
+    "id": "ST-88",
+    "title": "Reduce serial attention cost on the native GPU path, verify exact output and collect real-device evidence.",
+    "status": "in_progress",
+    "evidence": [
+      "benchmarks/studio_moe.py",
+      "benchmarks/test_studio_moe.py",
+      "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50693221233/job/156425018035"
     ]
   }
 ]
