@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`0c96b672a649cf6e8947072af6e542063ca0d627`](https://github.com/desalvo/stratotensor/commit/0c96b672a649cf6e8947072af6e542063ca0d627).
+Baseline source commit: [`499aaf763523614abf1c47e88ec3791c5657e584`](https://github.com/desalvo/stratotensor/commit/499aaf763523614abf1c47e88ec3791c5657e584).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -55,9 +55,9 @@ Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block
 
 [Device access and model management](docs/accelerators.md) · [Test record](docs/HANDOFF.md#native-qwen-and-lxc) · [RC sequence](docs/ROADMAP.md).
 
-## ST-52 · lemonade-el10
+## ST-52 · Lemonade EL10 dependency
 
-Build Lemonade 2026.51.5 from pinned sources as a standalone Rocky 10 RPM with a loopback service and client. Lemonade build 50555933939 failed in RPM prep because nlohmann/json LICENSES is a directory. Patched; repeat build and daemon validation pending. Public Early.34 DNF passed 50556123867. No physical NPU test.
+Integrate the pinned Lemonade server RPM into Studio Early builds, make it an automatic NPU plugin dependency, gate signed DNF inclusion on tested artifacts, and verify daemon loopback and adapter health. Bootstrap, documentation and native preview passed b750a9b; public Early.34 DNF passed on 499aaf7 (50557395625). Standalone Lemonade run 50557213933 is in progress. Local DNF-selection regression 3/3 and shell/YAML/UAHP checks passed. Studio worker suite 17/20 passed; three Unix-socket tests cannot start in this sandbox (AF_UNIX denied). Integrated RPM, signed feed and physical NPU validation pending. See [RPM instructions](rpm/README.md#gpu-chat-and-npu-adapters).
 
 ## ST-51 · DNF plugin visibility
 

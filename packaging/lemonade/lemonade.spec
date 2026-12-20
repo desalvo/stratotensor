@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: EUPL-1.2
 Name: stratotensor-lemonade-server
 Version: 2026.51.5
+%{!?sequence:%global sequence 0}
+%if %{sequence} > 0
+Release: 1.early.%{sequence}%{?dist}
+%else
 Release: 1%{?dist}
+%endif
 Summary: Local Lemonade inference server and command-line client for StratoTensor
 License: Apache-2.0 AND MIT AND BSD-3-Clause
 URL: https://github.com/lemonade-sdk/lemonade
@@ -12,10 +17,15 @@ Source2: json.tar.gz
 Source3: cli11.tar.gz
 Source4: httplib.tar.gz
 Source5: libwebsockets.tar.gz
-BuildRequires: gcc-c++ cmake make python3 pkgconf-pkg-config libcurl-devel libzstd-devel openssl-devel zlib-devel systemd-devel
+BuildRequires: gcc-c++ cmake make python3 pkgconf-pkg-config libcurl-devel libzstd-devel openssl-devel zlib-devel systemd-devel systemd-rpm-macros libdrm-devel libcap-devel
 Requires(pre): shadow-utils
+Requires(pre): /usr/bin/getent
 Requires: systemd ca-certificates tar gzip unzip
 Conflicts: lemonade-server
+Provides: bundled(nlohmann-json) = 3.11.3
+Provides: bundled(cli11) = 2.4.2
+Provides: bundled(cpp-httplib)
+Provides: bundled(libwebsockets) = 4.3.3
 %global debug_package %{nil}
 
 %description
@@ -60,12 +70,19 @@ ln -s ../libexec/stratotensor-lemonade/lemonade %{buildroot}%{_bindir}/lemonade
 install -Dm644 %{SOURCE1} %{buildroot}%{_unitdir}/lemond.service
 
 %pre
-getent group lemonade >/dev/null || groupadd -r lemonade
-getent passwd lemonade >/dev/null || useradd -r -M -g lemonade -d /var/lib/lemonade -s /sbin/nologin lemonade
-if getent group render >/dev/null; then usermod -aG render lemonade; fi
+getent group lemonade >/dev/null || groupadd -r lemonade || exit 1
+getent passwd lemonade >/dev/null || useradd -r -M -g lemonade -d /var/lib/lemonade -s /sbin/nologin lemonade || exit 1
+test "$(id -u lemonade)" != 0 && test "$(id -gn lemonade)" = lemonade && test "$(getent passwd lemonade | cut -d: -f6)" = /var/lib/lemonade || exit 1
+if getent group render >/dev/null; then usermod -aG render lemonade || exit 1; fi
 
 %post
 %systemd_post lemond.service
+# Explicit server installation opts in to the local service. Do not start it
+# in an image build/chroot, and do not re-enable a disabled service on upgrades.
+if test "$1" -eq 1 && test -d /run/systemd/system; then
+    systemctl daemon-reload || :
+    systemctl --no-block enable --now lemond.service || :
+fi
 
 %preun
 %systemd_preun lemond.service

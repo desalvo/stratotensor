@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 set -euo pipefail
 cd /src/packaging/lemonade
+sequence=${1:-0}
+[[ "$sequence" =~ ^[0-9]+$ ]]
 dnf -qy --enablerepo=crb --allowerasing install rpm-build gcc-c++ make cmake python3 tar gzip \
     libcurl-devel libzstd-devel openssl-devel git-core pkgconf-pkg-config zlib-devel \
     systemd-devel systemd-rpm-macros libdrm-devel libcap-devel util-linux
@@ -19,5 +21,5 @@ fetch_source cli11 CLIUtils/CLI11 6c7b07a878ad834957b98d0f9ce1dbe0cb204fc9
 fetch_source httplib yhirose/cpp-httplib d66d9a95997d51a8ba9822a611d1267757741535
 fetch_source libwebsockets warmcat/libwebsockets 4415e84c095857629863804e941b9e1c2e9347ef
 (cd "$top/SOURCES" && sha256sum --strict -c /src/packaging/lemonade/SHA256SUMS)
-rpmbuild -bb --define "_topdir $top" lemonade.spec
+rpmbuild -bb --define "_topdir $top" --define "sequence $sequence" lemonade.spec
 cp "$top"/RPMS/x86_64/*.rpm /result/

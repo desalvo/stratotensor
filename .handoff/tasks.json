@@ -782,7 +782,19 @@
       "packaging/lemonade/test.sh",
       "https://github.com/desalvo/stratotensor/actions/runs/50555933939",
       "https://github.com/desalvo/stratotensor/actions/runs/50556123867",
-      "packaging/lemonade/SHA256SUMS"
+      "packaging/lemonade/SHA256SUMS",
+      ".github/workflows/studio-rpm.yml",
+      ".github/workflows/early-dnf.yml",
+      "rpm/npu-lemonade.spec",
+      "rpm/lemonade.conf",
+      "rpm/build.sh",
+      "dnf/prepare.sh",
+      "dnf/sign.sh",
+      "dnf/test.sh",
+      "dnf/test-prepare.py",
+      "dnf/stratotensor-release-early.spec",
+      "https://github.com/desalvo/stratotensor/actions/runs/50557213933",
+      "https://github.com/desalvo/stratotensor/actions/runs/50557395625"
     ]
   }
 ]

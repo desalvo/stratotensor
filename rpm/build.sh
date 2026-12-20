@@ -4,7 +4,7 @@
 set -euo pipefail
 cd /src
 [[ $1 =~ ^[0-9]+$ ]]
-dnf -qy install rpm-build python3 nodejs systemd shadow-utils util-linux-core gcc-c++ make cmake tar gzip
+dnf -qy install rpm-build python3 nodejs systemd systemd-rpm-macros shadow-utils util-linux-core gcc-c++ make cmake tar gzip
 cat /etc/rocky-release
 top=/tmp/studio-build
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
@@ -27,11 +27,16 @@ test ! -e "$root/plugins/ggml-hip"
 dnf -qy install /result/stratotensor-plugin-ggml-hip-*.rpm
 rpm -V stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip stratotensor-plugin-ggml-hip
 test ! -e "$root/tools/lemonade_worker.py"
-cp /src/tools/lemonade_worker.py /src/LICENSE "$top/SOURCES/"
+cp /src/tools/lemonade_worker.py /src/LICENSE /src/rpm/lemonade.conf "$top/SOURCES/"
 rpmbuild -bb --define "_topdir $top" --define "sequence $1" rpm/npu-lemonade.spec
 cp "$top"/RPMS/x86_64/stratotensor-plugin-npu-lemonade-*.rpm /result/
-dnf -qy install /result/stratotensor-plugin-npu-lemonade-*.rpm
-rpm -V stratotensor-plugin-npu-lemonade
+test "$(find /lemonade -maxdepth 1 -name '*.rpm' | wc -l)" = 1
+(cd /lemonade && sha256sum --strict -c SHA256SUMS)
+if rpm -q stratotensor-lemonade-server; then exit 1; fi
+dnf -qy install /result/stratotensor-plugin-npu-lemonade-*.rpm /lemonade/*.rpm
+rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
+bash /src/packaging/lemonade/test.sh
+cp /lemonade/*.rpm /result/
 secret=/etc/stratotensor-studio/initial-admin-password
 db=/var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
 test "$(stat -c '%u:%a' "$secret")" = 0:600

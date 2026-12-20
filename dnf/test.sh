@@ -9,8 +9,17 @@ repo=/etc/yum.repos.d/stratotensor-early.repo
 grep -Fx 'baseurl=https://desalvo.github.io/stratotensor/early-release/dnf/' "$repo"
 # Use a transient URL so %config(noreplace) sees the pristine v1 file.
 dnf -qy --disablerepo='*' --enablerepo=stratotensor-early \
-  --setopt=stratotensor-early.baseurl=file:///feed/dnf/ upgrade stratotensor-release-early
+  --setopt=stratotensor-early.baseurl=file:///feed/dnf/ upgrade stratotensor-release-early-1-2.el10.noarch
 test "$(rpm -q stratotensor-release-early)" = stratotensor-release-early-1-2.el10.noarch
+rpm -V stratotensor-release-early
+dnf -qy --disablerepo='*' --enablerepo=stratotensor-early \
+  --setopt=stratotensor-early.baseurl=file:///feed/dnf/ upgrade stratotensor-release-early
+expected_release=stratotensor-release-early-1-2.el10.noarch
+if compgen -G '/feed/dnf/stratotensor-lemonade-server-*.rpm' >/dev/null; then
+    expected_release=stratotensor-release-early-1-3.el10.noarch
+    grep -Eq '^includepkgs=.*stratotensor-lemonade-server(,|$)' "$repo"
+fi
+test "$(rpm -q stratotensor-release-early)" = "$expected_release"
 rpm -V stratotensor-release-early
 grep -Fq stratotensor-plugin-ggml-hip "$repo"
 sed -i 's|^baseurl=.*|baseurl=file:///feed/dnf/|' "$repo"
@@ -35,8 +44,16 @@ if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
         dnf -q --disablerepo='*' --enablerepo=stratotensor-early list --available "stratotensor-plugin-$plugin"
     done
     test -z "$(ls -A /usr/libexec/stratotensor-studio/plugins)"
+    if rpm -q stratotensor-lemonade-server; then exit 1; fi
     dnf -qy install stratotensor-plugin-npu-lemonade
     rpm -V stratotensor-plugin-npu-lemonade
+    if [[ "$expected_release" == stratotensor-release-early-1-3.el10.noarch ]]; then
+        rpm -V stratotensor-lemonade-server
+        grep -Fx 'Environment=STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1' \
+          /usr/lib/systemd/system/stratotensor-studio.service.d/50-lemonade.conf
+        test -f /lemonade-test.sh
+        bash /lemonade-test.sh
+    fi
     dnf -qy --noautoremove remove stratotensor-plugin-npu-lemonade
     rpm -V "$name"
 fi

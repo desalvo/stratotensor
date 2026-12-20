@@ -41,6 +41,8 @@ jobs:
           if [[ ! "${FINGERPRINT//[[:space:]]/}" =~ ^[a-fA-F0-9]{40}$ ]]; then echo "::error::Expected a 40-digit signing fingerprint"; failed=1; fi
           exit "$failed"
       - run: sudo apt-get -qq update && sudo apt-get -qy install rpm createrepo-c gnupg
+      - name: Verify artifact selection and reject mismatched Lemonade payloads
+        run: python3 -B dnf/test-prepare.py
       - name: Fetch verified Studio inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,6 +59,7 @@ jobs:
         id: pack
         run: |
           docker run --rm -v "$PWD/site/early-release:/feed:ro" -v "$PWD/dnf/test.sh:/test.sh:ro" \
+            -v "$PWD/packaging/lemonade/test.sh:/lemonade-test.sh:ro" \
             quay.io/rockylinux/rockylinux:10 bash /test.sh
           file="dnf-el10-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
           tar -C site -czf "$file" early-release

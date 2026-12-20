@@ -11,7 +11,7 @@
 - `stratotensor-native` will own model lifecycle, continuous batching, KV reuse, cancellation and an OpenAI-compatible endpoint. Preserve existing client contracts and compare against the separate reference service.
 - `stratotensor-llamacpp` will evaluate direct library calls with an isolated worker fallback. Retain the current bundled process until parity, ABI, licensing and fault isolation are verified.
 - `stratotensor-rocm`, `stratotensor-cuda` and `stratotensor-xdna` will expose capability discovery, allocation, measured device work and backend-specific scheduling. Test shared-memory bandwidth and transfer costs on gfx1151 before enabling mixed execution automatically.
-- `stratotensor-lemonade` will retain provider interoperability as a baseline while native device discovery, model placement and hybrid scheduling mature. Keep vendor drivers and supported runtime libraries. Require independent signed installation, disable, rollback and compatibility checks for all plugins.
+- `stratotensor-plugin-npu-lemonade` and independently packaged `stratotensor-lemonade-server` retain provider interoperability as a baseline while native device discovery, model placement and hybrid scheduling mature. Keep vendor drivers and supported runtime libraries. Require independent signed installation, disable, rollback and compatibility checks for all plugins.
 
 The 0.1.0 preview has a resident CPU model and measured [CPU comparisons](../.handoff/early.40.md). Full acceptance remains open.
 
@@ -45,3 +45,6 @@ Compare matched models, quantization, quality and hardware against llama.cpp, Ol
 ## Open field checks · ST-39 / ST-40
 
 Repeat matched Qwen and SmolLM2 measurements on gfx1151. Profile decode synchronization. Extend local search coverage and add per-user, scoped service connectors.
+
+## ST-52 · Local Lemonade RPM
+- Verify standalone pinned source build, automatic dependency resolution from the signed Early DNF repository, loopback-only daemon, clean RPM install and provider inventory. Test real NPU model loading and counters on Strix Halo separately; do not infer native execution from adapter discovery.

@@ -54,10 +54,17 @@ if [[ -n "${SOURCE_RUN:-}" ]]; then
       names+=(plugin-ggml-{hip,cuda})
     fi
   fi
-  gh release download "$tag" -p "*-0.early.$BUILD.el10.x86_64.rpm" -D published
+  gh release download "$tag" -p "*-*.early.$BUILD.el10.x86_64.rpm" -D published
   for name in "${names[@]}"; do
     file="stratotensor-$name-0.1.0-0.early.$BUILD.el10.x86_64.rpm"
     cmp "verified/$file" "published/$file"
     if [[ ! -f "$dest/$file" ]]; then cp "verified/$file" incoming/; fi
   done
+  # The first integrated build and all successors include the independently
+  # tested Lemonade RPM in the same Studio artifact and release.
+  lemonade="stratotensor-lemonade-server-2026.51.5-1.early.$BUILD.el10.x86_64.rpm"
+  if [[ -f "verified/$lemonade" ]]; then
+    cmp "verified/$lemonade" "published/$lemonade"
+    if [[ ! -f "$dest/$lemonade" ]]; then cp "verified/$lemonade" incoming/; fi
+  fi
 fi

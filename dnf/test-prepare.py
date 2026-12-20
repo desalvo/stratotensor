@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
+"""Exercise artifact selection and comparison without contacting GitHub or signing."""
+import io
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).with_name("prepare.sh").resolve()
+STUDIO = "stratotensor-studio-server-0.1.0-0.early.35.el10.x86_64.rpm"
+LEMONADE = "stratotensor-lemonade-server-2026.51.5-1.early.35.el10.x86_64.rpm"
+GH = """#!/usr/bin/env python3
+import fnmatch, os, shutil, sys
+from pathlib import Path
+root = Path(os.environ["FIXTURES"])
+args = sys.argv[1:]
+if args[:2] == ["release", "view"]:
+    print("dnf-el10-1-1.tar.gz")
+elif args[:2] == ["release", "download"]:
+    pattern = args[args.index("-p") + 1]
+    dest = Path(args[args.index("-D") + 1]) if "-D" in args else Path(".")
+    dest.mkdir(exist_ok=True)
+    for path in (root / "published").iterdir():
+        if fnmatch.fnmatch(path.name, pattern):
+            shutil.copyfile(path, dest / path.name)
+elif args[:2] == ["run", "download"]:
+    source = "hip" if args[args.index("-n") + 1] == "studio-server-el10-x86_64" else "cuda"
+    dest = Path(args[args.index("-D") + 1])
+    dest.mkdir(exist_ok=True)
+    for path in (root / source).iterdir():
+        shutil.copyfile(path, dest / path.name)
+else:
+    raise SystemExit("unexpected fake gh invocation: " + repr(args))
+"""
+
+
+class PrepareTest(unittest.TestCase):
+    def prepare(self, integrated, mismatch=False):
+        with tempfile.TemporaryDirectory() as temp:
+            top = Path(temp)
+            fixtures = top / "fixtures"
+            for name in ("hip", "cuda", "published"):
+                (fixtures / name).mkdir(parents=True)
+            work = top / "work"
+            work.mkdir()
+            bin_dir = top / "bin"
+            bin_dir.mkdir()
+            gh = bin_dir / "gh"
+            gh.write_text(GH)
+            gh.chmod(0o755)
+            with tarfile.open(fixtures / "published/dnf-el10-1-1.tar.gz", "w:gz") as archive:
+                historical = ["stratotensor-release-early-1-1.el10.noarch.rpm"]
+                historical += [f"stratotensor-studio-server-0.1.0-0.early.{n}.el10.x86_64.rpm" for n in (2, 3, 34)]
+                for name in historical:
+                    content = name.encode()
+                    info = tarfile.TarInfo("early-release/dnf/" + name)
+                    info.size = len(content)
+                    archive.addfile(info, io.BytesIO(content))
+            names = [
+                (STUDIO, "hip"),
+                ("stratotensor-plugin-npu-lemonade-0.1.0-0.early.35.el10.x86_64.rpm", "hip"),
+            ]
+            names += [
+                (f"stratotensor-plugin-{engine}-{api}-0.1.0-0.early.35.el10.x86_64.rpm", api)
+                for engine in ("native", "llamacpp", "ggml") for api in ("hip", "cuda")
+            ]
+            if integrated:
+                names.append((LEMONADE, "hip"))
+            for name, folder in names:
+                payload = name.encode()
+                (fixtures / folder / name).write_bytes(payload)
+                (fixtures / "published" / name).write_bytes(b"changed" if mismatch and name == LEMONADE else payload)
+            env = dict(os.environ, PATH=str(bin_dir) + ":" + os.environ["PATH"],
+                       FIXTURES=str(fixtures), SOURCE_RUN="777", BUILD="35")
+            result = subprocess.run(["bash", str(SCRIPT)], cwd=work, env=env, capture_output=True)
+            if mismatch:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((work / "incoming" / LEMONADE).exists())
+                return
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            self.assertEqual({p.name for p in (work / "incoming").glob("*.rpm")}, {n for n, _ in names})
+
+    def test_integrated_release(self):
+        self.prepare(True)
+
+    def test_historical_release(self):
+        self.prepare(False)
+
+    def test_reject_lemonade_artifact_mismatch(self):
+        self.prepare(True, mismatch=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

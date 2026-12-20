@@ -35,6 +35,16 @@ jobs:
           test -s /var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
           test "$(stat -c '%u:%a' /etc/stratotensor-studio/initial-admin-password)" = 0:600
           echo "Installed Studio from GitHub Pages with RPM and repository GPG checks"
+          dnf -qy --refresh upgrade stratotensor-release-early
+          rpm -V stratotensor-release-early
+          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-3.el10.noarch ]]; then
+            if rpm -q stratotensor-lemonade-server; then exit 1; fi
+            dnf -qy --refresh --best install stratotensor-plugin-npu-lemonade
+            rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
+            dnf -qy --noautoremove remove stratotensor-plugin-npu-lemonade
+            rpm -V stratotensor-studio-server
+            echo "Verified automatic Lemonade dependency from signed public DNF"
+          fi
           repo=/etc/yum.repos.d/stratotensor-early.repo
           for setting in gpgcheck repo_gpgcheck sslverify; do
             grep -Fx "$setting=1" "$repo"

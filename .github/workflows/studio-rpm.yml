@@ -6,12 +6,19 @@ on:
     branches: [main]
     paths:
       - 'rpm/**'
+      - 'packaging/lemonade/**'
+      - '.github/workflows/lemonade-el10.yml'
       - '!rpm/*.md'
       - '.github/workflows/studio-rpm.yml'
 permissions:
   contents: read
 jobs:
+  lemonade:
+    uses: ./.github/workflows/lemonade-el10.yml
+    with:
+      sequence: ${{ github.run_number }}
   el10:
+    needs: lemonade
     runs-on: ubuntu-24.04
     timeout-minutes: 85
     outputs:
@@ -33,16 +40,21 @@ jobs:
           ref: ce8635e3eeda898d63529232e5c8da116b92b875
           path: out/llama.cpp
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lemonade-el10-x86_64
+          path: lemonade
       - name: Build, install and test packaged server
         run: |
+          (cd lemonade && sha256sum --strict -c SHA256SUMS)
           mkdir result
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" \
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" -v "$PWD/lemonade:/lemonade:ro" \
             quay.io/rockylinux/rockylinux:10 bash /src/rpm/build.sh "$GITHUB_RUN_NUMBER"
           (cd result && sha256sum -c SHA256SUMS)
       - id: verify
         run: |
           cd result
-          test "$(ls *.rpm | wc -l)" = 5
+          test "$(ls *.rpm | wc -l)" = 6
           echo "digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -116,6 +128,10 @@ jobs:
             sha256sum "$file" > "$file.sha256"
             assets+=("$file" "$file.sha256")
           done
+          file="stratotensor-lemonade-server-2026.51.5-1.early.$GITHUB_RUN_NUMBER.el10.x86_64.rpm"
+          test -s "$file"
+          sha256sum "$file" > "$file.sha256"
+          assets+=("$file" "$file.sha256")
           gh release upload "$tag" "${assets[@]}"
-          gh release download "$tag" -p "*-0.early.$GITHUB_RUN_NUMBER.el10.x86_64.rpm*" -D verify
+          gh release download "$tag" -p "*-*.early.$GITHUB_RUN_NUMBER.el10.x86_64.rpm*" -D verify
           for file in "${assets[@]}"; do cmp "$file" "verify/$file"; done

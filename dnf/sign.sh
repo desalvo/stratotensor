@@ -39,12 +39,25 @@ bootstrap=stratotensor-release-early-1-1.el10.noarch.rpm
 # see the release package, so use it to deliver the revised package filter.
 test -f "$dest/$bootstrap"
 echo "59de2756078d110ac16a0f74593f57662bb7bb37bbcd2821bc546fcde2bce123  $dest/$bootstrap" | sha256sum -c -
+# Never expose a new dependency via the bootstrap upgrade until a tested
+# Lemonade RPM is included in this signed snapshot. Preserve version 1-2.
 if [[ ! -f "$dest/stratotensor-release-early-1-2.el10.noarch.rpm" ]]; then
+  top="$RUNNER_TEMP/rpm-release-v2"
+  mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
+  sed 's/,stratotensor-lemonade-server$//' dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
+  sed 's/^Release: 3.el10$/Release: 2.el10/' dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
+  cp "$base/$key" LICENSE "$top/SOURCES/"
+  rpmbuild -bb --define "_topdir $top" "$top/SPECS/release.spec"
+  cp "$top/RPMS/noarch/stratotensor-release-early-1-2.el10.noarch.rpm" incoming/
+fi
+if [[ ! -f "$dest/stratotensor-release-early-1-3.el10.noarch.rpm" ]] &&
+   { compgen -G 'incoming/stratotensor-lemonade-server-*.rpm' >/dev/null ||
+     compgen -G "$dest/stratotensor-lemonade-server-*.rpm" >/dev/null; }; then
   top="$RUNNER_TEMP/rpm-release"
   mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
   cp dnf/stratotensor-early.repo "$base/$key" LICENSE "$top/SOURCES/"
   rpmbuild -bb --define "_topdir $top" dnf/stratotensor-release-early.spec
-  cp "$top/RPMS/noarch/stratotensor-release-early-1-2.el10.noarch.rpm" incoming/
+  cp "$top/RPMS/noarch/stratotensor-release-early-1-3.el10.noarch.rpm" incoming/
 fi
 for f in incoming/*.rpm; do
   [[ "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$f")" == "${f##*/}" ]]
