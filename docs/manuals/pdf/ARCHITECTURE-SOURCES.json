@@ -1,5 +1,5 @@
 {
-  "commit": "9e056f964c40c8e38a3e94181136cfb481293faa",
+  "commit": "e8edceb5911014a04a81ff5480a674f921415259",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -7,9 +7,13 @@
     ".handoff/personalization.md": "e2f6894417aac07ff59a2b73f2e551ad5ccea3da34723cf0f7aa2552088b297a",
     ".handoff/portable.md": "483d5cefa2765e731070738ab02689d490ce87c07d36a73e29c92af9700dd9ca",
     "AGENTS.md": "cc4d687d49c03b61eb89c964003b039c0ed0101f0de354f3f192e8eeaf100301",
+    "apps/cluster/coordinator.mjs": "25ef5c901811bd8b1c7ea277ef03df758da051bd8a2fdbc5c6337e4e4f6906ec",
+    "apps/cluster/coordinator.test.mjs": "e5cc85857ad30c8d1ce98439f6b213b5769c717946ed4f2fed54cbe59ffceb76",
     "apps/cluster/export-cli.mjs": "306f95c8ac0c1ef416eaf4eebde2c6ce8199bd63c2b4c1c78297fdcf53bab6e3",
+    "apps/cluster/fixture.py": "627e78c69324234ff653d280c91ec072545cc340455400dbb00b3fb65aaaff84",
     "apps/cluster/planner.mjs": "1470a44b4a3c3b1a74b9364e941c8d5813e748b71fc1c4dd5320bf249d99b92d",
     "apps/cluster/planner.test.mjs": "7f87c1890d33f366d9286522015499497582f8e01c9d03cbc26ce311d8c09688",
+    "apps/cluster/quorum.mjs": "aa7c30eed4b6abe0c87fe84a9c7c1177ed51742e84d717c3e9455b7fd7a4959e",
     "apps/cluster/snapshot.mjs": "4edab6e9ec682844086e76b35d6f445daf19b876619f934f7180389071db37ca",
     "apps/cluster/snapshot.test.mjs": "4f977227f748ed3fe5f7c159f0bb1687a74908e06be3df2528ae9742a0fc0994",
     "apps/control/accounts.test.mjs": "c0a9ca927473254c671df343337a9236962c8ce01eb0a622927909576aaedcd0",
@@ -87,27 +91,27 @@
     "benchmarks/qwen/compare.py": "e2235a89910a50d735417cd12821d96380b6a14005a00a536f246854891251c2",
     "benchmarks/qwen/test_downloads.py": "4418f64df83dffe8bc6c528a271e42fa0aa7d42e6e14827848331c72065fbf12",
     "benchmarks/resident_smoke.py": "92b926e7e8de9f77e029a32ef247a97770a0afa40fb540147738e783ccd400f8",
-    "benchmarks/studio_moe.py": "5728cdb03535593ae6b0050f5b4c6db50c89b1504b8352ccdfa7cf3ca103fe64",
+    "benchmarks/studio_moe.py": "8454d1181188075b94beffbbd77031273059885eb21abb772ffbbc7bf8924e7c",
     "benchmarks/test_compare.py": "b5aa4c9a5fdaad0915f61c3ca2586fa07ae9960a78dde577e61ebf0892c7eff6",
     "benchmarks/test_field_plan.py": "cacddf92a010711803a71dfb9e532cf3c764555b154f24b6f56ab8b4f9baae83",
     "benchmarks/test_long_decode.py": "8af76d9dbf874e67443ffae02188bb9d2452757e0bca9007d9125262d9973c37",
     "benchmarks/test_portable_cpu.py": "2ad95bc6df30570f0d4bb2029cb990922edb1cd1208566f1a024e031b625a5fc",
     "benchmarks/test_precision.py": "86978fc467b38e47e28e6a6c09ab57d8260f8dd544f57f6d1ec2f69112623035",
     "benchmarks/test_prefix_groups.py": "8b8aadc7a76a047ffb8e17314315b29358ebb2c5bc190abec48bec0f7c114744",
-    "benchmarks/test_studio_moe.py": "576a7212f9175e04f053ee59ac325cc4656e38923bc8a1b8618d068a3c9d771e",
+    "benchmarks/test_studio_moe.py": "7fbdd0d2266d2007ffb7386704d7a03122551756a31cebecd65e2e0017aad5f1",
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
     "docs/accelerators.md": "a4276e212e6104e0ef8b78aed578482725ba6a407032e01a3db99ac5bfc99edc",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
-    "docs/cluster.md": "ff861799ff3b46d116023904b4a4beb99e0781313ccbac0f4d1e26d1bb61d2ae",
+    "docs/cluster.md": "396c274405f4a5b51798ac2c71b80471c1be209f56e29ea152affdbc73cd7ae0",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
     "docs/decoder.md": "781536ba2d9a39780100dd9aeed2755d6b09f3edcaad8c70cda818d19ce73e75",
     "docs/distribution.md": "bd137ad4d9a32f9b18e5a176339971ba27ead0943f60467f41236874fa2a8e5e",
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "2c31fb6fed45968932bb6953ccafbd9ace3edeea76d833b24d59b31782ea771c",
+    "docs/manuals/architecture/chapters.json": "aae7cea8e44438d2f655a98571e5eb02967cbfb7095d17cdebbe9aed07c7131b",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -243,7 +247,7 @@
     "tools/rag_vectors.py": "821fd00e73e7f4e36e63b53bca06920054d8791365df7a43eaae584956730a26",
     "tools/reference_service.py": "23569660cf8ceaa99556502e0ede2a00952227b328173f8d8d1e6049d80a8abb",
     "tools/reference_text.py": "24c46d71be100c5a44e5146b735b60ebf122656904b6535e5c63766f7a88b4e1",
-    "tools/render-architecture.py": "d74363232aa1cf75cd224ad1950ad6ed4f60ecc8314febe52c69f0544a2d2b90",
+    "tools/render-architecture.py": "d5e62e0d009782e08ddde1d3c5017f6c5857eced968a42c57e0acbcd123a162b",
     "tools/render-brochures-docx.py": "77c1608a989cab617b6b5f934923bac6b0aee00ec7facad7a6607e36d8ebb72e",
     "tools/render-manuals.py": "a389db430ad885ff7f215caeb677180f1f245323ee049584bff9385b7c1c17b4",
     "tools/studio_bundled.py": "fd45cbca816966bf0e8690665a1eb5f7e48d5e880396611a9cc61c07c989dca2",
@@ -256,42 +260,40 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/server-models.mjs",
-    "apps/web/server-models.test.mjs",
-    "benchmarks/README.md",
+    "apps/cluster/coordinator.mjs",
+    "apps/cluster/coordinator.test.mjs",
+    "apps/cluster/fixture.py",
+    "apps/cluster/quorum.mjs",
     "benchmarks/studio_moe.py",
     "benchmarks/test_studio_moe.py",
+    "docs/cluster.md",
     "docs/manuals/architecture/chapters.json",
-    "tools/benchmark_cases.py",
-    "tools/studio_models.py"
+    "tools/render-architecture.py"
   ],
   "chapter_review": {
     "foundations": [],
-    "math": [
-      "benchmarks/README.md"
-    ],
+    "math": [],
     "transformer": [],
     "architecture": [],
     "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
-    "rag": [
-      "tools/benchmark_cases.py"
-    ],
+    "rag": [],
     "mcp": [],
     "memory": [],
     "multimodal": [],
-    "cluster": [],
-    "innovation": [],
-    "benchmark": [
-      "benchmarks/README.md"
+    "cluster": [
+      "apps/cluster/coordinator.mjs",
+      "docs/cluster.md"
     ],
+    "innovation": [],
+    "benchmark": [],
     "security": [],
     "deployment": [],
     "engineering": [],
     "moe": [
-      "tools/studio_models.py"
+      "benchmarks/studio_moe.py"
     ]
   }
 }
