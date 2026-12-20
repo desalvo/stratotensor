@@ -30,6 +30,48 @@ export function samplingReport(spec,verify,host,graph,ahead=[]){
     throw Error("invalid multi-token verification counts");
  return [a,b,localMedian(spec,ahead,verify)];
 }
+const diagnostics={
+ "benchmark-profile":"Invalid profile. Refresh Server models and select the model again.",
+ "benchmark-device":"Device unavailable or incompatible. Refresh the plugin list and choose a listed device.",
+ "benchmark-threads":"Thread count outside the current CPU limit. Refresh Server models.",
+ "benchmark-missing":"Install or verify the selected model before running this task.",
+ "benchmark-workload":"Unknown workload. Reload Studio and choose a supported task.",
+ "benchmark-moe":"Select an installed Qwen4-35B-A3B model for the mixed-domain MoE task.",
+ "benchmark-context":"This task exceeds the model context. Select a model with a longer context.",
+ "benchmark-rag-off":"RAG is disabled. Enable RAG in Plugins to run this task.",
+ "benchmark-mcp-off":"MCP is disabled. Enable MCP in Plugins to run the knowledge tool.",
+ "benchmark-evidence":"Could not verify the benchmark sources. No generation score recorded.",
+ "benchmark-busy":"Inference is busy. Wait for the active request to finish and run again.",
+ "benchmark-uncertain":"Worker state unknown after an interruption. Check the inference service before retrying."
+};
+export function workloadInfo(r){
+ const parts=[r.workload||"legacy"];
+ if(r.architecture==="MoE")parts.push("MoE · "+r.modelParts+" GGUF parts");
+ if(r.shortSample&&r.workload!=="count")parts.push("short sample (<64 tokens)");
+ if(Number.isFinite(r.repeatedFourGrams))parts.push("repeated 4-grams "+(100*r.repeatedFourGrams).toFixed(1)+"%");
+ if(r.callRate>0)parts.push("full call "+r.callRate.toFixed(2)+" tok/s");
+ if(r.promptRate>0)parts.push("prompt "+(r.estimatedPrompt?"≈ ":"")+r.promptRate.toFixed(2)+" tok/s");
+ if(Number.isFinite(r.retrievalMs)){
+  parts.push((r.tool||"RAG")+" "+r.retrievalMs.toFixed(2)+" ms incl. index "+r.indexMs.toFixed(2)+
+   " ms and search "+r.searchMs.toFixed(2)+" ms",r.hits+" hits",r.factChecks+"/4 source checks",
+   "retrieval + call "+(1000*r.callSeconds+r.retrievalMs).toFixed(1)+" ms");
+ }
+ return parts.join(" · ");
+}
+export function suiteMedian(workload,rows){
+ if(rows.length!==3||!rows.every(r=>r.workload===workload&&r.workloadVersion===1&&r.budget===192&&
+   Number.isInteger(r.tokens)&&r.tokens>0&&r.tokens<=r.budget&&Number.isFinite(r.callSeconds)&&r.callSeconds>0&&
+   r.device===rows[0].device&&r.model===rows[0].model&&r.threads===rows[0].threads))throw Error("Incomplete workload");
+ const mid=rows.slice().sort((a,b)=>a.tokens/a.callSeconds-b.tokens/b.callSeconds)[1];
+ const grounded=["rag","mcp"].includes(workload);
+ const issues=[];
+ if(rows.some(r=>r.tokens<64))issues.push("short answer");
+ if(rows.some(r=>r.repeatedFourGrams>.25))issues.push("high repetition");
+ if(grounded&&!rows.every(r=>r.factsPassed===true))issues.push("source check failed");
+ if(!rows.every(r=>r.outputDigest&&r.outputDigest===mid.outputDigest&&r.tokens===mid.tokens&&
+     r.promptTokens===mid.promptTokens&&r.finishReason===mid.finishReason))issues.push("output varies or is unverified");
+ return {mid,issues};
+}
 const hipErrors={
  probe:"Cannot read GPU memory. Check GPU device permissions and runtime availability.",
  budget:"Insufficient GPU or host memory. Check the reserve and worker limit, or try CPU + GPU auto-fit.",
@@ -134,7 +176,8 @@ export function serverModels(show,reset,active){
    return prefix+" · mapped output · launch + sync "+r.waitMs.toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
   return prefix+" · kernel + readback "+r.computeReturnMs.toFixed(1)+" ms";
  }
- async function benchmark(profile,remember=false,resumeId=""){
+ async function benchmark(profile,remember=false,resumeId="",workload=$("bench-workload").value){
+  profile={...profile,workload};
   const id=resumeId||crypto.randomUUID().replaceAll("-","");
   const started=Date.now(),session=token;
   let action=resumeId?"benchmark-status":"benchmark-start",failures=0;
@@ -144,6 +187,7 @@ export function serverModels(show,reset,active){
    try{
     const r=await call(action==="benchmark-start"?{action,id,profile}:{action,id});
     if(!r.pending){
+     if(!resumeId&&r.workload&&r.workload!==workload)throw Error("Server returned a different workload.");
      if(remember)try{sessionStorage.removeItem("strato.benchmark");}catch{}
      return r;
     }
@@ -168,13 +212,15 @@ export function serverModels(show,reset,active){
    if([408,502,504].includes(res.status))throw Object.assign(Error("Gateway unavailable"),{retry:true});
    if(res.status===404)throw Error("Benchmark expired or server restarted. Run it again.");
    if(res.status===401)throw Error("Session expired. Sign in again.");
-   if(res.status===429)throw Object.assign(Error("Server busy. Wait for the active request to finish."),{retry:data.action==="benchmark-status"});
    const reason=(await res.json().catch(()=>({})))?.error;
+   if(typeof reason==="string"&&Object.hasOwn(diagnostics,reason))throw Error(diagnostics[reason]+" ("+reason+")");
+   if(res.status===429)throw Object.assign(Error("Server busy. Wait for the active request to finish."),{retry:true});
+   if(res.status===409)throw Error("The benchmark profile changed. Start a new run.");
    if(typeof reason==="string"&&reason.startsWith("benchmark-hip-")&&Object.hasOwn(hipErrors,reason.slice(14)))
     throw Error("GPU · "+hipErrors[reason.slice(14)]+" ("+reason+")");
    if(reason==="benchmark-load")throw Error("Profile selection or model loading failed (HTTP "+res.status+"). Check installation, threads and free memory.");
    if(reason==="benchmark-generation")throw Error("Tokenization or generation failed (HTTP "+res.status+").");
-   throw Error(({400:"Benchmark rejected. Check model, device, threads and context.",503:"Worker unavailable during load or generation."})[res.status]||"Benchmark HTTP "+res.status);
+   throw Error(({400:"Invalid benchmark request (HTTP 400). Reload Studio and verify the installed server version.",503:"Worker unavailable during load or generation."})[res.status]||"Benchmark HTTP "+res.status);
   }
   if(!res.ok)throw Error(({400:"Unsupported model, device or settings. Import requires a compatible public single-file GGUF up to 1 GiB (16 imports maximum).",401:"Please sign in again.",403:"Administrator access required.",429:"Server busy. Retry when the current request finishes.",503:"Could not load or verify this model. Check storage, network access and server logs."})[res.status]||"Model service unavailable.");
   return res.json();
@@ -266,7 +312,7 @@ export function serverModels(show,reset,active){
  };
  function lock(value){
   pending=value;simultaneous.disabled=value;
-  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#native-race,#ggml-race,#local-race,#use-winner,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
+  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#bench-suite,#bench-workload,#native-race,#ggml-race,#local-race,#use-winner,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
  }
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
@@ -292,10 +338,25 @@ export function serverModels(show,reset,active){
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
   node.replaceChildren(...choices.map(d=>new Option(d.startsWith("ggml:")?"StratoTensor · ggml "+d.split(":")[1].toUpperCase()+" · "+d.slice(5):d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
   node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
-  if(area==="bench")$("ggml-race").hidden=!node.value.startsWith("ggml:");
+  if(area==="bench"){describeTask();$("ggml-race").hidden=!node.value.startsWith("ggml:");}
   $(area+"-threads").parentElement.hidden=!threaded(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
+ function describeTask(){
+  const moe=catalog?.models.find(m=>m.id===bench.value)?.architecture==="MoE";
+  const value=$("bench-workload").value;
+  $("workload-note").textContent=({
+   count:"Repetitive smoke test only. Avoid using it to predict chat speed.",
+   rag:"Requires RAG. Tests keyword retrieval and generation from the three highest-ranked records.",
+   mcp:"Requires MCP. Runs strato_search_knowledge through a local MCP session on the same records as RAG.",
+   moe:moe?"MoE model selected. Run all tasks with the same placement.":"Select Qwen4-35B-A3B-Q4_K_M under Model. Try llama.cpp CPU + GPU auto-fit.",
+   analysis:"Investigate a five-day transfer backlog with competing deadlines.",
+   italian:"Adapt a museum announcement for families and school staff.",
+   long:"Review a long incident log, reconcile conflicting instructions and calculate transfer margins.",
+   code:"Repair and test an out-of-order sensor merge."
+  })[value];
+ }
+ $("bench-workload").onchange=describeTask;
  bench.onchange=()=>devices("bench");
  function choose(id){
   if(active())return;
@@ -497,10 +558,12 @@ export function serverModels(show,reset,active){
      if(r.model!==spec.model||r.device!==spec.device||!(r.rate>0))throw Error("Invalid benchmark profile");
      if(round)rates[i].push(r);
    }
-   const [a,b]=rates.map(rows=>rows.sort((x,y)=>x.rate-y.rate)[1]);
-   const describe=r=>r.model+" ("+r.device+(r.threads?", "+r.threads+" threads":"")+", "+r.timing+") "+r.rate.toFixed(2)+" tokens/s"+placement(r);
-   const comparable=!a.timing.startsWith("native")&&!a.device.startsWith("ggml:")&&rates.flat().every(r=>r.tokens===32&&r.promptTokens===a.promptTokens);
-   out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(a.rate/b.rate).toFixed(2)+"×"+(local?" · same GGUF":" · external setup unverified"):" · different token counts or timing scopes, ratio omitted");
+   const full=r=>r.tokens/r.callSeconds;
+   const [a,b]=rates.map(rows=>rows.sort((x,y)=>full(x)-full(y))[1]);
+   const describe=r=>r.model+" ("+r.device+(r.threads?", "+r.threads+" threads":"")+", full call) "+full(r).toFixed(2)+" tokens/s"+placement(r);
+   const comparable=local&&rates.flat().every(r=>!r.shortSample&&!(r.repeatedFourGrams>.25)&&r.outputDigest&&r.outputDigest===a.outputDigest&&
+    r.tokens===a.tokens&&r.promptTokens===a.promptTokens&&r.finishReason===a.finishReason&&r.factsPassed!==false);
+   out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(full(a)/full(b)).toFixed(2)+"×"+(local?" · same GGUF":" · external setup unverified"):" · unmatched or unverified outputs, ratio omitted");
    const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
   }catch(e){out.textContent=e.message;}finally{lock(false);}
@@ -616,14 +679,52 @@ export function serverModels(show,reset,active){
      (r.gpuBytes?" · "+(r.gpuBytes/2**20).toFixed(1)+" MiB · "+r.gpuLaunches+" launches":"")+projectionTimes(r)),...excluded].join(" | ");
   }finally{lock(false);}
  };
+ let stopping=false;
+ $("bench-stop").onclick=()=>{stopping=true;$("bench-stop").disabled=true;};
+ $("bench-suite").onclick=async()=>{
+  if(pending||active()||!confirm("Warm up, then measure each mixed task three times. Includes RAG and MCP when enabled. This can take several minutes."))return;
+  const spec=profile("bench"),session=token,list=$("suite-results"),status=$("suite-status");
+  const tasks=["analysis","code","italian","long","rag","mcp"];
+  if(catalog.models.find(m=>m.id===spec.model)?.architecture==="MoE")tasks.push("moe");
+  let valid=0;
+  lock(true);stopping=false;$("bench-stop").hidden=false;$("bench-stop").disabled=false;
+  list.replaceChildren();
+  try{
+   for(const task of tasks){
+    const row=document.createElement("li"),runs=[];list.append(row);
+    try{
+     for(let i=0;i<4;i++){
+      if(session!==token)return;
+      if(stopping)break;
+      status.textContent=spec.model+" · "+spec.device+" · "+task+" · "+(i?"run "+i+"/3":"warmup");
+      const r=await benchmark(spec,false,"",task);
+      if(session!==token)return;
+      if(r.model!==spec.model||r.device!==spec.device||r.threads!==spec.threads)throw Error("Unexpected profile");
+      if(i)runs.push(r);
+     }
+     if(stopping){row.textContent=task+" · stopped";break;}
+     const {mid,issues}=suiteMedian(task,runs);
+     if(!issues.length)valid++;
+     row.textContent=workloadInfo(mid)+" · "+mid.promptTokens+" in · "+mid.tokens+" out · "+
+       (1000*mid.callSeconds).toFixed(1)+" ms"+(issues.length?" · excluded · "+issues.join(", "):"");
+    }catch(error){
+     row.textContent=task+" · "+error.message;
+     if(!/benchmark-(rag|mcp)-off/.test(error.message))throw error;
+    }
+   }
+   status.textContent=spec.model+" · "+spec.device+" · "+(stopping?"Stopped":"Median of three warm calls")+" · "+valid+"/"+tasks.length+" eligible tasks";
+  }catch(e){status.textContent="Suite interrupted · "+e.message;}
+  finally{lock(false);$("bench-stop").hidden=true;}
+ };
  $("run-benchmark").onclick=()=>runSingle();
  async function runSingle(resumeId=""){
   if(pending)return;
+  if(!resumeId&&active()){$("bench-result").textContent="Finish or stop the active chat before starting a benchmark.";return;}
   lock(true);const status=$("bench-result"),spec=profile("bench");
   status.textContent="Loading model and measuring generation…";
   try{
    const r=await benchmark(spec,true,resumeId);
-   status.textContent=r.model+" · "+r.device+(r.threads?" · "+r.threads+" CPU threads":"")+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
+   status.textContent=workloadInfo(r)+" · "+r.model+" · "+r.device+(r.threads?" · "+r.threads+" CPU threads":"")+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
     (r.callSeconds?" · full call "+(1000*r.callSeconds).toFixed(1)+" ms":"")+placement(r)+phaseTiming(r)+(r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
     (r.ggmlSelection?" · greedy "+r.ggmlSelection+" · "+r.ggmlDecisions+" decisions":"")+

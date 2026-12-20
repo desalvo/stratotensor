@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`54688ea60d1b6b53afb2a9b4e1f399bc6e1ce18e`](https://github.com/desalvo/stratotensor/commit/54688ea60d1b6b53afb2a9b4e1f399bc6e1ce18e).
+Baseline source commit: [`2153c4844d46804b29cfa384b71b5e0697f7bf19`](https://github.com/desalvo/stratotensor/commit/2153c4844d46804b29cfa384b71b5e0697f7bf19).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`54688ea60d1b6b53afb2a9b4e1f399bc6e1ce18e`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-73/74 · Chat timing and mixed benchmarks
+
+Show optional per-turn rates, handle transient benchmark contention and add versioned mixed workloads with RAG, MCP and MoE checks. Early.45 verified publicly. Qwen3 encode plus single-token decode median 299.421 vs 0.371 ms in CI. Operator observed 98.08 tokens/s on counting with all 11 transitions accepted. Locally passed 74 JS and 150/153 Python tests. Three socket fixtures blocked by EPERM and Chromium binary absent. Architecture rendered in both languages. New CI, RPM, public feed and physical suite pending. See [workloads and limits](docs/benchmarks-gfx1151.md). Run dense and MoE separately. Protect private knowledge and retain plugin opt-in.
 
 ## ST-70/72 · Resident tokenizer, direct ggml and native HIP
 

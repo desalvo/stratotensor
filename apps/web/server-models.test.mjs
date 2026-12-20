@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
+import {suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("compare one local GGUF, exclude provider and auto",()=>{
  const m={installed:true,devices:["cpu","auto",device],llamaDevices:["llama:"+device],
@@ -59,4 +59,17 @@ test("device event time and host phases are separate intervals",()=>{
  assert.match(phaseTiming({firstMs:14,prefillCallMs:11,ggmlKV:"q8_0",specTimeMs:8,draftTimeMs:1,
   plainPasses:2,plainTimeMs:6,specPasses:2,ggmlAccepted:2,costStops:1}),
   /KV q8_0.*first decision 3.00 ms.*cost pauses 1.*plain 3.00 ms.*block 2.00 ms/);
+});
+
+test("workload medians exclude failed evidence, early stops and unstable text",()=>{
+ const samples=[.2,.5,.1].map(callSeconds=>({model:"moe",device:"cpu",threads:2,workload:"mcp",
+  workloadVersion:1,budget:192,tokens:144,promptTokens:250,outputDigest:"b".repeat(64),finishReason:"eos",
+  factsPassed:true,factChecks:4,callSeconds,callRate:144/callSeconds}));
+ const r=suiteMedian("mcp",samples);
+ assert.equal(r.mid.callSeconds,.2);assert.deepEqual(r.issues,[]);
+ assert.match(workloadInfo({...r.mid,tool:"strato_search_knowledge",retrievalMs:10,indexMs:4,searchMs:1,hits:3}),/4\/4 source checks.*210.0 ms/);
+ samples[0].factsPassed=false;
+ samples[1].tokens=10;
+ assert.equal(suiteMedian("mcp",samples).issues.length,3);
+ assert.throws(()=>suiteMedian("rag",samples));
 });

@@ -1061,13 +1061,16 @@
   {
     "id": "ST-70",
     "title": "Measure native resident BPE against separate processes and validate packaged Qwen3 streaming.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "tools/reference_service.py",
       "rust/strato-model/src/bin/strato-tokenize.rs",
       "tests/native_qwen.py",
       "tests/decoder_bridge.py",
-      "rpm/verify.py"
+      "rpm/verify.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50582655086/job/156079012895",
+      "https://github.com/desalvo/stratotensor/actions/runs/50582655100/job/156084900573",
+      "https://github.com/desalvo/stratotensor/actions/runs/50589138909/job/156098949613"
     ]
   },
   {
@@ -1092,6 +1095,44 @@
       "src/hip_matrix.hip",
       "include/strato/hip_precision.hpp",
       "tests/hip_quant.cpp"
+    ]
+  },
+  {
+    "id": "ST-73",
+    "title": "Provide per-turn chat throughput and safe benchmark diagnostics with idempotent retry.",
+    "status": "done",
+    "evidence": [
+      "apps/web/app.mjs",
+      "apps/shared/inference-stream.mjs",
+      "tools/studio_providers.py",
+      "tools/reference_service.py",
+      "apps/web/inference-session.test.mjs",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "apps/control/knowledge-proxy.mjs",
+      "apps/control/inference-proxy.mjs",
+      "apps/control/accounts.test.mjs",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs"
+    ]
+  },
+  {
+    "id": "ST-74",
+    "title": "Exercise the mixed suite on physical hardware with dense and MoE weights, controlled RAG and MCP inputs and matched output checks.",
+    "status": "in_progress",
+    "evidence": [
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "tools/benchmark_cases.py",
+      "tools/studio_models.py",
+      "apps/control/knowledge-proxy.mjs",
+      "apps/control/inference-proxy.mjs",
+      "apps/control/accounts.test.mjs",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs",
+      "rpm/verify.py",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json"
     ]
   }
 ]

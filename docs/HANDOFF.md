@@ -658,3 +658,9 @@ Italiano · Il test dei blocchi ora prealloca la dimensione prevista e controlla
 Keep native byte BPE resident, prewarm direct ggml, add automatic KV selection and two verified draft sources, and trial gfx1151 FP32, INT8 and WMMA with shape-local timing and error checks. Early.44 passed Bootstrap, Rocky, signed DNF and public installation. Locally passed 72 Node tests, 148 of 151 Python tests with three private socket errors, optimized host parity, decoder, direct CPU fixture and bilingual layout. New Rust, device builds, public feed and physical tests pending.
 
 Italiano · Confrontare i tempi a caldo e a freddo sullo stesso input con identico esito. Controllare le proposte confermate, i cambi KV e i rifiuti in calibrazione. La velocità su gfx1151 resta da misurare.
+
+## ST-73/74 · Studio benchmarks
+
+Show optional per-turn rates, handle transient benchmark contention and add versioned mixed workloads with RAG, MCP and MoE checks. Early.45 verified publicly. Qwen3 encode plus single-token decode median 299.421 vs 0.371 ms in CI. Operator observed 98.08 tokens/s on counting with all 11 transitions accepted. Locally passed 74 JS and 150/153 Python tests. Three socket fixtures blocked by EPERM and Chromium binary absent. Architecture rendered in both languages. New CI, RPM, public feed and physical suite pending.
+
+Italiano · Il conteggio da 32 token resta una prova storica. Confrontare le nuove prove sulla stessa macchina e verificare manualmente la qualità. Le fonti temporanee sono indipendenti dai documenti personali.

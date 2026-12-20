@@ -74,6 +74,52 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
   if(!me.ok){if(me.error==="unauthorized")resumes.delete(id);return rejected();}
   return reply(200,{token:entry.key,user:me.data.user,expires:entry.until/1000,tab:id});
  }
+ // Only an explicit refusal before inference may be retried. Never repeat an
+ // ambiguous timeout or cache a transient 429 as the job's final response.
+ let runningBenchmarks=0;
+ async function executeBenchmark(profile,finish){
+  const workload=profile?.workload;
+  const invokeModel=async data=>{
+   for(let retry=0;;retry++){
+    let result;
+    await models(data,(status,body)=>{result={status,body};});
+    if(result.status!==429||result.body?.error==="benchmark-uncertain"||retry===4)return result;
+    await new Promise(resolve=>setTimeout(resolve,250*(2**retry)));
+   }
+  };
+  const request={action:"benchmark",profile};
+  const metrics={};
+  if(workload==="rag"||workload==="mcp"){
+   if(!(await runtime())[workload])return finish(400,{error:"benchmark-"+workload+"-off"});
+   const query="Meridian Juniper relay handover signed identifier north";
+   const start=performance.now();
+   let source;
+   const lookup=async q=>{
+    source=await invokeModel({action:"benchmark-evidence",workload,query:q});
+    if(source.status!==200)throw Error("Fixture search unavailable");
+    return source.body.hits;
+   };
+   try{
+    if(workload==="mcp"){
+     const called=await chatSearch("fixture",Buffer.from(JSON.stringify({body:{query}})),lookup);
+     if(!called.ok)throw Error("Tool call failed");
+     request.evidence=called.data;
+    }else request.evidence=await lookup(query);
+   }catch{
+    if(source?.status===429)return finish(429,{error:"benchmark-busy"});
+    return finish(503,{error:"benchmark-evidence"});
+   }
+   metrics.retrievalMs=performance.now()-start;
+   metrics.searchMs=source.body.searchMs;
+   metrics.indexMs=source.body.indexMs;
+   metrics.hits=request.evidence.length;
+   if(workload==="mcp")metrics.tool="strato_search_knowledge";
+  }
+  const {status,body}=await invokeModel(request);
+  if(status===429)return finish(status,{error:body?.error==="benchmark-uncertain"?"benchmark-uncertain":"benchmark-busy"});
+  if(status!==200)return finish(status,body);
+  return finish(200,{...body,...metrics});
+ }
  // One execution per session/request ID, even when the initial response is lost.
  function benchmark(key,data,reply){
   prune(benchmarks);
@@ -85,11 +131,12 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
    if(!spec||spec.length>4096)return reply(400,invalid);
    if(job&&job.spec!==spec)return reply(409,{error:"Profile changed"});
    if(!job){
-    if(benchmarks.size>=512)return reply(429,{error:"Benchmark capacity"});
+    if(runningBenchmarks>=2||benchmarks.size>=512)return reply(429,{error:"Benchmark capacity"});
     job={spec,until:Date.now()+900000};
     benchmarks.set(id,job);
     const finish=(status,body)=>{job.result={status,body};job.until=Date.now()+300000;};
-    void models({action:"benchmark",profile:data.profile},finish).catch(()=>finish(503,unavailable));
+    runningBenchmarks++;
+    void executeBenchmark(data.profile,finish).catch(()=>finish(503,unavailable)).finally(()=>{runningBenchmarks--;});
    }
   }
   if(!job)return reply(404,{error:"Benchmark unavailable"});
@@ -180,6 +227,8 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
       const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));
       if(!identity.ok)return reply(401,{error:"Unauthorized"});
       if(["benchmark-start","benchmark-status"].includes(data.action))return benchmark(key,data,reply);
+      if(data.action==="benchmark"&&("evidence" in data||["rag","mcp"].includes(data.profile?.workload)))
+       return reply(400,{error:"benchmark-evidence"});
       if(["npu-inspect","npu-manage","npu-status"].includes(data.action)){
        if(identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
        if(body.length>1024)return reply(400,invalid);
@@ -267,13 +316,14 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
  }
  // Single-use, server-side MCP client. The browser cannot supply a tool,
  // endpoint or credential inside the tool arguments. Keep /mcp origin rules intact.
- async function chatSearch(key,body){
+ async function chatSearch(key,body,fixture=null){
   if(!mcpInstalled())return {ok:false,error:"disabled"};
   const request=JSON.parse(body).body;
   if(Object.keys(request).some(k=>!["query","source_id"].includes(k)))return {ok:false,error:"invalid"};
   const {createSession}=await import("../mcp/protocol.mjs");
   let failure;
   const dispatch=createSession(async (token,query)=>{
+   if(fixture)return fixture(query);
    const result=await invoke("mcp-search",envelope(token,Buffer.from(JSON.stringify({...request,query}))));
    if(!result.ok){failure=result;throw Error("Knowledge access unavailable");}
    return result.data;

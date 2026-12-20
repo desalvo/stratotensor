@@ -6,7 +6,7 @@ import {accountPanel} from "./accounts.mjs";
 import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} from "./catalog.mjs";
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
-import {conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
+import {turnSpeed,conversationRequest,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
 import {knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["chat-options","⚙","Chat options"],["library","▥","Library"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
@@ -141,6 +141,17 @@ $("native-stop").addEventListener("click",async()=>{
   if(nativeRequestId===id&&nativeBusy){nativeStopping=false;nativeControls();$("native-status").textContent="Stop not acknowledged; waiting for generation to finish or retry Stop.";}
  }
 });
+const speed=$("chat-speed");
+try{speed.checked=localStorage.getItem("strato.chatSpeed")==="1";}catch{}
+function showSpeed(){
+ $("native-history").classList.toggle("show-speed",speed.checked);
+ for(const note of $("native-history").querySelectorAll(".turn-speed"))note.textContent=speed.checked?note.dataset.speed:"";
+}
+showSpeed();
+speed.addEventListener("change",()=>{
+ showSpeed();
+ try{localStorage.setItem("strato.chatSpeed",speed.checked?"1":"0");}catch{}
+});
 $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
  const file=$("message-file").files[0];
@@ -209,6 +220,13 @@ $("native-send").addEventListener("click",async()=>{
    note.setAttribute("role","status");answerRow.append(note);
   }
   if(managed)storage.complete(terminal,answerRow);
+  turnSpeed(terminal).forEach((value,i)=>{
+   const note=el("small",speed.checked?value:"","turn-speed");
+   note.dataset.speed=value;
+   note.title=i?"Generation rate reported by the model. n/a means no separate timing.":
+    "New input includes context, sources and instructions. ≈ includes the first decision. n/a means no separate timing.";
+   (i?answerRow:userRow).append(note);
+  });
   nativeHistory.push({role:"user",content:prompt},{role:"assistant",content:text});committed=true;
   $("native-prompt").value="";clearRag();clearMedia();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;

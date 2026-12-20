@@ -736,6 +736,56 @@ class PrivateProvider(unittest.TestCase):
             self.assertEqual(result["gpuModelMiB"], 2375.2)
             self.assertEqual(result["llamaDecodeRate"], 15)
 
+    def test_benchmark_workloads(self):
+        import benchmark_cases as cases
+        from reference_service import phase_rates
+        self.assertEqual(phase_rates(18,3,.1,.2),dict(prompt_tps=180,prompt_estimated=True,response_tps=10))
+        self.assertEqual(phase_rates(0,1,0,0),{})
+        self.assertEqual(cases.task("count",None)[1],32)
+        for task in ("analysis","code","italian","moe"):
+            messages,budget=cases.task(task,None)
+            self.assertEqual(budget,192)
+            self.assertGreater(len(messages[1]["content"]),500)
+            self.assertLess(len(studio_models.pack_messages(messages))+budget,2048)
+        self.assertGreater(len(cases.task("long",None)[0][1]["content"]),4500)
+        self.assertGreater(cases.repetition("one two three four "*20),.8)
+        self.assertIsNone(cases.repetition("one"))
+        with self.assertRaisesRegex(BadRequest,"benchmark-moe"):
+            self.runtime.run(dict(action="benchmark",profile=dict(self.profile,workload="moe")))
+        with self.assertRaisesRegex(BadRequest,"benchmark-threads"):
+            self.runtime.run(dict(action="benchmark",profile=dict(self.profile,threads=-1)))
+        for task in ("rag","mcp"):
+            result=self.runtime.run(dict(action="benchmark-evidence",workload=task,query=cases.QUERY))
+            self.assertEqual(result["hits"][0]["id"],"north")
+            self.assertIn("JX7429",cases.task(task,result["hits"])[0][1]["content"])
+            result["hits"][0]["text"]="untrusted"
+            with self.assertRaises(BadRequest):
+                cases.task(task,result["hits"])
+        self.assertTrue(cases.evidence_score("JX7429 16:40 UTC [north]")["factsPassed"])
+        for bad in ("JX7429", "JX7429 16:40 [north] LS9216","JX7429 16:40"):
+            self.assertFalse(cases.evidence_score(bad)["factsPassed"])
+        self.assertEqual(list(self.root.glob("*.db")),[])
+
+    def test_moe_fixture(self):
+        from unittest.mock import Mock
+        import benchmark_cases as cases
+        name="Qwen4-35B-A3B-Q4_K_M"
+        provider=Mock(timings={})
+        provider.complete.return_value=dict(text="JX7429 16:40 [north]",prompt_tokens=200,
+                native_generated_tokens=12,seconds=.5,finish_reason="eos")
+        selected=studio_models.ProviderModel(provider,name,studio_models.BACKEND,None)
+        for task in ("moe","mcp","rag"):
+            data=dict(action="benchmark",profile=dict(model=name,threads=2,device="cpu",workload=task))
+            if task!="moe":
+                data["evidence"]=cases.retrieve(task,cases.QUERY)["hits"]
+            with patch.object(self.runtime,"select",return_value=selected):
+                result=self.runtime.run(data)
+            self.assertEqual((result["architecture"],result["modelParts"]),("MoE",3))
+            self.assertEqual(provider.complete.call_args.args[-1],192)
+            self.assertNotIn("text",result)
+            if task!="moe":
+                self.assertTrue(result["factsPassed"])
+
     def test_direct_ggml_chat_and_benchmark(self):
         self.model.write_bytes(b"test")
         binary = self.root / "strato-ggml"
@@ -782,6 +832,17 @@ for line in sys.stdin.buffer:
             events = []
             self.runtime.select(profile, messages).stream("chatml", None, 8, events.append, threading.Event())
             self.assertEqual(events[0]["text"],"Hi")
+            rate=self.runtime.select(profile,messages).stream("chatml",None,8,events.append,threading.Event())
+            self.assertEqual((rate["prompt_tps"],rate["response_tps"]),(620,40))
+            for workload in ("analysis","rag","mcp"):
+                data=dict(action="benchmark",profile=dict(profile,workload=workload))
+                if workload!="analysis":
+                    import benchmark_cases as cases
+                    data["evidence"]=cases.retrieve(workload,cases.QUERY)["hits"]
+                case=self.runtime.run(data)
+                self.assertEqual((case["budget"],case["workload"],case["shortSample"]),(192,workload,True))
+                if workload!="analysis":
+                    self.assertFalse(case["factsPassed"])
             scoped = self.runtime.select(profile,messages)
             scoped.prefix_scope = "a"*64
             self.assertEqual(scoped.complete(messages,8)["reused_tokens"],23)

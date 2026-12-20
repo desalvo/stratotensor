@@ -97,3 +97,9 @@ Registrare attese, traffico reale e identificativi dei token sulla 8060S. Verifi
 Compare BPE startup, direct prefill, accepted transitions and neural drafts, cache switches and native precision modes on held-out prompts.
 
 Confrontare avvio BPE, prefill, proposte confermate, cambi di cache e precisione nativa su richieste indipendenti.
+
+### ST-74 · Physical workload suite
+
+Record warm distributions and matched responses on the 8060S with Qwen3 dense and Qwen4 MoE. Include retrieval accuracy and tool latency.
+
+Misurare le distribuzioni a caldo sulla 8060S con Qwen3 e Qwen4 MoE, verificando risultati delle ricerche, risposte e latenza degli strumenti.

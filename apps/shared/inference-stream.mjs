@@ -36,6 +36,11 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
       count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens||(!aggregate&&x.context_limited===true&&count+x.prompt_tokens<=4096)))){
    terminal={type:"done",...(x.context_limited===true?{context_limited:true}:{}),...(x.storage_error===true?{storage_error:true}:{}),
     ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat,...(Number.isSafeInteger(x.file.turn)&&x.file.turn>0?{turn:x.file.turn}:{})}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};
+   if(x.finish_reason!=="cancelled"){
+    for(const k of ["prompt_tps","response_tps"])
+     if(Number.isFinite(x[k])&&x[k]>0&&x[k]<1e9)terminal[k]=x[k];
+    if(terminal.prompt_tps&&x.prompt_estimated===true)terminal.prompt_estimated=true;
+   }
    if(x.finish_reason!=="cancelled"&&int(x.reused_tokens,1,x.prompt_tokens-1))terminal.reused_tokens=x.reused_tokens;
    if(x.finish_reason!=="cancelled"&&int(x.memory_used,0,3))terminal.memory_used=x.memory_used;
    if(terminal.file&&["saved","updated","confirmed","full"].includes(x.file.memory))terminal.file.memory=x.file.memory;

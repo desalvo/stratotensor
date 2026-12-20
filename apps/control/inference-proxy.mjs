@@ -5,7 +5,8 @@ import {model,parseOllama,routes} from "./ollama.mjs";
 import {request} from "node:http";
 import {createHmac,randomBytes,timingSafeEqual} from "node:crypto";
 import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
-const benchmarkErrors=new Set(["benchmark-load","benchmark-generation",
+const benchmarkErrors=new Set(["benchmark-load","benchmark-generation","benchmark-context","benchmark-workload",
+ "benchmark-profile","benchmark-missing","benchmark-device","benchmark-threads","benchmark-moe","benchmark-evidence",
  ...["probe","budget","weights","storage","binary","runtime","hipblas","rocblas","hipblaslt",
      "device","allocation","placement","timeout","startup","generation"].map(s=>"benchmark-hip-"+s)]);
 const secretPattern=/^[0-9a-f]{64}$/;
@@ -250,7 +251,7 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
   }finally{activeStream=null;busy=false;}
  }
  async function models(data,reply){
-  if(busy||uncertain)return reply(429,{error:"Inference unavailable"});
+  if(busy||uncertain)return reply(429,{error:uncertain?"benchmark-uncertain":"benchmark-busy"});
   busy=true;
   try{
    const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)),data.action==="benchmark"?inferenceDeadline(data.profile,configured):timeout);

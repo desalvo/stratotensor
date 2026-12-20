@@ -7,6 +7,7 @@ import hashlib
 import math
 import sys
 import os
+import benchmark_cases as cases
 import device_memory as memory
 import gpu_plugins
 import npu_plugins
@@ -555,27 +556,45 @@ class StudioModels:
             return self.remove(data["model"])
         if data.get("action") == "download" and set(data) == {"action", "model"}:
             return self.download(data["model"])
-        if data.get("action") != "benchmark" or set(data) != {"action", "profile"}:
+        # Only the private control bridge can issue a fixed fixture search.
+        if data.get("action")=="benchmark-evidence" and set(data)=={"action","workload","query"}:
+            return cases.retrieve(data["workload"],data["query"])
+        if data.get("action") != "benchmark":
             raise BadRequest("invalid model operation")
-        if isinstance(data["profile"], dict) and data["profile"].get("device") == "auto":
-            raise BadRequest("benchmark requires explicit device")
+        if (set(data) not in ({"action","profile"},{"action","profile","evidence"})
+                or not isinstance(data.get("profile"),dict)):
+            raise BadRequest("benchmark-profile")
+        spec=data["profile"].copy()
+        workload=spec.pop("workload","count")
+        messages,budget=cases.task(workload,data.get("evidence"))
+        if spec.get("device")=="auto":
+            raise BadRequest("benchmark-device")
+        if workload=="moe" and (not isinstance(spec.get("model"),str) or spec["model"] not in QWEN_MOE):
+            raise BadRequest("benchmark-moe")
         try:
-            worker = self.select(data["profile"], benchmark=True)
+            worker = self.select(spec, benchmark=True)
         except HipBenchmarkError as error:
             print(f"llama.cpp GPU benchmark: {error}", file=sys.stderr, flush=True)
             raise
-        except (BadRequest, Unavailable) as error:
-            raise type(error)("benchmark-load") from error
-        messages = [dict(role="system", content="You are a helpful assistant."),
-                    dict(role="user", content="Count from one to fifty in English.")]
+        except BadRequest as error:
+            reasons={"invalid threads":"threads","device unavailable":"device",
+                     "install Qwen3 first":"missing","requires installed CPU model":"missing",
+                     "install model first":"missing","unknown model":"missing",
+                     "invalid ggml benchmark mode":"device","invalid llama.cpp GPU profile":"device",
+                     "expert cache requires a catalog MoE":"moe","invalid profile":"profile"}
+            raise BadRequest("benchmark-"+reasons.get(str(error),"load")) from error
+        except Unavailable as error:
+            raise Unavailable("benchmark-load") from error
         profile = dict(device=self.default_device)
-        profile.update(data["profile"])
+        profile.update(spec)
         # One wall clock around tokenization, inference and detokenization.
         # Exclude model selection, hashing, cold load and browser polling.
         call_start = time.perf_counter()
         if isinstance(worker, ProviderModel):
             try:
-                result = worker.complete(messages, 32)
+                result = worker.complete(messages, budget)
+            except BadRequest as error:
+                raise BadRequest("benchmark-context" if "context" in str(error) else "benchmark-generation") from error
             except Unavailable as exc:
                 if worker.backend in (HIP_BACKEND, CUDA_BACKEND) or isinstance(worker.provider, Direct):
                     self.close()
@@ -586,9 +605,9 @@ class StudioModels:
             timing = "llama.cpp CPU + local API" if backend == BACKEND else "provider round trip"
         else:
             try:
-                result = worker.generate("chatml", pack_messages(messages), 32)
+                result = worker.generate("chatml", pack_messages(messages), budget)
             except (BadRequest, Unavailable) as error:
-                raise type(error)("benchmark-generation") from error
+                raise type(error)("benchmark-context" if "context" in str(error) else "benchmark-generation") from error
             tokens, seconds = len(result["tokens"]), result["prefill_and_generate_seconds"]
             backend, timing = worker.worker.ready_info["backend"], "native prefill + generation"
             if profile["device"] not in ("cpu", "native:cpu", "native:digit16") and not result.get("gpu_projections", 0) > 0:
@@ -596,7 +615,19 @@ class StudioModels:
         call_seconds = time.perf_counter()-call_start
         if not seconds > 0 or not call_seconds > 0:
             raise Unavailable("timer unavailable")
-        details = dict(callSeconds=call_seconds)
+        details = dict(callSeconds=call_seconds,workload=workload,budget=budget,workloadVersion=1,
+                       callRate=tokens/call_seconds,shortSample=tokens<64)
+        ratio=cases.repetition(result.get("text",""))
+        if ratio is not None:
+            details.update(repeatedFourGrams=ratio)
+        if profile["model"] in QWEN_MOE:
+            details.update(architecture="MoE",modelParts=len(LARGE[profile["model"]][1]))
+        if workload in ("rag","mcp"):
+            details.update(cases.evidence_score(result.get("text","")))
+        if "prompt_tps" in result:
+            details.update(promptRate=result["prompt_tps"])
+        if "response_tps" in result:
+            details.update(responseRate=result["response_tps"])
         # Only the fixed public workload on local catalog weights. Do not
         # transmit model output, fingerprint private chat or enroll remote APIs.
         if (profile["model"] in MODELS or profile["model"] in LARGE or profile["model"] in WEIGHTS):
@@ -643,6 +674,8 @@ class StudioModels:
             # Fixed public benchmark only. Never fingerprint user turns.
             ids = [result["prompt_token_ids"], result["tokens"]]
             details["sequence"] = hashlib.sha256(str(ids).encode()).hexdigest()
+        if "promptRate" not in details and details.get("firstMs",0)>0:
+            details.update(promptRate=result["prompt_tokens"]*1000/details["firstMs"],estimatedPrompt=True)
         return dict(**profile, **details, backend=backend, timing=timing, tokens=tokens,
                     indexBytes=worker.worker.ready_info.get("index_bytes", 0) if not isinstance(worker, ProviderModel) else 0,
                     gpuProjections=result.get("gpu_projections", 0),

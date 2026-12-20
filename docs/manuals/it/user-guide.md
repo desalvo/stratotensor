@@ -22,7 +22,7 @@ In Models → Server models l’amministratore sceglie Qwen model & size e Quant
 
 In Chat scegli il modello. Con + allega al turno una foto PNG, JPEG o WebP oppure audio WAV o MP3 fino a 3 MiB sui modelli abilitati. Conferma l’invio al provider locale solo dopo aver verificato destinazione, cronologia, memoria ed estratti. In Chat options scegli dispositivo e thread CPU.
 
-In Benchmarks scegli CPU e thread, poi Compare native CPU and GPU. Le mediane usano tre prove a token identici dopo il riscaldamento. Puoi avviare una chat col profilo più rapido. Run benchmark genera fino a 32 token. Con altri motori usa pesi e quantizzazione uguali. I tempi dei provider includono la chiamata API.
+In Chat attiva tok/s per vedere le velocità di ingresso e risposta. ≈ include la prima decisione e n/a indica una misura assente. In Benchmarks scegli modello, dispositivo e thread. Run mixed suite misura tre chiamate dopo il riscaldamento, fino a 192 token per risposta. Solo il conteggio usa 32 token. RAG e MCP richiedono i rispettivi plugin e usano fonti di prova. Per MoE scegli Qwen4-35B-A3B e llama.cpp.
 
 ## 5. Chat e conoscenza
 La bozza multimodale rimane nel browser. In Knowledge la credenziale dedicata serve solo in modalità singolo operatore. Inserire ID ed etichetta, caricare un file .txt UTF-8 o incollare il testo, controllarlo e premere Add or replace source (massimo 256 KiB).

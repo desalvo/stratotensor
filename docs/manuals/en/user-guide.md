@@ -22,7 +22,7 @@ In Models → Server models the administrator chooses Qwen model & size and Quan
 
 Choose a model in Chat. On enabled models use + to attach one PNG, JPEG, WebP, WAV or MP3 up to 3 MiB for this turn. Review the destination, history, memory and excerpts before confirming delivery to a local provider. Choose device and CPU threads in Chat options.
 
-In Benchmarks choose CPU and threads, then Compare native CPU and GPU. Medians use three runs with identical tokens after warmup. You can start a chat with the fastest profile. Run benchmark generates up to 32 tokens. Match weights and quantization across engines. Provider timings include the API call.
+In Chat enable tok/s for prompt and response speeds. ≈ includes the first decision and n/a means timing unavailable. In Benchmarks select model, device and threads. Run mixed suite measures three calls after warmup, up to 192 tokens per reply. Only legacy counting uses 32. RAG and MCP require their plugins and use test sources. For MoE select Qwen4-35B-A3B with llama.cpp.
 
 ## 5. Chat and knowledge
 Multimodal drafts stay in the browser. In Knowledge, only single-operator mode needs a separate credential. Enter an ID and label, load a UTF-8 .txt file or paste text, review it and choose Add or replace source (up to 256 KiB).

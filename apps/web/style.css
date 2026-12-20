@@ -124,3 +124,8 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 #library-shortcut button{font-size:.85rem;color:var(--muted)}
 #native-status{margin:.5rem 0;min-height:1.3rem;font-size:.86rem;text-align:center}
 @media(max-width:720px){#chat-profile{flex-basis:100%}.chat-bar{gap:.15rem}.chat-links{width:100%;justify-content:space-between}#native-history:not(:empty){max-height:calc(100dvh - 400px)}#native-prompt{font-size:16px}#library-shortcut{gap:0}#library-shortcut button{padding:.35rem}#chat-engine{width:100%}}
+
+.chat-speed-switch{display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap;font-size:.85rem;cursor:pointer}
+.chat-speed-switch input{width:1rem;height:1rem;margin:0}
+#native-history .turn-speed{display:none}
+#native-history.show-speed .turn-speed{display:block;font-variant-numeric:tabular-nums;opacity:.82;margin-top:.35rem}

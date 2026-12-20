@@ -317,6 +317,27 @@ try:
         if name == catalog["default"]:
             assert len(result["sequence"]) == 64 and result["firstMs"] > 0
             assert result["gpuBytes"] == 0
+            for workload in ("analysis","code","italian","long","rag","mcp"):
+                # Isolated package-test database. Restore disabled plugins afterwards.
+                if workload in ("rag","mcp"):
+                    post("/api/v1/sandbox/plugin-set",dict(name=workload,enabled=True))
+                try:
+                    task_id=os.urandom(16).hex()
+                    sample=post(route,dict(action="benchmark-start",id=task_id,profile=dict(profile,workload=workload)))
+                    for _ in range(245):
+                        if not sample.get("pending"):
+                            break
+                        time.sleep(1)
+                        sample=post(route,dict(action="benchmark-status",id=task_id))
+                    assert sample["budget"]==192 and sample["workload"]==workload and sample["promptTokens"]>100
+                    assert sample["tokens"]>0 and sample["callRate"]>0
+                    if workload in ("rag","mcp"):
+                        assert sample["hits"]==3 and 0<=sample["factChecks"]<=4 and sample["retrievalMs"]>0
+                        assert workload!="mcp" or sample["tool"]=="strato_search_knowledge"
+                    print("Studio workload",workload,sample["promptTokens"],sample["tokens"],sample.get("factChecks"),flush=True)
+                finally:
+                    if workload in ("rag","mcp"):
+                        post("/api/v1/sandbox/plugin-set",dict(name=workload,enabled=False))
             assert "uploadMs" not in result and "computeReturnMs" not in result
             if result["tokens"] > 1:
                 assert result["decodeRate"] > 0
@@ -345,6 +366,9 @@ try:
                 with urllib.request.urlopen(req, timeout=245) as stream:
                     native_events = [json.loads(line) for line in stream]
                 assert native_events[-1]["type"] == "done" and native_events[-1]["generated_tokens"] > 0
+                assert native_events[-1]["prompt_tps"]>0 and native_events[-1]["prompt_estimated"]
+                if native_events[-1]["generated_tokens"]>1:
+                    assert native_events[-1]["response_tps"]>0
         if item.get("provider"):
             assert events[1] == dict(type="completion", text="Hello", generated_tokens=2)
         print("Verified benchmark and streamed chat", name, device, threads, "threads", flush=True)

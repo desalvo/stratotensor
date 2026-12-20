@@ -65,9 +65,25 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  execFileSync(process.execPath,[cli,"account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
  const probe=createServer(),port=await listen(probe);await close(probe);
  const base="http://127.0.0.1:"+port+"/api/v1/";
- const model=createServer((req,res)=>{
+ let fixtureCalls=0,generated=0;
+ const model=createServer(async(req,res)=>{
   assert.equal(req.headers.authorization,"Bearer "+"a".repeat(64));
   res.setHeader("Content-Type","application/json");
+  if(req.url==="/v1/models"){
+   let raw="";for await(const chunk of req)raw+=chunk;
+   const data=JSON.parse(raw);
+   if(data.action==="benchmark-evidence"){
+    if(!fixtureCalls++){res.statusCode=429;return res.end('{"error":"inference busy"}');}
+    assert.equal(data.workload,"mcp");
+    assert.equal(data.query,"Meridian Juniper relay handover signed identifier north");
+    return res.end(JSON.stringify({indexMs:1,searchMs:.2,hits:[{id:"north",text:"Fixture"}]}));
+   }
+   if(data.action==="benchmark"){
+    generated++;
+    assert.deepEqual(data.evidence,[{id:"north",text:"Fixture"}]);
+    return res.end(JSON.stringify({tokens:80}));
+   }
+  }
   if(req.url==="/v1/generate")return res.end(JSON.stringify({resident:true,classification:"unqualified-resident-reference",
    prompt_format:"raw-text",text:"A new reply",finish_reason:"eos",tokens:[5],prompt_tokens:2,prefill_and_generate_seconds:.45}));
   res.end(JSON.stringify({ready:true,mode:"resident-reference"}));
@@ -205,7 +221,31 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  assert.equal((await mcp(init)).status,404);
  const chatMcp=(data={},status=200)=>request("knowledge/mcp-search",{query:"turquoise",...data},token,status);
  await chatMcp({},403);
+ const bench=(id,workload)=>({id:id.repeat(32),action:"benchmark-start",profile:{model:"example",threads:2,device:"cpu",workload}});
+ const status=async(id,expected)=>{
+  for(let i=0;i<20;i++){
+   await new Promise(resolve=>setTimeout(resolve,80));
+   const response=await http(base+"server/models",{method:"POST",headers:{Authorization:"Bearer "+token,
+    "Content-Type":"application/json"},body:JSON.stringify({action:"benchmark-status",id:id.repeat(32)})});
+   if(response.status===202)continue;
+   assert.equal(response.status,expected);return response.json();
+  }
+  throw Error("No benchmark completion");
+ };
+ await request("server/models",bench("a","mcp"),token,202);
+ assert.equal((await status("a",400)).error,"benchmark-mcp-off");
+ assert.equal(fixtureCalls,0);
  await request("sandbox/plugin-set",{name:"mcp",enabled:true},token);
+ await request("server/models",bench("b","mcp"),token,202);
+ const evidence=await status("b",200);
+ assert.equal(evidence.tool,"strato_search_knowledge");
+ assert.equal(evidence.searchMs,.2);
+ assert.equal(evidence.hits,1);
+ assert.deepEqual(await request("server/models",bench("b","mcp"),token),evidence);
+ assert.equal(fixtureCalls,2);
+ assert.equal(generated,1);
+ await request("server/models",bench("b","rag"),token,409);
+ await request("server/models",{action:"benchmark-status",id:"b".repeat(32)},guest,404);
  await request("knowledge/activate",{ids:["info"]},token);
  const viaTool=await chatMcp({source_id:"info"});
  assert.equal(viaTool.hits[0].source_id,"info");

@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
+export function turnSpeed(turn){
+ const rate=n=>Number.isFinite(n)&&n>0?n.toFixed(2)+" tok/s":"n/a";
+ const fresh=turn.prompt_tokens-(turn.reused_tokens||0);
+ return ["Prompt · "+fresh+" new · "+(turn.prompt_estimated?"≈ ":"")+rate(turn.prompt_tps),
+         "Response · "+turn.generated_tokens+" tokens · "+rate(turn.response_tps)];
+}
 const encoder=new TextEncoder();
 const marker=/<\|im_(?:start|end)\|>/;
 const validText=s=>typeof s==="string"&&s.trim().length>0&&!marker.test(s);

@@ -70,7 +70,7 @@
 <section id="chat" hidden>
 <div class="chat-bar">
 <div id="chat-profile" hidden><select id="chat-engine" aria-label="Chat model"></select></div>
-<div class="chat-links"><button id="native-reset" disabled>＋ New chat</button><button data-go="chat-options">Options</button></div>
+<div class="chat-links"><label class="chat-speed-switch" title="Show prompt and response throughput per turn"><input id="chat-speed" type="checkbox"> tok/s</label><button id="native-reset" disabled>＋ New chat</button><button data-go="chat-options">Options</button></div>
 </div>
 <p id="chat-unavailable">Connect an inference server to start chatting. <button data-go="chat-options">Open request drafts</button></p>
 <article id="resident-chat" hidden>
@@ -181,15 +181,30 @@
 <p role="status" id="library-progress"></p><div id="library-files"></div></article></section>
 <section id="artifacts" hidden><small>GENERATED FILES</small><h1>Artifacts</h1><div id="server-files" hidden><article><h2>My conversations</h2><div id="saved-chats"></div></article><article><h2>Temporary downloads</h2><p>Save important files to your Library before automatic cleanup.</p><p id="file-feedback" role="status"></p><div id="saved-files"></div></article></div><article><h2>Local text export</h2><p>Export text you supply, without an AI model or upload. For server documents, use Export chat or Export reply with the Documents plugin enabled.</p><form id="artifact-form"><label>Title<input id="artifact-title" maxlength="120" required></label><label>Content<textarea id="artifact-text" maxlength="262144" rows="8" required></textarea></label><label>Format<select id="artifact-format"><option value="txt">Plain text</option><option value="md">Markdown</option><option value="html">HTML</option><option value="json">JSON</option></select></label><button class="primary">Export file</button></form></article></section>
 <section id="hardware" hidden><small>COMPUTE FABRIC</small><h1>Hardware</h1><article><div class="heading"><h2>Server accelerator inventory</h2><button id="refresh-devices">Refresh</button></div><p id="device-status" role="status">No control service connected.</p><div id="device-list"></div><p id="device-load" role="status"></p><small>Device load includes other processes. Samples can miss short runs. Unavailable counters are never treated as zero.</small></article><article><div class="heading"><h2>Resident decoder</h2><span id="runtime-window">Waiting for sample</span></div><h3 id="runtime-model">Waiting for model telemetry</h3><p id="runtime-plan"></p><p id="runtime-memory" hidden></p><p id="runtime-last"></p><details id="runtime-startup" hidden><summary id="runtime-startup-title">Startup benchmark</summary><p id="runtime-choice"></p></details><p id="runtime-host"></p><div class="grid"><div><h3>CPU</h3><strong id="runtime-cpu">—</strong><p>Process load · 100% per core</p></div><div><h3>GPU</h3><strong id="runtime-gpu">—</strong><p>DRM engine time</p></div><div><h3>NPU</h3><strong id="runtime-npu">—</strong><p>DRM engine time</p></div></div><p id="runtime-total"></p><p id="runtime-nodes"></p><p id="runtime-external" hidden></p><small>Worker only · Engine times may overlap. A dash means no readable counter. Access does not imply execution.</small></article><article><h2>Browser</h2><p id="cpu"></p></article></section>
-<section id="benchmarks" hidden><small>PERFORMANCE LAB</small><h1>Benchmarks</h1><article id="bench-profile" hidden><h2>Generation speed</h2><div class="fields"><label>Model<select id="bench-engine"></select></label><label>Device<select id="bench-device"></select></label><label>CPU threads<select id="bench-threads"></select></label></div><p>Fixed counting prompt · up to 32 output tokens. Native runs measure prefill and generation. Local providers include the API round trip and report their own token counts and device.</p>
+<section id="benchmarks" hidden><small>PERFORMANCE LAB</small><h1>Benchmarks</h1><article id="bench-profile" hidden><h2>Generation speed</h2><div class="fields"><label>Model<select id="bench-engine"></select></label><label>Device<select id="bench-device"></select></label><label>CPU threads<select id="bench-threads"></select></label>
+<label>Workload<select id="bench-workload">
+<option value="analysis">Capacity planning · EN</option>
+<option value="long">Long context · incident review</option>
+<option value="code">Python code review · EN</option>
+<option value="italian">Writing · IT</option>
+<option value="rag">RAG · source verification</option>
+<option value="mcp">MCP · knowledge tool</option>
+<option value="moe">MoE · maths, SQL and Italian</option>
+<option value="count">Legacy counting · 32 tokens</option>
+</select></label></div>
+<p id="workload-note"></p>
+<p>Up to 192 output tokens per task except legacy counting. A short answer is flagged. Full call includes tokenization and generation, excluding model load. RAG and MCP use a temporary six-document index. No personal documents are used.</p>
 <button class="primary" id="run-benchmark">Run benchmark</button>
+<button id="bench-suite">Run mixed suite</button>
+<button id="bench-stop" hidden>Stop after this call</button>
+<p id="suite-status" role="status"></p><ol id="suite-results"></ol>
 <button id="ggml-race" hidden>Compare ggml sampling</button>
 <button id="local-race" hidden>Compare installed engines</button>
 <button id="native-race" hidden>Compare native CPU and GPU</button>
 <button id="use-winner" hidden>New chat with fastest profile</button>
 <p id="race-result" role="status"></p>
 <details id="compare-panel"><summary>Compare with another engine</summary>
-<p>Select a local provider serving the same weights and quantization. Studio cannot verify external weights or hardware. One warmup and three measured runs per engine, same counting prompt, 32 token limit. Rates include the local API call for providers.</p>
+<p>Select a local provider serving the same weights and quantization. Studio cannot verify external weights or hardware. One warmup and three measured runs per engine on the selected workload. Comparisons use full calls and require matching text and token counts for ratios.</p>
 <div class="fields"><label>Comparison model<select id="compare-engine"></select></label><button id="compare-run">Compare engines</button></div>
 <p id="compare-result" role="status"></p></details>
 <p id="bench-result" role="status"></p><ol id="bench-runs"></ol></article><article><p>Reproducible comparative CI. No fabricated measurements.</p><a class="button" href="https://github.com/desalvo/stratotensor/actions" target="_blank" rel="noopener noreferrer">Open GitHub Actions ↗</a></article></section>

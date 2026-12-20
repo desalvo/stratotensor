@@ -7,7 +7,7 @@ import os
 import re
 import time
 
-from reference_service import BadRequest, Unavailable
+from reference_service import BadRequest, Unavailable, phase_rates
 
 
 def capabilities(kind, name):
@@ -132,7 +132,24 @@ class LocalProvider:
                 raise ValueError
         except (ValueError, TypeError, IndexError, KeyError) as exc:
             raise Unavailable("invalid provider response or missing usage") from exc
-        return dict(text=text, finish_reason="eos" if reason == "stop" else "length",
+        phases = {}
+        # Use provider-measured durations only. Network time is not decode time.
+        if self.kind=="ollama":
+            for key, field, tokens in (("prompt_eval_duration","prompt_tps",prompt),
+                                       ("eval_duration","response_tps",count)):
+                ns=result.get(key)
+                if type(ns) is int and 0 < ns < 86400*10**9:
+                    phases[field]=tokens*1e9/ns
+        elif isinstance(result.get("timings"),dict):
+            timing=result["timings"]
+            for prefix, field in (("prompt","prompt_tps"),("predicted","response_tps")):
+                rate=timing.get(prefix+"_per_second")
+                n,ms=timing.get(prefix+"_n"),timing.get(prefix+"_ms")
+                if type(rate) in (int,float) and 0<rate<1e9:
+                    phases[field]=rate
+                elif type(n) is int and 0<n<=1048576 and type(ms) in (int,float) and 0<ms<86400000:
+                    phases[field]=1000*n/ms
+        return dict(text=text, **phases, finish_reason="eos" if reason == "stop" else "length",
                     prompt_tokens=prompt, native_generated_tokens=count, seconds=seconds)
 
 
@@ -165,6 +182,11 @@ class ProviderModel:
             raise BadRequest("chat messages required")
         result = self.complete(self.messages, n)
         text = result.pop("text")
+        if getattr(self.provider,"backend","").startswith("stratotensor-ggml-"):
+            first=self.provider.timings.get("firstMs",0)*.001
+            if first>0:
+                result.update(phase_rates(result["prompt_tokens"]-result.get("reused_tokens",0),
+                                          result["native_generated_tokens"],first,result["seconds"]-first))
         if cancelled.is_set():
             result["finish_reason"] = "cancelled"
             text = ""

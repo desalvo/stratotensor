@@ -552,7 +552,7 @@
       "15.2 · Statistical and quality controls",
       "Report cold model load separately from warm TTFT, inter-token latency, decode rate, complete-request wall time, peak allocated memory, energy per generated token and tail quantiles with adequate sample sizes. The ARM64 portable panel compares internal revisions only. CPU training loss is measured on repetitive held-out text; it cannot establish language generalization. Memory pairs record both correct names and format, with the latency of the entire request. Numerical retrieval reports exact source-matching results separately. Repeat on physical hardware and publish raw samples before production rankings.",
       "Following a benchmark",
-      "The browser starts each measurement once and checks progress using its session and job identifier. Reloading can recover one pending measurement. Completed results remain available for five minutes. Polling time is excluded from model timing."
+      "Studio measures three warm calls per task after one warmup. Exclude short, repetitive or inconsistent output. RAG and MCP use the same temporary corpus. Check the identifier, time, citation and absence of obsolete codes. Chat can display prompt and response rates. An approximate prompt rate includes the first decision and excludes reused input."
     ],
     "it": [
       "XV · Benchmark",
@@ -563,7 +563,7 @@
       "15.2 · Controlli statistici e qualitativi",
       "Riportare caricamento a freddo separato da TTFT caldo, latenza inter-token, velocità di decode, tempo completo, picco memoria allocata, joule per token e quantili di coda con campioni adeguati. Il panel portatile ARM64 confronta solo revisioni interne. La perdita del training CPU è misurata su testo ripetitivo riservato; non stabilisce generalizzazione linguistica. Le coppie di memoria misurano nomi corretti e formato, con latenza dell'intera richiesta. Il recupero numerico riporta risultati di corrispondenza esatta separatamente. Ripetere su hardware fisico e pubblicare campioni grezzi prima delle classifiche di produzione.",
       "Seguire un benchmark",
-      "Il browser avvia ogni misura e ne verifica lo stato tramite sessione e identificativo. Al ricaricamento può recuperare una misura singola. Il risultato resta disponibile per cinque minuti. Il tempo di interrogazione è escluso dalle misure del modello."
+      "Studio misura tre chiamate per prova dopo il riscaldamento. Escludere risposte brevi, ripetitive o instabili. RAG e MCP usano lo stesso archivio temporaneo. Verificare codice, ora, citazione e assenza di codici obsoleti. In chat si possono vedere le velocità di ingresso e risposta. La stima in ingresso include la prima decisione ed esclude il contesto riusato."
     ],
     "eq": [
       "E_{token}=\\int_{t_0}^{t_1}P(t)dt/N",
@@ -575,7 +575,9 @@
       ".handoff/portable.md",
       ".handoff/cpu-training.md",
       ".handoff/personalization.md",
-      "benchmarks/README.md"
+      "benchmarks/README.md",
+      "tools/benchmark_cases.py",
+      "apps/shared/inference-stream.mjs"
     ]
   },
   {

@@ -63,7 +63,7 @@ const upstream=createServer(async(req,res)=>{
  }
  const badCitation=data.messages?.at(-1)?.content?.includes("Sirius is bright. Station 11 has 28 sensors.");
  emit({type:"token",token_id:9,generated_tokens:2,text:"<strong>synthetic reply</strong>"+(badCitation?" [S2]":"")});
- active=null;res.end(JSON.stringify({type:"done",finish_reason:"eos",generated_tokens:2,native_generated_tokens:2,prompt_tokens:12,seconds:.25})+"\n");
+ active=null;res.end(JSON.stringify({type:"done",finish_reason:"eos",generated_tokens:2,native_generated_tokens:2,prompt_tokens:12,seconds:.25,prompt_tps:80,prompt_estimated:true,response_tps:10})+"\n");
 });
 const listen=server=>new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.address().port)));
 const close=server=>new Promise(r=>{server.closeAllConnections();server.close(r);});
@@ -119,6 +119,10 @@ try{
  await page.locator("#native-send").click();
  await turnsReady(2);
  assert.equal(await page.locator("#native-history strong").count(),2);
+ assert.equal(await page.isChecked("#chat-speed"),false);
+ await page.check("#chat-speed");
+ assert.deepEqual(await page.locator(".turn-speed").allTextContents(),["Prompt · 12 new · ≈ 80.00 tok/s","Response · 2 tokens · 10.00 tok/s"]);
+ await page.uncheck("#chat-speed");
  assert.equal(await page.locator("#native-history").textContent(),"YouFirst questionAssistant<strong>synthetic reply</strong>");
  await page.locator("#native-prompt").fill("Second question");
  await page.locator("#native-send").click();

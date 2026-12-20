@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {conversationRequest,localCredential} from "./inference-session.mjs";
+import {turnSpeed,conversationRequest,localCredential} from "./inference-session.mjs";
 test("ChatML session sends explicit alternating messages and does not mutate prior history",()=>{
  const history=[{role:"user",content:"Bonjour"},{role:"assistant",content:"Salut"}];
  assert.deepEqual(conversationRequest(history,"Caffè",4),{messages:[{role:"system",content:"You are a helpful assistant."},...history,{role:"user",content:"Caffè"}],max_new_tokens:4});
@@ -47,4 +47,12 @@ test("short length result requires explicit native context exhaustion",async()=>
  await assert.rejects(readInferenceStream(bytes([start,token,token2,done]),opts));
  const terminal=await readInferenceStream(bytes([start,token,token2,{...done,context_limited:true,prompt_tokens:2046}]),opts);
  assert.equal(terminal.context_limited,true);
+});
+
+test("per-turn throughput retains measured fields and omits invalid rates",async()=>{
+ const receive=row=>readInferenceStream(bytes([start,token,token2,{...done,...row}]),{requestId:id,maxTokens:2});
+ const terminal=await receive({reused_tokens:1,prompt_tps:48.2,response_tps:7.6,prompt_estimated:true});
+ assert.match(turnSpeed(terminal)[0],/≈ 48.20 tok/);
+ assert.match(turnSpeed(terminal)[1],/7.60 tok/);
+ assert.ok(turnSpeed(await receive({prompt_tps:0,response_tps:"10"})).every(v=>v.endsWith("n/a")));
 });

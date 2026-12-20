@@ -320,6 +320,16 @@ class Tokenizer(Worker):
             raise Unavailable("bad tokenizer frame")
 
 
+def phase_rates(prompt, generated, first, decode):
+    """Approximate prefill through first decision. Count only later decode steps."""
+    out = {}
+    if type(first) in (int,float) and 0 < first < 86400 and prompt > 0:
+        out.update(prompt_tps=prompt/first, prompt_estimated=True)
+    if type(decode) in (int,float) and 0 < decode < 86400 and generated > 1:
+        out["response_tps"]=(generated-1)/decode
+    return out
+
+
 class ResidentModel:
     """Snapshot and verify a single operator-selected model; export/load once."""
     def __init__(self, model, expected_sha, rust_bin, decoder, context=128,
@@ -479,7 +489,9 @@ class ResidentModel:
                 "finish_reason": "cancelled" if response["cancelled"] else
                 ("eos" if response["tokens"][-1] == self.eos else "length"),
                 "prompt_tokens": len(ids), "native_generated_tokens": len(response["tokens"]),
-                "seconds": response["prefill_and_generate_seconds"]}
+                "seconds": response["prefill_and_generate_seconds"],
+                **phase_rates(len(ids),len(response["tokens"]),response.get("first_token_seconds"),
+                              response.get("decode_seconds"))}
 
     def close(self):
         if self.worker is not None:
@@ -654,7 +666,10 @@ def create_server(engine, token, port, models=None):
                         generation_lock.release()
                 except (BadRequest, Unavailable) as error:
                     code = str(error)
-                    if not isinstance(error, HipBenchmarkError) and code not in ("benchmark-load", "benchmark-generation"):
+                    if not isinstance(error, HipBenchmarkError) and code not in (
+                            "benchmark-load","benchmark-generation","benchmark-context","benchmark-workload",
+                            "benchmark-profile","benchmark-missing","benchmark-device","benchmark-threads",
+                            "benchmark-moe","benchmark-evidence"):
                         code = "model operation failed"
                     self.reply(400 if isinstance(error,BadRequest) else 503, {"error":code})
                 except (ValueError, RecursionError):
