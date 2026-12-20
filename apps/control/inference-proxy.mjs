@@ -7,7 +7,7 @@ import {createHmac,randomBytes,timingSafeEqual} from "node:crypto";
 import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 const benchmarkErrors=new Set(["benchmark-load","benchmark-generation","benchmark-context","benchmark-workload",
  "benchmark-profile","benchmark-missing","benchmark-device","benchmark-threads","benchmark-moe","benchmark-evidence",
- ...["probe","budget","weights","storage","binary","runtime","hipblas","rocblas","hipblaslt",
+ ...["probe","budget","cache","moeplugin","weights","storage","binary","runtime","hipblas","rocblas","hipblaslt",
      "device","allocation","placement","timeout","startup","generation"].map(s=>"benchmark-hip-"+s)]);
 const secretPattern=/^[0-9a-f]{64}$/;
 export const MAX_BODY=131072, MAX_RESPONSE=262144;

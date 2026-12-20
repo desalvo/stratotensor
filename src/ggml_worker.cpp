@@ -10,6 +10,8 @@ extern "C" bool strato_argmax_dispatched();
 #endif
 #include <algorithm>
 #include <chrono>
+#include <charconv>
+#include <string_view>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -42,6 +44,52 @@ void receipt(ggml_log_level level, const char* text, void* state) {
         p.mib += mib;
 }
 void quiet(ggml_log_level, const char*, void*) {}
+
+int expert_meta(const llama_model* model, const std::string& key) {
+    char value[24]{};
+    const int n = llama_model_meta_val_str(model, key.c_str(), value, sizeof(value));
+    if (n <= 0 || n >= int(sizeof(value))) return 0;
+    int count = 0;
+    auto parsed = std::from_chars(value, value+n, count);
+    return parsed.ec == std::errc{} && parsed.ptr == value+n && count > 0 ? count : 0;
+}
+
+// Text-only Qwen4, reasoning off. STRCHAT1 separates untrusted text (including
+// retrieved documents) from control tokens. Never parse special tokens in text.
+int moe_prompt(const llama_vocab* vocab, const std::string& frame, llama_token* ids) {
+    std::string_view input(frame);
+    if (input.size() < 12 || input.substr(0,8) != "STRCHAT1") return -1;
+    input.remove_prefix(8);
+    auto word = [&]() {
+        uint32_t v = 0;
+        for (int i=0; i<4; ++i) v |= uint32_t(uint8_t(input[i])) << (8*i);
+        input.remove_prefix(4);
+        return v;
+    };
+    const auto count = word();
+    int n = 0;
+    auto add = [&](std::string_view s, bool special=true) {
+        if (s.empty()) return true;
+        const int size = llama_tokenize(vocab,s.data(),int(s.size()),ids+n,context_size-n,false,special);
+        if (size <= 0 || size > context_size-n) return false;
+        n += size;
+        return true;
+    };
+    if (count < 2 || count > 32 || count%2 ||
+        !add("<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n")) return -1;
+    constexpr const char* headers[] = {"<|im_start|>system\n", "<|im_start|>user\n",
+                                      "<|im_start|>assistant\n<think></think>"};
+    for (uint32_t i=0; i<count; ++i) {
+        if (input.size()<5) return -1;
+        const int role = uint8_t(input.front());
+        input.remove_prefix(1);
+        const auto len = word();
+        if (role != (i==0 ? 0 : i%2 ? 1 : 2) || !len || len>input.size()) return -1;
+        if (!add(headers[role]) || !add(input.substr(0,len),false) || !add("<|im_end|>\n")) return -1;
+        input.remove_prefix(len);
+    }
+    return input.empty() && add(headers[2]) ? n : -1;
+}
 ggml_backend_dev_t single_gpu() {
     ggml_backend_dev_t result = nullptr;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
@@ -151,6 +199,15 @@ int run(int argc, char** argv) {
         llama_model_load_from_file(argv[2], mp), llama_model_free);
     llama_log_set(quiet, nullptr);
     if (!model || (!check && (placement.layers <= 0 || placement.mib <= 0))) return 5;
+    char arch[64]{};
+    llama_model_meta_val_str(model.get(), "general.architecture", arch, sizeof(arch));
+    const int experts = expert_meta(model.get(), std::string(arch)+".expert_count");
+    const int active = expert_meta(model.get(), std::string(arch)+".expert_used_count");
+    const bool sparse = experts > 1;
+    const bool qwen4 = std::strcmp(arch, "qwen4exp")==0;
+    if ((qwen4 && !sparse) || (sparse && (!active || active>experts))) return 5;
+    // Recurrent state cannot be rewound by dropping a suffix of the KV cache.
+    const bool rewindable = !sparse && !llama_model_is_recurrent(model.get()) && !llama_model_is_hybrid(model.get());
     const auto* vocab = llama_model_get_vocab(model.get());
     auto cp = llama_context_default_params();
     cp.n_ctx = context_size;
@@ -164,7 +221,7 @@ int run(int argc, char** argv) {
     const bool verify = mode && std::strcmp(mode, "verify") == 0;
     const bool graph = mode ? verify || std::strcmp(mode, "1") == 0 : !check;
     const char * ahead = std::getenv("STRATO_GGML_LOOKAHEAD");
-    const bool lookahead = graph && ahead && std::strcmp(ahead, "1") == 0;
+    const bool lookahead = rewindable && graph && ahead && std::strcmp(ahead, "1") == 0;
     GraphMode settings{verify, check};
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         nullptr, llama_sampler_free);
@@ -228,7 +285,9 @@ int run(int argc, char** argv) {
             warmup=std::chrono::duration<double>(Clock::now()-before).count();
         }
     }
-    std::cout << std::setprecision(12) << "{\"protocol\":\"STGGML1\",\"prefix\":true,\"device\":\"" << name
+    std::cout << std::setprecision(12) << "{\"protocol\":\"STGGML1\",\"prefix\":" << (rewindable ? "true" : "false")
+              << ",\"expertCount\":" << experts << ",\"activeExperts\":" << active
+              << ",\"qwen4MoE\":" << (qwen4 ? "true" : "false") << ",\"device\":\"" << name
               << "\",\"layers\":" << placement.layers << ",\"modelMiB\":" << placement.mib
               << ",\"kv\":\"" << (adaptive ? "auto" : q8 ? "q8_0" : "default")
               << "\",\"warmup\":" << warmup << "}" << std::endl;
@@ -251,7 +310,8 @@ int run(int argc, char** argv) {
         std::string prompt(len, '\0');
         if (!std::cin.read(prompt.data(), len)) return 9;
         const auto request_begin = Clock::now();
-        const int n = llama_tokenize(vocab, prompt.data(), len, ids.data(), context_size, false, true);
+        const int n = sparse ? moe_prompt(vocab, prompt, ids.data()) :
+                      llama_tokenize(vocab, prompt.data(), len, ids.data(), context_size, false, true);
         const auto tokenized = Clock::now();
         // Use the exact prompt length. A format switch destroys the old
         // context before allocation and invalidates every cached position.
@@ -268,7 +328,7 @@ int run(int argc, char** argv) {
         // Require an exact continuation of the previous prompt on the same
         // authenticated chat. Re-evaluate the last input for fresh logits.
         int reused = 0;
-        if (n > previous_prompt && n + budget <= context_size && previous_prompt > 0 &&
+        if (rewindable && n > previous_prompt && n + budget <= context_size && previous_prompt > 0 &&
                 !scope.empty() && owner == scope && Clock::now() - last < std::chrono::minutes(5)) {
             while (reused < n-1 && reused < int(cached.size()) && cached[reused] == ids[reused]) ++reused;
             if (reused < stable_prompt || !llama_memory_seq_rm(memory, 0, reused, -1)) reused = 0;
@@ -378,7 +438,7 @@ int run(int argc, char** argv) {
         }
         if (pos-n != static_cast<int>(out.size()) - int(!eos)) return 19;
         const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
-        if (!scope.empty() && !out.empty()) {
+        if (rewindable && !scope.empty() && !out.empty()) {
             owner = scope;
             last = Clock::now();
             previous_prompt = stable_prompt = n;

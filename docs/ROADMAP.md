@@ -103,3 +103,9 @@ Confrontare avvio BPE, prefill, proposte confermate, cambi di cache e precisione
 Record warm distributions and matched responses on the 8060S with Qwen3 dense and Qwen4 MoE. Include retrieval accuracy and tool latency.
 
 Misurare le distribuzioni a caldo sulla 8060S con Qwen3 e Qwen4 MoE, verificando risultati delle ricerche, risposte e latenza degli strumenti.
+
+### ST-75 · Direct Qwen4 MoE
+
+Verify full-size direct Qwen4 on HIP and CUDA. Measure per-phase timings, top-k metadata, real memory pressure, and the separate expert cache on the same weights. Require equivalent results before attempting hybrid-state speculation.
+
+Verificare il modello completo su HIP e CUDA, confrontare i tempi per fase e la memoria effettiva con i profili llama.cpp. Prima di introdurre proposte speculative sullo stato ibrido, verificare l’equivalenza dei risultati.

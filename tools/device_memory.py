@@ -8,6 +8,7 @@ import subprocess
 import time
 
 MIB = 1024**2
+MOE_RESERVE_MIB = 4096
 
 
 def setting(key, default, low, high):
@@ -46,7 +47,7 @@ def policy(state=None):
 def worker_policy(state=None, moe=False):
     config = policy(state)
     if moe:
-        config["reserveMiB"] += 4096  # extra workspace allowance, not a KV estimate
+        config["reserveMiB"] += MOE_RESERVE_MIB  # extra workspace allowance, not a KV estimate
     return config
 
 

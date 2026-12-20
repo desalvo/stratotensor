@@ -72,6 +72,7 @@ python3 -IB rpm/test_activation.py
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
 runuser -u stratostudio -- python3 -IB /src/tests/test_training.py "$root/tools"
 runuser -u stratostudio -- env LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 python3 -IB tests/ggml_direct.py "$gpu/ggml-hip/strato-ggml"
+runuser -u stratostudio -- env LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 python3 -IB rpm/check_qwen4.py "$gpu/ggml-hip/strato-ggml"
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
 rm "$secret"
 /usr/bin/python3 -IB /usr/libexec/stratotensor-studio/initialize.py

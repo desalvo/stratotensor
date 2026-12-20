@@ -64,7 +64,7 @@ class Unavailable(RuntimeError):
 
 class HipBenchmarkError(Unavailable):
     """Fixed public error codes. Never forward a worker log or model path."""
-    reasons = frozenset(("probe", "budget", "weights", "storage", "binary", "runtime",
+    reasons = frozenset(("probe", "budget", "cache", "moeplugin", "weights", "storage", "binary", "runtime",
                          "hipblas", "rocblas", "hipblaslt", "device", "allocation",
                          "placement", "timeout", "startup", "generation"))
 

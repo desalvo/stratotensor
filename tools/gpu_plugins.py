@@ -9,6 +9,18 @@ ARCHES = {"hip": ("gfx1151", "gfx1103"), "cuda": ("sm_86", "sm_89", "sm_120")}
 TARGETS = {(api, arch) for api in ARCHES for arch in ARCHES[api]} | {("cuda", "sm_121")}
 
 
+def qwen4_capable(folder):
+    """Old direct workers do not report routed experts or guard recurrent state."""
+    marker = folder / "plugin.json"
+    try:
+        if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 2048:
+            return False
+        data = json.loads(marker.read_text())
+        return isinstance(data, dict) and data.get("qwen4MoE") is True
+    except (OSError, ValueError):
+        return False
+
+
 def discover(root=ROOT):
     """Manifests select a known protocol. They cannot supply paths or commands."""
     found = {}

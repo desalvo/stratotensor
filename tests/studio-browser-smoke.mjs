@@ -39,8 +39,8 @@ const upstream=createServer(async(req,res)=>{
    assert.equal(data.model,"local");
    removed=true;
   }
-  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
-    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,moeExtraMiB:4096,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
+    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",ggmlDevices:["ggml:hip:gfx1151:0"],fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
     {...data.profile,...(data.profile.device.startsWith("ggml:")?{gpuModelMiB:98.9,ggmlSelection:data.profile.ggmlMode==="lookahead"?"graph":data.profile.ggmlMode,ggmlDecisions:32,gpuLayers:31,
@@ -295,6 +295,7 @@ try{
   await waitUntil(async()=>Boolean(await page.inputValue("#qwen-size")),"server catalog loaded");
   await nav("settings");
   await page.locator("#gpu-pools").filter({hasText:"unified memory"}).waitFor();
+  assert.match(await page.locator("#gpu-pools").textContent(),/MoE reserve 4352 MiB/);
   await page.fill("#gpu-limit","65536");
   await page.click("#gpu-limit-form button");
   await page.locator("#gpu-limit-status").filter({hasText:"65536 MiB"}).waitFor();
@@ -568,6 +569,8 @@ try{
   await page.click('#chat-options [data-go="chat"]');
   await page.selectOption("#chat-engine","Qwen4-35B-A3B-Q4_K_M");
   await page.click('#chat .chat-links [data-go="chat-options"]');
+  await page.selectOption("#chat-device","ggml:hip:gfx1151:0");
+  assert.match(await page.locator("#chat-device option:checked").textContent(),/ggml MoE · HIP/);
   await page.selectOption("#chat-device","llama:fit:hip:gfx1151:0");
   assert.match(await page.locator("#chat-device option:checked").textContent(),/CPU \+ GPU auto-fit/);
   await page.click('#chat-options [data-go="chat"]');

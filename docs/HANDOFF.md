@@ -670,3 +670,11 @@ Italiano · Il conteggio da 32 token resta una prova storica. Confrontare le nuo
 Check separate full-call rates and suppress unverifiable external ratios, validate specific package errors, and rebalance handbook references. Early.46 blocked by the obsolete external ratio assertion and a sparse Italian PDF page. Both language layouts passed locally with screenshot-sized fixtures. Verify browser, package and signed public DNF on the next revision.
 
 Italiano · La prova browser verifica separatamente le due velocità quando non si possono confermare i pesi del provider esterno. Verificare anche la diagnostica nel pacchetto Rocky.
+
+## ST-75 · Direct Qwen4 and expert cache
+
+Run Qwen4 through the direct ggml worker, verify top-k metadata and full GPU placement, expose the MoE reserve and bound the experimental llama.cpp expert cache by UMA headroom. Pinned b13414 CPU build passed the synthetic Qwen4 hybrid top-2/4 test including multi-tile input and isolation. 75 JS passed, 152/155 local Python passed with three Unix socket fixtures restricted. Bilingual PDF layout checked. Verify CI, RPM, public DNF and full-size hardware.
+
+Operator baseline for Q4_K_M, 8 threads and 32 generated tokens on gfx1151. HIP 28.65 tokens/s, auto-fit 28.40 and CPU 14.29. The cache rejection lacked same-run memory measurements. Keep the 4096 MiB additional reserve. Old direct workers lack metadata, so update the plugin along with the server. Compare both HIP baselines with the direct worker on the mixed suite and verify answers. The test model has two layers, linear and indexed attention, routed and shared experts. It does not cover the full-size lazy tables or GPU kernels.
+
+Italiano · Su gfx1151 il modello completo è stato provato con llama.cpp. Il nuovo worker diretto richiede il plugin ggml aggiornato e verifica i metadati degli esperti. La cache separata si adatta al margine residuo. Ripetere la suite mista sul modello completo, inclusi RAG e MCP. La prova sintetica su CPU verifica lo stato ibrido, non le prestazioni della GPU.

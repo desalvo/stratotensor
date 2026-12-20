@@ -10,12 +10,16 @@ import tempfile
 from chat_messages import pack_messages
 from reference_service import BadRequest, HipBenchmarkError, Worker, snapshot_model
 from studio_bundled import WEIGHTS, hip_device, hip_environment
-from qwen_download import LARGE, verified_path
+from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes
 
 
 class Direct(Worker):
     def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None):
         self.name = name
+        self.moe = name in QWEN_MOE
+        self.routing = {}
+        if self.moe and sampling == "lookahead":
+            raise BadRequest("invalid ggml benchmark mode")
         api, _, ordinal = target[:3]
         self.backend = "stratotensor-ggml-" + api
         self.tmp = tempfile.TemporaryDirectory(prefix="studio-ggml-")
@@ -34,16 +38,18 @@ class Direct(Worker):
             if mode not in ("0", "1", "verify"):
                 mode = "0"
             env["STRATO_GGML_GREEDY"] = mode
-            self.lookahead = (sampling == "lookahead" or
+            self.lookahead = not self.moe and (sampling == "lookahead" or
                               (sampling is None and mode != "0" and os.environ.get("STRATO_GGML_LOOKAHEAD") == "1"))
             env["STRATO_GGML_LOOKAHEAD"] = "1" if self.lookahead else "0"
-            cache = os.environ.get("STRATO_GGML_KV")
+            cache = None if self.moe else os.environ.get("STRATO_GGML_KV")
             self.kv = env["STRATO_GGML_KV"] = cache if cache in ("auto","q8_0") else "default"
             env["STRATO_GGML_WARMUP"] = "0" if os.environ.get("STRATO_GGML_WARMUP")=="0" else "1"
             self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
-            device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], binary=binary)
+            device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], moe=self.moe, binary=binary)
             if name in LARGE:
                 model = verified_path(state, name)
+                if self.moe and installed_bytes(state,name) != payload:
+                    raise HipBenchmarkError("weights")
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
@@ -51,9 +57,15 @@ class Direct(Worker):
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                             stderr=subprocess.DEVNULL, bufsize=0)
             try:
-                reply = self.read(120)
+                reply = self.read(300 if self.moe else 120)
             except Exception as error:
                 raise HipBenchmarkError("startup") from error
+            if self.moe:
+                count, active = reply.get("expertCount"), reply.get("activeExperts")
+                if (reply.get("qwen4MoE") is not True or reply.get("prefix") is not False
+                        or type(count) is not int or type(active) is not int or not 1 <= active < count <= 65536):
+                    raise HipBenchmarkError("moeplugin")
+                self.routing = dict(expertCount=count, activeExperts=active)
             self.prefix_capable = reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", "1") == "1"
             self.warmup = reply.get("warmup",0)
             if type(self.warmup) not in (int,float) or not 0 <= self.warmup <= 120:
@@ -76,16 +88,23 @@ class Direct(Worker):
         if name != self.name or device != self.backend or not self.alive:
             raise HipBenchmarkError("startup")
         try:
-            pack_messages(messages)
+            frame = pack_messages(messages)
+            if self.moe:
+                # The text-only template trims completed assistant turns.
+                frame = pack_messages([dict(m,content=m["content"].strip()) if m["role"]=="assistant"
+                                       else m for m in messages])
         except ValueError as exc:
             raise BadRequest("invalid ChatML input") from exc
         if type(budget) is not int or not 1 <= budget <= 1024:
             raise BadRequest("invalid token budget")
-        prompt = "".join("<|im_start|>" + m["role"] + "\n" + m["content"] + "<|im_end|>\n" for m in messages)
-        prompt += "<|im_start|>assistant\n"
-        if name.startswith("Qwen3-"):
-            prompt += "<think>\n\n</think>\n\n"
-        raw = prompt.encode()
+        if self.moe:
+            raw = frame
+        else:
+            prompt = "".join("<|im_start|>" + m["role"] + "\n" + m["content"] + "<|im_end|>\n" for m in messages)
+            prompt += "<|im_start|>assistant\n"
+            if name.startswith("Qwen3-"):
+                prompt += "<think>\n\n</think>\n\n"
+            raw = prompt.encode()
         key = " " + scope if self.prefix_capable and re.fullmatch(r"[a-f0-9]{64}", scope) else ""
         response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
         if response.get("error") == "context":
@@ -144,7 +163,7 @@ class Direct(Worker):
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
             self.close()
             raise HipBenchmarkError("generation") from exc
-        self.timings = dict(firstMs=1000*first,ggmlKV=kv,ggmlReset=reset,ggmlWarmupMs=1000*self.warmup,**split)
+        self.timings = dict(firstMs=1000*first,ggmlKV=kv,ggmlReset=reset,ggmlWarmupMs=1000*self.warmup,**self.routing,**split)
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
         if self.lookahead:

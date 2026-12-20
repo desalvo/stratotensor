@@ -142,7 +142,7 @@ class StudioModels:
                                   weights=info["device_weight_payload_bytes"], workspace=info["device_workspace_bytes"]))
             elif isinstance(engine, (Bundled, Direct)) and engine.alive and engine.layers:
                 loads.append(dict(model=engine.name, device=self.key[2], bufferMiB=engine.buffer_mib))
-        return dict(**memory.policy(self.state), cards=memory.cards(pids), loads=loads,
+        return dict(**memory.policy(self.state), moeExtraMiB=memory.MOE_RESERVE_MIB, cards=memory.cards(pids), loads=loads,
                     pools=[dict(device=label(t), unified=memory.unified(t[1]))
                            for t in self.hardware.get("candidates", [])],
                     hostAvailableBytes=memory.available())
@@ -244,6 +244,10 @@ class StudioModels:
                                runtime=BACKEND, downloadBytes=size(name),
                                parts=len(parts), digests=[part[1] for part in parts])
                           for name, (repo, parts) in LARGE.items())
+        direct = [d for d in llama if d.startswith("ggml:")]
+        plugins = gpu_plugins.discover()
+        sparse = [d for d in direct if (folder := plugins.get(("ggml", *llama[d][:2])))
+                  and gpu_plugins.qwen4_capable(folder)]
         for item in native:
             name = item["id"]
             if name in QWEN_MOE:
@@ -256,11 +260,14 @@ class StudioModels:
                 item["llamaDevices"] = [d for d in llama if d.startswith("llama:")]
                 if name in LARGE:
                     item["fitDevices"] = [d.replace("llama:", "llama:fit:", 1) for d in item["llamaDevices"]]
-                if name in LARGE and item["capMiB"] and item.get("installedBytes",item["downloadBytes"]) > item["capMiB"]*memory.MIB:
+                over_limit = name in LARGE and item["capMiB"] and item.get("installedBytes",item["downloadBytes"]) > item["capMiB"]*memory.MIB
+                if over_limit:
                     item["llamaDevices"] = []
                 if name in QWEN_MOE:
                     item["expertDevices"] = [d.replace("llama:","llama:experts:",1) for d in item["llamaDevices"]]
-                item["ggmlDevices"] = [] if name in LARGE and name != NATIVE_QWEN else [d for d in llama if d.startswith("ggml:")]
+                    item["ggmlDevices"] = [] if over_limit else sparse
+                else:
+                    item["ggmlDevices"] = [] if name in LARGE and name != NATIVE_QWEN else direct
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
@@ -377,11 +384,13 @@ class StudioModels:
             experts = device.startswith("llama:experts:")
             if experts and name not in QWEN_MOE:
                 raise BadRequest("expert cache requires a catalog MoE")
+            if name in QWEN_MOE and sampling == "lookahead":
+                raise BadRequest("invalid ggml benchmark mode")
             prefix = "llama:experts:" if experts else "llama:fit:"
             target = self.llama_devices().get(device.replace(prefix, "llama:", 1))
             if ((not benchmark and not messages) or not target or not 1 <= threads <= cpu_limit()
                     or (name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN
-                        and not (name in LARGE and device.startswith("llama:")))):
+                        and name not in QWEN_MOE and not (name in LARGE and device.startswith("llama:")))):
                 raise BadRequest("invalid llama.cpp GPU profile")
             if (self.key != (name, threads, device) or not self.extra.alive
                     or getattr(self.extra, "sampling", None) != sampling):
@@ -404,6 +413,8 @@ class StudioModels:
                         folder = gpu_plugins.discover().get(("ggml", *target[:2]))
                         if not folder:
                             raise HipBenchmarkError("binary")
+                        if name in QWEN_MOE and not gpu_plugins.qwen4_capable(folder):
+                            raise HipBenchmarkError("moeplugin")
                         self.extra = Direct(self.state, name, threads, binary=folder / "strato-ggml", sampling=sampling, **args)
                     else:
                         self.extra = Bundled(self.state, name, threads, **args)
@@ -647,7 +658,10 @@ class StudioModels:
             if getattr(worker.provider, "fit", None) is not None:
                 details.update(fitLimitMiB=worker.provider.fit["limit"], totalLayers=worker.provider.total_layers)
                 if worker.provider.fit.get("experts"):
-                    details.update(expertCacheMiB=worker.provider.fit["resident"],hostExpertMiB=worker.provider.fit["host"])
+                    plan = worker.provider.fit
+                    details.update(expertCacheMiB=plan["resident"],hostExpertMiB=plan["host"],
+                                   cacheTargetMiB=plan["cache"],cacheRequestedMiB=plan["requested"],
+                                   weightSetMiB=plan["weights"])
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info
             details.update(projection_metrics(result))

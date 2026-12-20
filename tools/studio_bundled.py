@@ -101,14 +101,21 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
                 raise HipBenchmarkError("budget")
             budget = min(fit.get("limit", budget), budget)
             if fit.get("experts"):
-                # Separate from auto-fit. Retain the full-model admission
-                # guard until actual non-expert tensor sizes are available.
-                cache = min(4096, payload//(8*memory.MIB))
-                extra = cache*memory.MIB if memory.unified(arch) else 0
-                if (not moe or cache < 256 or payload > budget*memory.MIB
-                        or host < payload + extra + config["reserveMiB"]*memory.MIB):
+                # Keep the entire verified GGUF set admissible. Host experts
+                # share the UMA pool with GPU weights, but the cache is an
+                # additional copy. Round payload up before computing slack.
+                weights = (payload + memory.MIB - 1) // memory.MIB
+                if not moe or weights > budget:
                     raise HipBenchmarkError("budget")
-                fit["cache"] = cache
+                requested = min(4096, payload // (8 * memory.MIB))
+                # On discrete GPUs the host copy does not consume VRAM.
+                # Retain the full-model ceiling and verify actual device
+                # buffers + cache against the limit in read_placement.
+                room = budget - weights if memory.unified(arch) else budget
+                cache = min(requested, room)
+                if cache < 256:
+                    raise HipBenchmarkError("cache")
+                fit.update(cache=cache, requested=requested, weights=weights)
             fit.update(limit=budget, margin=free//memory.MIB - budget)
         elif payload > budget * memory.MIB:
             raise HipBenchmarkError("budget")

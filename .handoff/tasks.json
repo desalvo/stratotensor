@@ -1134,5 +1134,23 @@
       "docs/benchmarks-gfx1151.md",
       "docs/manuals/architecture/chapters.json"
     ]
+  },
+  {
+    "id": "ST-75",
+    "title": "Qualify direct Qwen4 MoE and adaptive cache sizing on physical gfx1151 and CUDA with real weights.",
+    "status": "in_progress",
+    "evidence": [
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "tools/studio_models.py",
+      "tools/studio_bundled.py",
+      "tools/device_memory.py",
+      "rpm/check_qwen4.py",
+      "tests/test_studio_bundled.py",
+      "apps/web/server-models.mjs",
+      "docs/moe.md",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json"
+    ]
   }
 ]

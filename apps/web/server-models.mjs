@@ -74,6 +74,8 @@ export function suiteMedian(workload,rows){
 }
 const hipErrors={
  probe:"Cannot read GPU memory. Check GPU device permissions and runtime availability.",
+ cache:"Less than 256 MiB available for the extra expert cache after weights and reserves. Try full HIP/CUDA or CPU + GPU auto-fit.",
+ moeplugin:"Update the matching StratoTensor ggml GPU plugin. Qwen4 requires verified expert metadata.",
  budget:"Insufficient GPU or host memory. Check the reserve and worker limit, or try CPU + GPU auto-fit.",
  weights:"The selected GGUF is missing or failed verification. Check the installed model.",
  storage:"Cannot prepare the private model copy. Check free space and permissions.",
@@ -127,6 +129,10 @@ export function placement(r){
   if(r.expertCacheMiB>0&&r.hostExpertMiB>0)
    fields.push(r.expertCacheMiB+" MiB GPU cache for "+r.hostExpertMiB+" MiB host experts");
   else if(r.totalLayers&&r.fitLimitMiB>0)fields.push("auto-fit "+r.fitLimitMiB+" MiB");
+  if(r.cacheTargetMiB>0&&r.cacheRequestedMiB>=r.cacheTargetMiB)
+   fields.push("cache target "+r.cacheTargetMiB+" of "+r.cacheRequestedMiB+" MiB · weights "+r.weightSetMiB+" MiB · budget "+r.fitLimitMiB+" MiB");
+  if(r.activeExperts>0&&r.expertCount>=r.activeExperts)
+   fields.push("MoE top-"+r.activeExperts+" of "+r.expertCount+" routed experts");
   if(Number.isFinite(r.gpuModelMiB)&&r.gpuModelMiB>0)fields.push(r.gpuModelMiB.toFixed(1)+" MiB model buffer");
  }
  if(Number.isFinite(r.llamaPromptMs)&&r.llamaPromptMs>0)fields.push("prompt "+r.llamaPromptMs.toFixed(1)+" ms");
@@ -336,9 +342,9 @@ export function serverModels(show,reset,active){
    $("race-result").textContent="";
   }
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
-  node.replaceChildren(...choices.map(d=>new Option(d.startsWith("ggml:")?"StratoTensor · ggml "+d.split(":")[1].toUpperCase()+" · "+d.slice(5):d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
+  node.replaceChildren(...choices.map(d=>new Option(d.startsWith("ggml:")?"StratoTensor · ggml "+(model?.architecture==="MoE"?"MoE · ":"")+d.split(":")[1].toUpperCase()+" · "+d.slice(5):d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
   node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
-  if(area==="bench"){describeTask();$("ggml-race").hidden=!node.value.startsWith("ggml:");}
+  if(area==="bench"){describeTask();$("ggml-race").hidden=model?.architecture==="MoE"||!node.value.startsWith("ggml:");}
   $(area+"-threads").parentElement.hidden=!threaded(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
@@ -435,7 +441,8 @@ export function serverModels(show,reset,active){
    const m=data.memory;
    if(document.activeElement!==$("gpu-limit"))$("gpu-limit").value=m.requestedMiB??0;
    $("gpu-pools").textContent=[...(m.pools||[]).map(p=>p.device+(p.unified?" · unified memory":" · dedicated VRAM")),
-    "Reserve "+m.reserveMiB+" MiB",...(m.operatorMiB?["Operator ceiling "+m.operatorMiB+" MiB"]:[])].join(" | ");
+    "Base reserve "+m.reserveMiB+" MiB",
+    ...(m.moeExtraMiB?["MoE reserve "+(m.reserveMiB+m.moeExtraMiB)+" MiB total (+"+m.moeExtraMiB+" MiB)"]:[]),...(m.operatorMiB?["Operator ceiling "+m.operatorMiB+" MiB"]:[])].join(" | ");
   }
   if(data.outputTokens){
    defaultLabel(data.outputTokens);
@@ -513,8 +520,8 @@ export function serverModels(show,reset,active){
    name.textContent=model.id;name.style.overflowWrap="anywhere";
    status.textContent=model.installed?(model.provider?"Provider · ":"Installed · ")+model.devices.join(", "):admin?"Available from Hugging Face":"Ask an administrator to install";
    if(model.ggmlDevices?.length)status.textContent+=" · "+model.ggmlDevices.join(" · ");
-   if(model.architecture==="MoE")status.textContent+=" · MoE · "+model.parts+" GGUF files · "+gb(model.downloadBytes)+" total"+
-    (model.capMiB&&model.downloadBytes>model.capMiB*1048576?" · GPU limit below model size (Settings)":"");
+   if(model.architecture==="MoE")status.textContent+=" · MoE · "+model.parts+" GGUF files · "+gb(model.installedBytes??model.downloadBytes)+(model.installedBytes?" installed":" total")+
+    (model.capMiB&&(model.installedBytes??model.downloadBytes)>model.capMiB*1048576?" · GPU limit below model size (Settings)":"");
    if(llamaChoices(model).length)status.textContent+=" · "+llamaChoices(model).map(llamaName).join(" · ");
    if(model.runtime)status.textContent+=" · "+model.runtime+" (included)";
    info.append(name,status);row.append(info);

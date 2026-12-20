@@ -126,6 +126,30 @@ class MemoryPolicy(unittest.TestCase):
         self.assertEqual(evidence("ROCm0",0).failure,"placement")
         self.assertEqual(evidence("ROCm0",3000).fit["resident"],3000)
 
+    def test_uma_cache_headroom(self):
+        import subprocess
+        mib = studio_bundled.memory.MIB
+        # The model-buffer measurement excludes host-resident tensors.
+        payload = studio_models.size("Qwen4-35B-A3B-Q4_K_M")
+        weights = (payload+mib-1)//mib
+        with patch("studio_bundled.subprocess.run") as run, patch("device_memory.available") as room, \
+                patch("device_memory.worker_policy",return_value=dict(reserveMiB=4352,capMiB=0)):
+            run.return_value = subprocess.CompletedProcess([],0,b"ROCm0: test (65536 MiB, 60000 MiB free)")
+            def plan(limit, arch="gfx1151"):
+                fit = dict(experts=True)
+                room.return_value = (limit+4352)*mib
+                studio_bundled.hip_device(Path("/tmp"),{},arch=arch,payload=payload,moe=True,fit=fit)
+                return fit
+            result = plan(34350)
+            self.assertEqual(result["cache"],34350-weights)
+            self.assertLess(result["cache"],result["requested"])
+            self.assertEqual(plan(weights+256)["cache"],256)
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-cache"):
+                plan(weights+255)
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"hip-budget"):
+                plan(weights-1)
+            self.assertEqual(plan(weights,"sm_89")["cache"],payload//(8*mib))
+
     def test_fit_evidence(self):
         from unittest.mock import Mock
         import io
@@ -465,7 +489,7 @@ class PrivateProvider(unittest.TestCase):
             with self.assertRaises(BadRequest):
                 self.runtime.select(dict(profile,model=studio_models.DEFAULT,device="llama:experts:"+gpu),[{}])
             self.assertEqual(entry()["ggmlDevices"],[])
-            with self.assertRaises(BadRequest):
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"weights"):
                 self.runtime.select(dict(profile,device="ggml:"+gpu),[{}])
             self.assertEqual(next(m for m in self.runtime.catalog()["models"]
                                   if m["id"]=="Qwen3-32B-Q4_K_M")["llamaDevices"], [profile["device"]])
@@ -785,6 +809,66 @@ class PrivateProvider(unittest.TestCase):
             self.assertNotIn("text",result)
             if task!="moe":
                 self.assertTrue(result["factsPassed"])
+
+    @patch.dict("os.environ", STRATO_GGML_LOOKAHEAD="1", STRATO_GGML_KV="q8_0")
+    def test_direct_qwen4(self):
+        import benchmark_cases as cases
+        name = "Qwen4-35B-A3B-Q4_K_M"
+        parts = [(f"fixture-{i}.gguf",hashlib.sha256(b"test").hexdigest(),4) for i in range(3)]
+        root = studio_models.location(self.root,name)
+        root.mkdir()
+        for f,_,_ in parts:
+            (root/f).write_bytes(b"test")
+        binary = self.root/"strato-ggml"
+        binary.write_text("""#!/usr/bin/env python3
+import json, os, sys
+if sys.argv[1]=="--list-devices":
+    print("ROCm0: ggml (65536 MiB, 38702 MiB free)")
+    sys.exit(0)
+assert sys.argv[2].endswith("fixture-0.gguf")
+assert os.environ["STRATO_GGML_LOOKAHEAD"]=="0" and os.environ["STRATO_GGML_KV"]=="default"
+print(json.dumps(dict(protocol="STGGML1",device="ROCm0",prefix=False,layers=41,modelMiB=19861.5,
+                      qwen4MoE=True,expertCount=64,activeExperts=4)),flush=True)
+for line in sys.stdin.buffer:
+    budget, length = map(int,line.split())
+    assert sys.stdin.buffer.read(length).startswith(b"STRCHAT1")
+    print(json.dumps(dict(prompt=42,generated=3,first=.05,seconds=.1,stop=True,hex="4869",
+                          selection="graph",decisions=4,lookahead=False,passes=3,proposed=0,accepted=0,
+                          regular=0,copied=0)),flush=True)
+""")
+        binary.chmod(0o700)
+        (self.root/"plugin.json").write_text('{"qwen4MoE":true}')
+        self.runtime.hardware = dict(candidates=[("hip","gfx1151",0)])
+        profile = dict(model=name,threads=1,device="ggml:hip:gfx1151:0")
+        with patch("gpu_plugins.discover",return_value={("ggml","hip","gfx1151"):self.root}), \
+                patch.dict(studio_models.LARGE,{name:("fixture",parts)}), \
+                patch("device_memory.available",return_value=38702*1024**2):
+            entry = next(m for m in self.runtime.catalog()["models"] if m["id"]==name)
+            self.assertEqual(entry["ggmlDevices"],[profile["device"]])
+            with self.assertRaises(BadRequest):
+                self.runtime.select(dict(profile,ggmlMode="lookahead"),benchmark=True)
+            for task in ("moe","rag","mcp"):
+                data = dict(action="benchmark",profile=dict(profile,workload=task))
+                if task!="moe":
+                    data["evidence"] = cases.retrieve(task,cases.QUERY)["hits"]
+                r = self.runtime.run(data)
+                self.assertEqual((r["backend"],r["gpuLayers"],r["gpuModelMiB"]),("stratotensor-ggml-hip",41,19861.5))
+                self.assertEqual((r["activeExperts"],r["expertCount"],r["modelParts"]),(4,64,3))
+            messages = [dict(role="system",content="Briefly"),dict(role="user",content="Hi")]
+            client = self.runtime.select(profile,messages)
+            client.prefix_scope = "b"*64
+            self.assertEqual(client.complete(messages,8)["text"],"Hi")
+            self.runtime.close()
+            (self.root/"plugin.json").write_text('{}')
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"moeplugin"):
+                self.runtime.select(profile,messages)
+            (self.root/"plugin.json").write_text('{"qwen4MoE":true}')
+            binary.write_text(binary.read_text().replace("activeExperts=4","activeExperts=65"))
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"moeplugin"):
+                self.runtime.select(profile,messages)
+            (root/parts[2][0]).write_bytes(b"fake")
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"weights"):
+                self.runtime.select(profile,messages)
 
     def test_direct_ggml_chat_and_benchmark(self):
         self.model.write_bytes(b"test")

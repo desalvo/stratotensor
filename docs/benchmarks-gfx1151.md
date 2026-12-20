@@ -156,3 +156,17 @@ Ogni caso usa una chiamata di riscaldamento e tre misure, fino a 192 token ciasc
 RAG e MCP usano gli stessi sei documenti sintetici. Il client MCP chiama localmente strato_search_knowledge. Si controllano il codice, l’ora, la citazione e l’assenza di codici obsoleti. Restano da verificare la qualità semantica, la scelta autonoma degli strumenti e i collegamenti remoti.
 
 In Chat, tok/s mostra le velocità per turno. Il prompt include storico, istruzioni e fonti. Per i motori nativo e ggml la stima ≈ conta i token elaborati fino alla prima decisione, esclusi quelli riusati. La risposta misura le decisioni successive e può includere attese di streaming. Per gli altri motori si usano le misure dichiarate dal provider. n/a indica l’assenza di un tempo separato.
+
+### Qwen4-35B-A3B-Q4_K_M · gfx1151
+
+Operator measurements on the counting task, 8 threads, 42 input and 32 generated tokens. These are individual runs. The two GPU placements loaded 41/41 layers with a 19,861.5 MiB model buffer.
+
+| Profile | Full call ms | Generation tokens/s | Prompt ms | Decode tokens/s |
+| --- | ---: | ---: | ---: | ---: |
+| llama.cpp CPU | 2240.3 | 14.29 | 690.0 | 20.03 |
+| llama.cpp HIP | 1117.6 | 28.65 | 314.2 | 38.80 |
+| llama.cpp HIP auto-fit | 1127.2 | 28.40 | 359.6 | 40.47 |
+
+The experimental cache failed admission. The 34,350 MiB budget is from the auto-fit run. Using it in the regression with the catalog byte estimate gives 31,387 MiB of rounded weights and 2,963 MiB left for the cache versus the previous 3,923 MiB request. The failing run did not record its free memory. Re-run the mixed suite with the same model on direct ggml MoE and both HIP baselines. Match prompt and output counts, compare responses and check citations before reporting a speedup.
+
+Le misure singole confermano il caricamento completo con entrambi i profili HIP. Il budget di 34.350 MiB appartiene alla prova auto-fit. Usandolo come esempio con i file a catalogo, restano 2.963 MiB per la cache invece dei 3.923 MiB richiesti in precedenza. La memoria libera durante il rifiuto resta da verificare. Confrontare ggml MoE diretto con i due profili HIP sulla suite mista, controllando lunghezze, contenuti e citazioni.

@@ -182,6 +182,8 @@ try:
         # Exercise the actual direct C++ loop twice. A test-only CPU device
         # must never be accepted as evidence by the Studio GPU selector.
         direct = root / "plugins/ggml-hip/strato-ggml"
+        import gpu_plugins
+        assert gpu_plugins.qwen4_capable(direct.parent)
         prompt = b"<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nCount from one to fifty in English.<|im_end|>\n<|im_start|>assistant\n"
         frame = f"8 {len(prompt)}\n".encode() + prompt
         test = subprocess.run([direct, "--cpu-check", weights, "2"], cwd=folder, env=env,

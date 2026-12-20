@@ -73,3 +73,9 @@ test("workload medians exclude failed evidence, early stops and unstable text",(
  assert.equal(suiteMedian("mcp",samples).issues.length,3);
  assert.throws(()=>suiteMedian("rag",samples));
 });
+
+test("MoE reports configured top-k separately from cache and model residency",()=>{
+ assert.match(placement({gpuLayers:41,activeExperts:4,expertCount:64}),/MoE top-4 of 64/);
+ assert.match(placement({gpuLayers:41,fitLimitMiB:34350,cacheTargetMiB:2963,cacheRequestedMiB:3923,
+  weightSetMiB:31387}),/cache target 2963 of 3923 MiB · weights 31387 MiB · budget 34350 MiB/);
+});
