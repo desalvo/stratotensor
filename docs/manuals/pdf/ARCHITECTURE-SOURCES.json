@@ -1,5 +1,5 @@
 {
-  "commit": "6aee257e7e2c097ec8c6235f8d4ff3e6e15680da",
+  "commit": "e4542de438a4f652f0b9796f34334ea61cb0fe86",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -20,7 +20,7 @@
     "apps/control/auto-update.mjs": "7dbceb8d802d20b5ebc019c4e66ce860cf7d344c109fce457a47607c8fa88d2d",
     "apps/control/auto-update.test.mjs": "16e814835cbe9941ae7767a0bdd66eafd13782c5ebad404a85c9db6227904c63",
     "apps/control/avatar.mjs": "fbe48aa319dc09db9399ab514c975de44280b150f5aee60543edd0be5d48da83",
-    "apps/control/cli.mjs": "84d394146711cca552073aa084b18bcc5dbc45275b2941809db2059729ebb695",
+    "apps/control/cli.mjs": "b4415b5ad9fa7b99544a7b9d738cf98cc7b7140d5e0033dc6d89ed8a33e04f3c",
     "apps/control/identity-providers.mjs": "6123b93fe375803a9ab01ab447d7b83cb48c98b0f420a0a57441d3bfd9c39362",
     "apps/control/inference-proxy.mjs": "1ed1e4917d7de9d46ac17e1643db2c9a983d008c1d5c61297fb8b3e1492f63c1",
     "apps/control/inference-proxy.test.mjs": "c4a690619c1f93a152076b19986999a65cb6a00f8e360e0cd08c900c618deaa0",
@@ -30,8 +30,8 @@
     "apps/control/network.mjs": "c2bff13820cd08fc0df16fdf37d22ba48887dd850f909ba82ce6bfd4e6713a73",
     "apps/control/network.test.mjs": "67b0d5417e6a3782871c30bc1abca45dd77880076ce16639809144b40072d159",
     "apps/control/ollama.mjs": "802c81203f7bb4590bf19f5e0d4e30e70d3ba42b59ef7a150696eeb0631fd369",
-    "apps/control/plugins.mjs": "7d65584d8b9d2c262dd5b407272a77ede139c61dd163d153e8983a9fa23697c4",
-    "apps/control/plugins.test.mjs": "eb0ed8f252f0445f8571e87951a0e565ca9d30d79527c80a0bff136d5a28dd47",
+    "apps/control/plugins.mjs": "13014ea142d3e299e297b4bd773263406b6747f1c38cf38855daa1e3835b0894",
+    "apps/control/plugins.test.mjs": "bae9765555736ffcd5a24c6a21b24d4c3d3136bbbde69a6c55ff0f76db01ead9",
     "apps/control/recovery.mjs": "3e4dfa3648f078a117a8992f1e588386a19f65c43acd6ac679fb3472af66c636",
     "apps/control/recovery.test.mjs": "a20e551c6f36e749cda301c6254af2b756b45790925470f70ab079ce35328d6e",
     "apps/control/server.mjs": "bf5e61f2212211017ba7e1e51e66de018768bf6a8f34c86fd43fa78e88dfeb0e",
@@ -111,13 +111,13 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "c9b958da6a315d600c14e5644295b3c119f0eba76bd40f87ad89f73001bd898f",
+    "docs/manuals/architecture/chapters.json": "c0061f2c6a2fbc635b0b30e5ca729e0be9455908c031b84fb9af26e4d348b8bb",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
     "docs/personal-memory.md": "33cad766d947df5a44d87a12846f6f0a1455746674ab5561ef7fa2442a642b5b",
-    "docs/plugins-and-updates.md": "9f14f02b3ff07e46f67c672c12e6fc1ad91c67e96636d59092f89ef483ff2a46",
+    "docs/plugins-and-updates.md": "eddf6e6da87ef3dc3ca971161e6ca1ce318b256bbad4224ddae2b435e1f583c9",
     "docs/rag.md": "bbc54b1baa326877502824697986097ffc5ec351015f741ba5b5db6667847c7f",
     "docs/rc-criteria.md": "39905383a34d0df45f05675b160ad303b0f1b7e313bf60fe9657e58cf096b077",
     "docs/recovery.md": "b1a18cad1d81846ee09c3ce00c1251e7d05a89414265f87f2d335f8dbf006245",
@@ -177,7 +177,7 @@
     "packaging/trial/LEGGIMI.md": "c8923fd12022e4d8317c2a0110f2f54c60fe8940840f8480952ee2ce9dd8d183",
     "packaging/trial/README.md": "4d2b72fdaf08e27bccf2081758fe5f9567b4e34d339b3556af4a61539927ff7d",
     "packaging/trial/Start.command": "b475a7cf26bf629c5c6622ebe2597939381f10e29022d8940510b7c3d7218f41",
-    "packaging/trial/build.py": "515bcc9e8d5e7530c56cc888f1b591c2390d61a8a346e978ad01bafdd4217107",
+    "packaging/trial/build.py": "152d907a8ec5d02b5e3ebe4191f198fbe89808eeebcda2a0ee97f939eee2775b",
     "packaging/trial/server.sh": "307bf7fc116c2800bf82655794d7602a444d698b170b7c9f22ab2451da1bc71c",
     "packaging/trial/stratotensor-trial.service.in": "df2e90c8061abbb1fd6ea4234f9832ca1f870b2fa3a6166b821ae6e27bdcea66",
     "packaging/trial/trial.py": "01c0f1af8b2ff5e2b09a8112674f7e5957dca0a81d6e6fc6334bb0db9ac55a26",
@@ -265,15 +265,12 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "docs/distribution.md",
+    "apps/control/cli.mjs",
+    "apps/control/plugins.mjs",
+    "apps/control/plugins.test.mjs",
     "docs/manuals/architecture/chapters.json",
-    "packaging/evidence.py",
-    "packaging/oci/Dockerfile",
-    "packaging/oci/Dockerfile.dockerignore",
-    "packaging/oci/verify.sh",
-    "packaging/preview.cmake",
-    "packaging/test_evidence.py",
-    "packaging/verify-preview.sh"
+    "docs/plugins-and-updates.md",
+    "packaging/trial/build.py"
   ],
   "chapter_review": {
     "foundations": [],
@@ -293,12 +290,15 @@
     "benchmark": [],
     "security": [],
     "deployment": [
-      "packaging/preview.cmake",
-      "packaging/oci/Dockerfile",
-      "packaging/evidence.py",
-      "docs/distribution.md"
+      "apps/control/cli.mjs",
+      "apps/control/plugins.mjs",
+      "docs/plugins-and-updates.md"
     ],
-    "engineering": [],
+    "engineering": [
+      "apps/control/plugins.mjs",
+      "apps/control/cli.mjs",
+      "docs/plugins-and-updates.md"
+    ],
     "moe": []
   }
 }
