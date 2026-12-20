@@ -25,12 +25,18 @@ grep -Fq stratotensor-plugin-ggml-hip "$repo"
 sed -i 's|^baseurl=.*|baseurl=file:///feed/dnf/|' "$repo"
 dnf -qy --disablerepo='*' --enablerepo=stratotensor-early makecache
 name=stratotensor-studio-server
-dnf -qy install "$name-0.1.0-0.early.2.el10.x86_64"
+# Upgrade and roll back across the actual window, including gaps in CI numbers.
+mapfile -t versions < <(printf '%s\n' /feed/dnf/stratotensor-studio-server-*.rpm | sort -V)
+(( ${#versions[@]} >= 2 && ${#versions[@]} <= 10 ))
+oldest=$(basename "${versions[0]}" .rpm)
+latest=$(basename "${versions[-1]}" .rpm)
+echo "DNF window: ${#versions[@]} releases from $oldest through $latest"
+dnf -qy install "$oldest"
+test "$(rpm -q "$name")" = "$oldest"
 db=/var/lib/stratotensor-studio/.stratotensor-trial/studio/knowledge.sqlite3
 test -s "$db"
 before=$(sha256sum "$db")
 dnf -qy upgrade "$name"
-latest=$(basename "$(ls -1v /feed/dnf/stratotensor-studio-server-*.rpm | tail -1)" .rpm)
 test "$(rpm -q "$name")" = "$latest"
 rpm -V "$name"
 if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
@@ -57,7 +63,7 @@ if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
     dnf -qy --noautoremove remove stratotensor-plugin-npu-lemonade
     rpm -V "$name"
 fi
-dnf -qy downgrade "$name-0.1.0-0.early.2.el10.x86_64"
-test "$(rpm -q "$name")" = "$name-0.1.0-0.early.2.el10.x86_64"
+dnf -qy downgrade "$oldest"
+test "$(rpm -q "$name")" = "$oldest"
 test "$before" = "$(sha256sum "$db")"
 echo "Verified signed DNF install, upgrade to $latest, rollback and database preservation"

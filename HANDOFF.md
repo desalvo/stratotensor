@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`86e383fd67680592dc3b1b8d9a534a9758c4e9d5`](https://github.com/desalvo/stratotensor/commit/86e383fd67680592dc3b1b8d9a534a9758c4e9d5).
+Baseline source commit: [`79a4c301a649dce1f84b87d981ea11c51be388de`](https://github.com/desalvo/stratotensor/commit/79a4c301a649dce1f84b87d981ea11c51be388de).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`86e383fd67680592dc3b1b8d9a534a9758c4e9d5`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-77 · DNF retention
+
+Retain ten releases independently per DNF channel, including matching plugins and Lemonade. Preserve bootstrap RPMs and test rollback to the oldest retained build. Six offline DNF tests passed. Replayed 35 historical early build names. Bootstrap CI for aaaa04b passed 35 Studio provider tests and 75 JS tests including the catalog fix. Check signed DNF, Rocky upgrade and public install. Stable is staging only.
 
 ## ST-76 · Benchmark model readiness
 

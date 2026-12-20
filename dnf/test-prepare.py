@@ -8,6 +8,9 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+import runpy
+
+retain = runpy.run_path(str(Path(__file__).with_name("retention.py")))["retain"]
 
 SCRIPT = Path(__file__).with_name("prepare.sh").resolve()
 STUDIO = "stratotensor-studio-server-0.1.0-0.early.35.el10.x86_64.rpm"
@@ -53,7 +56,7 @@ class PrepareTest(unittest.TestCase):
             gh.chmod(0o755)
             with tarfile.open(fixtures / "published/dnf-el10-1-1.tar.gz", "w:gz") as archive:
                 historical = ["stratotensor-release-early-1-1.el10.noarch.rpm"]
-                historical += [f"stratotensor-studio-server-0.1.0-0.early.{n}.el10.x86_64.rpm" for n in (2, 3, 34)]
+                historical += [f"stratotensor-studio-server-0.1.0-0.early.{n}.el10.x86_64.rpm" for n in (31, 33)]
                 for name in historical:
                     content = name.encode()
                     info = tarfile.TarInfo("early-release/dnf/" + name)
@@ -91,6 +94,59 @@ class PrepareTest(unittest.TestCase):
 
     def test_reject_lemonade_artifact_mismatch(self):
         self.prepare(True, mismatch=True)
+
+
+class WindowTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for channel in ("early-release","stable"):
+            (self.root/channel/"dnf").mkdir(parents=True)
+        self.early = self.root/"early-release/dnf"
+        self.stable = self.root/"stable/dnf"
+
+    def test_channels_and_repeated_rotation(self):
+        bootstrap = self.early/"stratotensor-release-early-1-1.el10.noarch.rpm"
+        bootstrap.write_bytes(b"immutable")
+        builds = [2,3,7,9,10,12,17,28,34,41,46,99,100]
+        for n in reversed(builds):
+            for arch in ("x86_64","aarch64"):
+                for package in ("studio-server-0.1.0-0","plugin-ggml-hip-0.1.0-0","lemonade-server-2026.51.5-1"):
+                    (self.early/f"stratotensor-{package}.early.{n}.el10.{arch}.rpm").touch()
+            (self.stable/f"stratotensor-studio-server-1.{n}.0-1.el10.x86_64.rpm").touch()
+        expected = [(n,) for n in builds[-10:]]
+        self.assertEqual(retain(self.early,"early-release"),expected)
+        self.assertEqual(len(list(self.stable.glob("*.rpm"))),len(builds))
+        self.assertEqual(retain(self.early,"early-release"),expected)
+        self.assertEqual(bootstrap.read_bytes(),b"immutable")
+        self.assertEqual(len(list(self.early.glob("*.rpm"))),61)
+        self.assertEqual(retain(self.stable,"stable"),[((1,n,0),1) for n in builds[-10:]])
+        self.assertEqual(len(list(self.stable.glob("*.rpm"))),10)
+
+    def test_stable_sequence_and_small_windows(self):
+        for n in range(1,12):
+            for package in ("studio-server-1.0.0-1","plugin-npu-lemonade-1.0.0-1","lemonade-server-2026.51.5-1"):
+                (self.stable/f"stratotensor-{package}.stable.{n}.el10.x86_64.rpm").touch()
+            if n==3:
+                self.assertEqual(len(retain(self.stable,"stable")),3)
+        self.assertEqual(retain(self.stable,"stable"),[(n,) for n in range(2,12)])
+        self.assertEqual(len(list(self.stable.glob("*.rpm"))),30)
+
+    def test_refuse_mixed_or_indexed_input_before_removal(self):
+        for n in range(12):
+            (self.early/f"stratotensor-core-0.1.0-0.early.{n}.x86_64.rpm").touch()
+        for bad in ("stratotensor-core-1.0.0-1.el10.x86_64.rpm",
+                    "stratotensor-plugin-ggml-hip-0.1.0-0.early.45.el10.x86_64.rpm", "unknown.rpm"):
+            (self.early/bad).touch()
+            with self.assertRaises(ValueError):
+                retain(self.early,"early-release")
+            self.assertEqual(len(list(self.early.glob("*.rpm"))),13)
+            (self.early/bad).unlink()
+        (self.early/"repodata").mkdir()
+        with self.assertRaises(ValueError):
+            retain(self.early,"early-release")
+        self.assertEqual(len(list(self.early.glob("*.rpm"))),12)
 
 
 if __name__ == "__main__":

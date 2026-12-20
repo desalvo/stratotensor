@@ -686,3 +686,11 @@ Report a consistent download and model snapshot for Qwen3 and split Qwen4, inclu
 Snapshot transfer state before checking installed files. While a transfer is running, defer eligibility until the next poll. The package check requires matching identity, installed flag and positive file size.
 
 Italiano · Una richiesta al catalogo poteva leggere lo stato dei file prima della pubblicazione e lo stato del trasferimento subito dopo. La correzione mantiene coerente la singola risposta anche se la verifica dei provider è lenta. Il test copre Qwen3 e Qwen4 diviso in tre parti.
+
+## ST-77 · DNF retention
+
+Retain ten releases independently per DNF channel, including matching plugins and Lemonade. Preserve bootstrap RPMs and test rollback to the oldest retained build. Six offline DNF tests passed. Replayed 35 historical early build names. Bootstrap CI for aaaa04b passed 35 Studio provider tests and 75 JS tests including the catalog fix. Check signed DNF, Rocky upgrade and public install. Stable is staging only.
+
+Only the unindexed copies in DNF staging rotate. Keep the installation packages, public key and archive history. Review stable inputs separately. Never promote early builds to stable automatically.
+
+Italiano · Il limite è di dieci release per ciascun canale DNF, incluse tutte le architetture e i plugin della build. Restano disponibili le chiavi e gli RPM di configurazione. Il canale stable è predisposto solo per la preparazione, senza pubblicazione.

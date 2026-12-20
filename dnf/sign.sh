@@ -66,6 +66,7 @@ for f in incoming/*.rpm; do
   verify "$f"
   mv "$f" "$dest/"
 done
+python3 -IB dnf/retention.py early-release "$dest"
 createrepo_c --checksum sha256 "$dest"
 sign(){
   "$GNUPGHOME/signer" --local-user "$fingerprint" --armor --detach-sign "$1"

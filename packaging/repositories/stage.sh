@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: EUPL-1.2
-# Stage signed early-release repository metadata. No deployment.
+# Stage signed early metadata and optionally a reviewed stable RPM directory. No deployment.
+retention="$(dirname "$(realpath "$0")")/../../dnf/retention.py"
 set -euo pipefail
 export LC_ALL=C
 input="$(realpath "${1:?package directory}")"
@@ -24,6 +25,7 @@ done
 gpg --batch --armor --export "$fingerprint" > "$site/stratotensor-repo.asc"
 test -s "$site/stratotensor-repo.asc"
 # RPM clients must verify each package as well as repository metadata.
+python3 -IB "$retention" early-release "$site/early-release/dnf"
 for f in "$site/early-release/dnf/"*.rpm; do
   rpmsign --define "_gpg_name $fingerprint" --define "_gpg_digest_algo sha256" --addsign "$f"
 done
@@ -50,5 +52,22 @@ gpg --batch --local-user "$fingerprint" --armor --detach-sign "$site/early-relea
   gpg --batch --local-user "$fingerprint" --clearsign --output dists/early-release/InRelease dists/early-release/Release
   gpg --batch --local-user "$fingerprint" --armor --detach-sign --output dists/early-release/Release.gpg dists/early-release/Release
 )
-printf '%s\n' 'Stable channel not yet released.' > "$site/stable/index.html"
+if [[ -n "${3:-}" ]]; then
+  # Only explicitly supplied stable packages. Never promote preview inputs.
+  stable_input=$(realpath "$3")
+  mkdir "$site/stable/dnf"
+  for f in "$stable_input"/*.rpm; do
+    [[ -f "$f" && ! -L "$f" ]]
+    [[ "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$f")" == "${f##*/}" ]]
+    cp -- "$f" "$site/stable/dnf/"
+  done
+  python3 -IB "$retention" stable "$site/stable/dnf"
+  for f in "$site/stable/dnf/"*.rpm; do
+    rpmsign --define "_gpg_name $fingerprint" --define "_gpg_digest_algo sha256" --addsign "$f"
+  done
+  createrepo_c "$site/stable/dnf"
+  gpg --batch --local-user "$fingerprint" --armor --detach-sign "$site/stable/dnf/repodata/repomd.xml"
+else
+  printf '%s\n' 'Stable channel not yet released.' > "$site/stable/index.html"
+fi
 printf '%s\n' 'StratoTensor early-release repository staging; not yet published.' > "$site/index.html"

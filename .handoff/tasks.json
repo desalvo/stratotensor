@@ -1163,5 +1163,19 @@
       "rpm/verify.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50630257394/job/156233426789"
     ]
+  },
+  {
+    "id": "ST-77",
+    "title": "Limit each DNF staging tree to the latest ten release groups with matching plugins and preserve the bootstrap upgrade path.",
+    "status": "done",
+    "evidence": [
+      "dnf/retention.py",
+      "dnf/prepare.sh",
+      "dnf/sign.sh",
+      "dnf/test.sh",
+      "dnf/test-prepare.py",
+      "packaging/repositories/stage.sh",
+      "docs/distribution.md"
+    ]
   }
 ]
