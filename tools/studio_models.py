@@ -75,7 +75,7 @@ class StudioModels:
             raise Unavailable("Lemonade unavailable or busy")
         if data=={"action":"npu-inspect"}:
             return provider.inspect_npu()
-        if (set(data)!={"action","operation","name"} or data["operation"] not in ("load","unload","download","install")
+        if (set(data)!={"action","operation","name"} or data["operation"] not in ("load","unload","download","install","verify")
                 or not isinstance(data["name"],str) or not 1<=len(data["name"])<=160):
             raise BadRequest("invalid NPU request")
 
@@ -181,7 +181,7 @@ class StudioModels:
         if found == self.plugins:
             return
         previous, self.plugins = self.plugins, found
-        if self.key and self.key[2].startswith(("llama:", "ggml:")) and self.key[2] not in self.llama_devices():
+        if self.key and self.key[2].startswith(("llama:", "ggml:")) and self.key[2].replace("llama:fit:", "llama:", 1) not in self.llama_devices():
             self.close()
         for key, target in list(self.devices.items()):
             if target and ("native", *target[:2]) in previous and ("native", *target[:2]) not in found:
@@ -226,6 +226,8 @@ class StudioModels:
                     item["installedBytes"] = installed_bytes(self.state,name)
             if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS or name in LARGE) and llama:
                 item["llamaDevices"] = [d for d in llama if d.startswith("llama:")]
+                if name in LARGE:
+                    item["fitDevices"] = [d.replace("llama:", "llama:fit:", 1) for d in item["llamaDevices"]]
                 if name in LARGE and item["capMiB"] and item.get("installedBytes",item["downloadBytes"]) > item["capMiB"]*memory.MIB:
                     item["llamaDevices"] = []
                 item["ggmlDevices"] = [] if name in LARGE and name != NATIVE_QWEN else [d for d in llama if d.startswith("ggml:")]
@@ -332,7 +334,10 @@ class StudioModels:
         if device == "auto" and self.auto and name == DEFAULT and threads == 0:
             return self.automatic()
         if device.startswith(("llama:", "ggml:")):
-            target = self.llama_devices().get(device)
+            fit = device.startswith("llama:fit:")
+            if fit and name not in LARGE:
+                raise BadRequest("adaptive placement requires catalog GGUF")
+            target = self.llama_devices().get(device.replace("llama:fit:", "llama:", 1))
             if ((not benchmark and not messages) or not target or not 1 <= threads <= cpu_limit()
                     or (name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN
                         and not (name in LARGE and device.startswith("llama:")))):
@@ -346,9 +351,11 @@ class StudioModels:
                     raise HipBenchmarkError("probe") from exc
                 try:
                     payload = installed_bytes(self.state,name) if name in LARGE else (self.state / (name + ".gguf")).stat().st_size
-                    if info and payload > info["budgetMiB"] * memory.MIB:
+                    if info and not fit and payload > info["budgetMiB"] * memory.MIB:
                         raise HipBenchmarkError("budget")
                     args = dict(target=target, payload=payload, digest=MODELS[name][1] if name in MODELS else None)
+                    if fit:
+                        args["fit"] = {"limit":info["budgetMiB"]} if info else {}
                     if device.startswith("ggml:"):
                         folder = gpu_plugins.discover().get(("ggml", *target[:2]))
                         if not folder:
@@ -552,6 +559,8 @@ class StudioModels:
         if backend in (HIP_BACKEND, CUDA_BACKEND):
             timing = "llama.cpp " + backend.split("-")[-1].upper() + " + local API"
             details.update(gpuLayers=worker.provider.layers, gpuModelMiB=worker.provider.buffer_mib)
+            if getattr(worker.provider, "fit", None) is not None:
+                details.update(fitLimitMiB=worker.provider.fit["limit"], totalLayers=worker.provider.total_layers)
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info
             details["gpuLaunches"] = result.get("gpu_launches", 0)

@@ -16,7 +16,15 @@ test("bounded requests and reserved marker checks",()=>{
  assert.equal(localCredential("b".repeat(64)),true);assert.equal(localCredential("B".repeat(64)),false);
 });
 
-import {readInferenceStream} from "../shared/inference-stream.mjs";
+import {readInferenceStream,inferenceDeadline} from "../shared/inference-stream.mjs";
+test("large GGUF startup deadlines preserve operator limits",()=>{
+ const profile={model:"Qwen4-35B-A3B-Q4_K_M",device:"llama:fit:hip:gfx1151:0"};
+ assert.equal(inferenceDeadline(profile),600000);
+ assert.equal(inferenceDeadline(profile,5000),5000);
+ assert.equal(inferenceDeadline({model:"Qwen3-32B-Q8_0"}),600000);
+ assert.equal(inferenceDeadline({model:"lemonade/Qwen4-35B-A3B-Q4_K_M"}),240000);
+ assert.equal(inferenceDeadline(null),240000);
+});
 const id="a".repeat(32),start={type:"start",request_id:id},token={type:"token",token_id:1,generated_tokens:1,text:"�"},token2={type:"token",token_id:2,generated_tokens:2,text:"è"},done={type:"done",finish_reason:"length",generated_tokens:2,native_generated_tokens:2,prompt_tokens:2,seconds:.1};
 async function* bytes(rows){
  const b=new TextEncoder().encode(rows.map(x=>JSON.stringify(x)).join("\n")+"\n");

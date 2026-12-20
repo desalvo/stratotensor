@@ -4,13 +4,14 @@ import {citationReview,ragPrefix,suppliedCount} from "../shared/citations.mjs";
 import {model,parseOllama,routes} from "./ollama.mjs";
 import {request} from "node:http";
 import {timingSafeEqual} from "node:crypto";
-import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
+import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 const benchmarkErrors=new Set(["benchmark-load","benchmark-generation",
  ...["probe","budget","weights","storage","binary","runtime","hipblas","rocblas","hipblaslt",
      "device","allocation","placement","timeout","startup","generation"].map(s=>"benchmark-hip-"+s)]);
 const secretPattern=/^[0-9a-f]{64}$/;
 export const MAX_BODY=131072, MAX_RESPONSE=262144;
-export function createInferenceProxy({port,token,clientToken,timeout=240000}){
+export function createInferenceProxy({port,token,clientToken,timeout:configured}){
+ const timeout=inferenceDeadline(null,configured);
  if(!Number.isInteger(port)||port<1024||port>65535||!secretPattern.test(token)||!secretPattern.test(clientToken)||token===clientToken||!Number.isInteger(timeout)||timeout<100||timeout>660000)throw Error("Invalid inference bridge configuration");
  const expected=Buffer.from("Bearer "+clientToken);
  let busy=false,uncertain=false,activeStream=null;
@@ -20,7 +21,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   const got=Buffer.from(values[0]);
   return got.length===expected.length&&timingSafeEqual(got,expected);
  }
- function upstream(method,path,body){
+ function upstream(method,path,body,deadline=timeout){
   return new Promise((resolve,reject)=>{
    let timer;
    const call=request({hostname:"127.0.0.1",port,path,method,agent:false,headers:{
@@ -39,7 +40,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     });
    });
    call.on("error",reject);call.on("close",()=>clearTimeout(timer));
-   timer=setTimeout(()=>call.destroy(Error("Upstream deadline")),timeout);
+   timer=setTimeout(()=>call.destroy(Error("Upstream deadline")),deadline);
    call.end(body);
   });
  }
@@ -85,7 +86,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   }
   return memory;
  }
- async function streaming(body,requestId,maxTokens,res,reply,save,memory,adapter){
+ async function streaming(body,requestId,maxTokens,res,reply,save,memory,adapter,deadline){
   let call,timer;
   let abandoned=false;
   const disconnect=()=>{
@@ -102,7 +103,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
      Authorization:"Bearer "+token,Connection:"close","Content-Type":"application/json","Content-Length":payload.length
     }},resolve);
     call.on("error",reject);
-    timer=setTimeout(()=>{call.destroy(Error("Stream deadline"));if(res.headersSent)res.destroy();},timeout);
+    timer=setTimeout(()=>{call.destroy(Error("Stream deadline"));if(res.headersSent)res.destroy();},deadline);
     call.end(payload);
    });
    let incoming=await connect(memory.enriched||body);
@@ -206,12 +207,16 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
     let data;try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
     if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>1024)return reply(400,{error:"Invalid stream request"});
     activeStream=session+data.request_id;
-    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter);
+    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter,inferenceDeadline(data.profile,configured));
    }
-   let result=await upstream(req.method,health?"/health":"/v1/generate",memory.enriched||body);
+   let deadline=timeout;
+   if(body&&generate){
+    try{deadline=inferenceDeadline(JSON.parse(body)?.profile,configured);}catch{return reply(400,{error:"Invalid input"});}
+   }
+   let result=await upstream(req.method,health?"/health":"/v1/generate",memory.enriched||body,deadline);
    if(memory.enriched&&result.status===400&&!res.destroyed){
     memory.used=0;
-    result=await upstream(req.method,"/v1/generate",body);
+    result=await upstream(req.method,"/v1/generate",body,deadline);
    }
    if(health){
     return result.status===200&&result.data?.ready===true&&result.data?.mode==="resident-reference"
@@ -241,7 +246,7 @@ export function createInferenceProxy({port,token,clientToken,timeout=240000}){
   if(busy||uncertain)return reply(429,{error:"Inference unavailable"});
   busy=true;
   try{
-   const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)));
+   const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)),data.action==="benchmark"?inferenceDeadline(data.profile,configured):timeout);
    if(data.action==="benchmark"&&[400,503].includes(r.status)&&benchmarkErrors.has(r.data?.error))return reply(r.status,{error:r.data.error});
    return r.status===200?reply(200,r.data):reply([400,429].includes(r.status)?r.status:503,unavailable);
   }catch{return reply(503,unavailable);}

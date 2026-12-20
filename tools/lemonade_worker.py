@@ -62,6 +62,17 @@ class Lemonade(LocalProvider):
             raise Unavailable("too many NPU models")
         return report
 
+    def verify_npu(self, name):
+        device = self.inventory().get(name)
+        if not device or "npu" not in device.partition(":")[2].split("|"):
+            raise Unavailable("NPU placement missing")
+        # No conversation, document or user credentials enter this probe.
+        answer = self.complete(name, device, [dict(role="user",content="Count from one to twenty in English.")], 32)
+        if not answer["text"].strip():
+            raise Unavailable("empty NPU response")
+        return dict(status="responded", model=name, device=device,
+                    tokens=answer["native_generated_tokens"], seconds=answer["seconds"])
+
     def manage_npu(self, operation, name):
         # Resolve against a fresh server catalog. No URL, model path,
         # executable, shell arguments or arbitrary backend from Studio.
@@ -77,6 +88,10 @@ class Lemonade(LocalProvider):
         row = next((r for r in report["models"] if r["id"]==name),None)
         if not row:
             raise Unavailable("unknown NPU model")
+        if operation=="verify":
+            if not row["placement"] or self.inventory().get(name) != row["placement"]:
+                raise Unavailable("model placement changed")
+            return self.verify_npu(name)
         if operation=="unload":
             if not row["placement"] or "npu" not in row["placement"].split(":")[1].split("|"):
                 raise Unavailable("not loaded on NPU")
@@ -113,7 +128,71 @@ class Lemonade(LocalProvider):
         return result
 
 
+def service_counters(group=Path("/sys/fs/cgroup/system.slice/lemond.service"), proc=Path("/proc")):
+    import os
+    from activity import counters
+    # Fixed systemd scope, same UID only. Deduplicate inherited DRM descriptors.
+    clients = {}
+    try:
+        pids = (group/"cgroup.procs").read_text().split()
+    except OSError:
+        return clients
+    if len(pids) > 512:
+        return clients
+    for pid in pids:
+        if not pid.isdecimal():
+            continue
+        try:
+            if (proc/pid).stat().st_uid != os.getuid():
+                continue
+            _, _, values = counters(pid, proc)
+        except (OSError, ValueError, IndexError):
+            continue
+        for key, ns in values.items():
+            if key[0]=="npu" and key[1] in ("amdxdna","amdxdna_accel_driver"):
+                clients[key] = max(clients.get(key,0),ns)
+    return clients
+
+
+def measure(agent, name, sample=service_counters):
+    # Warm up so persistent clients exist before the first measurement.
+    warmup = agent.verify_npu(name)
+    runs = []
+    for _ in range(3):
+        before = sample()
+        run = agent.verify_npu(name)
+        after = sample()
+        if run["device"] != warmup["device"]:
+            raise Unavailable("model moved between runs")
+        elapsed = [after[k]-ns for k,ns in before.items() if k in after and after[k]>=ns]
+        runs.append(dict(tokens=run["tokens"], seconds=run["seconds"],
+                         npuEngineMs=sum(elapsed)/1e6 if elapsed else None))
+    observed = all(r["npuEngineMs"] and r["npuEngineMs"]>0 for r in runs)
+    return dict(model=name, device=warmup["device"], scope="lemond.service",
+                activity="observed" if observed else "inconclusive", runs=runs)
+
+
+def check_cli():
+    import argparse
+    import os
+    import pwd
+    parser = argparse.ArgumentParser(description="Measure AMD XDNA activity during local Lemonade generation")
+    parser.add_argument("--check-npu", required=True, metavar="LOADED_MODEL_ID")
+    name = parser.parse_args().check_npu
+    if os.getuid()==0 or pwd.getpwuid(os.getuid()).pw_name!="lemonade":
+        parser.error("run as the lemonade service account")
+    try:
+        report = measure(Lemonade("lemonade","http://127.0.0.1:13305/v1"), name)
+    except (Unavailable,OSError,ValueError):
+        print(json.dumps(dict(activity="failed",error="Check loaded model, loopback and NPU placement")))
+        return 1
+    print(json.dumps(report,allow_nan=False))
+    return 0 if report["activity"]=="observed" else 2
+
+
 if __name__ == "__main__":
+    if len(sys.argv)>1:
+        sys.exit(check_cli())
     req = json.load(sys.stdin)
     agent = Lemonade("lemonade", req.pop("base"))
     op = req.pop("op")

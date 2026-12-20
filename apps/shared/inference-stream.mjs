@@ -2,6 +2,11 @@
 // Shared strict NDJSON reader. Text records are complete snapshots, not deltas:
 // a byte-fallback UTF-8 character may change when its next token arrives.
 import {citationReview} from "./citations.mjs";
+// The private Qwen worker verifies complete GGUF sets before startup.
+export function inferenceDeadline(profile,configured){
+ if(configured!==undefined)return configured;
+ return typeof profile?.model==="string"&&/^Qwen(?:3-(?:1\.7|4|8|14|32)B|4-35B-A3B)-(?:Q2_K|Q4_K_M|Q8_0)$/.test(profile.model)?600000:240000;
+}
 export const MAX_STREAM=8*1024*1024,MAX_LINE=262144;
 export const validRequestId=id=>typeof id==="string"&&/^[0-9a-f]{32}$/.test(id);
 const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;

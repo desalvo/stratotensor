@@ -6,7 +6,7 @@ import {managedRoutes,knowledgeRoutes} from "./knowledge-proxy.mjs";
 import {readFile,mkdir,writeFile,rename,unlink,stat} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {randomUUID} from "node:crypto";
-import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
+import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 import {verifyBundle,fetchBundle,invokePlugin,channels} from "./plugins.mjs";
 const args=process.argv.slice(2);
 let [cmd,sub,id,channel,source,keyfile]=args;
@@ -115,7 +115,7 @@ async function main(){
       if(!/^[a-f0-9]{32}$/.test(process.env.STRATO_CHAT))throw Error("Invalid STRATO_CHAT");
       headers["X-Strato-Chat"]=process.env.STRATO_CHAT;
     }
-    const response=await fetch("http://127.0.0.1:"+port+"/api/v1/inference/"+sub,{headers,method:body?"POST":"GET",body,redirect:"error",signal:AbortSignal.timeout(255000)});
+    const response=await fetch("http://127.0.0.1:"+port+"/api/v1/inference/"+sub,{headers,method:body?"POST":"GET",body,redirect:"error",signal:AbortSignal.timeout(inferenceDeadline(body&&JSON.parse(body)?.profile)+15000)});
     if(!response.ok)throw Error("Inference request failed: HTTP "+response.status);
     if(sub==="stream"){
       if(!/^application\/x-ndjson(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error("Invalid stream content type");

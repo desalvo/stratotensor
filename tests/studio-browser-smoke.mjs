@@ -40,7 +40,7 @@ const upstream=createServer(async(req,res)=>{
    removed=true;
   }
   return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
-    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",devices:["cpu"],installed:true},
+    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
     {...data.profile,sequence:"abc",gpuProjections:data.profile.device.startsWith("hip:")?10:0,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
@@ -542,11 +542,13 @@ try{
   await page.locator("#memory-status").filter({hasText:"Adaptive"}).waitFor();
   await page.click('#chat-options [data-go="chat"]');
   await page.selectOption("#chat-engine","Qwen4-35B-A3B-Q4_K_M");
+  await page.selectOption("#chat-device","llama:fit:hip:gfx1151:0");
   await page.locator("#native-prompt").fill("Managed test");
   await page.locator("#native-send").click();
   await page.locator("#native-history button").filter({hasText:"Save to Library"}).click();
   await page.locator("#native-history small").filter({hasText:"Saved"}).waitFor();
   assert.equal(turns.at(-1).profile.model,"Qwen4-35B-A3B-Q4_K_M");
+  assert.equal(turns.at(-1).profile.device,"llama:fit:hip:gfx1151:0");
   assert.equal(turns.at(-1).max_new_tokens,640);
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Rigel is blue."));
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Private Polaris preference"));

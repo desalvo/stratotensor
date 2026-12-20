@@ -61,3 +61,9 @@ Repeat matched Qwen and SmolLM2 measurements on gfx1151. Profile decode synchron
 Check the installed Lemonade worker against the local daemon and validate NPU loading, inference, hybrid reporting and unloading on Strix Halo. Repeat Qwen4 with all three shards, restricted sources and the GPU limit set from Studio. Verify the signed plugin upgrade including Lemonade on a host starting at early.34.
 
 Verificare su Strix Halo il ciclo completo NPU, il modello Qwen4 con fonti protette, i limiti GPU e la migrazione DNF da early.34.
+
+### ST-58 · Runtime delivered, acceptance continues in ST-54/57
+
+Compare the same three-shard file set with two GPU limits, first under the full weight size. Record peak usage, startup, GPU buffer size, layer counts, generated answer, citations and cold/warm timing. Measure isolated XDNA work separately.
+
+Confrontare gli stessi tre file con due limiti GPU, uno sotto la dimensione totale dei pesi. Registrare picco, avvio, buffer, strati, risposta, fonti e tempi a freddo e a caldo. Misurare separatamente il lavoro XDNA.

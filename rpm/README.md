@@ -438,6 +438,21 @@ In the MoE early build an administrator can inspect the local daemon, install or
 
 Nella build early con MoE, l’amministratore può interrogare il demone locale, installare o aggiornare FastFlowLM se Lemonade lo consente e gestire i modelli di chat idonei. Verificare sorgente e licenza prima di confermare. Un caricamento può sostituire altri modelli. Il server ricontrolla identità e dispositivo. Accetta la NPU o la modalità ibrida e permette una sola operazione di gestione alla volta. Tornare al pannello per verificarne lo stato. In caso di errore controllare `journalctl -u lemond`, driver e firmware sull’host e i permessi di lettura e scrittura dell’utente lemonade su /dev/accel/accel0 nel container. Su Linux FLM richiede XDNA2. Il profilo GGUF di Qwen4 usa llama.cpp su CPU o GPU. Per la NPU serve un modello compatibile con il backend locale.
 
+### Controllo NPU su Rocky / Rocky NPU check
+
+Dopo il caricamento usare **Test inference**. Vengono inviati solo messaggi di prova. Il risultato riporta il dispositivo dichiarato dal demone. Per un controllo indipendente fermare le altre richieste, sostituire MODEL_ID con l'identificativo esatto del modello caricato, senza il prefisso `lemonade/`, ed eseguire sul server con il demone locale predefinito.
+
+After loading a model, use **Test inference** to check generation and the reported device. Only the fixed probe prompt is sent. For an independent check, isolate the workload and replace MODEL_ID with the loaded identifier without the `lemonade/` prefix. Run on the server with the default local daemon.
+
+```bash
+systemctl is-active lemond stratotensor-studio
+sudo -u lemonade python3 -IB /usr/libexec/stratotensor-studio/plugins/npu-lemonade/worker.py --check-npu MODEL_ID
+```
+
+Dopo un riscaldamento la CLI misura tre generazioni. Il codice 0 indica che il tempo DRM della NPU aumenta in ogni prova, 1 indica un errore di inferenza o un cambio di dispositivo, 2 indica dati inconcludenti. Controllare cgroup v2, percorso system.slice/lemond.service e accesso a fdinfo. I contatori sono cumulativi per servizio. Da soli non dimostrano che ogni operazione sia eseguita sulla NPU.
+
+After warmup, exit 0 requires positive NPU engine time in all three trials. Exit 1 indicates failed generation or changed placement. Exit 2 means inconclusive evidence. Check cgroup v2, system.slice/lemond.service and fdinfo visibility. Counters cover the service. Parallel requests can distort them and CPU or GPU participation is possible.
+
 ## StratoTensor ggml
 
 StratoTensor ggml HIP and CUDA use an in-house C++ loop linked to the same pinned llama and ggml libraries as the llama.cpp comparison server. The worker verifies single-device selection and full layer placement, submits prompt tiles of up to 512 tokens, requests only the final prompt logits and reuses a 4096-token context allocation. Sequence contents are cleared between requests. The timer covers prefill and greedy generation, excluding model load, tokenization and transport. llama.cpp server timings include the local API round trip. Studio omits a speed ratio across these scopes. These profiles are separate from the native projection worker and do not participate in automatic startup selection.

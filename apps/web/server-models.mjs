@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {inferenceDeadline} from "../shared/inference-stream.mjs";
 const $=id=>document.getElementById(id);
-const llamaName=d=>d.startsWith("llama:cuda:")?"llama.cpp CUDA":"llama.cpp HIP";
+const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":"");
+const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[])];
 const hipErrors={
  probe:"Cannot read GPU memory. Check GPU device permissions and runtime availability.",
- budget:"The GGUF exceeds the GPU budget. Check GPU reserve and worker limits in Server models.",
+ budget:"Insufficient GPU or host memory. Check the reserve and worker limit, or try CPU + GPU auto-fit.",
  weights:"The selected GGUF is missing or failed verification. Check the installed model.",
  storage:"Cannot prepare the private model copy. Check free space and permissions.",
  binary:"The GPU executable cannot start. Check the installed llama.cpp GPU plugin RPM.",
@@ -13,7 +15,7 @@ const hipErrors={
  rocblas:"Cannot load rocBLAS or its GPU data. Check librocblas.so.5 and the gfx1151 libraries.",
  device:"The GPU worker cannot identify the selected GPU. Check device access and visibility.",
  allocation:"GPU allocation failed. Free memory for model weights, context and scratch buffers.",
- placement:"Full GPU offload could not be verified. No GPU rate was recorded.",
+ placement:"GPU placement could not be verified. No GPU rate was recorded.",
  timeout:"The GPU worker timed out during startup. Check the server journal.",
  startup:"The GPU worker exited during startup. Check the server journal for the exit status.",
  generation:"The GPU worker failed during generation. The next run will start a new worker."
@@ -23,7 +25,7 @@ export function serverModels(show,reset,active){
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
  const threaded=d=>["cpu","native:cpu","native:digit16"].includes(d)||d.startsWith("llama:")||d.startsWith("ggml:");
- const placement=r=>(r.gpuLayers?" · "+r.gpuLayers+" layers on GPU · "+r.gpuModelMiB.toFixed(1)+" MiB model buffer":"")+
+ const placement=r=>(r.gpuLayers?" · "+r.gpuLayers+(r.totalLayers?"/"+r.totalLayers+" layers · auto-fit "+r.fitLimitMiB+" MiB":" layers on GPU")+" · "+r.gpuModelMiB.toFixed(1)+" MiB model buffer":"")+
   (r.llamaPromptMs?" · prompt "+r.llamaPromptMs.toFixed(1)+" ms":"")+
   (r.llamaDecodeRate?" · decode "+r.llamaDecodeRate.toFixed(2)+" tokens/s":"");
  const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:threaded($(area+"-device").value)?Number($(area+"-threads").value):0});
@@ -67,7 +69,7 @@ export function serverModels(show,reset,active){
   const started=Date.now(),session=token;
   let action=resumeId?"benchmark-status":"benchmark-start",failures=0;
   if(remember)try{sessionStorage.setItem("strato.benchmark",id);}catch{}
-  while(Date.now()-started<270000){
+  while(Date.now()-started<(resumeId?630000:inferenceDeadline(profile)+30000)){
    if(session!==token)throw Error("Session changed.");
    try{
     const r=await call(action==="benchmark-start"?{action,id,profile}:{action,id});
@@ -113,6 +115,7 @@ export function serverModels(show,reset,active){
   if(!admin||!token||pending)return;
   if(operation){
    const consent=operation==="install"?"Install or update the FastFlowLM backend from Lemonade’s configured source? Review its license and system requirements.":
+    operation==="verify"?"Run a fixed counting prompt on "+name+" and check its reported device before and after generation?":
     operation==="unload"?"Unload "+name+" for all users?":
     (operation==="download"?"Download and load ":"Load ")+name+" on the server? Review the model license. This may evict other workloads.";
    if(!confirm(consent))return;
@@ -138,7 +141,8 @@ export function serverModels(show,reset,active){
     const report=await call({action:"npu-inspect"});
     if(!valid())return;
     const rows=Object.entries(report.recipes);
-    npuStatus.textContent=[job.status==="failed"?"Last operation failed. Check lemond logs and placement.":"",
+    npuStatus.textContent=[job.status==="responded"?job.model+" · "+job.tokens+" tokens in "+job.seconds.toFixed(3)+" s · "+job.device+" reported before and after. Hardware activity requires a separate check.":"",
+     job.status==="failed"?"Last operation failed. Check lemond logs and placement.":"",
      report.available?"AMD NPU · "+report.family:"AMD NPU unavailable. Check /dev/accel, service permissions, driver and firmware.",
      ...rows.map(([key,r])=>key+" · "+r.backend+" · "+r.state),
      report.available&&!report.models.length?"No eligible models. Check runtime compatibility.":""].filter(Boolean).join(" | ");
@@ -150,7 +154,7 @@ export function serverModels(show,reset,active){
      label.textContent=item.id+" · "+item.recipe+" · "+(item.placement||(item.downloaded?"On disk":"Available"));
      line.append(label);
      if(!item.placement)line.append(button(item.downloaded?"Load":"Download and load",item.downloaded?"load":"download",item.id));
-     else if(item.placement.split(":")[1].split("|").includes("npu"))line.append(button("Unload","unload",item.id));
+     else if(item.placement.split(":")[1].split("|").includes("npu"))line.append(button("Test inference","verify",item.id),button("Unload","unload",item.id));
      npuChoices.append(line);
     }
     if(job.status!=="idle")await refresh();
@@ -198,9 +202,9 @@ export function serverModels(show,reset,active){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
   const choices=[...(model?.devices||["cpu"])];
   choices.push(...(model?.ggmlDevices||[]));
-  if(area==="chat")choices.push(...(model?.llamaDevices||[]));
+  if(area==="chat")choices.push(...llamaChoices(model));
   if(area==="bench"){
-   const local=model?.llamaDevices||[],peer=$("compare-engine"),old=peer.value;
+   const local=llamaChoices(model),peer=$("compare-engine"),old=peer.value;
    choices.push(...local);
    const peers=catalog.models.filter(m=>m.provider&&m.installed);
    peer.replaceChildren(...local.map(d=>new Option(llamaName(d)+" · same GGUF · "+d.slice(6),d)),
@@ -378,7 +382,7 @@ export function serverModels(show,reset,active){
    if(model.ggmlDevices?.length)status.textContent+=" · "+model.ggmlDevices.join(" · ");
    if(model.architecture==="MoE")status.textContent+=" · MoE · "+model.parts+" GGUF files · "+gb(model.downloadBytes)+" total"+
     (model.capMiB&&model.downloadBytes>model.capMiB*1048576?" · GPU limit below model size (Settings)":"");
-   if(model.llamaDevices?.length)status.textContent+=" · "+model.llamaDevices.map(llamaName).join(" · ");
+   if(llamaChoices(model).length)status.textContent+=" · "+llamaChoices(model).map(llamaName).join(" · ");
    if(model.runtime)status.textContent+=" · "+model.runtime+" (included)";
    info.append(name,status);row.append(info);
    const actions=document.createElement("div");actions.className="actions";
@@ -400,7 +404,7 @@ export function serverModels(show,reset,active){
   if(pending)return;
   const first=profile("bench"),out=$("compare-result");
   const id=$("compare-engine").value;
-  const local=catalog.models.find(m=>m.id===first.model)?.llamaDevices?.includes(id);
+  const local=llamaChoices(catalog.models.find(m=>m.id===first.model)).includes(id);
   const peer=catalog.models.find(m=>m.id===id&&m.provider);
   if(!local&&!peer)return;
   if(local?first.device===id:first.model===id){out.textContent="Select a different comparison device or model.";return;}

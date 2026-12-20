@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import {readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
+import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
 const encoder=new TextEncoder();
 const marker=/<\|im_(?:start|end)\|>/;
 const validText=s=>typeof s==="string"&&s.trim().length>0&&!marker.test(s);
@@ -14,7 +14,7 @@ export function conversationRequest(history,prompt,n,system="You are a helpful a
 export function localCredential(value){return typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);}
 export async function inferenceCall(path,credential,body){
  if(!localCredential(credential)||!["health","generate","cancel"].includes(path))throw Error("Enter the operator-provided 64-digit Studio credential.");
- const options={method:body?"POST":"GET",headers:{Authorization:"Bearer "+credential},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(255000)};
+ const options={method:body?"POST":"GET",headers:{Authorization:"Bearer "+credential},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(inferenceDeadline(body?.profile)+15000)};
  if(body){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body);}
  const response=await fetch("/api/v1/inference/"+path,options);
  if(!response.ok){
@@ -32,7 +32,7 @@ export async function inferenceStream(credential,body,requestId,onEvent,chat,mem
  const response=await fetch("/api/v1/inference/stream",{method:"POST",
   headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json",...(body.media?{"X-Strato-Media":"1"}:{}),...(chat?{"X-Strato-Chat":chat}:{}),...(memory?{"X-Strato-Memory":memory}:{})},
   body:JSON.stringify({...body,request_id:requestId}),credentials:"omit",cache:"no-store",
-  redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(255000)});
+  redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(inferenceDeadline(body?.profile)+15000)});
  if(!response.ok||!/^application\/x-ndjson(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error(response.status===400?"Unsupported attachment, model or context length.":response.status===429?"Inference is busy.":"Stream unavailable. Check the local services.");
  try{return await readInferenceStream(response.body,{requestId,maxTokens:body.max_new_tokens,onEvent});}
  catch{throw Error("Incomplete inference stream. Check the local services before retrying.");}

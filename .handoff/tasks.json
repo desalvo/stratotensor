@@ -873,5 +873,26 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50560343670",
       "https://github.com/desalvo/stratotensor/actions/runs/50560343717"
     ]
+  },
+  {
+    "id": "ST-58",
+    "title": "Add and test a separate memory-adaptive llama.cpp profile, large-model deadlines and XDNA service activity measurement. Physical qualification stays with ST-54/57.",
+    "status": "done",
+    "evidence": [
+      "tools/studio_bundled.py",
+      "tools/studio_models.py",
+      "tools/lemonade_worker.py",
+      "tools/activity.py",
+      "apps/web/server-models.mjs",
+      "apps/control/inference-proxy.mjs",
+      "apps/shared/inference-stream.mjs",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs",
+      "rpm/verify.py",
+      "rpm/README.md",
+      "docs/accelerators.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50561731598",
+      "https://github.com/desalvo/stratotensor/actions/runs/50561731635"
+    ]
   }
 ]

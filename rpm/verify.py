@@ -140,6 +140,16 @@ try:
     assert catalog["lemonadeConfigured"]
     assert post(route,{"action":"npu-inspect"})["models"] == [
         dict(id="test",recipe="flm",downloaded=True,placement="lemonade:npu")]
+    subprocess.run([sys.executable,"-IB",str(root/"plugins/npu-lemonade/worker.py"),"--help"],check=True)
+    assert post(route,dict(action="npu-manage",operation="verify",name="test"))["status"]=="running"
+    for _ in range(100):
+        checked=post(route,dict(action="npu-status"))
+        if checked["status"]!="running":
+            break
+        time.sleep(.1)
+    assert checked["status"]=="responded" and checked["device"]=="lemonade:npu" and checked["tokens"]==2
+    assert "text" not in checked
+    print("Verified packaged NPU control flow with simulated service")
     assert catalog["gpuPlugins"] == ["ggml-hip", "llamacpp-hip", "native-hip"]
     def check_resident(expected):
         request = urllib.request.Request(base + "/api/v1/devices", headers={"Authorization": "Bearer " + token})

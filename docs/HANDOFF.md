@@ -590,3 +590,13 @@ Implementation estimate 88 to 90 for sparse CPU scratch training and transfer, m
 The optional server-side adapter restricts maintenance to the administrator, local catalog and supported backends. New backend or model downloads require confirmation. Use the same model on CPU and GPU where available. Record NPU or hybrid placement reported before and after generation and compare against independent device activity. Inspect the signed configuration upgrade and run the live DNF tests before advertising the feed.
 
 Italiano · Il supporto disponibile dipende dai backend esposti da Lemonade. I pesi GGUF di Qwen4 usano llama.cpp. Per la NPU occorre un formato compatibile. Restano aperti la verifica fisica e il collaudo del canale firmato.
+
+## ST-58 · Adaptive placement and XDNA evidence
+
+Add optional CPU + GPU auto-fit for catalogued large Qwen GGUFs, extend cold-load deadlines, test local Lemonade generation from Studio and measure service-scoped Linux XDNA activity. Bootstrap 50561731598 and documentation 50561731635 passed for 9bea3b5. Verified all eight PDFs on ff475a7. Local ST-58 tests passed 66/66 Node and 25/28 private provider tests. Three fixture servers require AF_UNIX bind, denied here (EPERM). Bilingual layout passed with representative dimensions. Remote tests, Early publication and physical qualification pending. At this checkpoint EL10 early.36 and early.37 were still building.
+
+Estimated implementation 91% from 90% for adaptive loading with bounded GPU evidence, verified generation lifecycle and device measurement code. No points for documents, publishing or physical qualification. Backlog completion is counted separately.
+
+The fitter uses a single masked GPU. Driver availability minus the budget becomes the target margin. Host admission covers the full file set plus reserve. Check the real b13414 logs and verify peak memory externally. The NPU probe reads DRM ns for the local Lemonade service account only. Unavailable counters mean inconclusive. Keep the service isolated while measuring. No tested Qwen4 NPU or large-scale training claim.
+
+Italiano · Misurare memoria e latenza sullo stesso GGUF con CPU, auto-fit e profilo completo dove possibile. Sul modello compatibile con Lemonade eseguire Test inference e la prova separata dei contatori XDNA. Il percorso GGUF è indipendente dalla NPU.

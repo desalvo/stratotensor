@@ -67,6 +67,80 @@ with UnixStreamServer(arg("--host"), Handler) as server:
 
 
 class MemoryPolicy(unittest.TestCase):
+    def test_fit_admission(self):
+        import subprocess
+        mib = studio_bundled.memory.MIB
+        with patch("studio_bundled.subprocess.run") as run, patch("device_memory.available") as room, \
+                patch("device_memory.worker_policy",return_value=dict(reserveMiB=4352,capMiB=8192)):
+            run.return_value = subprocess.CompletedProcess([],0,b"  CUDA0: test (24576 MiB, 16384 MiB free)")
+            room.return_value = 40*1024*mib
+            plan={}
+            def admit(fit):
+                return studio_bundled.hip_device(Path("/tmp"),{},api="cuda",arch="sm_89",
+                    payload=32*1024*mib, moe=True, fit=fit)
+            self.assertEqual(admit(plan),"CUDA0")
+            self.assertEqual(plan,dict(limit=8192,margin=8192))
+            args=studio_bundled.fit_options("CUDA0",plan)
+            self.assertNotIn("--gpu-layers",args)
+            self.assertEqual(args[args.index("--fit-target")+1],"8192")
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"budget"):
+                admit(None)
+            for room.return_value in (None,32*1024*mib):
+                with self.assertRaisesRegex(studio_models.HipBenchmarkError,"budget"):
+                    admit({})
+
+    def test_fit_evidence(self):
+        from unittest.mock import Mock
+        import io
+        def read(n,second,fit=True):
+            obj=object.__new__(studio_bundled.Bundled)
+            obj.device="ROCm0"
+            obj.confirmed=threading.Event()
+            obj.failure=None
+            obj.layers=obj.buffer_mib=0
+            obj.fit={"limit":2000} if fit else None
+            obj.process=Mock(stdout=io.BytesIO((
+                f"load_tensors: offloaded {n}/37 layers to GPU\n"
+                "load_tensors: CPU_Mapped model buffer size = 13000 MiB\n"
+                "load_tensors: ROCm0 model buffer size = 1400 MiB\n"
+                f"load_tensors: ROCm0 model buffer size = {second} MiB\n"
+                "llama_context: constructing llama_context\n").encode()))
+            obj.read_placement()
+            return obj
+        obj=read(9,600)
+        self.assertTrue(obj.confirmed.is_set())
+        self.assertIsNone(obj.failure)
+        self.assertEqual((obj.layers,obj.total_layers,obj.buffer_mib),(9,37,2000))
+        self.assertEqual(read(9,601).failure,"budget")
+        self.assertEqual(read(0,600).failure,"placement")
+        self.assertEqual(read(38,600).failure,"placement")
+        self.assertFalse(read(9,600,False).confirmed.is_set())
+
+    def test_npu_engine_evidence(self):
+        from lemonade_worker import measure, service_counters
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"cgroup.procs").write_text("1\n2\n")
+            for pid in ("1","2"):
+                folder=root/pid/"fdinfo"
+                folder.mkdir(parents=True)
+                (folder.parent/"stat").write_text(f"{pid} (client) S "+"1 "*20)
+                (folder/"10").write_text("drm-driver: amdxdna\ndrm-client-id: 88\ndrm-engine-npu: 153 ns\n")
+            self.assertEqual(list(service_counters(root,root).values()),[153])
+        agent=Mock()
+        value=dict(device="lemonade:gpu|npu",tokens=6,seconds=0.1)
+        agent.verify_npu.return_value=value
+        for seq,expected in [([{"k":500},{"k":1000500}],"observed"),
+                             ([{},{}],"inconclusive"),([{"k":5},{"k":1}],"inconclusive"),
+                             ([{"k":5},{"k":5}],"inconclusive")]:
+            result=measure(agent,"fixture",Mock(side_effect=seq*3))
+            self.assertEqual(result["activity"],expected)
+            self.assertEqual(len(result["runs"]),3)
+        agent.verify_npu.side_effect=[value,dict(value, device="lemonade:npu")]
+        with self.assertRaises(studio_models.Unavailable):
+            measure(agent,"fixture",lambda:{})
+
     def test_hip_device_probe(self):
         import subprocess
         env = studio_bundled.hip_environment(Path("/tmp"), 3)
@@ -162,6 +236,9 @@ class MemoryPolicy(unittest.TestCase):
                     agent.manage_npu(op,key)
             self.assertEqual(calls,[])
             self.assertEqual(agent.manage_npu("download","Tiny-FLM")["device"],"lemonade:gpu|npu")
+            with patch.object(agent,"complete",return_value=dict(text="one",native_generated_tokens=1,seconds=.1)):
+                self.assertEqual(agent.manage_npu("verify","Tiny-FLM"),dict(status="responded",device="lemonade:gpu|npu",
+                    tokens=1,seconds=.1,model="Tiny-FLM"))
             self.assertEqual(agent.manage_npu("unload","Tiny-FLM")["status"],"unloaded")
             self.assertEqual(calls,[("/load",dict(model_name="Tiny-FLM")),("/unload",dict(model_name="Tiny-FLM"))])
             state["devices"]["amd_npu"]["available"]=False
@@ -327,6 +404,9 @@ class PrivateProvider(unittest.TestCase):
                 patch.dict(os.environ, STRATO_GPU_MAX_MIB="1024"):
             self.assertEqual(entry()["architecture"],"MoE")
             self.assertEqual(entry()["llamaDevices"],[])
+            self.assertEqual(entry()["fitDevices"],["llama:fit:"+gpu])
+            with self.assertRaises(BadRequest):
+                self.runtime.select(dict(profile,model=studio_models.DEFAULT,device="llama:fit:"+gpu),[{}])
             os.environ.pop("STRATO_GPU_MAX_MIB")
             self.assertEqual(entry()["llamaDevices"],[profile["device"]])
             self.assertEqual(entry()["ggmlDevices"],[])

@@ -63,7 +63,7 @@ def hip_environment(folder, ordinal):
                 LD_LIBRARY_PATH=":".join(dict.fromkeys(libraries)), HIP_VISIBLE_DEVICES=str(ordinal))
 
 
-def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, moe=False, binary=None):
+def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, moe=False, binary=None, fit=None):
     # Query the same binary under the exact device mask used for inference.
     try:
         binary = binary or (CUDA_BINARY if api == "cuda" else HIP_BINARY)
@@ -90,10 +90,18 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
         total, free = (int(value) * memory.MIB for value in available.groups())
         config = memory.worker_policy(state, moe)
         try:
-            budget = memory.budget(free, total, memory.available(), config, shared=memory.unified(arch))
+            host = memory.available()
+            budget = memory.budget(free, total, host, config, shared=memory.unified(arch))
         except ValueError as exc:
             raise HipBenchmarkError("probe") from exc
-        if payload > budget * memory.MIB:
+        if fit is not None:
+            # llama.cpp optimizes GPU residency. Allow room for the entire
+            # model on the host as well, including on cgroup-limited UMA.
+            if host is None or host < payload + config["reserveMiB"] * memory.MIB:
+                raise HipBenchmarkError("budget")
+            budget = min(fit.get("limit", budget), budget)
+            fit.update(limit=budget, margin=free//memory.MIB - budget)
+        elif payload > budget * memory.MIB:
             raise HipBenchmarkError("budget")
     return devices[0][0].decode("ascii")
 
@@ -103,6 +111,13 @@ def hip_options(device, layers="all"):
     # to LOG_LEVEL_TRACE. Level 3 hides both required load_tensors records.
     return ["--device", device, "--gpu-layers", layers, "--fit", "off",
             "--log-colors", "off", "--log-verbosity", "4"]
+
+
+def fit_options(device, plan):
+    # The pinned fitter handles expert tensor overrides as well as layers.
+    # An explicit --gpu-layers would disable its search.
+    return ["--device", device, "--fit", "on", "--fit-target", str(plan["margin"]),
+            "--fit-ctx", "4096", "--log-colors", "off", "--log-verbosity", "4"]
 
 
 def server_command(binary, sock, model, name, threads, options):
@@ -127,10 +142,14 @@ class Bundled(LocalProvider):
     kind = "bundled"
     path = "/v1"
 
-    def __init__(self, state, name, threads, *, target=None, digest=None, payload=None):
+    def __init__(self, state, name, threads, *, target=None, digest=None, payload=None, fit=None):
         cuda = target and target[0] == "cuda"
         self.backend = CUDA_BACKEND if cuda else HIP_BACKEND if target else BACKEND
         self.failure = None
+        if fit is not None and (not target or name not in LARGE or not payload):
+            raise HipBenchmarkError("device")
+        self.fit = fit
+        self.total_layers = 0
         self.layers = 0
         self.buffer_mib = 0
         self.reader = None
@@ -150,8 +169,8 @@ class Bundled(LocalProvider):
                 else:
                     env = hip_environment(folder, target[2])
                 self.device = hip_device(folder, env, api=target[0], payload=payload, state=state, arch=target[1],
-                                         moe=name in QWEN_MOE)
-                options = hip_options(self.device)
+                                         moe=name in QWEN_MOE, fit=fit)
+                options = hip_options(self.device) if fit is None else fit_options(self.device, fit)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
                 model = verified_path(state, name)
@@ -168,14 +187,14 @@ class Bundled(LocalProvider):
             if target:
                 self.reader = threading.Thread(target=self.read_placement, daemon=True)
                 self.reader.start()
-            deadline = time.monotonic() + (120 if target else 60)
+            deadline = time.monotonic() + (300 if name in LARGE else 120 if target else 60)
             while self.alive and time.monotonic() < deadline:
                 try:
                     ready = self.request("/health").get("status") == "ok"
                 except Unavailable:
                     ready = False
                 if ready:
-                    if target and not self.confirmed.wait(3):
+                    if target and (not self.confirmed.wait(3) or self.failure in ("budget", "placement")):
                         raise HipBenchmarkError(self.failure or "placement")
                     return
                 time.sleep(0.1)
@@ -194,18 +213,43 @@ class Bundled(LocalProvider):
         # Drain without persisting server output. Only startup evidence counts.
         buffer = re.compile(rb"\b" + re.escape(self.device.encode("ascii")) +
                             rb"\s+model buffer size\s*=\s*([0-9]{1,9}(?:\.[0-9]+)?) MiB", re.I)
+        fit = getattr(self, "fit", None)
         with self.process.stdout as stream:
             while line := stream.readline(4096):
                 if self.confirmed.is_set():
                     continue
+                if self.failure in ("budget", "placement"):
+                    continue
                 self.failure = hip_failure(line) or self.failure
+                if fit is not None:
+                    if b"failed to fit params" in line or b"error while trying to fit params" in line:
+                        self.failure = "budget"
+                        self.confirmed.set()
+                        continue
+                    if b"fitting params to free memory took" in line:
+                        self.layers = self.total_layers = 0
+                        self.buffer_mib = 0
+                        continue
                 match = re.search(rb"offloaded (\d{1,5})/(\d{1,5}) layers to GPU", line)
                 if match:
-                    self.layers = int(match[1]) if match[1] == match[2] else 0
+                    actual, total = map(int, match.groups())
+                    self.total_layers = total
+                    self.layers = actual if actual == total or (fit is not None and 0 < actual < total) else 0
+                    if fit is not None:
+                        self.buffer_mib = 0
                 match = buffer.search(line)
                 if match:
                     self.buffer_mib += float(match[1])
-                if self.layers and self.buffer_mib:
+                if fit is not None:
+                    # Wait for the end of model placement, summing every
+                    # buffer on the selected GPU. Never report CPU-only fit.
+                    if b"constructing llama_context" in line:
+                        if not self.layers or not self.buffer_mib:
+                            self.failure = "placement"
+                        elif self.buffer_mib > fit["limit"]:
+                            self.failure = "budget"
+                        self.confirmed.set()
+                elif self.layers and self.buffer_mib:
                     self.confirmed.set()
 
     def request(self, suffix, body=None):
