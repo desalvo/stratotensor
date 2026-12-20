@@ -646,3 +646,9 @@ Implementation estimate remains 94%. Instrumentation and CPU fixtures do not qua
 Run the native physical probe with the requested flags. Verify fusion, graph counts, output agreement and stability across model changes. Retest direct ggml on the same GGUF with the baseline cache before comparing Q8. Collect a separate trace for each process.
 
 Italiano · Confrontare prima gli stessi pesi e la stessa cache. Separare gli eventi GPU dalle attese del chiamante. Misurare i kernel unificati e il riuso dei grafi su gfx1151. La prova a rango adattivo resta separata dalla chat.
+
+## ST-69 · Pipeline fixture
+
+Preallocate the pipeline parity fixture with validated 144 and 210 byte strides and run the optimized host check before the Rocky accelerator builds. Recheck native packages on fixture edits. Early.40 signed DNF workflow passed. Early.43 blocked after GCC stringop-overflow diagnostics in the host test on x86_64 and ARM64. Corrected fixture passed optimized GCC with warnings as errors, ASan and UBSan locally. New CI, RPM, public feed and physical validation pending.
+
+Italiano · Il test dei blocchi ora prealloca la dimensione prevista e controlla gli indici. La prova su CPU precede la compilazione dei plugin nel pacchetto Rocky. Le misure fisiche sono ancora necessarie.

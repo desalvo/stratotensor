@@ -6,6 +6,10 @@ cd /src
 [[ $1 =~ ^[0-9]+$ ]]
 dnf -qy install rpm-build python3 nodejs systemd systemd-rpm-macros shadow-utils util-linux-core gcc-c++ make cmake tar gzip
 cat /etc/rocky-release
+# Check the host implementation of the exact pipeline header with the
+# packaging compiler before starting the longer accelerator builds.
+g++ -std=c++20 -O3 -DNDEBUG -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude tests/hip_quant.cpp -o /tmp/strato-hip-quant
+/tmp/strato-hip-quant
 top=/tmp/studio-build
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 cp out/StratoTensor-auto-linux-x86_64.tar.gz "$top/SOURCES/studio.tar.gz"

@@ -5,6 +5,7 @@
 #include "strato/packed_matrix.hpp"
 #include <iostream>
 #include <random>
+#include <algorithm>
 namespace {
 void require(bool ok){if(!ok)throw std::runtime_error("HIP shared element decoder mismatch");}
 }
@@ -60,11 +61,14 @@ int main(){
                 strato::ggml_expand(type,b.data(),oracle.data());
                 if(type==12||type==14){
                     const unsigned blocks=1+rep%11;
-                    std::vector<std::uint8_t> packed;
+                    const unsigned stride=type==12?144u:210u;
+                    require(b.size()==stride && l.width==256);
+                    std::vector<std::uint8_t> packed(blocks*stride);
                     std::vector<float> input(blocks*256);
                     for(unsigned i=0;i<blocks;++i){
-                        packed.insert(packed.end(),b.begin(),b.end());
-                        packed[i*l.bytes+17]^=static_cast<std::uint8_t>(i);
+                        const unsigned offset=i*stride;
+                        std::copy_n(b.data(),stride,packed.data()+offset);
+                        packed.at(offset+17)^=static_cast<std::uint8_t>(i);
                     }
                     for(auto& x:input)x=static_cast<float>(static_cast<int>(rng()%401)-200)/31;
                     std::array<double,128> ref{};
