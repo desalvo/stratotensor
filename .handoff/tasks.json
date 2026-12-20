@@ -1132,7 +1132,10 @@
       "tests/studio-browser-smoke.mjs",
       "rpm/verify.py",
       "docs/benchmarks-gfx1151.md",
-      "docs/manuals/architecture/chapters.json"
+      "docs/manuals/architecture/chapters.json",
+      "benchmarks/studio_moe.py",
+      "benchmarks/test_studio_moe.py",
+      "benchmarks/README.md"
     ]
   },
   {
@@ -1150,7 +1153,10 @@
       "apps/web/server-models.mjs",
       "docs/moe.md",
       "docs/benchmarks-gfx1151.md",
-      "docs/manuals/architecture/chapters.json"
+      "docs/manuals/architecture/chapters.json",
+      "benchmarks/studio_moe.py",
+      "benchmarks/test_studio_moe.py",
+      "benchmarks/README.md"
     ]
   },
   {
@@ -1181,7 +1187,7 @@
   {
     "id": "ST-78",
     "title": "Recover early.49, verify a single immutable archive and confirm the installed public DNF version.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/early-dnf.yml",
       "dnf/prepare.sh",
@@ -1193,13 +1199,15 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50640466450/job/156262803819",
       "https://github.com/desalvo/stratotensor/actions/runs/50651654651",
       "https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156294368020",
-      "https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156295342139"
+      "https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156295342139",
+      "https://github.com/desalvo/stratotensor/actions/runs/50652494154/job/156296976876",
+      "https://github.com/desalvo/stratotensor/actions/runs/50652146373"
     ]
   },
   {
     "id": "ST-79",
     "title": "Explain measured benchmark memory refusals and keep direct GPU choices consistent with the server cap.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "tools/device_memory.py",
       "tools/studio_models.py",
@@ -1214,7 +1222,19 @@
       "rpm/verify.py",
       "docs/benchmarks-gfx1151.md",
       "docs/moe.md",
-      "docs/manuals/architecture/chapters.json"
+      "docs/manuals/architecture/chapters.json",
+      "https://github.com/desalvo/stratotensor/actions/runs/50652248820/job/156296206816",
+      "https://github.com/desalvo/stratotensor/actions/runs/50652248830"
+    ]
+  },
+  {
+    "id": "ST-80",
+    "title": "Collect reproducible multi-profile Qwen4 evidence through Studio and compare only matched calls.",
+    "status": "done",
+    "evidence": [
+      "benchmarks/studio_moe.py",
+      "benchmarks/test_studio_moe.py",
+      "benchmarks/README.md"
     ]
   }
 ]

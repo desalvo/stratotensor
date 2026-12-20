@@ -70,3 +70,21 @@ The separate answer check permutes 20 records and changes the expected
 count. It grants credit only for the correct number (optional final period)
 and an EOS within 48 generated tokens. These two examples are diagnostics.
 Parity can pass even when both answers are wrong.
+
+## Qwen4 in a running Studio
+
+Use an interactive terminal on the server or an existing trusted local port forward to Studio. Use a regular local account with benchmark access. No administrator privileges are required. The model and matching plugins must already be installed. The comparison loads each available profile in turn and can evict a resident worker. Run it outside active chat sessions.
+
+```bash
+python3 -IB benchmarks/studio_moe.py --user USER --target hip:gfx1151:0 --threads 8 > qwen4.json
+```
+
+Add `--otp` for MFA, `--port` for a different local port or `--suite` for the seven public tasks (up to 112 calls). The default is the mixed MoE task with Q4_K_M. The client talks only to 127.0.0.1, prompts for credentials, polls each benchmark by ID and signs out. It never enables plugins or downloads weights. Disabled RAG/MCP tasks are reported separately.
+
+Each profile discards one warmup, then records three calls. The JSON includes catalog hashes, counters, placement, fixed-task output digests and median full-call throughput. Retrieval time is separate. A ratio above one means more tokens per second than full llama.cpp GPU on that task. A ratio requires matching output digests, stop reasons and token counts across both sets, stable placement within each, at least 64 generated tokens, measured repetition at most 25% and all applicable source checks. Report hardware, driver, RPM version and power conditions alongside the JSON. No automatic hardware qualification follows from a ratio. Exit 0 means at least one matched pair, 2 with JSON means no eligible pairs, and 1 means interrupted execution.
+
+### Prova sul server
+
+Usare un account locale ordinario e il comando sopra dalla copia del repository sul server o tramite un tunnel locale affidabile. Sostituire USER con il nome utente. Aggiungere `--otp` se è attiva la verifica in due passaggi. La password viene richiesta nel terminale. La prova può sostituire il modello residente. Eseguirla senza altre chat attive. Il profilo predefinito usa Qwen4 Q4_K_M e il compito MoE. Con `--suite` si eseguono fino a 112 chiamate senza attivare plugin o scaricare modelli.
+
+Il rapporto confronta ggml diretto, auto-fit e cache esperti con llama.cpp sulla stessa GPU. Esclude il riscaldamento e conserva tre misure per caso. Il rapporto di velocità compare solo per testi, conteggi e terminazioni coincidenti con controlli di qualità superati. L’uscita 2 con JSON indica che nessuna coppia soddisfa i criteri. Annotare anche versione RPM, driver, hardware e condizioni di alimentazione.

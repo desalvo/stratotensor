@@ -710,3 +710,11 @@ Show the limiting memory pool, reserve, effective ceiling, usable budget and GGU
 Check the [single archive](https://github.com/desalvo/stratotensor/actions/runs/50651654634/job/156295342139) and the public job separately. This snapshot retained builds 34, 36, 37, 39, 40, 42, 44, 45, 48 and 49. The new benchmark response contains only a fixed pool identifier and bounded integer counters. Auto-fit remains available when the full GGUF exceeds the cap.
 
 Italiano · La build 49 ha superato firma e verifica dell’archivio singolo. Controllare a parte l’installazione da Pages. Il benchmark mostra il deficit misurato prima del caricamento. Con un limite inferiore ai pesi, per Qwen3 resta disponibile auto-fit e si nasconde il profilo ggml completo.
+
+## ST-80 · Qwen4 field comparison
+
+Compare Qwen4 GPU profiles via the local Studio API. Export timed samples and suppress ratios when placement, quality or output checks fail. Public early.49 installation with automatic Lemonade dependency passed. Bootstrap on f17019f passed all 37 provider and 76 Node tests, including browser checks in the same job. Eight local comparison tests passed. Early.50 RPM build started. Verify CI, public package and real gfx1151 measurements. See [instructions](../benchmarks/README.md#qwen4-in-a-running-studio).
+
+[Public Rocky installation](https://github.com/desalvo/stratotensor/actions/runs/50652494154/job/156296976876) verified signed early.49 on Pages. The [Studio CI](https://github.com/desalvo/stratotensor/actions/runs/50652248820/job/156296206816) covers the three private socket tests restricted locally. [Early.50](https://github.com/desalvo/stratotensor/actions/runs/50652248874) builds the diagnostics. Verify its exact installed version separately. The comparison client lives in the repository. No field score has been collected here.
+
+Italiano · Il test pubblico su Rocky ha installato early.49 e Lemonade. La diagnostica è nella build successiva. Lo script nel repository usa soltanto il servizio locale. Conservare il rapporto JSON con la versione RPM e le condizioni del sistema. Confrontare solo misure equivalenti. Le verifiche fisiche ST-74 e ST-75 restano aperte.

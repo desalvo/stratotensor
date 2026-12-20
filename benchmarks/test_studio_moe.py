@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: EUPL-1.2
+import io
+import json
+import unittest
+from contextlib import redirect_stderr
+from unittest.mock import Mock, patch
+
+import studio_moe as bench
+
+
+TARGET = "hip:gfx1151:0"
+
+
+class Fake:
+    def __init__(self):
+        self.calls = []
+        self.edit = lambda row: None
+        self.entry = dict(id=bench.MODEL, installed=True, digests=[x*64 for x in "abc"])
+        for prefix,key in bench.PROFILES.items():
+            self.entry[key] = [prefix+":"+TARGET]
+
+    def post(self, path, body):
+        assert path==bench.ROUTE and body=={"action":"list"}
+        return dict(models=[self.entry],maxThreads=8)
+
+    def measure(self, spec):
+        self.calls.append(spec)
+        device = spec["device"]
+        row = dict(spec, backend="llama.cpp-hip", architecture="MoE", modelParts=3,
+            budget=192, workloadVersion=1, gpuLayers=41, gpuModelMiB=19861.5,
+            tokens=120, promptTokens=200, finishReason="eos", outputDigest="a"*64,
+            repeatedFourGrams=.01, callSeconds=(90,4,8,2)[(len(self.calls)-1)%4], text="private")
+        if device.startswith("ggml:"):
+            row.update(backend="stratotensor-ggml-hip", activeExperts=8, expertCount=256)
+            row["callSeconds"] /= 2
+        if device.startswith(("llama:fit:", "llama:experts:")):
+            row.update(fitLimitMiB=34350, totalLayers=41)
+        if device.startswith("llama:experts:"):
+            row.update(expertCacheMiB=2900, cacheTargetMiB=2963, cacheRequestedMiB=3923, hostExpertMiB=16500)
+        if spec["workload"] in ("mcp","rag"):
+            row.update(retrievalMs=4, factChecks=4, factsPassed=True,hits=3,tool="strato_search_knowledge")
+        self.edit(row)
+        return row
+
+
+class Evidence(unittest.TestCase):
+    def setUp(self):
+        self.client = Fake()
+        self.enterContext(redirect_stderr(io.StringIO()))
+
+    def run_suite(self, tasks=("moe",)):
+        return bench.compare(self.client,bench.MODEL,TARGET,8,tasks)["profiles"]
+
+    def test_fixed_workloads_and_medians(self):
+        report = self.run_suite(bench.TASKS)
+        self.assertEqual(len(self.client.calls),4*4*7)
+        self.assertEqual(report["llama"]["moe"]["medianCallTPS"],30)
+        self.assertEqual(report["ggml"]["moe"]["relativeToLlama"],2)
+        self.assertEqual(report["llama:fit"]["rag"]["medianCombinedMs"],4004)
+        self.assertNotIn("private",json.dumps(report))
+
+    def test_no_ratio_without_equivalent_evidence(self):
+        for change in (dict(outputDigest="b"*64),dict(outputDigest="bad"),dict(promptTokens=199),
+                       dict(tokens=60),dict(finishReason="length"),dict(repeatedFourGrams=.4),
+                       dict(factsPassed=False),dict(tool="other"),dict(hits=1),dict(activeExperts=0),
+                       dict(gpuLayers=0),dict(callSeconds=float("nan")),dict(backend="llama.cpp-cpu")):
+            with self.subTest(change=change):
+                def edit(r):
+                    if r["device"].startswith("ggml:"):
+                        r.update(change)
+                self.client.edit=edit
+                result=self.run_suite(("mcp",))["ggml"]["mcp"]
+                self.assertTrue(result["issues"])
+                self.assertNotIn("relativeToLlama",result)
+
+    def test_cache_placement_and_unsupported_baseline(self):
+        self.client.edit=lambda r:r.update(expertCacheMiB=3000)
+        self.client.entry["llamaDevices"]=[]
+        report=self.run_suite()
+        self.assertTrue(report["llama"]["unavailable"])
+        self.assertNotIn("relativeToLlama",report["ggml"]["moe"])
+        self.assertTrue(report["llama:experts"]["moe"]["issues"])
+
+    def test_cache_error_is_scoped_and_redacted(self):
+        def edit(r):
+            if r["device"].startswith("llama:experts:"):
+                raise bench.Refused(503,dict(error="benchmark-hip-cache",detail="private",
+                    admission=dict(pool="shared",budgetMiB=31642,path="private")))
+        self.client.edit=edit
+        report=self.run_suite(("moe","code"))
+        self.assertEqual(report["llama:experts"],{"moe":{"http":503,"error":"benchmark-hip-cache",
+            "admission":{"pool":"shared","budgetMiB":31642}}})
+        self.assertEqual(report["ggml"]["code"]["relativeToLlama"],2)
+
+    def test_unstable_placement_or_baseline(self):
+        def edit(r):
+            if len(self.client.calls)==3:
+                r["gpuLayers"]=31
+        self.client.edit=edit
+        report=self.run_suite()
+        self.assertIn("placement changed",report["llama"]["moe"]["issues"])
+        self.assertNotIn("relativeToLlama",report["ggml"]["moe"])
+
+    def test_session_polling_never_restarts(self):
+        studio=bench.Studio(8765)
+        with patch.object(bench.secrets,"token_hex",return_value="a"*32),patch.object(bench.time,"sleep"):
+            studio.post=Mock(side_effect=[dict(id="a"*32,pending=True),{"tokens":120}])
+            self.assertEqual(studio.measure({"model":"id"}),{"tokens":120})
+            self.assertEqual([x.args[1]["action"] for x in studio.post.call_args_list],
+                             ["benchmark-start","benchmark-status"])
+            studio.post=Mock(return_value=dict(id="b"*32,pending=True))
+            with self.assertRaises(TimeoutError):
+                studio.measure({})
+            self.assertEqual(studio.post.call_count,1)
+
+    def test_interactive_flow_uses_catalog_and_logs_out_after_failure(self):
+        for fail in (True,False):
+            with self.subTest(fail=fail):
+                calls = []
+                def post(path,body):
+                    calls.append(path)
+                    if path=="/api/v1/account/login":
+                        self.assertEqual(body,dict(name="user",password="test",otp="123456"))
+                        return {"token":"c"*64}
+                    if path=="/api/v1/account/logout":
+                        return {}
+                    if body["action"]=="list":
+                        return self.client.post(path,body)
+                    if fail:
+                        raise TimeoutError
+                    return self.client.measure(body["profile"])
+                output = io.StringIO()
+                with patch.object(bench.sys,"argv",["test","--user","user","--otp"]), \
+                        patch.object(bench.sys.stdin,"isatty",return_value=True), \
+                        patch.object(bench.getpass,"getpass",side_effect=["test","123456"]), \
+                        patch.object(bench.Studio,"post",side_effect=post),patch.object(bench.sys,"stdout",output):
+                    if fail:
+                        with self.assertRaises(SystemExit):
+                            bench.main()
+                    else:
+                        self.assertEqual(bench.main(),0)
+                        self.assertEqual(json.loads(output.getvalue())["profiles"]["ggml"]["moe"]["relativeToLlama"],2)
+                    self.assertEqual(calls[-1],"/api/v1/account/logout")
+                    self.assertNotIn("123456",output.getvalue())
+                    self.assertNotIn("private",output.getvalue())
+
+    def test_no_redirect_or_credentials_in_report(self):
+        with patch.object(bench.http.client,"HTTPConnection") as conn:
+            response=conn.return_value.getresponse.return_value
+            response.status=302
+            response.read.return_value=b'{"error":"private"}'
+            studio=bench.Studio(8765)
+            studio.token="fixture"
+            with self.assertRaises(bench.Refused) as exc:
+                studio.post(bench.ROUTE,{"action":"list"})
+            self.assertEqual(exc.exception.details,{"http":302})
+            conn.assert_called_once_with("127.0.0.1",8765,timeout=30)
+            conn.return_value.request.assert_called_once()
+
+
+if __name__=="__main__":
+    unittest.main()

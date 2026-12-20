@@ -121,3 +121,9 @@ Verificare il recupero con installazione da Pages di early.49 o successiva. Mant
 Verify the reported pre-load headroom on gfx1151 using the experimental Qwen4 cache with the operator ceiling and automatic sizing.
 
 Confrontare il budget indicato su gfx1151 con il limite dell’operatore e il dimensionamento automatico della cache sperimentale di Qwen4.
+
+### ST-80 · Reproducible measurements
+
+Use [the Studio client](../benchmarks/README.md#qwen4-in-a-running-studio) to collect the pending ST-74/75 measurements. Check every exclusion before interpreting a throughput ratio.
+
+Usare il client locale per le misure ST-74 e ST-75. Controllare i motivi di esclusione prima di interpretare i rapporti di velocità.
