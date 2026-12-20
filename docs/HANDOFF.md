@@ -740,3 +740,10 @@ Run native CPU and GPU parity on pinned SmolLM2 and Qwen3 before the Qwen4 MoE t
 
 
 Italiano · Prova locale senza runner, con contatori GPU e confronto dei token. Resta da acquisire il report fisico.
+
+## ST-83 · Fenced job coordination
+
+Add an opt-in etcd job ledger with leased placement, cancellation, fenced commits, encrypted export and isolated paused recovery, plus a disposable three-member fault lab. Reflow the field handbook bibliography. Nine local cluster tests, CPU checkpoint transfer, RAG and both language layouts passed. CI must verify the live lab and screenshot edition. Production enrollment, distributed execution and cross-host qualification remain open.
+
+
+Italiano · Coordinatore sperimentale, recupero cifrato e prove di perdita del quorum. Resta aperto il collaudo su host fisici.

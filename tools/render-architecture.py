@@ -174,9 +174,14 @@ def render(out,work,chapters,lang,sha,screens):
         story.append(Paragraph(f"<b>{abbr}</b> · {m.esc(meaning)}"+(f" ({m.esc(en)})" if it else ""),m.BODY))
         body.append(f"<dt><b>{abbr}</b></dt><dd>{m.esc(meaning)}</dd>")
     body.append("</dl>")
+    reference=m.style("reference",parent=m.BODY,spaceAfter=5)
     label="Bibliografia e risorse" if it else "Bibliography and resources";para(label,m.LARGE);body.append(f"<h2>{label}</h2><ol>")
+    entries=[]
     for name,url in json.loads((BASE/"bibliography.json").read_text()):
-        story.append(Paragraph(f'<link href="{m.esc(url)}" color="#007c91">{m.esc(name)}</link><br/>{m.esc(url)}',m.BODY));body.append(f'<li><a href="{m.esc(url)}">{m.esc(name)}</a></li>')
+        entries.append(Paragraph(f'<link href="{m.esc(url)}" color="#007c91">{m.esc(name)}</link><br/>{m.esc(url)}',reference));body.append(f'<li><a href="{m.esc(url)}">{m.esc(name)}</a></li>')
+    # Keep a readable final block together when the bibliography spans two pages.
+    story.extend(entries[:-12])
+    story.append(KeepTogether(entries[-12:]))
     body.append("</ol>")
     def cover(c,d):
         c.setFillColor(m.NAVY);c.rect(0,0,W,H,fill=1,stroke=0);c.setFillColor(colors.HexColor("#39e5ef"));c.setFont("Bold",12);c.drawString(19*mm,H-26*mm,"AI COMPUTE STUDIO")

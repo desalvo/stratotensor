@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Cluster fault recovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/cluster/**'
+      - '.github/workflows/cluster.yml'
+      - 'benchmarks/mcp_counts.mjs'
+      - 'tools/tiny_transformer.py'
+      - 'tools/benchmark_cases.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quorum:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test apps/cluster/*.test.mjs
+      - name: Extract the signed Ubuntu package without enabling a service
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          cd "$RUNNER_TEMP"
+          apt-get download etcd-server
+          dpkg-deb -x etcd-server_*.deb etcd-root
+          "$RUNNER_TEMP/etcd-root/usr/bin/etcd" --version
+      - name: Three-member leader failure, quorum loss and encrypted recovery
+        run: node apps/cluster/quorum.mjs "$RUNNER_TEMP/etcd-root/usr/bin/etcd"

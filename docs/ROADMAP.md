@@ -145,3 +145,9 @@ Verificare separatamente il recupero e i quattro controlli della risposta su Smo
 Run native CPU and GPU parity on pinned SmolLM2 and Qwen3 before the Qwen4 MoE trial from a single standalone client. Preserve partial evidence and refuse ratios on GPU fallback or sequence drift.
 
 Prova locale senza runner, con contatori GPU e confronto dei token. Resta da acquisire il report fisico.
+
+### ST-83 · Fenced job coordination
+
+Add an opt-in etcd job ledger with leased placement, cancellation, fenced commits, encrypted export and isolated paused recovery, plus a disposable three-member fault lab. Reflow the field handbook bibliography.
+
+Coordinatore sperimentale, recupero cifrato e prove di perdita del quorum. Resta aperto il collaudo su host fisici.

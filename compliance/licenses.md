@@ -20,3 +20,7 @@ The portable kit ships first-party source, CPU binaries and no vendor SDK, firmw
 ## Optional offline MoE experiments
 
 The first-party CPU CLI uses an operator-installed NumPy (tested with 2.3.5, BSD-3-Clause). CI tests that exact version in an isolated environment. No NumPy wheel or numerical library is redistributed. Keep the distribution notices and review the actual BLAS, compiler runtimes and transitive licenses in the deployment inventory before enabling the CLI. The managed trainer remains standard-library only. Qwen4 model and GGUF cards identify Apache-2.0. Weights remain separate downloads subject to independent review. See [model and dataset notes](../docs/moe.md).
+
+## External consensus lab
+
+The cluster test extracts Ubuntu 24.04's authenticated etcd-server package on a disposable runner. It executes the upstream [etcd](https://github.com/etcd-io/etcd/blob/main/LICENSE) service (Apache-2.0) as separate processes over its JSON gateway. No server, client library or package source is vendored or included in Studio. Review distribution notices, transitive software inventory, patch level and support status independently before deployment.

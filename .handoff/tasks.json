@@ -1275,5 +1275,23 @@
       "docs/manuals/architecture/chapters.json",
       "https://github.com/desalvo/stratotensor/actions/runs/50690967245"
     ]
+  },
+  {
+    "id": "ST-83",
+    "title": "Verify a disposable three-member job coordinator with lease fencing, CPU fixtures and isolated recovery.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/cluster.yml",
+      "apps/cluster/coordinator.mjs",
+      "apps/cluster/coordinator.test.mjs",
+      "apps/cluster/fixture.py",
+      "apps/cluster/quorum.mjs",
+      "compliance/licenses.md",
+      "docs/cluster.md",
+      "docs/manuals/architecture/chapters.json",
+      "tools/render-architecture.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50691400890",
+      "https://github.com/desalvo/stratotensor/actions/runs/50691400742"
+    ]
   }
 ]
