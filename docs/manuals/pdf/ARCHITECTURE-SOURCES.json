@@ -1,5 +1,5 @@
 {
-  "commit": "bba79f0f20efe23c65c8b959b2009571f0f75c63",
+  "commit": "9bea3b57b4c12b67c09ef21978cba69b418ae3a5",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -12,7 +12,7 @@
     "apps/cluster/planner.test.mjs": "7f87c1890d33f366d9286522015499497582f8e01c9d03cbc26ce311d8c09688",
     "apps/cluster/snapshot.mjs": "4edab6e9ec682844086e76b35d6f445daf19b876619f934f7180389071db37ca",
     "apps/cluster/snapshot.test.mjs": "4f977227f748ed3fe5f7c159f0bb1687a74908e06be3df2528ae9742a0fc0994",
-    "apps/control/accounts.test.mjs": "6ea38b84ebaff98a86fa61725b6dce81a7dd7aea650a2f9af1e091c5fcb43eff",
+    "apps/control/accounts.test.mjs": "93ecd19e98af8f4758228a20446c131cb17f65e854847fefdc3809e75b8a4350",
     "apps/control/auto-update.mjs": "7dbceb8d802d20b5ebc019c4e66ce860cf7d344c109fce457a47607c8fa88d2d",
     "apps/control/auto-update.test.mjs": "16e814835cbe9941ae7767a0bdd66eafd13782c5ebad404a85c9db6227904c63",
     "apps/control/avatar.mjs": "fbe48aa319dc09db9399ab514c975de44280b150f5aee60543edd0be5d48da83",
@@ -20,7 +20,7 @@
     "apps/control/identity-providers.mjs": "6123b93fe375803a9ab01ab447d7b83cb48c98b0f420a0a57441d3bfd9c39362",
     "apps/control/inference-proxy.mjs": "709658fe2ab2b435955aa575e0a7fcd0c6e28e4d0e15b304cbcbe728748b90cd",
     "apps/control/inference-proxy.test.mjs": "dcabba6a8b1fa5944696e0a18f2b584291dafc4ffbc16b76d7c0b86e25234bf9",
-    "apps/control/knowledge-proxy.mjs": "7a1bc9f4cf378ae7dc0292d0444e4dfa13878c236920cfc8730a39528a0525d1",
+    "apps/control/knowledge-proxy.mjs": "5dd65bf3893b72f071a331e7c77df56f72f2dd32cc0999328d8d9bf7d0fa4a5b",
     "apps/control/knowledge-proxy.test.mjs": "70380df8c1e618c7af225d10cb6877fb289f258f64b18d860ce3376327a2cb99",
     "apps/control/memory.test.mjs": "cf2894878877c184e96ef26d6676d765f9d54f42e1c024a0cd89ae8277a29677",
     "apps/control/network.mjs": "c2bff13820cd08fc0df16fdf37d22ba48887dd850f909ba82ce6bfd4e6713a73",
@@ -54,7 +54,7 @@
     "apps/web/assets/topology.svg": "0a5c85465f63d382d3ebcb2fb3311dbb0c4510d0d8500edcaacfcea57d6c1c65",
     "apps/web/catalog.mjs": "336143da491c91bf8ad8b1d29e705237e3eb0e0375f89f6aa2ec333b59dbd802",
     "apps/web/catalog.test.mjs": "f47f92a253e14a2b965c4a4774177a10273346e17eb1cba0cf83873fe84b2918",
-    "apps/web/index.html": "be7d66fdd600ec504ad4bfd80c80fde72739c8fd1f7427ba9623b8367122d7b9",
+    "apps/web/index.html": "a119077d2a62e07dbe844378273049631e9a183b96ee765e9256e9c9ad21cf9c",
     "apps/web/inference-session.mjs": "315e5fe6c868f4128c24e323e716e3a173240c8b2e9c4737e2c9257cbf2f524f",
     "apps/web/inference-session.test.mjs": "678abd37e41a2ddd870612518a32d977247c493a841449b3b06325ddd564462f",
     "apps/web/knowledge-session.mjs": "f7698d427243b4bf62d7950723ad37a90f6312255ea44e566f757c782338299d",
@@ -62,7 +62,7 @@
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
-    "apps/web/server-models.mjs": "7c51270be375393c445bbf6477c587099e8e28819f3e51d35bff953cdde5a0cb",
+    "apps/web/server-models.mjs": "d03e306779f4eb90072a6d614c35b9b32f60195841fb69dadc22aaa954fcb292",
     "apps/web/style.css": "b5a650e5f1de03e46a96aee561be13835979b986c0edc3b6d74287225d962e05",
     "apps/web/training.mjs": "d49a29380b8f42a3197f486daa14e512781cabaa0b115c10fb786c832eae6d06",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
@@ -104,7 +104,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "7242480858df060092c528b971d32ebccc86587068eed4efbadd046aac1ae8ce",
+    "docs/manuals/architecture/chapters.json": "43d442b8f6db369ce0425a462f6a2406d4f9a244d09aaffe6462e01194890efe",
     "docs/moe.md": "9956b75ac8a77f8755fab4c276dd410a0f17055d3247c6f548c44e02691d810f",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -216,15 +216,15 @@
     "tools/knowledge_rpc.py": "36bd4dcf683a06fbf5a44b2970b605256e96176fb902cb0f330c7b282b974f4c",
     "tools/knowledge_sheets.py": "06fb483908cbb1389424b0c6636471358230a684bf0c4350a38c5d764a1f1511",
     "tools/knowledge_web.py": "4856fc352ca340cb9f754cef2d706b8dfdb0d978c1bcd5725e9364af4f6edd28",
-    "tools/lemonade_worker.py": "a37b2a62a37d4a366c7320df7ebbb0e16ef132a94714a7cf4e625b7d40d5d6c8",
+    "tools/lemonade_worker.py": "99995cfe11ecbe39baec07300d20f230fb75ff1e8fffa880f97277e7c51dc37f",
     "tools/moe_pretrain.py": "4496147f924a2bf196d2650c86f680b58966bc3735625c31c69e5277d0d03554",
-    "tools/npu_plugins.py": "0006c02f0e8cac5aa4a124f828d89cca9ca41574c9cce57c56cf0f672d402f5c",
+    "tools/npu_plugins.py": "1426f744bd74ba024fabb72f200968635ba43c7cf3bc5e057ce21fdf21f44f29",
     "tools/packed_options.py": "85d7e574329dba4d7063dfdc977cf1bfd4c1185cb430ff004c3e1fc08ab1aecf",
     "tools/personal_library.py": "09bf7dc3cbdc85c4db301619c7e0f90256b0677797f3e1ccc2f12af895275c0b",
     "tools/personal_memory.py": "2323c10656b388a457ddab50a3cb8627bfff134013103098cf3875f8d896dba3",
     "tools/publish-pdf.sh": "ac47c560750295b8a8c2f6490075da61dbffa1dc2da37954ed91325c64796042",
     "tools/qwen_catalog.py": "93457f4a17e1f837a7f22714ac7adb35feed8f45380f5acac4e979b310b432f5",
-    "tools/qwen_download.py": "f104e1b84c89ab179612958bed2d5a19a8f31022a082ad9d57741465bfbb0fe7",
+    "tools/qwen_download.py": "701dff0407c13a586b9e9703de55cdca9d15b2ec2fab89e8985a2fb797a32ee7",
     "tools/rag_plugin.py": "4bee3a0b4eeba54c5bd5d62ae381afb5eb40c8bb35fc8e9a81d5b5e49ecac155",
     "tools/rag_vectors.py": "821fd00e73e7f4e36e63b53bca06920054d8791365df7a43eaae584956730a26",
     "tools/reference_service.py": "e64d3411b992e802c563e738335fc6be01883dc3682645766edcb2d99b268844",
@@ -232,11 +232,11 @@
     "tools/render-architecture.py": "d74363232aa1cf75cd224ad1950ad6ed4f60ecc8314febe52c69f0544a2d2b90",
     "tools/render-brochures-docx.py": "77c1608a989cab617b6b5f934923bac6b0aee00ec7facad7a6607e36d8ebb72e",
     "tools/render-manuals.py": "a389db430ad885ff7f215caeb677180f1f245323ee049584bff9385b7c1c17b4",
-    "tools/studio_bundled.py": "d9a0b443e89551a7155d47f588419bbff86fabfbd2d8618a5e34896cd3d11329",
+    "tools/studio_bundled.py": "dbeed5b75137f802a8d6f8dabbe38638217b718ee9ed03c6e2b573c360715fb9",
     "tools/studio_ggml.py": "0aa62ce8151cd8cc388fdb7a632d3da42ec5746da39f17f3dab9e93ce4e7db26",
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
-    "tools/studio_models.py": "579414e3dba64bbc9f458639dd7e5ec86a5c5bd5b78f111e637b3c92dfd6e740",
-    "tools/studio_providers.py": "0e7069169b86a05b94a5d503f60280209495e54d755635a9037812a2472a4a67",
+    "tools/studio_models.py": "55b2076ba345ef6e41e6381491b5db392a0b4d7763b0067f019197365c05427c",
+    "tools/studio_providers.py": "6e86f21c2eff39f829d5dbb513b1c891690db4603f97c011f432cf0a91f369a9",
     "tools/tiny_transformer.py": "8b6adc2cc33a909c028dc3bb6666db416f3e8b035c87c20d912c14badfc3355f",
     "tools/training_jobs.py": "783b5a395b27a58c6a7a5cafcb07c3b8c284824805a10996b2151371b582c344",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
@@ -244,56 +244,25 @@
   "changed_since_previous_publication": [
     "apps/control/accounts.test.mjs",
     "apps/control/knowledge-proxy.mjs",
-    "apps/web/app.mjs",
     "apps/web/index.html",
-    "apps/web/knowledge-session.mjs",
     "apps/web/server-models.mjs",
-    "apps/web/training.mjs",
-    "docs/accelerators.md",
-    "docs/cpu-training.md",
     "docs/manuals/architecture/chapters.json",
-    "docs/moe.md",
-    "packaging/preview.cmake",
-    "packaging/trial/LEGGIMI.md",
-    "packaging/trial/README.md",
-    "packaging/trial/trial.py",
-    "src/decode_model.cpp",
-    "src/hip_bench.cpp",
-    "tools/autodetect.py",
-    "tools/device_memory.py",
-    "tools/moe_pretrain.py",
-    "tools/packed_options.py",
+    "tools/lemonade_worker.py",
+    "tools/npu_plugins.py",
     "tools/qwen_download.py",
-    "tools/reference_service.py",
-    "tools/render-architecture.py",
-    "tools/render-manuals.py",
     "tools/studio_bundled.py",
-    "tools/studio_ggml.py",
     "tools/studio_models.py",
-    "tools/tiny_transformer.py",
-    "tools/training_jobs.py"
+    "tools/studio_providers.py"
   ],
   "chapter_review": {
     "foundations": [],
-    "math": [
-      "tools/tiny_transformer.py"
-    ],
+    "math": [],
     "transformer": [],
-    "architecture": [
-      "tools/reference_service.py"
-    ],
-    "hardware": [
-      "tools/autodetect.py",
-      "docs/accelerators.md"
-    ],
+    "architecture": [],
+    "hardware": [],
     "inference": [],
     "quant": [],
-    "training": [
-      "tools/tiny_transformer.py",
-      "tools/training_jobs.py",
-      "apps/web/training.mjs",
-      "docs/cpu-training.md"
-    ],
+    "training": [],
     "rag": [],
     "mcp": [
       "apps/control/knowledge-proxy.mjs"
@@ -304,18 +273,13 @@
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/preview.cmake",
-      "packaging/trial/trial.py"
-    ],
+    "deployment": [],
     "engineering": [],
     "moe": [
-      "tools/tiny_transformer.py",
-      "tools/moe_pretrain.py",
       "tools/studio_models.py",
-      "tools/device_memory.py",
-      "apps/control/knowledge-proxy.mjs",
-      "docs/moe.md"
+      "tools/lemonade_worker.py",
+      "tools/npu_plugins.py",
+      "apps/control/knowledge-proxy.mjs"
     ]
   }
 }
