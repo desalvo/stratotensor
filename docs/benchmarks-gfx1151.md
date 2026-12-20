@@ -222,3 +222,9 @@ One synthetic layer on Xeon Platinum 8573C, Linux x86-64, GCC -O3 -mno-fma -ffp-
 No model weights or GPU operations are part of this test. No end-to-end gain or accelerator utilization follows from this ratio.
 
 Italiano · Il percorso HIP nativo usa fino a otto thread per l’attenzione CPU, nei limiti del servizio. STRATO_HIP_ATTENTION_THREADS=0 ripristina il riferimento scalare. Il confronto verifica ogni byte del risultato su dati sintetici. Il miglioramento della sola attenzione su Xeon non indica la velocità finale su Strix Halo.
+
+### Real-weight host replay
+
+The Native Qwen3 job also builds tests/qwen_attention.cpp. After the 512-position suite it exports a separate 1,536-position packed snapshot of the same verified Q4_K_M weights. The full digit16 CPU model generates 192 decisions for the Studio long prompt. The SHA-256 covers both ID arrays in the Studio sequence format. Reconstruct layer-zero queries, keys and values from embeddings, packed projections, learned normalization and RoPE. Feed the 1,016 prompt tokens in blocks of 16, then feed the first 191 decisions individually. Compare every float byte with the scalar host reference for both one and four AVX2 threads. Timers exclude cache appends, projections and model loading. This tests the host reduction on realistic inputs. It cannot certify GPU projections or final HIP token parity.
+
+Italiano · Il modello CPU genera la continuazione per la prova lunga di Studio. Il test ricostruisce Q, K e V del primo strato dai pesi reali e confronta ogni byte dell’attenzione su 1.207 posizioni. Le misure escludono proiezioni, scritture KV e caricamento del modello. La parità dei token HIP richiede ancora la prova fisica.

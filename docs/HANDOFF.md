@@ -796,3 +796,10 @@ Use bounded getenv_s in the MSVC HIP host compilation check. Stop the long Rocky
 
 
 Italiano · Corretto il controllo MSVC. La pubblicazione richiede la CI verde sulla stessa revisione.
+
+## ST-81 / ST-88 · Qwen3 host replay
+
+Replay the Studio long sequence through Qwen3 layer zero from verified weights, comparing scalar, one-thread and four-thread host attention byte for byte. Preserve the separate 512-position quality suite. Local nonzero packed fixture passed at all 1,207 positions and both handbook layouts passed. Native Qwen3 passed 5/5 at a91960f before adding replay. Early.51 identified the same failure for RAG and MCP on each model. SmolLM2 repeated a distractor (3/4). Qwen3 also missed the citation (2/4). End-to-end quality and physical HIP parity stay open.
+
+The ordered question and evidence SHA-256 was 5f34e4c316b52e01c6cdff366227d32a2996a571189627b4a6cd582ac9d0f04a for all four early.51 measurements. Both models gave the required identifier and switch time. The 5/5 structured CPU suite uses different instructions and cannot close the free-form generation gate.
+Italiano · La prova del primo strato usa il prompt lungo e la continuazione generata dalla CPU. Il recupero RAG e MCP coincide. Restano da qualificare la qualità del testo e il percorso HIP fisico.

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Opt-in real dense 4B smoke, no inference provider or API required."""
+import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -12,7 +14,42 @@ from chat_messages import pack_messages
 from qwen_download import Downloads, verified_path
 
 
+def replay_attention(tools, model, ref, tokenizer, binary):
+    from benchmark_cases import task
+    from reference_service import Worker
+
+    messages, budget = task("long", None)
+    frame = pack_messages(messages)
+    prompt = list(map(int, subprocess.check_output(
+        [*tokenizer, "chatml"], input=frame, timeout=30).split()))
+    if len(prompt) != 1016 or budget != 192:
+        raise ValueError("unexpected long workload")
+    # Keep the existing 512-position quality suite unchanged. Reuse its
+    # temporary path only after all of its native workers are closed.
+    with ref.open("wb") as stream:
+        subprocess.run([tools / "strato-export-decoder", model, "1536", "--packed"],
+                       check=True, stdout=stream, timeout=150)
+    cmd = ["build/strato-decode", ref, "--worker", "--plan=digit16", "--threads=4",
+           "--packed-kernel=avx2", "--eos=151645"]
+    engine = Worker(cmd, 1536, 480, 3*1024**3)
+    try:
+        row = engine.generate(prompt, budget)
+    finally:
+        engine.close()
+    tokens = row["tokens"]
+    if len(tokens) != budget or 151645 in tokens[:-1]:
+        raise ValueError("incomplete long continuation")
+    # The last decision is never fed back to the decoder.
+    digest = hashlib.sha256(str([prompt, tokens]).encode()).hexdigest()
+    print("Qwen3 CPU digit16 long sequence", digest, flush=True)
+    subprocess.run([binary, ref], input=" ".join(map(str, prompt + tokens[:-1])),
+                   text=True, timeout=300, check=True)
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--replay", type=Path)
+    args = parser.parse_args()
     name = "Qwen3-4B-Q4_K_M"
     tools = Path("rust/strato-model/target/release")
     with tempfile.TemporaryDirectory() as work:
@@ -63,6 +100,8 @@ def main():
         assert outputs[0] == outputs[1]
         from qwen_quality import measure
         measure(name, ref, tokenizer)
+        if args.replay is not None:
+            replay_attention(tools, model, ref, tokenizer, args.replay)
 
 
 if __name__ == "__main__":

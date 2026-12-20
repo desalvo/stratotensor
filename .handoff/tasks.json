@@ -1249,7 +1249,7 @@
   {
     "id": "ST-81",
     "title": "Identify missed source checks on the packaged RAG and MCP fixtures and verify retrieval versus generation on larger models.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "https://github.com/desalvo/stratotensor/actions/runs/50652248874/job/156302524523",
       "tools/benchmark_cases.py",
@@ -1261,7 +1261,13 @@
       "docs/manuals/architecture/chapters.json",
       "rpm/verify.py",
       "tests/test_studio_bundled.py",
-      "tools/studio_models.py"
+      "tools/studio_models.py",
+      ".github/workflows/native-qwen.yml",
+      "tests/native_qwen.py",
+      "tests/qwen_attention.cpp",
+      "https://github.com/desalvo/stratotensor/actions/runs/50690967354/job/156423959011",
+      "https://github.com/desalvo/stratotensor/actions/runs/50694254482",
+      "https://github.com/desalvo/stratotensor/actions/runs/50694254515"
     ]
   },
   {
@@ -1434,7 +1440,28 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50692902219",
       ".github/workflows/studio-rpm.yml",
       "https://github.com/desalvo/stratotensor/actions/runs/50693989208/job/156427488315",
-      "https://github.com/desalvo/stratotensor/actions/runs/50693989226"
+      "https://github.com/desalvo/stratotensor/actions/runs/50693989226",
+      ".github/workflows/native-qwen.yml",
+      "tests/native_qwen.py",
+      "tests/qwen_attention.cpp",
+      "https://github.com/desalvo/stratotensor/actions/runs/50690967354/job/156423959011",
+      "https://github.com/desalvo/stratotensor/actions/runs/50694254482",
+      "https://github.com/desalvo/stratotensor/actions/runs/50694254515"
+    ]
+  },
+  {
+    "id": "ST-89",
+    "title": "Improve generative Studio source adherence on independent prompts, keeping the original benchmark and distractor checks intact.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/native-qwen.yml",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "tests/native_qwen.py",
+      "tests/qwen_attention.cpp",
+      "https://github.com/desalvo/stratotensor/actions/runs/50690967354/job/156423959011",
+      "https://github.com/desalvo/stratotensor/actions/runs/50694254482",
+      "https://github.com/desalvo/stratotensor/actions/runs/50694254515"
     ]
   }
 ]

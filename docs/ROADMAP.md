@@ -193,3 +193,9 @@ Attenzione lato CPU del decoder HIP parallelizzata e misurata separatamente. La 
 Use bounded getenv_s in the MSVC HIP host compilation check. Stop the long Rocky assembly early when the exact push has already failed Bootstrap. The independent final publication gate remains mandatory.
 
 Corretto il controllo MSVC. La pubblicazione richiede la CI verde sulla stessa revisione.
+
+### ST-81 / ST-88 · Qwen3 host replay
+
+Replay the Studio long sequence through Qwen3 layer zero from verified weights, comparing scalar, one-thread and four-thread host attention byte for byte. Preserve the separate 512-position quality suite.
+
+La prova del primo strato usa il prompt lungo e la continuazione generata dalla CPU. Il recupero RAG e MCP coincide. Restano da qualificare la qualità del testo e il percorso HIP fisico.

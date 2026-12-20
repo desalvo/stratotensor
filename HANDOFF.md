@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`17f26d4fd29e3f289046669157ba14cf3941d2bf`](https://github.com/desalvo/stratotensor/commit/17f26d4fd29e3f289046669157ba14cf3941d2bf).
+Baseline source commit: [`a91960fcae079060f8f91d4a4978b993f4010453`](https://github.com/desalvo/stratotensor/commit/a91960fcae079060f8f91d4a4978b993f4010453).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`17f26d4fd29e3f289046669157ba14cf3941d2bf`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-81 / ST-88 · Qwen3 host replay
+
+Replay the Studio long sequence through Qwen3 layer zero from verified weights, comparing scalar, one-thread and four-thread host attention byte for byte. Preserve the separate 512-position quality suite. Local nonzero packed fixture passed at all 1,207 positions and both handbook layouts passed. Native Qwen3 passed 5/5 at a91960f before adding replay. Early.51 identified the same failure for RAG and MCP on each model. SmolLM2 repeated a distractor (3/4). Qwen3 also missed the citation (2/4). End-to-end quality and physical HIP parity stay open.
 
 ## ST-88 · Portable host option
 
