@@ -250,6 +250,14 @@ class MemoryPolicy(unittest.TestCase):
         self.assertEqual(studio_models.projection_metrics(r)["gpuEventMs"],3)
         trial=dict(r,gpu_fp32=2,gpu_int8_dot=1,gpu_wmma=2,gpu_checks=3,gpu_rejected=1)
         self.assertEqual(studio_models.projection_metrics(trial)["gpuINT8"],1)
+        host = dict(trial,gpu_attention_threads=4,gpu_attention_tiled=True,
+                    gpu_attention_prefill_seconds=.1,gpu_attention_decode_seconds=.025)
+        metrics = studio_models.projection_metrics(host)
+        self.assertEqual((metrics["gpuINT8"],metrics["gpuAttentionMs"]),(1,125))
+        for key,bad in (("threads",0),("threads",True),("threads",9),("tiled",1),
+                        ("prefill_seconds",-1),("decode_seconds",float("nan"))):
+            with self.assertRaises(studio_models.Unavailable):
+                studio_models.projection_metrics({**host,"gpu_attention_"+key:bad})
         for key,bad in (("checks",6),("wmma",10),("int8_dot",True),("rejected",-1)):
             with self.assertRaises(studio_models.Unavailable):
                 studio_models.projection_metrics({**trial,"gpu_"+key:bad})

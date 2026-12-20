@@ -374,10 +374,13 @@ def long_probe(client, target, threads, report, root=None):
         keys=(*METRICS,*positive,"gpuSyncs","gpuFused","gpuPipeline","gpuGraphRuns","gpuGraphFailures",
               "gpuIntervals","gpuEventMs","waveLaunches","lane8Launches","gpuFP32","gpuINT8","gpuWMMA",
               "gpuChecks","gpuRejected","uploadMs","submitMs","waitMs","computeReturnMs","encodeMs",
-              "detokenizeMs","prefillMs","firstDecisionMs","gpuAttentionMs","gpuAttentionThreads")
+              "detokenizeMs","prefillCallMs","firstDecisionMs","gpuAttentionMs","gpuAttentionThreads",
+              "gpuAttentionPrefillMs","gpuAttentionDecodeMs")
         item=rows[device]={k:row[k] for k in keys if number(row.get(k))}
         item.update(outputDigest=row["outputDigest"],finishReason=row["finishReason"],
                     callTPS=row["tokens"]/row["callSeconds"],drmDuringRequest=counters)
+        if type(row.get("gpuAttentionTiled")) is bool:
+            item["gpuAttentionTiled"]=row["gpuAttentionTiled"]
         if not direct:
             item["sequence"]=row["sequence"]
         if item.get("gpuIntervals") and item["gpuIntervals"]==item.get("gpuSyncs") and item.get("gpuEventMs"):

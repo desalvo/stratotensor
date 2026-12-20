@@ -181,3 +181,9 @@ Archivio dei metadati dei job con TLS reciproco e timer facoltativo. La prova in
 Qualify the client certificate, isolated restore and scheduled ledger CLI. Reproduce the reported Qwen3 long workload across native digit16, hybrid HIP and direct ggml with device-wide DRM sampling and strict token comparison.
 
 Il comando --hip-long raccoglie i contatori sul carico lungo Qwen3. Verificati TLS reciproco e timer del registro job.
+
+### ST-85 / ST-88 · Native HIP attention
+
+Parallelize causal host attention over prompt positions and decode heads with a persistent quota-aware team and AVX2 KV tiling. Report host phase timings separately and keep a serial control.
+
+Attenzione lato CPU del decoder HIP parallelizzata e misurata separatamente. La qualifica fisica del modello resta aperta.

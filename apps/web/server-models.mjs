@@ -125,6 +125,9 @@ export function phaseTiming(r){
               r.gpuGraphRuns+" graph runs");
   if(r.gpuFP32||r.gpuINT8||r.gpuWMMA)fields.push("FP32 "+r.gpuFP32,"INT8 "+r.gpuINT8,"WMMA "+r.gpuWMMA,
     r.gpuChecks+" calibration checks",r.gpuRejected+" rejections");
+  if(Number.isSafeInteger(r.gpuAttentionThreads)&&Number.isFinite(r.gpuAttentionPrefillMs)&&Number.isFinite(r.gpuAttentionDecodeMs))
+   fields.push("CPU attention "+(r.gpuAttentionThreads?r.gpuAttentionThreads+" threads":"serial")+
+    (r.gpuAttentionTiled?" AVX2":"")+" · prefill "+r.gpuAttentionPrefillMs.toFixed(1)+" ms · decode "+r.gpuAttentionDecodeMs.toFixed(1)+" ms");
   if(r.gpuGraphFailures)fields.push("graph fallback");
   if(r.gpuIntervals&&Number.isFinite(r.gpuEventMs))fields.push("GPU events "+r.gpuEventMs.toFixed(2)+" ms");
  }

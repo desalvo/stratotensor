@@ -95,6 +95,7 @@ public:
     }
 private:
     friend class PackedPlan;
+    friend class HybridAttention;
     template<class Schedule>
     std::vector<float> decode_prefix(std::span<const float> q,std::size_t query_heads,
                                      std::size_t visible,Schedule schedule) const {

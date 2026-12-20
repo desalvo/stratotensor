@@ -26,6 +26,15 @@ class Fake:
 
 
 class ServiceTests(unittest.TestCase):
+    def test_hip_host_quota(self):
+        import reference_service as service
+        from unittest.mock import patch
+        for request,limit,expected in [("auto",32,8),("auto",2,2),("0",4,0),("1",4,1),("8",3,3)]:
+            with patch.dict(service.os.environ,STRATO_HIP_ATTENTION_THREADS=request), patch.object(service,"cpu_limit",return_value=limit):
+                self.assertEqual(service.hip_host_environment()["STRATO_HIP_ATTENTION_THREADS"],str(expected))
+        with patch.dict(service.os.environ,STRATO_HIP_ATTENTION_THREADS="9"),self.assertRaises(ValueError):
+            service.hip_host_environment()
+
     def test_explicit_hip_options_and_backend_attestation(self):
         self.assertEqual(packed_args(True,"hip",0,256),["--packed-kernel=hip","--hip-device=0","--hip-budget-mib=256"])
         for args in [(False,"hip",0,256),(True,"hip",None,256),(True,"hip",0,0),

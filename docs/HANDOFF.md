@@ -782,3 +782,10 @@ Qualify the client certificate, isolated restore and scheduled ledger CLI. Repro
 
 
 Italiano · Il comando --hip-long raccoglie i contatori sul carico lungo Qwen3. Verificati TLS reciproco e timer del registro job.
+
+## ST-85 / ST-88 · Native HIP attention
+
+Parallelize causal host attention over prompt positions and decode heads with a persistent quota-aware team and AVX2 KV tiling. Report host phase timings separately and keep a serial control. Qwen3 CPU exact quality passed 5/5 cases on both native plans. Three synthetic single-layer runs on Xeon reduced median attention time from 5.63521 to 0.55828 s at eight threads with byte-identical answers. Host HIP translation unit, local Python and JS checks and bilingual layout passed. Physical end-to-end timing remains open.
+
+
+Italiano · Attenzione lato CPU del decoder HIP parallelizzata e misurata separatamente. La qualifica fisica del modello resta aperta.

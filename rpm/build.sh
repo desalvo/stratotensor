@@ -10,6 +10,8 @@ cat /etc/rocky-release
 # packaging compiler before starting the longer accelerator builds.
 g++ -std=c++20 -O3 -DNDEBUG -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude tests/hip_quant.cpp -o /tmp/strato-hip-quant
 /tmp/strato-hip-quant
+g++ -std=c++20 -O3 -mno-fma -ffp-contract=off -pthread -Wall -Wextra -Wpedantic -Werror -Iinclude tests/kv_cache.cpp -o /tmp/strato-hip-attention
+/tmp/strato-hip-attention --measure
 top=/tmp/studio-build
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 cp out/StratoTensor-auto-linux-x86_64.tar.gz "$top/SOURCES/studio.tar.gz"

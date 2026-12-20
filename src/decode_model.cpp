@@ -7,6 +7,7 @@
 #endif
 #include <bit>
 #include <charconv>
+#include <cstdlib>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -64,6 +65,7 @@ struct ExecutionBackend {
     int device=-1,runtime=0,driver=0;
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
     const strato::HipProjectionContext* gpu=nullptr;
+    strato::HybridAttention* attention=nullptr;
     std::uint64_t before=0,launch_start=0;
     std::uint64_t wave_start=0;
     strato::HipCounters counters{};
@@ -91,6 +93,10 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                  std::size_t weights,std::size_t cache,const std::vector<std::size_t>& result,bool resident,bool cancelled,double first,const strato::PlanStats& stats){
     std::cout<<'{';backend_fields(backend);
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+    if(backend.attention)std::cout<<",\"gpu_attention_threads\":"<<backend.attention->threads()
+                             <<",\"gpu_attention_tiled\":"<<(backend.attention->tiled()?"true":"false")
+                             <<",\"gpu_attention_prefill_seconds\":"<<backend.attention->prefill_seconds()
+                             <<",\"gpu_attention_decode_seconds\":"<<backend.attention->decode_seconds();
     if(backend.gpu)std::cout<<",\"gpu_projections\":"<<(backend.gpu->completed()-backend.before)
                              <<",\"gpu_launches\":"<<(backend.gpu->launches()-backend.launch_start)
                              <<",\"gpu_wave_launches\":"<<(backend.gpu->wave_launches()-backend.wave_start)
@@ -154,6 +160,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
         const auto start=Clock::now();
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
         if(backend.gpu){
+            if(backend.attention)backend.attention->clear_times();
             backend.before=backend.gpu->completed();
             backend.launch_start=backend.gpu->launches();
             backend.wave_start=backend.gpu->wave_launches();
@@ -439,7 +446,14 @@ int main(int argc,char** argv){
                 backend.device_weights=context->device_weight_bytes();backend.device_workspace=context->workspace_bytes();
                 backend.device_budget=context->budget_bytes();backend.device=context->device().ordinal;
                 backend.runtime=context->device().runtime_version;backend.driver=context->device().driver_version;
-                strato::BasicDecoder<strato::HipPackedMatrix> decoder(s,std::move(w),capacity);
+#if defined(STRATO_HAS_HIP)
+                const auto* raw=std::getenv("STRATO_HIP_ATTENTION_THREADS");
+                const auto helpers=raw?parse(raw):std::size_t{1};
+                if(helpers>8)throw std::invalid_argument("HIP attention expects 0..8 threads");
+                strato::HybridAttention attention(helpers);
+                backend.attention=&attention;
+#endif
+                strato::BasicDecoder<strato::HipPackedMatrix> decoder(s,std::move(w),capacity,backend.attention);
                 execute(decoder,s,worker,backend,capacity-cache-left,cache,eos,prompt,n,begin);
                 return 0;
             }

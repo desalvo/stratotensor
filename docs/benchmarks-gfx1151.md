@@ -202,3 +202,23 @@ One reported long run on gfx1151, Qwen3-4B-Q4_K_M, 1,016 prompt and 192 generate
 For the matching long workload use `python3 -I studio_moe.py --user admin --hip-long > hip-long.json` in a private terminal on the server. Add --otp for MFA. Run once with existing settings and no other work. It measures Qwen3 digit16, native HIP and direct ggml once each. The server may load and evict models. Each DRM summary samples readable device-wide busy files at 250 ms intervals including server setup and polling. No correspondence to HIP ordinals is assumed. Empty results mean no readable counters. Exit 2 includes mismatched native token sequences or missing evidence. Inspect the JSON before sharing. Neither event spans nor sysfs samples quantify memory bandwidth.
 
 Italiano · La prova --hip-long confronta i token nativi, separa gli intervalli HIP dalle attese e campiona l’attività complessiva delle schede visibili. Non sommare tempi sovrapposti. La misura singola serve alla diagnosi. Per classificare le prestazioni occorrono prove ripetute con output verificati.
+
+### Native HIP host attention · 21 December 2026
+
+For the tiled hybrid decoder, append the layer's complete key/value tile, then evaluate queries against immutable prefixes. Position t sees exactly past+t+1 keys. Across decode, split independent heads. One persistent host team handles both phases. Each head keeps the original reduction order. Only the submitting thread calls HIP. The worker reports host attention prefill and decode time separately from the GPU event intervals. These counters omit projection, RoPE, cache append and tokenization. They are subsets of the existing wall time.
+
+Studio selects up to eight logical CPUs within the process affinity and cgroup limit for native HIP. STRATO_HIP_ATTENTION_THREADS=0 selects the serial scalar control, 1 selects one thread and SIMD where supported, and 2–8 limit the team including the caller. A standalone HIP executable without the Studio launcher defaults to one. The direct ggml, llama.cpp and CUDA workers do not enable this team. Keep hardware, model, event settings, thread quota and background load fixed for paired trials. Compare the same native sequence across builds separately from CPU versus GPU agreement.
+
+One synthetic layer on Xeon Platinum 8573C, Linux x86-64, GCC -O3 -mno-fma -ffp-contract=off, 32 query and 8 KV heads of width 128, 1,016 prompt positions then 191 single-token steps. Three local runs in fixed order. The table shows medians of independently timed attention calls summed within each phase per run and the median of each run's total. The exact test compares all output bytes to a serial row-major cache after every query. Command after building the KV test is strato_kv_tests --measure.
+
+| Host policy | Prefill s | Decode s | Total s |
+|---|---:|---:|---:|
+| Serial scalar | 3.90554 | 1.80918 | 5.63521 |
+| AVX2, 1 thread | 1.27075 | 0.62443 | 1.88574 |
+| AVX2, 2 threads | 0.67691 | 0.33395 | 1.01887 |
+| AVX2, 4 threads | 0.59668 | 0.31642 | 0.91310 |
+| AVX2, 8 threads | 0.34975 | 0.19185 | 0.55828 |
+
+No model weights or GPU operations are part of this test. No end-to-end gain or accelerator utilization follows from this ratio.
+
+Italiano · Il percorso HIP nativo usa fino a otto thread per l’attenzione CPU, nei limiti del servizio. STRATO_HIP_ATTENTION_THREADS=0 ripristina il riferimento scalare. Il confronto verifica ogni byte del risultato su dati sintetici. Il miglioramento della sola attenzione su Xeon non indica la velocità finale su Strix Halo.

@@ -123,11 +123,21 @@ def valid_ids(ids, max_count, vocab):
             and all(type(i) is int and 0 <= i < vocab for i in ids))
 
 
+def hip_host_environment():
+    # Keep HIP host work inside the service CPU quota, including the submitter.
+    value = os.environ.get("STRATO_HIP_ATTENTION_THREADS", "auto")
+    if value != "auto" and not re.fullmatch("[0-8]", value):
+        raise ValueError("STRATO_HIP_ATTENTION_THREADS must be auto or 0..8")
+    count = min(cpu_limit(), 8 if value == "auto" else int(value))
+    return dict(os.environ, STRATO_HIP_ATTENTION_THREADS=str(count))
+
+
 class Worker:
     """One native process, one outstanding request; failed transport is terminal."""
     def __init__(self, command, context, timeout, limit=MAX_MODEL_BYTES):
         self.timeout = timeout
-        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        env = hip_host_environment() if "--packed-kernel=hip" in command else None
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
                                         stderr=subprocess.DEVNULL, bufsize=0)
         try:
             self.ready_info = self.read(timeout)

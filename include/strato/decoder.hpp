@@ -2,6 +2,7 @@
 #pragma once
 #include "strato/attention.hpp"
 #include "strato/kv_cache.hpp"
+#include "strato/hybrid_attention.hpp"
 #include "strato/transformer_ops.hpp"
 #include "strato/packed_matrix.hpp"
 #include <functional>
@@ -40,6 +41,7 @@ template<class Matrix> class BasicDecoder {
     DecoderWeightsT<Matrix> weights_;
     std::vector<KVCache> caches_;
     std::size_t position_=0;
+    HybridAttention* attention_=nullptr; // Optional, owned by the GPU worker.
     static float checked_float(double v) {
         if(!std::isfinite(v)||std::abs(v)>std::numeric_limits<float>::max())
             throw std::overflow_error("decoder numerical overflow");
@@ -79,8 +81,9 @@ template<class Matrix> class BasicDecoder {
         for(std::size_t i=0;i<x.size();++i)x[i]=checked_float(static_cast<double>(x[i])+y[i]);
     }
 public:
-    BasicDecoder(DecoderShape shape,DecoderWeightsT<Matrix> weights,std::size_t persistent_budget)
-        :shape_(shape),weights_(std::move(weights)){
+    BasicDecoder(DecoderShape shape,DecoderWeightsT<Matrix> weights,std::size_t persistent_budget,
+                 HybridAttention* attention=nullptr)
+        :shape_(shape),weights_(std::move(weights)),attention_(attention){
         const auto& s=shape_;
         if(!s.vocab||!s.hidden||!s.heads||!s.kv_heads||!s.ff||!s.layers||!s.context||
            s.hidden%s.heads||s.heads%s.kv_heads||(s.hidden/s.heads)%2||
@@ -134,8 +137,9 @@ public:
                 auto qkv=project_group(n,l.q,s.heads*dim,l.k,kv,&l.v);
                 auto q=rope(qkv[0],s.heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
                 auto k=rope(qkv[1],s.kv_heads,dim,dim,position_,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
-                caches_[i].append(k,qkv[2]);
-                residual(x,project(l.o,caches_[i].decode(q,s.heads),s.hidden));
+                caches_[i].append(k,qkv[2],attention_&&attention_->tiled());
+                auto attended=attention_?attention_->step(caches_[i],q,s.heads):caches_[i].decode(q,s.heads);
+                residual(x,project(l.o,attended,s.hidden));
                 n=rmsnorm(x,l.ff_norm,s.epsilon);
                 if constexpr(requires { l.gate.feed_forward(n,l.up,l.down); }){
                     residual(x,l.gate.feed_forward(n,l.up,l.down));
@@ -150,8 +154,7 @@ public:
         }catch(...){reset();throw;} // Never retain an inconsistent partial-layer cache.
     }
 private:
-    // Tile projections across prompt positions. KV append and attention stay
-    // interleaved so no query can see a later token in the same tile.
+    // Publish the tile before parallel reads. Query t sees exactly past+t+1 rows.
     std::vector<float> prefill_tile(std::span<const std::size_t> ids,bool last)
         requires requires { Matrix::tile; } {
         const auto& s=shape_;
@@ -165,9 +168,12 @@ private:
             for(std::size_t t=0;t<x.size();++t){
                 auto q=rope(qkv[t][0],s.heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
                 auto k=rope(qkv[t][1],s.kv_heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
-                caches_[i].append(k,qkv[t][2]);
-                n[t]=caches_[i].decode(q,s.heads);
+                caches_[i].append(k,qkv[t][2],attention_&&attention_->tiled());
+                n[t]=std::move(q);
             }
+            if(attention_)attention_->prefill(caches_[i],n,s.heads,position_);
+            else for(std::size_t t=0;t<x.size();++t)
+                n[t]=caches_[i].decode_prefix(n[t],s.heads,position_+t+1);
             auto o=l.o.batch(n);
             for(std::size_t t=0;t<x.size();++t){
                 residual(x[t],o[t][0]);

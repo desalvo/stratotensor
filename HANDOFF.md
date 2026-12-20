@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`0a553e5043959911129b5c6f168e8ed8235b4b1c`](https://github.com/desalvo/stratotensor/commit/0a553e5043959911129b5c6f168e8ed8235b4b1c).
+Baseline source commit: [`954ab17fae697f833938d5dffe86c23ccbafa66c`](https://github.com/desalvo/stratotensor/commit/954ab17fae697f833938d5dffe86c23ccbafa66c).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`0a553e5043959911129b5c6f168e8ed8235b4b1c`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-85 / ST-88 · Native HIP attention
+
+Parallelize causal host attention over prompt positions and decode heads with a persistent quota-aware team and AVX2 KV tiling. Report host phase timings separately and keep a serial control. Qwen3 CPU exact quality passed 5/5 cases on both native plans. Three synthetic single-layer runs on Xeon reduced median attention time from 5.63521 to 0.55828 s at eight threads with byte-identical answers. Host HIP translation unit, local Python and JS checks and bilingual layout passed. Physical end-to-end timing remains open.
 
 ## ST-87 / ST-88 · Native HIP long probe
 

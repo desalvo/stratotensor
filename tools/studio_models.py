@@ -35,12 +35,24 @@ def projection_metrics(report):
             or not math.isfinite(elapsed) or (not intervals and elapsed)):
         raise Unavailable("invalid projection evidence")
     precision = {}
+    if "gpu_attention_threads" in report:
+        threads = report["gpu_attention_threads"]
+        tiled = report.get("gpu_attention_tiled")
+        prefill = report.get("gpu_attention_prefill_seconds")
+        decode = report.get("gpu_attention_decode_seconds")
+        if (type(threads) is not int or not 0 <= threads <= 8 or type(tiled) is not bool
+                or (not threads and tiled) or any(type(t) not in (int,float) or not 0 <= t <= 86400
+                                                  for t in (prefill,decode))):
+            raise Unavailable("invalid host attention timing")
+        precision.update(gpuAttentionThreads=threads,gpuAttentionTiled=tiled,
+                         gpuAttentionPrefillMs=1000*prefill,gpuAttentionDecodeMs=1000*decode,
+                         gpuAttentionMs=1000*(prefill+decode))
     if "gpu_fp32" in report:
         extra = [report.get("gpu_"+key) for key in ("fp32","int8_dot","wmma","checks","rejected")]
         if (any(type(x) is not int or x < 0 for x in extra) or sum(extra[:3]) > launches
                 or max(extra[3:]) > sum(extra[:3])):
             raise Unavailable("invalid precision evidence")
-        precision = dict(zip(("gpuFP32","gpuINT8","gpuWMMA","gpuChecks","gpuRejected"),extra))
+        precision.update(zip(("gpuFP32","gpuINT8","gpuWMMA","gpuChecks","gpuRejected"),extra))
     return dict(**precision,gpuSyncs=syncs,gpuFused=fused,gpuPipeline=pipeline,gpuGraphRuns=runs,
                 gpuGraphFailures=failures,gpuIntervals=intervals,gpuEventMs=1000*elapsed)
 
