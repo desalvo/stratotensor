@@ -111,6 +111,7 @@ jobs:
           "$RUNNER_TEMP/moe/bin/python" -B tests/test_moe_pretrain.py
           OPENBLAS_NUM_THREADS=1 "$RUNNER_TEMP/moe/bin/python" -IB tests/moe_transfer.py
       - run: python3 -IB tests/test_studio_bundled.py
+      - run: python3 -IB tests/test_hip_trace.py
       - run: node --check apps/web/app.mjs && node --test apps/web/*.test.mjs apps/mcp/*.test.mjs apps/control/*.test.mjs apps/cluster/*.test.mjs
       - name: Studio browser conversation smoke (synthetic service)
         run: |

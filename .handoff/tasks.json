@@ -1010,5 +1010,52 @@
       "tests/studio-browser-smoke.mjs",
       "docs/manuals/architecture/chapters.json"
     ]
+  },
+  {
+    "id": "ST-67",
+    "title": "Separate host phases, kernel trace overlap and speculative decisions with user-visible counters and regression coverage.",
+    "status": "done",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "tools/hip_trace.py",
+      "tests/test_hip_trace.py",
+      "src/decode_model.cpp",
+      "tools/studio_models.py",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "include/strato/ggml_lookahead.hpp",
+      "tests/ggml_direct.py",
+      "tests/ggml_predictions.cpp",
+      "tests/test_studio_bundled.py"
+    ]
+  },
+  {
+    "id": "ST-68",
+    "title": "Measure adaptive per-projection factor ranks against independent Italian and English inputs.",
+    "status": "done",
+    "evidence": [
+      "tools/moe_factor_probe.py",
+      "tests/test_moe_pretrain.py",
+      "docs/moe.md"
+    ]
+  },
+  {
+    "id": "ST-69",
+    "title": "Qualify pipelined wave32, fused SwiGLU, HIP graph replay and compact direct KV on physical accelerators.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "src/ggml_worker.cpp",
+      "src/hip_matrix.hip",
+      "include/strato/hip_pipeline.hpp",
+      "include/strato/hip_matrix.hpp",
+      "include/strato/decoder.hpp",
+      "src/hip_bench.cpp",
+      "tests/hip_quant.cpp",
+      "rpm/studio.conf",
+      "docs/manuals/architecture/chapters.json"
+    ]
   }
 ]

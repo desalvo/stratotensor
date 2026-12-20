@@ -7,6 +7,10 @@
 #endif
 #include "strato/hip_matrix.hpp"
 #include "strato/hip_quant.hpp"
+#include "strato/transformer_ops.hpp"
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+#include "strato/hip_pipeline.hpp"
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -178,6 +182,40 @@ void launch_wave(Group batch,const float* input,float* output,unsigned rows,unsi
 #endif
 }
 
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+__device__ inline float pipeline_dot(Projection m,unsigned row,const float* x,unsigned cols) {
+    const auto* src=m.weights+row*m.row_bytes;
+    const unsigned lane=threadIdx.x&31u;
+    double v=m.type==12 ? hip_pipeline::partial<12>(src,x,cols,lane)
+                        : hip_pipeline::partial<14>(src,x,cols,lane);
+    for(unsigned stride=16;stride;stride/=2)v+=__shfl_down(v,stride,32);
+    return static_cast<float>(v);
+}
+// Persistent workgroups for one projection. No inter-block barrier, polling
+// or resident service kernel. Launch a bounded grid and stride over rows.
+__global__ void pipelined_rows(Group batch,const float* x,float* y,unsigned rows,unsigned cols) {
+    for(unsigned row=4*blockIdx.x+(threadIdx.x>>5);row<rows;row+=4*gridDim.x){
+        auto local=row;
+        unsigned i=0;
+        while(i<2&&local>=batch.part[i].rows){local-=batch.part[i].rows;++i;}
+        const float v=pipeline_dot(batch.part[i],local,x,cols);
+        if(!(threadIdx.x&31u))y[row]=v;
+    }
+}
+__global__ void fused_swiglu(Projection gate,Projection up,const float* x,float* hidden,unsigned cols) {
+    for(unsigned row=4*blockIdx.x+(threadIdx.x>>5);row<gate.rows;row+=4*gridDim.x){
+        const float g=pipeline_dot(gate,row,x,cols);
+        const float u=pipeline_dot(up,row,x,cols);
+        if(!(threadIdx.x&31u))hidden[row]=hip_pipeline::activation(g,u);
+    }
+}
+unsigned blocks_for(unsigned rows){return std::min((rows+3)/4,320u);}
+bool enabled(const char* setting){
+    const char* raw=std::getenv(setting);
+    return raw && std::strcmp(raw,"1")==0;
+}
+#endif
+
 // Alternate on real layer calls. Each candidate gets a warmup and three
 // samples. Wide blocks reuse the weights for the full prompt tile.
 struct ProjectionTrial {
@@ -239,6 +277,72 @@ struct HipProjectionContext::Impl {
     bool grouped=false;
     double wait_seconds=0;
     bool tune=true;
+    bool pipeline=false;
+    HipCounters counters{};
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    float* intermediate=nullptr;
+    hipStream_t stream=nullptr;
+    hipEvent_t start_event=nullptr,stop_event=nullptr;
+    bool graphs=false;
+    // Invalidate captured addresses on every weight release, before hipFree.
+    using Addresses=std::array<std::uintptr_t,3>;
+    std::map<Addresses,hipGraphExec_t> captured;
+    void clear_graphs()noexcept{
+        for(auto& entry:captured)if(entry.second)(void)hipGraphExecDestroy(entry.second);
+        captured.clear();
+    }
+    void start_profile(hipStream_t queue) {
+        if(start_event)check(hipEventRecord(start_event,queue),"GPU start event");
+    }
+    void end_profile(hipStream_t queue) {
+        if(stop_event)check(hipEventRecord(stop_event,queue),"GPU end event");
+    }
+    void collect_profile() {
+        if(!stop_event)return;
+        float ms=0;
+        check(hipEventElapsedTime(&ms,start_event,stop_event),"GPU elapsed events");
+        counters.event_seconds+=ms*.001;
+        ++counters.intervals;
+    }
+    void dispatch(Group pair,Group down,unsigned cols,unsigned hidden,unsigned rows) {
+        const auto enqueue=[&](){
+            hipLaunchKernelGGL(fused_swiglu,dim3(blocks_for(hidden)),dim3(block_threads),0,stream,
+                               pair.part[0],pair.part[1],input,intermediate,cols);
+            hipLaunchKernelGGL(pipelined_rows,dim3(blocks_for(rows)),dim3(block_threads),0,stream,
+                               down,intermediate,output,rows,hidden);
+        };
+        const Addresses key{reinterpret_cast<std::uintptr_t>(pair.part[0].weights),
+                            reinterpret_cast<std::uintptr_t>(pair.part[1].weights),
+                            reinterpret_cast<std::uintptr_t>(down.part[0].weights)};
+        hipGraphExec_t executable=nullptr;
+        if(graphs){
+            auto it=captured.find(key);
+            if(it!=captured.end())executable=it->second;
+            else if(captured.size()<128){
+                auto& slot=captured[key];
+                hipGraph_t graph=nullptr;
+                if(hipStreamBeginCapture(stream,hipStreamCaptureModeThreadLocal)==hipSuccess){
+                    enqueue();
+                    const auto status=hipStreamEndCapture(stream,&graph);
+                    if(status==hipSuccess&&graph&&hipGraphInstantiateWithFlags(&slot,graph,0)==hipSuccess)
+                        executable=slot;
+                    if(graph)(void)hipGraphDestroy(graph);
+                }
+                // A failed capture did not submit the captured operations.
+                // Disable further attempts. A failed launch is never retried.
+                if(!executable){graphs=false;(void)hipGetLastError();++counters.graph_failures;}
+            }
+        }
+        start_profile(stream);
+        if(executable){
+            check(hipGraphLaunch(executable,stream),"GPU FFN graph");
+            ++counters.graph_runs;
+        }else enqueue();
+        check(hipGetLastError(),"GPU FFN launch");
+        end_profile(stream);
+    }
+#endif
+
     bool map_workspace(std::size_t bytes,const char* setting,float*& host_ptr,float*& device_ptr){
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
         if(info.architecture!="gfx1151"||bytes>16u*1024u*1024u)return false;
@@ -287,10 +391,30 @@ struct HipProjectionContext::Impl {
                 check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&input),ib*width),"GPU input workspace");
             if(!map_workspace(ob*width,"STRATO_HIP_MAPPED_OUTPUT",host_output,output))
                 check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&output),ob*width),"GPU output workspace");
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+            pipeline=tune && grouped && enabled("STRATO_HIP_PIPELINE");
+            if(tune && grouped && host_input && host_output && enabled("STRATO_HIP_FFN") && ib<=budget-workspace){
+                check(hipMalloc(reinterpret_cast<void**>(&intermediate),ib),"GPU FFN intermediate");
+                workspace+=ib;
+                check(hipStreamCreateWithFlags(&stream,hipStreamNonBlocking),"GPU FFN stream");
+                graphs=enabled("STRATO_HIP_GRAPHS");
+            }
+            if(enabled("STRATO_HIP_PROFILE")){
+                check(hipEventCreate(&start_event),"GPU start event");
+                check(hipEventCreate(&stop_event),"GPU stop event");
+            }
+#endif
         }catch(...){release_workspace();throw;}
     }
     void release_workspace()noexcept{
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        (void)hipSetDevice(info.ordinal);
+        if(stream)(void)hipStreamSynchronize(stream);
+        clear_graphs();
+        if(stream)(void)hipStreamDestroy(stream);
+        if(start_event)(void)hipEventDestroy(start_event);
+        if(stop_event)(void)hipEventDestroy(stop_event);
+        if(intermediate)(void)hipFree(intermediate);
         if(host_input||host_output){
             (void)hipSetDevice(info.ordinal);
             if(host_input)(void)hipHostFree(host_input);
@@ -331,6 +455,7 @@ bool HipProjectionContext::mapped_input()const noexcept{return p_->host_input!=n
 bool HipProjectionContext::mapped_output()const noexcept{return p_->host_output!=nullptr;}
 std::uint64_t HipProjectionContext::wave_launches()const noexcept{return p_->wave_launches;}
 std::uint64_t HipProjectionContext::grouped_launches()const noexcept{return p_->grouped_launches;}
+HipCounters HipProjectionContext::counters()const noexcept{return p_->counters;}
 double HipProjectionContext::submit_seconds()const noexcept{return p_->submit_seconds;}
 double HipProjectionContext::wait_seconds()const noexcept{return p_->wait_seconds;}
 double HipProjectionContext::upload_seconds()const noexcept{return p_->upload_seconds;}
@@ -344,7 +469,16 @@ struct HipPackedMatrix::Buffer {
     std::size_t size;
     Buffer(std::shared_ptr<HipProjectionContext> c,std::span<const std::uint8_t> payload)
         :context(std::move(c)),data(context->p_->upload(payload)),size(payload.size()){}
-    ~Buffer(){context->p_->release(data);context->p_->weight_bytes-=size;}
+    ~Buffer(){
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        if(!context->p_->captured.empty()){
+            (void)hipSetDevice(context->p_->info.ordinal);
+            if(context->p_->poisoned)(void)hipStreamSynchronize(context->p_->stream);
+            context->p_->clear_graphs();
+        }
+#endif
+        context->p_->release(data);context->p_->weight_bytes-=size;
+    }
 };
 HipPackedMatrix::HipPackedMatrix()=default;
 HipPackedMatrix::HipPackedMatrix(PackedMatrix host):host_(std::move(host)){}
@@ -357,6 +491,53 @@ HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjection
 HipPackedMatrix::~HipPackedMatrix()=default;
 HipPackedMatrix::HipPackedMatrix(HipPackedMatrix&&)noexcept=default;
 HipPackedMatrix& HipPackedMatrix::operator=(HipPackedMatrix&&)noexcept=default;
+std::vector<float> HipPackedMatrix::feed_forward(std::span<const float> x,
+        const HipPackedMatrix& up,const HipPackedMatrix& down)const {
+    if(x.size()!=cols()||up.cols()!=cols()||up.rows()!=rows()||down.cols()!=rows()||!down.rows())
+        throw std::invalid_argument("GPU feed-forward shape");
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    const auto supported=[](const HipPackedMatrix& m){
+        return m.device_ && (m.host_.ggml_type()==12||m.host_.ggml_type()==14)
+               && m.cols() && m.cols()%256==0;
+    };
+    if(context_ && up.context_==context_ && down.context_==context_ &&
+       context_->p_->intermediate && supported(*this) && supported(up) && supported(down)){
+        auto& p=*context_->p_;
+        for(float a:x)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
+        const auto descriptor=[](const HipPackedMatrix& m) {
+            const auto bytes=static_cast<unsigned>(ggml_layout(m.host_.ggml_type()).bytes);
+            return Projection{static_cast<const std::uint8_t*>(m.device_->data),m.rows(),
+                              (m.cols()/256)*bytes,8u,bytes,m.host_.ggml_type()};
+        };
+        const Group pair{{descriptor(*this),descriptor(up),{}}},last{{descriptor(down),{},{}}};
+        std::vector<float> y(down.rows());
+        p.activate();
+        try{
+            using Timer=std::chrono::steady_clock;
+            const auto begin=Timer::now();
+            std::memcpy(p.host_input,x.data(),x.size_bytes());
+            const auto submitted=Timer::now();
+            p.dispatch(pair,last,static_cast<unsigned>(cols()),static_cast<unsigned>(rows()),static_cast<unsigned>(down.rows()));
+            const auto queued=Timer::now();
+            check(hipStreamSynchronize(p.stream),"GPU FFN synchronization");
+            const auto synced=Timer::now();
+            std::memcpy(y.data(),p.host_output,y.size()*sizeof(float));
+            const auto returned=Timer::now();
+            p.collect_profile();
+            p.upload_seconds+=std::chrono::duration<double>(submitted-begin).count();
+            p.submit_seconds+=std::chrono::duration<double>(queued-submitted).count();
+            p.wait_seconds+=std::chrono::duration<double>(synced-submitted).count();
+            p.compute_return_seconds+=std::chrono::duration<double>(returned-submitted).count();
+            for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU FFN overflow");
+            p.completed+=3;p.launches+=2;p.wave_launches+=2;p.grouped_launches+=2;
+            ++p.counters.fused;p.counters.pipelined+=2;++p.counters.syncs;
+        }catch(...){p.poisoned=true;throw;}
+        return y;
+    }
+#endif
+    auto pair=group(x,&up);
+    return down.matvec(swiglu(pair[0],pair[1]));
+}
 std::vector<float> HipPackedMatrix::matvec(std::span<const float> x)const{
     if(!device_)return host_.matvec(x);
     auto result=group(x);
@@ -413,9 +594,11 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
         else if(p.trials.size()<256)trial=&p.trials[shape];
     }
     const unsigned existing=n>8&&p.info.architecture=="gfx1151"?3u:2u;
-    const unsigned ways=existing+(p.grouped?1u:0u);
+    const bool adaptive=p.pipeline && n==1;
+    const unsigned ways=existing+(p.grouped?1u:0u)+unsigned(adaptive);
     const unsigned plan=trial?trial->plan(ways):0;
-    const bool grouped=plan==existing;
+    const bool piped=adaptive && plan==existing+1;
+    const bool grouped=plan==existing||piped;
     const bool wave=plan==1||grouped;
     std::vector<float> y(rows_total*n);
     p.activate();
@@ -435,8 +618,21 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
         if(grouped)run=n==1?launch_wave<1,true>:n<=4?launch_wave<4,true>:launch_wave<8,true>;
 #endif
-        run(batch,p.input,p.output,static_cast<unsigned>(rows_total),static_cast<unsigned>(cols()),static_cast<unsigned>(n));
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        p.start_profile(nullptr);
+        if(piped){
+            hipLaunchKernelGGL(pipelined_rows,dim3(blocks_for(static_cast<unsigned>(rows_total))),dim3(block_threads),0,0,
+                               batch,p.input,p.output,static_cast<unsigned>(rows_total),static_cast<unsigned>(cols()));
+            ++p.counters.pipelined;
+        }else
+#endif
+        {
+            run(batch,p.input,p.output,static_cast<unsigned>(rows_total),static_cast<unsigned>(cols()),static_cast<unsigned>(n));
+        }
         check(STRATO_GPU_API(GetLastError)(),"GPU packed GEMV launch");
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        p.end_profile(nullptr);
+#endif
         p.submit_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-submitted).count();
         if(p.host_output){
             // Establish host visibility before reading the mapped allocation.
@@ -447,6 +643,10 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
             check(STRATO_GPU_API(Memcpy)(y.data(),p.output,y.size()*sizeof(float),STRATO_GPU_API(MemcpyDeviceToHost)),"GPU result download");
         }
         const auto returned=std::chrono::steady_clock::now();
+        ++p.counters.syncs;
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        p.collect_profile();
+#endif
         p.upload_seconds+=std::chrono::duration<double>(submitted-begin).count();
         p.compute_return_seconds+=std::chrono::duration<double>(returned-submitted).count();
         for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");

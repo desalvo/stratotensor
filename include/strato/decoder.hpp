@@ -137,8 +137,12 @@ public:
                 caches_[i].append(k,qkv[2]);
                 residual(x,project(l.o,caches_[i].decode(q,s.heads),s.hidden));
                 n=rmsnorm(x,l.ff_norm,s.epsilon);
-                auto pair=project_group(n,l.gate,s.ff,l.up,s.ff);
-                residual(x,project(l.down,swiglu(pair[0],pair[1]),s.hidden));
+                if constexpr(requires { l.gate.feed_forward(n,l.up,l.down); }){
+                    residual(x,l.gate.feed_forward(n,l.up,l.down));
+                }else{
+                    auto pair=project_group(n,l.gate,s.ff,l.up,s.ff);
+                    residual(x,project(l.down,swiglu(pair[0],pair[1]),s.hidden));
+                }
             }
             if(!need_logits){++position_;return {};}
             auto logits=project(weights_.output.empty()?weights_.embedding:weights_.output,rmsnorm(x,weights_.final_norm,s.epsilon),s.vocab);

@@ -54,6 +54,22 @@ def factor(w, rank, observation=None):
     return Projection(w @ basis, basis.T)
 
 
+def adaptive(observation, energy):
+    """Choose the smallest useful local rank from calibration alone."""
+    if not 0 < energy <= 1:
+        raise ValueError("invalid retained energy")
+    w = observation.w
+    if observation.rows < min(w.shape) or not np.trace(observation.gram):
+        return w
+    values, vectors = np.linalg.eigh(observation.gram)
+    cumulative = np.cumsum(np.maximum(0.,values[::-1]))
+    rank = 1+int(np.searchsorted(cumulative,cumulative[-1]*energy))
+    if rank*sum(w.shape) >= w.size:
+        return w
+    basis = vectors[:, -rank:].astype(w.dtype)
+    return Projection(w @ basis, basis.T)
+
+
 def score(meta, weights, data):
     n = meta["config"]["context"]
     loss, predictions = 0., []
@@ -85,7 +101,7 @@ def latency(meta, dense, candidate, data):
                 factorUs=statistics.median(samples[1]))
 
 
-def probe(state, calibration, evaluation, ranks, *, benchmark=False):
+def probe(state, calibration, evaluation, ranks, *, benchmark=False, energy=None):
     meta, weights = state[:2]
     if min(len(calibration),len(evaluation)) < 2:
         raise ValueError("missing text")
@@ -97,17 +113,25 @@ def probe(state, calibration, evaluation, ranks, *, benchmark=False):
     size = sum(w.nbytes for w in weights.values())
     expert_size = sum(ob.w.nbytes for ob in experts.values())
     results = []
+    def record(method, rank, maps):
+        payload = sum(w.nbytes for w in maps.values())
+        bpb, pred = score(meta, {**weights, **maps},evaluation)
+        row = dict(method=method, rank=rank,
+                   denseFallbacks=sum(isinstance(w,np.ndarray) for w in maps.values()),
+                   expertBytes=payload, modelBytes=size-expert_size+payload, bitsPerByte=bpb,
+                   greedyAgreement=float((pred==ref).mean()))
+        if method=="adaptive":
+            row.update(energy=energy,ranks={k:w.left.shape[1] if isinstance(w,Projection) else None
+                                            for k,w in maps.items()})
+        if benchmark:
+            row["cpu"] = latency(meta,weights,{**weights, **maps},evaluation[:-1])
+        results.append(row)
     for rank in ranks:
         for calibrated in (False,True):
             maps = {k:factor(ob.w,rank,ob if calibrated else None) for k,ob in experts.items()}
-            payload = sum(w.nbytes for w in maps.values())
-            bpb, pred = score(meta, {**weights, **maps},evaluation)
-            results.append(dict(method="activation" if calibrated else "weight", rank=rank,
-                denseFallbacks=sum(isinstance(w,np.ndarray) for w in maps.values()),
-                expertBytes=payload, modelBytes=size-expert_size+payload, bitsPerByte=bpb,
-                greedyAgreement=float((pred==ref).mean())))
-            if benchmark:
-                results[-1]["cpu"] = latency(meta,weights,{**weights, **maps},evaluation[:-1])
+            record("activation" if calibrated else "weight",rank,maps)
+    if energy is not None:
+        record("adaptive",None,{k:adaptive(ob,energy) for k,ob in experts.items()})
     return dict(targetBytes=len(ref), baselineBitsPerByte=baseline, expertBytes=expert_size,
                 modelBytes=size, trials=results)
 
@@ -119,6 +143,7 @@ def main():
     parser.add_argument("evaluation",type=Path)
     parser.add_argument("--ranks",type=int,nargs="+",default=[8,16,24,32])
     parser.add_argument("--benchmark",action="store_true")
+    parser.add_argument("--energy",type=float,help="adaptive per-projection retention in (0,1]")
     args = parser.parse_args()
     state = model.load(args.checkpoint)
     meta = state[0]
@@ -130,7 +155,7 @@ def main():
             parser.error("duplicated input or training document")
         forbidden.add(digest)
         inputs.append(np.memmap(p,mode="r",dtype=np.uint8))
-    result = probe(state,*inputs,args.ranks,benchmark=args.benchmark)
+    result = probe(state,*inputs,args.ranks,benchmark=args.benchmark,energy=args.energy)
     print(json.dumps(result,allow_nan=False,indent=2))
 
 

@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`70fb4a96208092713da3115f27ba0d732812bfa0`](https://github.com/desalvo/stratotensor/commit/70fb4a96208092713da3115f27ba0d732812bfa0).
+Baseline source commit: [`bb5e8878c72c00eedf885046e90052fd89df71a7`](https://github.com/desalvo/stratotensor/commit/bb5e8878c72c00eedf885046e90052fd89df71a7).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`70fb4a96208092713da3115f27ba0d732812bfa0`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-67/69 · GPU pipeline and profiling
+
+[Measurements, flags and rollback](docs/benchmarks-gfx1151.md). Validate the exact installed release before using new switches. Native HIP events and direct ggml phases have different boundaries. Keep experimental flags off until real output and latency comparisons. [Adaptive factor evidence](docs/moe.md) remains offline.
 
 ## ST-65 · Browser recovery
 
@@ -51,7 +55,7 @@ A missing GPU buffer size must not erase a valid result. Recheck lost-response r
 
 [Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 19 bilingual chapters with reproducible figures and source references. Both PDF editions are published directly in [docs/manuals/pdf](docs/manuals/pdf/README.md); both HTML editions are live on [GitHub Pages](https://desalvo.github.io/stratotensor/). See [scope and publication evidence](docs/HANDOFF.md#handbook-publication).
 
-[External chat](docs/ollama.md) is available through the Studio control server. 39 of 66 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
+[External chat](docs/ollama.md) is available through the Studio control server. 41 of 69 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
 
 [Rocky Linux Studio Server RPM](rpm/README.md) includes the authenticated application, CPU decoder and optional HIP sources. [Early prerelease](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) includes the auto-initializing RPM and checksum. [Signed early DNF setup](rpm/README.md) is preferred for Rocky 10. [Rocky tamper tests](https://github.com/desalvo/stratotensor/actions/runs/50376876496) cover metadata and RPM payload rejection. [ST-23](rpm/README.md) delivers external HTTPS access in signed early.4 with local defaults. [ST-24](docs/kubernetes-haproxy.md) covers the shared stratotensor listener in early.5 and Kubernetes proxy trust. [ST-25](rpm/README.md) fixes the root URL for local and proxied Studio in signed early.6. [ST-26](rpm/README.md) adds server model downloads, CPU threads and model-specific chat and benchmarks in early.8. [ST-27](docs/accelerators.md) adds device selection, local model providers, CPU scaling and HF import in early.9. [ST-28](rpm/README.md) bundles the Qwen CPU engine with signed early.11. [ST-29](rpm/README.md) expands the catalog and records a same-file comparison in early.12. Verify Qwen4, vLLM, systemd, NPU and GPU on a physical host next.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 #include "strato/hip_quant.hpp"
+#include "strato/hip_pipeline.hpp"
+#include "strato/transformer_ops.hpp"
 #include "strato/packed_matrix.hpp"
 #include <iostream>
 #include <random>
@@ -57,7 +59,23 @@ int main(){
                 std::array<float,256> oracle{};
                 strato::ggml_expand(type,b.data(),oracle.data());
                 if(type==12||type==14){
+                    const unsigned blocks=1+rep%11;
+                    std::vector<std::uint8_t> packed;
+                    std::vector<float> input(blocks*256);
+                    for(unsigned i=0;i<blocks;++i){
+                        packed.insert(packed.end(),b.begin(),b.end());
+                        packed[i*l.bytes+17]^=static_cast<std::uint8_t>(i);
+                    }
+                    for(auto& x:input)x=static_cast<float>(static_cast<int>(rng()%401)-200)/31;
+                    std::array<double,128> ref{};
+                    for(unsigned i=0;i<input.size();++i){
+                        const auto weight=strato::hip_quant::value(type,packed.data()+(i/256)*l.bytes,i%256);
+                        ref[i%128]+=double(input[i])*double(weight);
+                    }
                     for(unsigned lane=0;lane<32;++lane){
+                        const auto v=type==12?strato::hip_pipeline::partial<12>(packed.data(),input.data(),blocks*256,lane):
+                                              strato::hip_pipeline::partial<14>(packed.data(),input.data(),blocks*256,lane);
+                        require(v==(ref[lane]+ref[lane+64])+(ref[lane+32]+ref[lane+96]));
                         float vals[8];
                         if(type==12)strato::hip_quant::lane8<12>(b.data(),lane,vals);
                         else strato::hip_quant::lane8<14>(b.data(),lane,vals);
@@ -72,6 +90,10 @@ int main(){
                     ++count;
                 }
             }
+        }
+        for(float g:{-120.f,-15.f,-1.f,0.f,.3f,1.f,45.f,100.f}){
+            std::array<float,1> gate{g},up{.3125f};
+            require(strato::hip_pipeline::activation(g,up[0])==strato::swiglu(gate,up)[0]);
         }
         std::cout<<"HIP shared quant element parity: "<<count<<" values, 65536 binary16 conversions, 11 GGML formats (host only)\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

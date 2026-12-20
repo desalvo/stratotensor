@@ -37,6 +37,8 @@ class Direct(Worker):
             self.lookahead = (sampling == "lookahead" or
                               (sampling is None and mode != "0" and os.environ.get("STRATO_GGML_LOOKAHEAD") == "1"))
             env["STRATO_GGML_LOOKAHEAD"] = "1" if self.lookahead else "0"
+            compact = os.environ.get("STRATO_GGML_KV") == "q8_0"
+            self.kv = env["STRATO_GGML_KV"] = "q8_0" if compact else "default"
             self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
             device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], binary=binary)
             if name in LARGE:
@@ -53,7 +55,7 @@ class Direct(Worker):
                 raise HipBenchmarkError("startup") from error
             self.prefix_capable = reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", "1") == "1"
             self.layers, self.buffer_mib = reply.get("layers"), reply.get("modelMiB")
-            if (reply.get("protocol") != "STGGML1" or reply.get("device") != device
+            if (reply.get("kv","default") != self.kv or reply.get("protocol") != "STGGML1" or reply.get("device") != device
                     or type(self.layers) is not int or not 1 <= self.layers <= 10000
                     or type(self.buffer_mib) not in (int, float) or not 0 < self.buffer_mib <= 1048576):
                 raise HipBenchmarkError("placement")
@@ -108,6 +110,19 @@ class Direct(Worker):
                         or passes+accepted != decisions-1 or not accepted <= proposed <= passes*7
                         or regular+copied+poly+drawn != proposed or (not self.lookahead and proposed)):
                     raise ValueError
+            split = {}
+            if "prefillCall" in response:
+                keys = ("tokenize","prepare","prefillCall","draftTime","specTime","plainTime")
+                values = [response[key] for key in keys]
+                spec, stops = response["specPasses"], response["costStops"]
+                if (any(type(v) not in (int,float) or not 0 <= v <= 86400 for v in values)
+                        or type(spec) is not int or type(stops) is not int
+                        or not 0 <= stops*4 <= spec <= response["passes"]
+                        or values[2] > first or values[3] > sum(values[4:])+1.e-6
+                        or sum(values[4:]) > duration-first+1.e-6):
+                    raise ValueError
+                split = {key+"Ms":1000*value for key,value in zip(keys,values)}
+                split.update(specPasses=spec,costStops=stops,plainPasses=response["passes"]-spec)
             text = bytes.fromhex(response["hex"]).decode(errors="replace")
             if (not text or type(count) is not int or not 1 <= count <= budget or type(stop) is not bool
                     or (not stop and count != budget) or type(n) is not int or not 1 <= n <= 4096-budget
@@ -116,7 +131,7 @@ class Direct(Worker):
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
             self.close()
             raise HipBenchmarkError("generation") from exc
-        self.timings = dict(firstMs=1000*first)
+        self.timings = dict(firstMs=1000*first,ggmlKV=self.kv,**split)
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
         if self.lookahead:

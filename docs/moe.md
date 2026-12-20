@@ -111,3 +111,17 @@ For each expert matrix W of shape m by n, compute (x A) B where A = W V and B = 
 The dense baseline scored 4.1449 bits per byte on 10,377 Italian targets and 4.1950 on 1,567 English targets. Agreement compares next-byte greedy choices with identical input prefixes. Free-running generations can diverge. Timing used 96 fixed byte inputs in private KV sessions, one warm-up and seven alternating pairs on one CPU thread. Small NumPy calls added time at all four ranks. These FP32 numbers do not predict the benefit over Q4_K. A candidate for the direct GPU worker must beat the existing packed representation including scales, intermediate traffic and both projections. Keep this experiment outside normal inference.
 
 Italiano · Due trasformazioni consecutive sostituiscono il prodotto per la matrice originale. Le direzioni scelte sugli ingressi reali conservano meglio le decisioni greedy a parità di spazio. Il rango 16 dimezza quasi il volume dei pesi ma rallenta il passo su questa CPU e cambia alcune decisioni. Per modelli nuovi si possono addestrare direttamente i fattori. Per checkpoint esistenti serve una verifica indipendente della qualità.
+
+### Per-projection rank
+
+Add `--energy 0.999` to the factor probe for a separate adaptive trial. For each routed projection, select the smallest number of eigenvectors reaching the requested fraction of output energy on calibration data. Keep the dense matrix when calibration rows are fewer than the smaller dimension, when energy is zero, or when storage would not decrease. The result lists actual ranks and dense fallbacks. No evaluation targets participate in selection.
+
+| Retained calibration energy | Compact matrices | Rank range | Total weight bytes saved | Greedy agreement IT / EN |
+| --- | --- | --- | --- | --- |
+| 99% | 32/32 | 3–21 | 58.56% | 89.24% / 88.90% |
+| 99.9% | 32/32 | 7–42 | 28.12% | 97.15% / 96.68% |
+| 99.99% | 6/32 | 21–41 | 3.61% | 99.57% / 99.43% |
+
+Same adapted reference checkpoint and split as above. At 99.9%, the paired CPU medians were 232.1 vs 230.2 microseconds per Italian input step and 220.1 vs 240.9 for English. No consistent speed advantage was observed. Offline only.
+
+Italiano · Ogni proiezione sceglie il proprio rango in base alle attivazioni di calibrazione. La percentuale di energia trattenuta è diversa dalla concordanza delle decisioni. Per conservare il 99,99% dell’energia, 26 matrici su 32 restano dense. Il modello usato nelle chat rimane invariato.

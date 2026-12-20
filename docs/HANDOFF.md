@@ -636,3 +636,13 @@ Italiano · La lettura su richiesta ha risparmiato il 58,7% dei pesi al primo pa
 Preserve benchmark output on partial GPU records, scope the comparison fixture to the direct worker and test the installed module. Separate first-token cost from steady-state bandwidth estimates. Bootstrap for ecbad20 stopped at the browser benchmark recovery assertion. Early.41 must stay blocked. All 71 local Node tests and the module check passed after correction. Browser CI and matching RPM qualification pending.
 
 Italiano · La simulazione di confronto attribuiva strati GPU anche ad altri motori senza indicare la memoria. Studio ora mostra i dati disponibili. Verificare il recupero del benchmark e la pubblicazione firmata sulla revisione corretta.
+
+## ST-67/69 · GPU pipeline and profiling
+
+Instrument native HIP and direct ggml, gate speculation by elapsed cost, trial compact KV and per-projection ranks, and add opt-in gfx1151 pipelined rows, fused feed-forward and graph replay. Bootstrap 9625fcb including browser recovery passed. Early.40 RPM workflow passed, early.41 blocked by its browser failure. Locally passed 72 Node tests, 148 of 151 Python tests with three private socket errors, C++ host parity, decoder, HIP and CUDA host translation units, direct CPU fixture and bilingual layout. No local GPU SDK or hardware. Check new CI and signed DNF.
+
+Implementation estimate remains 94%. Instrumentation and CPU fixtures do not qualify physical performance or release readiness.
+
+Run the native physical probe with the requested flags. Verify fusion, graph counts, output agreement and stability across model changes. Retest direct ggml on the same GGUF with the baseline cache before comparing Q8. Collect a separate trace for each process.
+
+Italiano · Confrontare prima gli stessi pesi e la stessa cache. Separare gli eventi GPU dalle attese del chiamante. Misurare i kernel unificati e il riuso dei grafi su gfx1151. La prova a rango adattivo resta separata dalla chat.

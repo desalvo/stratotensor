@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 import hashlib
+import math
 import sys
 import os
 import device_memory as memory
@@ -16,6 +17,25 @@ import tempfile
 from pathlib import Path
 
 from reference_service import BadRequest, HipBenchmarkError, Unavailable, pack_messages, cpu_limit
+
+def projection_metrics(report):
+    """Counters from one serial decoder request. CPU and stream intervals overlap."""
+    if "gpu_syncs" not in report:
+        return {}
+    values = [report.get("gpu_"+key) for key in
+              ("launches","syncs","fused","pipelined","graph_runs","graph_failures","intervals")]
+    if any(type(x) is not int or x < 0 for x in values):
+        raise Unavailable("invalid projection counts")
+    launches,syncs,fused,pipeline,runs,failures,intervals = values
+    elapsed = report.get("gpu_event_seconds")
+    if (syncs+fused != launches or not 2*fused <= pipeline <= launches
+            or runs+failures > fused or intervals not in (0,syncs)
+            or type(elapsed) not in (int,float) or not 0 <= elapsed <= 86400
+            or not math.isfinite(elapsed) or (not intervals and elapsed)):
+        raise Unavailable("invalid projection evidence")
+    return dict(gpuSyncs=syncs,gpuFused=fused,gpuPipeline=pipeline,gpuGraphRuns=runs,
+                gpuGraphFailures=failures,gpuIntervals=intervals,gpuEventMs=1000*elapsed)
+
 
 NATIVE_QWEN = "Qwen3-4B-Q4_K_M"
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
@@ -592,6 +612,7 @@ class StudioModels:
                     details.update(expertCacheMiB=worker.provider.fit["resident"],hostExpertMiB=worker.provider.fit["host"])
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info
+            details.update(projection_metrics(result))
             details["gpuLaunches"] = result.get("gpu_launches", 0)
             if details["gpuLaunches"] and "gpu_compute_return_seconds" in result:
                 details["uploadMs"] = result["gpu_upload_seconds"] * 1000

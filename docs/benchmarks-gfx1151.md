@@ -64,3 +64,39 @@ On Qwen3 the two reported decode rates imply 424.8 and 423.1 ms for the 31 decis
 The 2375.9 MiB GPU model buffer is 2.491 GB. Under an illustrative one-buffer scan per token, 72.98 tokens/s implies 181.8 GB/s. The theoretical 256 GB/s at 8000 MT/s on a 256-bit bus would allow 102.8 such scans per second. A 3× target implies 545.4 GB/s or 2.13 useful decisions per scan even at peak. This is a bandwidth model. Buffer allocations include potentially unused tensors, caches may serve reads and the GPU shares traffic with other clients. Measure hardware counters on the actual machine. For a speculative block taking T ms including drafting, verification and correction, the break-even condition is more than 0.07298 × T emitted tokens per block. Tripling decode requires 0.21894 × T. Evaluate long-context KV bandwidth separately from these 31-token prompts.
 
 Italiano · A parità di budget, il divario di Qwen3 rispetto al server di riferimento è concentrato prima del secondo token. Il tempo di lancio e attesa del motore nativo include anche il lavoro GPU. Per triplicare il decode del worker ggml bisogna ridurre i byte per token utile o verificare più token a ogni passaggio. Misurare il traffico reale e il costo delle proposte prima di scegliere il metodo.
+
+## Separating execution, submission and blocked time
+
+The new paths are experimental and off by default. Change one setting at a time in `/etc/sysconfig/stratotensor-studio`, restart the service and confirm the corresponding counters. Remove the setting to roll back. Restart between runs. Keep other GPU clients, power settings, model hash and prompt fixed. Compare warm medians and the first call separately. Check the same tokens, output digest, stop condition and prompt length. Rerun with event timing off for throughput.
+
+| Setting | Engine | What to check |
+| --- | --- | --- |
+| `STRATO_HIP_PROFILE=1` | native gfx1151 | HIP event intervals around kernels. Instrumentation has a cost. |
+| `STRATO_HIP_PIPELINE=1` | native gfx1151 | Candidate for single-token Q4_K and Q6_K. Compare with plain wave32 and grouped lane8. |
+| `STRATO_HIP_FFN=1` | native gfx1151 | One host synchronization for the two kernels of a compatible feed-forward block. |
+| `STRATO_HIP_GRAPHS=1` | native gfx1151 | Requires FFN. Check graph runs and capture failures. |
+| `STRATO_GGML_KV=q8_0` | direct ggml | Request Q8_0 K and V with flash attention. Check accuracy independently at 32, 512, 2048 and 3968 prompt tokens with a 128-token cap. |
+| `STRATO_GGML_LOOKAHEAD=1` | direct ggml | Observe decisions per pass and elapsed cost including rejected guesses. |
+
+The persistent workgroups exist for one projection. At most 320 workgroups stride across rows. Each lane alternates two blocks of eight decoded weights so that the compiler can schedule independent work. Partial sums follow the reference order. For eligible projections the tuner retains the candidate only if its median wins by more than 3%. The count includes trials. Hardware counters are needed to determine actual register use, spills and memory overlap.
+
+The optional native decoder runs the two SwiGLU projections and activation in one kernel. The second kernel reads the intermediate on the device. Both use a private stream and one host wait, with no CPU activation or intermediate round trip. Graph capture is bounded to 128 triples of resident addresses. Weight release invalidates the captures. Capture failure disables further capture attempts. Launch errors terminate the context. This path requires mapped input and output, lane8, wave32, enough workspace and all three supported projections in the same context. It applies to single-token steps. Prefill and mixed placements keep the existing path. The synthetic device probe compares five changing inputs against separate projections with a tolerance of 1e-5 times one plus the absolute reference. Transcendental implementations may differ across devices. Confirm greedy output on real models before enabling this in normal use.
+
+Submission, blocking and readback are host intervals. The elapsed time between HIP events includes work on the stream and possible gaps. Do not add it to host wait. The direct worker reports tokenization and preparation outside its generation timer. The prefill call and first decision partition the time to first token. Backends may defer work until the result is read. Proposal time is included in pass time. After four ordinary passes are available, the worker temporarily stops proposing for 16 passes if four speculative blocks together cost more than 110% of the estimated ordinary time for the same number of decisions. This is separate from backing off on mismatches.
+
+### Local trace analysis
+
+With profiler support on the target host, isolate a single process and GPU. Replace the launch command below with the normal standalone benchmark invocation. Avoid tracing private chats. Keep raw traces local.
+
+```sh
+rocprofv3 --hip-trace --kernel-trace --output-format csv -- /path/to/bench 0 512
+python3 -IB tools/hip_trace.py PID_hip_api_trace.csv PID_kernel_trace.csv
+```
+
+The analyzer merges overlapping kernel and synchronization intervals before measuring their intersection. It also reports gaps between the first and last kernel, and the median lag from a correlated launch return to kernel start, clipped at zero. Graph dependencies and earlier work can contribute to lag. A gap can contain copies, another process or untraced work. This trace alone cannot identify DRAM stalls. To test the bandwidth hypothesis measure read bytes and execution counters supported by the actual chip, then normalize by emitted tokens. See [AMD application tracing](https://rocm.docs.amd.com/projects/rocprofiler-sdk/en/latest/how-to/using-rocprofv3.html).
+
+### Local regression evidence
+
+With the cost guard and timing enabled, five CPU series on the same tiny synthetic tasks gave median overall/decode ratios of 3.382×/3.998× for stride, 3.417×/4.165× for copy and 1.016×/1.037× for irregular data. Each series compared 18 measured calls per mode. One preliminary irregular run was 0.750× overall. Small timings fluctuate. These ratios compare proposals against graph selection in this build. They do not measure an improvement over the previous release or over Qwen3. The compact cache passed synthetic continuation, context and output checks. Real Q8 attention performance and accuracy are unverified.
+
+Italiano · Le opzioni sono indipendenti salvo i grafi che richiedono FFN. Provare una modifica alla volta e togliere la misura degli eventi per la prova finale. Il kernel unificato evita il ritorno alla CPU fra attivazione e proiezione finale. I gruppi di lavoro riusano le stesse corsie su più righe nella singola proiezione. La traccia distingue attesa CPU sovrapposta ai kernel e attesa esterna. Per misurare la saturazione della memoria servono i contatori fisici. In ggml il costo di preparazione è separato dalla generazione. La cache Q8 e la verifica di più token vanno qualificate separatamente su testi reali.

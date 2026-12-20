@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import test from "node:test";
 import assert from "node:assert/strict";
-import {localMedian,localProfiles,samplingReport,placement} from "./server-models.mjs";
+import {localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("compare one local GGUF, exclude provider and auto",()=>{
  const m={installed:true,devices:["cpu","auto",device],llamaDevices:["llama:"+device],
@@ -45,4 +45,13 @@ test("partial GPU telemetry never hides a benchmark result",()=>{
  assert.equal(placement({gpuLayers:31,gpuModelMiB:98.921})," · 31 layers on GPU · 98.9 MiB model buffer");
  assert.equal(placement({gpuLayers:7,totalLayers:10,expertCacheMiB:512,hostExpertMiB:2048}),
   " · 7/10 layers · 512 MiB GPU cache for 2048 MiB host experts");
+});
+
+test("device event time and host phases are separate intervals",()=>{
+ assert.equal(phaseTiming({}),"");
+ assert.match(phaseTiming({gpuSyncs:5,gpuFused:2,gpuPipeline:4,gpuGraphRuns:1,gpuIntervals:5,gpuEventMs:8}),
+  /5 syncs.*2 fused FFNs.*GPU events 8.00 ms/);
+ assert.match(phaseTiming({firstMs:14,prefillCallMs:11,ggmlKV:"q8_0",specTimeMs:8,draftTimeMs:1,
+  plainPasses:2,plainTimeMs:6,specPasses:2,ggmlAccepted:2,costStops:1}),
+  /KV q8_0.*first decision 3.00 ms.*cost pauses 1.*plain 3.00 ms.*block 2.00 ms/);
 });

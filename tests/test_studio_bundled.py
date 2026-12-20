@@ -178,6 +178,16 @@ class MemoryPolicy(unittest.TestCase):
         with self.assertRaises(studio_models.Unavailable):
             measure(agent,"fixture",lambda:{})
 
+    def test_projection_evidence(self):
+        r = dict(gpu_launches=9,gpu_syncs=7,gpu_fused=2,gpu_pipelined=6,gpu_graph_runs=1,
+                 gpu_graph_failures=0,gpu_intervals=7,gpu_event_seconds=.003)
+        self.assertEqual(studio_models.projection_metrics({}),{})
+        self.assertEqual(studio_models.projection_metrics(r)["gpuEventMs"],3)
+        for key,bad in (("syncs",6),("intervals",True),("pipelined",3),("graph_runs",3),
+                        ("event_seconds",float("nan")),("graph_failures",-1)):
+            with self.assertRaises(studio_models.Unavailable):
+                studio_models.projection_metrics({**r,"gpu_"+key:bad})
+
     def test_hip_device_probe(self):
         import subprocess
         env = studio_bundled.hip_environment(Path("/tmp"), 3)
@@ -731,7 +741,7 @@ if sys.argv[1] == "--list-devices":
     print("ROCm0: ggml (4096 MiB, 3990 MiB free)")
     sys.exit(0)
 assert sys.argv[1] == "ROCm0" and sys.argv[3] == "1"
-print(json.dumps(dict(protocol="STGGML1",device="ROCm0",prefix=True,layers=37,modelMiB=2375.2)),flush=True)
+print(json.dumps(dict(protocol="STGGML1",device="ROCm0",prefix=True,layers=37,modelMiB=2375.2,kv=os.environ["STRATO_GGML_KV"])),flush=True)
 for line in sys.stdin.buffer:
     fields = line.split()
     assert len(fields)==2 or fields[2:]==[b"a"*64]
@@ -739,7 +749,7 @@ for line in sys.stdin.buffer:
     data = sys.stdin.buffer.read(length)
     assert data.startswith(b"<|im_start|>system") and b"<|im_start|>assistant" in data
     ahead = os.environ["STRATO_GGML_LOOKAHEAD"]=="1"
-    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,stop=True,hex="4869",lookahead=ahead,passes=1 if ahead else 3,proposed=2 if ahead else 0,accepted=2 if ahead else 0,regular=2 if ahead else 0,copied=0,selection={"0":"host","1":"graph","verify":"verify"}[os.environ["STRATO_GGML_GREEDY"]],decisions=4,reused=23 if len(fields)==3 else 0)),flush=True)
+    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,tokenize=.001,prepare=.002,prefillCall=.04,draftTime=0,specTime=.049 if ahead else 0,plainTime=0 if ahead else .049,specPasses=int(ahead),costStops=0,stop=True,hex="4869",lookahead=ahead,passes=1 if ahead else 3,proposed=2 if ahead else 0,accepted=2 if ahead else 0,regular=2 if ahead else 0,copied=0,selection={"0":"host","1":"graph","verify":"verify"}[os.environ["STRATO_GGML_GREEDY"]],decisions=4,reused=23 if len(fields)==3 else 0)),flush=True)
 ''')
         binary.chmod(0o700)
         profile = dict(self.profile, device="ggml:hip:gfx1151:2")
@@ -759,6 +769,8 @@ for line in sys.stdin.buffer:
             self.assertEqual(result["decodeRate"],40)
             self.assertEqual(result["ggmlSelection"],"graph")
             self.assertEqual(result["ggmlDecisions"],4)
+            self.assertEqual((result["ggmlKV"],result["prefillCallMs"],result["plainPasses"]),
+                             ("default",40,3))
             process = self.runtime.extra.process
             messages = [dict(role="system",content="Briefly"),dict(role="user",content="Hi")]
             events = []

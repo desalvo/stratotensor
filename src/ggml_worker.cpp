@@ -156,6 +156,12 @@ int run(int argc, char** argv) {
     cp.n_ctx = context_size;
     cp.n_batch = cp.n_ubatch = tile;
     cp.n_seq_max = 1;
+    const char * cache_mode = std::getenv("STRATO_GGML_KV");
+    const bool q8 = cache_mode && std::strcmp(cache_mode, "q8_0") == 0;
+    if (q8) {
+        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        cp.type_k = cp.type_v = GGML_TYPE_Q8_0;
+    }
     const char * mode = std::getenv("STRATO_GGML_GREEDY");
     const bool verify = mode && std::strcmp(mode, "verify") == 0;
     const bool graph = mode ? verify || std::strcmp(mode, "1") == 0 : !check;
@@ -181,7 +187,8 @@ int run(int argc, char** argv) {
         llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
     if (!batch) return 7;
     std::cout << std::setprecision(12) << "{\"protocol\":\"STGGML1\",\"prefix\":true,\"device\":\"" << name
-              << "\",\"layers\":" << placement.layers << ",\"modelMiB\":" << placement.mib << "}" << std::endl;
+              << "\",\"layers\":" << placement.layers << ",\"modelMiB\":" << placement.mib
+              << ",\"kv\":\"" << (q8 ? "q8_0" : "default") << "\"}" << std::endl;
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
@@ -200,7 +207,9 @@ int run(int argc, char** argv) {
         if (std::cin.get() != '\n') return 8;
         std::string prompt(len, '\0');
         if (!std::cin.read(prompt.data(), len)) return 9;
+        const auto request_begin = Clock::now();
         const int n = llama_tokenize(vocab, prompt.data(), len, ids.data(), context_size, false, true);
+        const auto tokenized = Clock::now();
         auto memory = llama_get_memory(ctx.get());
         // Require an exact continuation of the previous prompt on the same
         // authenticated chat. Re-evaluate the last input for fresh logits.
@@ -236,6 +245,12 @@ int run(int argc, char** argv) {
         for (int i = reused; i < n; i += tile) {
             if (!evaluate(ids.data() + i, std::min(tile, n - i), i + tile >= n)) return 10;
         }
+        const auto prompt_return = Clock::now();
+        auto pass_begin = prompt_return;
+        // A backend may enqueue work and finish it on the first token read.
+        // Measure whole passes through the final decision, including rollback.
+        double draft_time = 0, speculative_time = 0, plain_time = 0;
+        int speculative_passes = 0;
         double first = 0;
         bool eos = false;
         strato::Lookahead planner;
@@ -296,11 +311,21 @@ int run(int argc, char** argv) {
                 if (!llama_memory_seq_rm(memory, 0, pos, -1)) return 18;
             }
             planner.feedback(offered, row);
+            if (passes) {
+                const double elapsed = std::chrono::duration<double>(Clock::now()-pass_begin).count();
+                if (offered) {
+                    ++speculative_passes;
+                    speculative_time += elapsed;
+                } else plain_time += elapsed;
+                planner.observe(offered, row, elapsed);
+            }
             const int remaining = budget - static_cast<int>(out.size());
             if (eos || !remaining) break;
             row = 0;
             block[0] = token;
+            pass_begin = Clock::now();
             offered = lookahead ? planner.propose(history, vocab_size, remaining, block+1, predict) : 0;
+            if (lookahead) draft_time += std::chrono::duration<double>(Clock::now()-pass_begin).count();
             if (!evaluate(block, 1+offered, true, true)) return 12;
             ++passes;
         }
@@ -341,6 +366,12 @@ int run(int argc, char** argv) {
                   << ",\"polynomial\":" << planner.polynomial << ",\"polyKept\":" << planner.polynomial_kept
                   << ",\"regular\":" << planner.regular << ",\"copied\":" << planner.copied
                   << ",\"reused\":" << reused << ",\"prompt\":" << n << ",\"generated\":" << out.size() << ",\"first\":" << first
+                  << ",\"tokenize\":" << std::chrono::duration<double>(tokenized-request_begin).count()
+                  << ",\"prepare\":" << std::chrono::duration<double>(start-tokenized).count()
+                  << ",\"prefillCall\":" << std::chrono::duration<double>(prompt_return-start).count()
+                  << ",\"draftTime\":" << draft_time << ",\"specTime\":" << speculative_time
+                  << ",\"plainTime\":" << plain_time << ",\"specPasses\":" << speculative_passes
+                  << ",\"costStops\":" << planner.cost_stops
                   << ",\"seconds\":" << seconds << ",\"stop\":" << (eos ? "true" : "false") << ",\"hex\":\"";
         constexpr char hex[] = "0123456789abcdef";
         for (int i = 0; i < bytes; ++i) {

@@ -152,7 +152,7 @@
       "5.3 · Illustrative bandwidth calculation",
       "Assume 2 GiB of resident weights and effective weight streaming bandwidth of 100 GiB/s. A single complete pass costs at least 20 ms of data movement if weights are read once and cache reuse is negligible. This gives a rough upper limit of 50 passes/s, before KV, synchronization and arithmetic. Actual machines require observed bandwidth, thermal state, power and kernel timing. Multiple concurrent requests may improve reuse while harming per-user latency.",
       "Resident decoder",
-      "Hardware identifies the sampled native model. GPU weights and workspace are allocations. The budget is their ceiling. The startup comparison belongs to the initial model and is shown separately."
+      "The native decoder reserves GPU weights and workspace within a budget. On gfx1151 an optional kernel combines gate, up and SwiGLU. The down projection follows on the same stream before a single host wait. HIP graphs can replay this pair. Stream events overlap host intervals. Direct ggml can trade accuracy for a smaller Q8 KV cache."
     ],
     "it": [
       "V · Hardware",
@@ -165,7 +165,7 @@
       "5.3 · Esempio teorico di banda",
       "Supponiamo 2 GiB di pesi residenti e banda effettiva di lettura 100 GiB/s. Una passata completa costa almeno 20 ms di movimento dati se si leggono i pesi una volta e il riuso è trascurabile. Ne deriva un limite indicativo di 50 passate/s, prima di KV, sincronizzazione e aritmetica. Sulle macchine reali occorrono banda osservata, temperatura, potenza e tempi kernel. Richieste concorrenti possono migliorare il riuso aggravando la latenza individuale.",
       "Decoder residente",
-      "Hardware identifica il modello nativo campionato. I pesi GPU e lo spazio di lavoro sono allocazioni. Il budget indica il loro limite. Il confronto eseguito all’avvio riguarda il modello iniziale ed è mostrato separatamente."
+      "Il decoder nativo riserva memoria GPU per pesi e lavoro. Su gfx1151 un kernel opzionale combina gate, up e SwiGLU. La proiezione down segue nello stesso stream prima di una sola attesa CPU. I grafi HIP riusano la sequenza. I tempi degli eventi si sovrappongono a quelli CPU. In ggml diretto la cache KV Q8 può ridurre la precisione."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -177,6 +177,8 @@
       "tools/lemonade_worker.py",
       "src/devices.cpp",
       "src/hip_matrix.hip",
+      "include/strato/hip_pipeline.hpp",
+      "tools/hip_trace.py",
       "src/ggml_worker.cpp",
       "src/ggml_greedy.cu",
       "include/strato/ggml_lookahead.hpp",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 #include "strato/hip_matrix.hpp"
+#include "strato/transformer_ops.hpp"
 #include "strato/gpu_target.hpp"
 #include <charconv>
 #include <chrono>
@@ -149,6 +150,29 @@ int main(int argc,char** argv){
                          <<",\"max_abs_error\":"<<max_error<<",\"checksum\":"<<checksum<<",\"equal\":true}\n";
             }
             require(context->device_weight_bytes()==0);
+        }
+        if(d.architecture=="gfx1151" && context->mapped_input() && context->mapped_output()){
+            const auto create=[&](unsigned type){
+                return strato::HipPackedMatrix(strato::PackedMatrix(256,256,type,weights(256,256,type,rng)),context);
+            };
+            auto gate=create(12),up=create(12),down=create(14);
+            const auto before=context->counters();
+            for(unsigned trial=0;trial<5;++trial){
+                std::vector<float> input(256);
+                for(auto& v:input)v=static_cast<float>(int(rng()%101)-50)*1.e-6f;
+                const auto pair=gate.group(input,&up);
+                const auto expected=down.matvec(strato::swiglu(pair[0],pair[1]));
+                const auto actual=gate.feed_forward(input,up,down);
+                require(actual.size()==expected.size());
+                for(unsigned i=0;i<256;++i)
+                    require(std::abs(expected[i]-actual[i])<=1.e-5f*(1.f+std::abs(expected[i])));
+            }
+            const auto after=context->counters();
+            const auto* flag=std::getenv("STRATO_HIP_FFN");
+            if(flag&&std::string_view(flag)=="1"&&!disabled("STRATO_HIP_LANE8")&&!disabled("STRATO_GPU_WAVE32"))
+                require(after.fused-before.fused==5);
+            std::cerr<<"{\"ffn_tests\":5,\"fused\":"<<after.fused-before.fused
+                     <<",\"graphs\":"<<after.graph_runs-before.graph_runs<<",\"equal_within_tolerance\":true}\n";
         }
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

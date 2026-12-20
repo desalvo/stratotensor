@@ -18,6 +18,28 @@ struct Lookahead {
     Continuations simulations;
     int draws = 0, draws_kept = 0;
 
+    // Estimate the cost per committed decision on this request only.
+    // Avoid extrapolating from cold prefill or a single short batch.
+    double single = 0, batch_cost = 0;
+    int singles = 0, batches = 0, committed = 0, cost_stops = 0;
+    void observe(int offered, int kept, double elapsed) {
+        if (!offered) {
+            single = singles ? .75*single+.25*elapsed : elapsed;
+            ++singles;
+            return;
+        }
+        // Every offered block leaves room for one correction or bonus.
+        batch_cost += elapsed;
+        committed += 1+kept;
+        if (++batches < 4) return;
+        if (singles >= 4 && single > 0 && batch_cost > 1.10*single*committed) {
+            cooldown = std::max(cooldown, 16);
+            ++cost_stops;
+        }
+        batch_cost = 0;
+        batches = committed = 0;
+    }
+
     // Induce a short repeating template with at most one moving field.
     // Infer a stride only from three complete periods. A token ID need
     // not encode a number. The target checks every extrapolation.

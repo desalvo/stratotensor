@@ -10,6 +10,12 @@ static bool check(std::string_view input, std::string_view prefix, int degree) {
     return run.degree==degree && (prefix.empty() ? text.empty() : text.starts_with(prefix));
 }
 int main() {
+    for (double cost : {2.,5.}) {
+        strato::Lookahead planner;
+        for (int i=0;i<4;i++) planner.observe(0,0,1.);
+        for (int i=0;i<4;i++) planner.observe(3,2,cost);
+        if (planner.cooldown != (cost>3 ? 16 : 0) || planner.cost_stops != int(cost>3)) return 8;
+    }
     if (!check("1, 4, 9, 16, 25",", 36, 49, 64",2) ||
         !check("1, 4, 9, 16, 25,"," 36, 49",2) ||
         !check("1 8 27 64 125 216 ","343 512",3) ||

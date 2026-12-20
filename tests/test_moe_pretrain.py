@@ -24,6 +24,17 @@ class Pretrain(unittest.TestCase):
             probe.factor(w,0)
         empty = probe.Observe(w)
         self.assertIs(probe.factor(w,3,empty),w)
+        self.assertIs(probe.adaptive(empty,.95),w)
+        with self.assertRaises(ValueError):
+            probe.adaptive(empty,1.1)
+        repeated = np.ones((32,8),dtype=np.float32)
+        observed = repeated @ empty
+        compact = probe.adaptive(empty,.99)
+        self.assertEqual(compact.left.shape[1],1)
+        np.testing.assert_allclose(repeated @ compact,observed,atol=2.e-6)
+        identity = probe.Observe(x)
+        _ = x @ identity
+        self.assertIs(probe.adaptive(identity,.99),x)
         with self.assertRaises(ValueError):
             probe.probe(state,DATA,DATA,[2])
         result = probe.probe(state,DATA,DATA[:40],[2],benchmark=True)

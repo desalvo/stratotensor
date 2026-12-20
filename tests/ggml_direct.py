@@ -13,13 +13,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from decoder_bridge import fixture
 
 
-def run(binary, device, model, mode, frames, ahead=False, budget=8):
+def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default"):
     data = b"".join(f"{budget} {len(prompt)}{(' ' + scope) if scope else ''}\n".encode() + prompt
                     for prompt, scope in frames)
     proc = subprocess.run([binary, device, model, "2"], input=data, capture_output=True,
-                          env=dict(os.environ, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
+                          env=dict(os.environ, STRATO_GGML_KV=kv, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
     ready, *results = map(json.loads, proc.stdout.splitlines())
     assert ready["prefix"] and len(results) == len(frames)
+    assert ready["kv"] == kv
+    for r in results:
+        if "error" in r:
+            continue
+        assert 0 <= r["specPasses"] <= r["passes"]
+        assert 0 <= r["prefillCall"] <= r["first"] <= r["seconds"]
+        assert 0 <= r["draftTime"] <= r["plainTime"]+r["specTime"]+1.e-8
+        assert r["plainTime"]+r["specTime"] <= r["seconds"]-r["first"]+1.e-8
     return results
 
 
@@ -43,6 +51,9 @@ def main():
                     assert x["selection"] == ("verify" if mode == "verify" else "graph")
             assert [x.get("reused") for x in result] == [0,511,512,0,1024,0,0,1027,0,0,None,0,0,0]
             assert result[10]["error"] == "context" and result[11]["hex"]
+        compact = run(binary,"--cpu-check",model,"verify",frames,True,kv="q8_0")
+        assert all(r.get("hex")==b.get("hex") and r.get("error")==b.get("error")
+                   for r,b in zip(compact,baseline))
         # Historical assistant text loses the temporary Qwen3 no-think suffix.
         base = b"A"*384 + b"<|im_start|>assistant\n"
         follow = base + b"A"*64

@@ -47,6 +47,30 @@ const hipErrors={
  startup:"The GPU worker exited during startup. Check the server journal for the exit status.",
  generation:"The GPU worker failed during generation. The next run will start a new worker."
 };
+export function phaseTiming(r){
+ const fields=[];
+ if(Number.isSafeInteger(r.gpuSyncs)){
+  fields.push(r.gpuSyncs+" syncs",r.gpuFused+" fused FFNs",r.gpuPipeline+" pipelined kernels",
+              r.gpuGraphRuns+" graph runs");
+  if(r.gpuGraphFailures)fields.push("graph fallback");
+  if(r.gpuIntervals&&Number.isFinite(r.gpuEventMs))fields.push("GPU events "+r.gpuEventMs.toFixed(2)+" ms");
+ }
+ if(r.ggmlKV)fields.push("KV "+r.ggmlKV);
+ if(Number.isFinite(r.prefillCallMs)&&Number.isFinite(r.firstMs)){
+  const ms=v=>v.toFixed(2)+" ms";
+  if(Number.isFinite(r.tokenizeMs)&&Number.isFinite(r.prepareMs))
+   fields.push("tokenize "+ms(r.tokenizeMs),"prepare "+ms(r.prepareMs));
+  fields.push("prefill call "+ms(r.prefillCallMs),"first decision "+ms(Math.max(0,r.firstMs-r.prefillCallMs)));
+  if(r.specPasses>0&&Number.isFinite(r.specTimeMs)&&Number.isFinite(r.draftTimeMs)){
+   fields.push("proposals "+ms(r.draftTimeMs),"verified blocks "+ms(r.specTimeMs),
+               "cost pauses "+r.costStops);
+   if(r.plainPasses>0&&Number.isFinite(r.plainTimeMs)&&r.specTimeMs>0)
+    fields.push("plain "+ms(r.plainTimeMs/r.plainPasses)+"/decision",
+                "block "+ms(r.specTimeMs/(r.specPasses+r.ggmlAccepted))+"/decision");
+  }
+ }
+ return fields.map(field=>" · "+field).join("");
+}
 export function placement(r){
  const fields=[];
  if(r.gpuLayers>0){
@@ -98,7 +122,7 @@ export function serverModels(show,reset,active){
   const prefix=(r.mappedInput?" · mapped input ":" · activation upload ")+r.uploadMs.toFixed(1)+" ms"+
    (Number.isFinite(r.waveLaunches)?" · wave32 "+r.waveLaunches+"/"+r.gpuLaunches:"");
   if(r.mappedOutput&&Number.isFinite(r.submitMs)&&Number.isFinite(r.waitMs))
-   return prefix+" · lane8 "+r.lane8Launches+" · submit "+r.submitMs.toFixed(1)+" ms · GPU wait "+Math.max(0,r.waitMs-r.submitMs).toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
+   return prefix+" · lane8 "+r.lane8Launches+" · submit "+r.submitMs.toFixed(1)+" ms · host wait "+Math.max(0,r.waitMs-r.submitMs).toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
   if(r.mappedOutput&&Number.isFinite(r.waitMs))
    return prefix+" · mapped output · launch + sync "+r.waitMs.toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
   return prefix+" · kernel + readback "+r.computeReturnMs.toFixed(1)+" ms";
@@ -503,7 +527,7 @@ export function serverModels(show,reset,active){
      (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"");
    out.textContent=[spec.model,spec.device,b.ggmlDecisions+" verified decisions","matching text and counts",
      detail("Host",a),detail("GPU",b),"GPU / host throughput "+(a.callSeconds/b.callSeconds).toFixed(3)+"×",
-     detail("Lookahead",c),c.ggmlAccepted+"/"+c.ggmlProposed+" proposals accepted · "+c.ggmlPasses+" decode passes"+
+     detail("Lookahead",c)+phaseTiming(c),c.ggmlAccepted+"/"+c.ggmlProposed+" proposals accepted · "+c.ggmlPasses+" decode passes"+
       (c.ggmlPolynomial?" · polynomial "+c.ggmlPolyAccepted+"/"+c.ggmlPolynomial:"")+(c.ggmlMcTrials?" · MC "+c.ggmlMcAccepted+"/"+c.ggmlMcDrawn:""),
      "Lookahead / GPU throughput "+(b.callSeconds/c.callSeconds).toFixed(3)+"×"].join(" | ");
    const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
@@ -593,7 +617,7 @@ export function serverModels(show,reset,active){
   try{
    const r=await benchmark(spec,true,resumeId);
    status.textContent=r.model+" · "+r.device+(r.threads?" · "+r.threads+" CPU threads":"")+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
-    (r.callSeconds?" · full call "+(1000*r.callSeconds).toFixed(1)+" ms":"")+placement(r)+(r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
+    (r.callSeconds?" · full call "+(1000*r.callSeconds).toFixed(1)+" ms":"")+placement(r)+phaseTiming(r)+(r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
     (r.ggmlSelection?" · greedy "+r.ggmlSelection+" · "+r.ggmlDecisions+" decisions":"")+
     (r.ggmlPasses!=null?" · "+r.ggmlAccepted+"/"+r.ggmlProposed+" proposals accepted · "+r.ggmlPasses+" decode passes"+(r.ggmlPolynomial?" · polynomial "+r.ggmlPolyAccepted+"/"+r.ggmlPolynomial:"")+(r.ggmlMcTrials?" · MC "+r.ggmlMcAccepted+"/"+r.ggmlMcDrawn:""):"")+

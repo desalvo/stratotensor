@@ -85,3 +85,9 @@ Verificare parità sul prompt fisso, richieste a caldo e continuazioni lunghe su
 Compare cache eviction, active bytes, output quality and single-user decode against the same quantized model on real accelerators. Retain the simple path where factorization or proposals lose time.
 
 Misurare espulsioni, byte attivi, qualità e velocità in decode sullo stesso modello quantizzato. Conservare il percorso semplice quando fattorizzazione o proposte rallentano la risposta.
+
+### ST-67/69 · Physical qualification
+
+Record launch-to-start gaps, actual memory traffic, request medians and exact generated IDs on gfx1151. Measure the direct GPU path independently of native fusion. Validate long-context quality with and without quantized KV.
+
+Registrare attese, traffico reale e identificativi dei token sulla 8060S. Verificare separatamente worker diretto e fusione nativa. Confrontare la qualità su contesti lunghi con e senza cache KV quantizzata.

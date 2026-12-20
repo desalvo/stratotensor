@@ -14,6 +14,10 @@ struct HipDeviceInfo {
     std::size_t free_bytes,total_bytes;
 };
 HipDeviceInfo hip_device_info(int ordinal);
+struct HipCounters {
+    std::uint64_t fused=0,pipelined=0,syncs=0,graph_runs=0,graph_failures=0,intervals=0;
+    double event_seconds=0;
+};
 class HipProjectionContext {
     struct Impl;
     std::unique_ptr<Impl> p_;
@@ -31,6 +35,7 @@ public:
     bool mapped_output()const noexcept;
     std::uint64_t wave_launches()const noexcept;
     std::uint64_t grouped_launches()const noexcept;
+    HipCounters counters()const noexcept;
     double submit_seconds()const noexcept;
     double wait_seconds()const noexcept;
     double upload_seconds()const noexcept;
@@ -64,6 +69,7 @@ public:
     std::size_t cols()const noexcept{return host_.cols();}
     std::size_t storage_bytes()const noexcept{return host_.storage_bytes();}
     std::vector<float> row(std::size_t r)const{return host_.row(r);}
+    std::vector<float> feed_forward(std::span<const float>,const HipPackedMatrix&,const HipPackedMatrix&)const;
     std::vector<float> matvec(std::span<const float> x)const;
 };
 }
