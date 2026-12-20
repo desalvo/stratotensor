@@ -658,6 +658,10 @@ def create_server(engine, token, port, models=None):
                             active[rid] = cancelled
                         try:
                             selected = models.select(profile, data.get("messages")) if profile is not None else engine
+                            if profile and hasattr(selected, "prefix_scope"):
+                                scope = self.headers.get("X-Strato-Prefix", "")
+                                if re.fullmatch(r"[a-f0-9]{64}", scope):
+                                    selected.prefix_scope = scope
                             if models is not None and profile is None:
                                 if models.adaptive:
                                     selected = models.automatic()

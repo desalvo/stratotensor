@@ -250,3 +250,16 @@ test("Ollama disconnect cancels only the active stream and the worker can be reu
  }
  assert.fail("Worker remained busy");
 });
+test("only authenticated ggml continuations share an opaque per-chat prefix",async()=>{
+ const {prefixScope}=await import("./inference-proxy.mjs");
+ const key=Buffer.alloc(32,1),device="ggml:hip:gfx1151:0",chat="1".repeat(32);
+ const scope=(session,id=chat,target=device)=>prefixScope(key,session,id,target);
+ assert.match(scope("one"),/^[a-f0-9]{64}$/);
+ assert.equal(scope("one"),scope("one"));
+ assert.notEqual(scope("one"),scope("two"));
+ assert.notEqual(scope("one"),scope("one","2".repeat(32)));
+ assert.notEqual(scope("one"),prefixScope(Buffer.alloc(32,2),"one",chat,device));
+ assert.equal(scope(""),"");
+ assert.equal(scope("one",""),"");
+ assert.equal(scope("one",chat,"llama:hip:gfx1151:0"),"");
+});

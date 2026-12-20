@@ -691,12 +691,14 @@ if sys.argv[1] == "--list-devices":
     print("ROCm0: ggml (4096 MiB, 3990 MiB free)")
     sys.exit(0)
 assert sys.argv[1] == "ROCm0" and sys.argv[3] == "1"
-print(json.dumps(dict(protocol="STGGML1",device="ROCm0",layers=37,modelMiB=2375.2)),flush=True)
+print(json.dumps(dict(protocol="STGGML1",device="ROCm0",prefix=True,layers=37,modelMiB=2375.2)),flush=True)
 for line in sys.stdin.buffer:
-    budget, length = map(int, line.split())
+    fields = line.split()
+    assert len(fields)==2 or fields[2:]==[b"a"*64]
+    budget, length = map(int, fields[:2])
     data = sys.stdin.buffer.read(length)
     assert data.startswith(b"<|im_start|>system") and b"<|im_start|>assistant" in data
-    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,stop=True,hex="4869")),flush=True)
+    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,stop=True,hex="4869",selection="graph",decisions=4,reused=23 if len(fields)==3 else 0)),flush=True)
 ''')
         binary.chmod(0o700)
         profile = dict(self.profile, device="ggml:hip:gfx1151:2")
@@ -708,14 +710,24 @@ for line in sys.stdin.buffer:
             self.assertEqual(item["llamaDevices"], [])
             result = self.runtime.run(dict(action="benchmark",profile=profile))
             self.assertEqual(result["backend"],"stratotensor-ggml-hip")
+            self.assertGreater(result["callSeconds"],0)
+            self.assertEqual(len(result["outputDigest"]),64)
+            self.assertNotIn("text",result)
             self.assertEqual(result["gpuLayers"],37)
             self.assertEqual(result["firstMs"],50)
             self.assertEqual(result["decodeRate"],40)
+            self.assertEqual(result["ggmlSelection"],"graph")
+            self.assertEqual(result["ggmlDecisions"],4)
             process = self.runtime.extra.process
             messages = [dict(role="system",content="Briefly"),dict(role="user",content="Hi")]
             events = []
             self.runtime.select(profile, messages).stream("chatml", None, 8, events.append, threading.Event())
             self.assertEqual(events[0]["text"],"Hi")
+            scoped = self.runtime.select(profile,messages)
+            scoped.prefix_scope = "a"*64
+            self.assertEqual(scoped.complete(messages,8)["reused_tokens"],23)
+            self.assertEqual(self.runtime.select(profile,messages).complete(messages,8)["reused_tokens"],0)
+            self.assertTrue(self.runtime.run(dict(action="benchmark",profile=profile))["rate"] > 0)
             self.assertIs(self.runtime.extra.process,process)
         self.runtime.catalog()
         self.assertIsNotNone(process.poll())

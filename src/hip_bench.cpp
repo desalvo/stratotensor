@@ -98,8 +98,11 @@ int main(int argc,char** argv){
                                 require(baseline==hip.batch(tile,&other,&hip));
                                 if(n>8&&d.architecture=="gfx1151")
                                     require(baseline==hip.batch(tile,&other,&hip));
-                                const auto* flag=std::getenv("STRATO_GPU_WAVE32");
-                                require(context->wave_launches()-before==(flag&&std::string_view(flag)=="0"?0u:1u));
+                                const auto prior=context->grouped_launches();
+                                const bool grouped=d.architecture=="gfx1151"&&!disabled("STRATO_HIP_LANE8")&&!disabled("STRATO_GPU_WAVE32");
+                                if(grouped)require(baseline==hip.batch(tile,&other,&hip));
+                                require(context->grouped_launches()-prior==(grouped?1u:0u));
+                                require(context->wave_launches()-before==(disabled("STRATO_GPU_WAVE32")?0u:grouped?2u:1u));
                             }
                         }
                         strato::HipPackedMatrix::Columns tile(16,x);

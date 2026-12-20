@@ -3,6 +3,20 @@ import {inferenceDeadline} from "../shared/inference-stream.mjs";
 const $=id=>document.getElementById(id);
 const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":"");
 const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[])];
+export function localProfiles(model){
+ if(!model||model.provider||!model.installed||!model.devices?.includes("cpu"))return [];
+ const all=[...model.devices,...(model.ggmlDevices||[]),...llamaChoices(model)];
+ return [...new Set(all.filter(d=>d!=="auto"))];
+}
+export function localMedian(spec,samples,baseline){
+ const signature=r=>JSON.stringify([r.outputDigest,r.finishReason,r.promptTokens,r.tokens]);
+ if(samples.length!==4||!samples.every(r=>r.model===spec.model&&r.device===spec.device&&r.threads===spec.threads&&
+   Number.isFinite(r.callSeconds)&&r.callSeconds>0&&Number.isSafeInteger(r.tokens)&&r.tokens>0&&
+   Number.isSafeInteger(r.promptTokens)&&r.promptTokens>0&&/^[a-f0-9]{64}$/.test(r.outputDigest)&&
+   ["eos","length"].includes(r.finishReason)&&signature(r)===signature(samples[0])))throw Error("unstable or incomplete result");
+ if(baseline&&(baseline.model!==spec.model||signature(baseline)!==signature(samples[0])))throw Error("different text, stop or token counts");
+ return samples.slice(1).sort((a,b)=>a.callSeconds-b.callSeconds)[1];
+}
 const hipErrors={
  probe:"Cannot read GPU memory. Check GPU device permissions and runtime availability.",
  budget:"Insufficient GPU or host memory. Check the reserve and worker limit, or try CPU + GPU auto-fit.",
@@ -60,6 +74,8 @@ export function serverModels(show,reset,active){
   if(!Number.isFinite(r.uploadMs)||!Number.isFinite(r.computeReturnMs))return "";
   const prefix=(r.mappedInput?" · mapped input ":" · activation upload ")+r.uploadMs.toFixed(1)+" ms"+
    (Number.isFinite(r.waveLaunches)?" · wave32 "+r.waveLaunches+"/"+r.gpuLaunches:"");
+  if(r.mappedOutput&&Number.isFinite(r.submitMs)&&Number.isFinite(r.waitMs))
+   return prefix+" · lane8 "+r.lane8Launches+" · submit "+r.submitMs.toFixed(1)+" ms · GPU wait "+Math.max(0,r.waitMs-r.submitMs).toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
   if(r.mappedOutput&&Number.isFinite(r.waitMs))
    return prefix+" · mapped output · launch + sync "+r.waitMs.toFixed(1)+" ms · host copy "+Math.max(0,r.computeReturnMs-r.waitMs).toFixed(1)+" ms";
   return prefix+" · kernel + readback "+r.computeReturnMs.toFixed(1)+" ms";
@@ -196,7 +212,7 @@ export function serverModels(show,reset,active){
  };
  function lock(value){
   pending=value;simultaneous.disabled=value;
-  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#native-race,#use-winner,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
+  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#native-race,#local-race,#use-winner,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
  }
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
@@ -214,6 +230,7 @@ export function serverModels(show,reset,active){
    $("compare-result").textContent=local.length?"":model?.llamaDevices?
     "Install a matching llama.cpp GPU plugin and refresh Server models.":
     peers.length?"":"Configure a local comparison provider and refresh Server models.";
+   $("local-race").hidden=localProfiles(model).length<2;
    $("native-race").hidden=!choices.some(d=>/^(hip|cuda):/.test(d));
    $("use-winner").hidden=true;
    $("race-result").textContent="";
@@ -440,6 +457,40 @@ export function serverModels(show,reset,active){
   choose(winner.model);devices("chat",winner.device);
   if(winner.threads)$("chat-threads").value=String(winner.threads);
  };
+ $("local-race").onclick=async()=>{
+  if(pending||active())return;
+  const model=catalog.models.find(m=>m.id===bench.value),profiles=localProfiles(model);
+  if(profiles.length<2||!confirm("Compare "+profiles.length+" local profiles on the same GGUF? One warmup and three timed calls each. This may reload the model several times."))return;
+  const out=$("race-result"),runs=[],excluded=[],session=token;
+  const threads=Number($("bench-threads").value);
+  winner=null;$("use-winner").hidden=true;
+  lock(true);
+  try{
+   for(const device of profiles){
+    const spec={model:model.id,device,threads:threaded(device)?threads:0},samples=[];
+    try{
+     for(let i=0;i<4;i++){
+      if(session!==token)return;
+      out.textContent=device+" · "+(i?"timing "+i+"/3":"warming up");
+      samples.push(await benchmark(spec));
+     }
+     runs.push(localMedian(spec,samples,runs[0]));
+    }catch(error){
+     if(session!==token)return;
+     excluded.push(device+" excluded · "+error.message);
+     if(device==="cpu")break;
+    }
+   }
+   if(session!==token)return;
+   runs.sort((a,b)=>a.callSeconds-b.callSeconds);
+   if(runs.length>1){winner=runs[0];$("use-winner").hidden=false;}
+   out.textContent=[model.id,winner?"Matching text and counts · median warm call including tokenization":"No matched pair",
+    ...runs.map(r=>r.device+" · "+(r.callSeconds*1000).toFixed(1)+" ms · "+(r.tokens/r.callSeconds).toFixed(2)+" tokens/s"),
+    ...excluded].join(" | ");
+   const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
+   if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
+  }finally{lock(false);}
+ };
  $("native-race").onclick=async()=>{
   if(pending||active()||!confirm("Warm up and measure each native profile three times? This loads models and may take several minutes."))return;
   const model=catalog.models.find(m=>m.id===bench.value);
@@ -488,8 +539,9 @@ export function serverModels(show,reset,active){
   try{
    const r=await benchmark(spec,true,resumeId);
    status.textContent=r.model+" · "+r.device+(r.threads?" · "+r.threads+" CPU threads":"")+" · "+r.timing+(r.indexBytes?" · "+(r.indexBytes/2**30).toFixed(2)+" GiB index":"")+(r.gpuProjections?" · "+r.gpuProjections+" GPU projections":"")+" · "+r.rate.toFixed(2)+" tokens/s · "+r.tokens+" generated in "+r.seconds.toFixed(3)+" s · "+r.promptTokens+" input tokens"+
-    placement(r)+(r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
+    (r.callSeconds?" · full call "+(1000*r.callSeconds).toFixed(1)+" ms":"")+placement(r)+(r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
+    (r.ggmlSelection?" · greedy "+r.ggmlSelection+" · "+r.ggmlDecisions+" decisions":"")+
     (r.gpuLaunches?" · "+r.gpuLaunches+" GPU launches":"")+
     (r.gpuBytes?" · GPU weights "+(r.gpuBytes/2**20).toFixed(1)+" MiB":"")+projectionTimes(r);
    const item=document.createElement("li");item.textContent=status.textContent;

@@ -668,7 +668,8 @@
       "rpm/stratotensor-studio-server.spec",
       "rpm/README.md",
       "docs/manuals/architecture/chapters.json",
-      "rpm/build-llama-hip.sh"
+      "rpm/build-llama-hip.sh",
+      "docs/benchmarks-gfx1151.md"
     ]
   },
   {
@@ -691,7 +692,7 @@
   {
     "id": "ST-47",
     "title": "Verify SmolLM2 HIP startup and device evidence on the owner’s gfx1151 host.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "tools/studio_bundled.py",
       "tools/studio_models.py",
@@ -701,7 +702,8 @@
       "tests/test_studio_bundled.py",
       "tests/studio-browser-smoke.mjs",
       "rpm/verify.py",
-      "rpm/stratotensor-studio-server.spec"
+      "rpm/stratotensor-studio-server.spec",
+      "docs/benchmarks-gfx1151.md"
     ]
   },
   {
@@ -924,6 +926,46 @@
       "tests/studio-browser-smoke.mjs",
       "rpm/build.sh",
       ".github/workflows/ci.yml"
+    ]
+  },
+  {
+    "id": "ST-61",
+    "title": "Rank warm calls on matching local model outputs and expose excluded profiles.",
+    "status": "done",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "tools/studio_models.py",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs"
+    ]
+  },
+  {
+    "id": "ST-62",
+    "title": "Reuse exact authenticated chat continuations with a single bounded KV sequence and no benchmark cache.",
+    "status": "done",
+    "evidence": [
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "tests/ggml_direct.py",
+      "apps/control/inference-proxy.mjs",
+      "apps/control/inference-proxy.test.mjs"
+    ]
+  },
+  {
+    "id": "ST-63",
+    "title": "Validate graph selection and grouped native wave32 performance and output parity on real HIP and CUDA hardware.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "src/ggml_greedy.cu",
+      "include/strato/ggml_greedy.hpp",
+      "rpm/build-direct.sh",
+      "tests/ggml_greedy.cpp",
+      "src/hip_matrix.hip",
+      "include/strato/hip_quant.hpp",
+      "tests/hip_quant.cpp"
     ]
   }
 ]

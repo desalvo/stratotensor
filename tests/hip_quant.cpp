@@ -56,6 +56,16 @@ int main(){
                 }
                 std::array<float,256> oracle{};
                 strato::ggml_expand(type,b.data(),oracle.data());
+                if(type==12||type==14){
+                    for(unsigned lane=0;lane<32;++lane){
+                        float vals[8];
+                        if(type==12)strato::hip_quant::lane8<12>(b.data(),lane,vals);
+                        else strato::hip_quant::lane8<14>(b.data(),lane,vals);
+                        for(unsigned g=0;g<8;++g)
+                            require(std::bit_cast<std::uint32_t>(vals[g])==
+                                    std::bit_cast<std::uint32_t>(oracle[32*g+lane]));
+                    }
+                }
                 for(std::size_t i=0;i<l.width;++i){
                     const auto v=strato::hip_quant::value(type,b.data(),i);
                     require(std::bit_cast<std::uint32_t>(v)==std::bit_cast<std::uint32_t>(oracle[i]));

@@ -153,8 +153,11 @@ class ProviderModel:
     def __init__(self, provider, name, backend, messages):
         self.provider, self.name, self.backend = provider, name, backend
         self.messages = messages
+        self.prefix_scope = ""
 
     def complete(self, messages, budget):
+        if self.prefix_scope and getattr(self.provider, "prefix_capable", False):
+            return self.provider.complete(self.name, self.backend, messages, budget, scope=self.prefix_scope)
         return self.provider.complete(self.name, self.backend, messages, budget)
 
     def stream(self, operation, prompt, n, emit, cancelled):

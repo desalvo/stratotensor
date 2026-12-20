@@ -213,6 +213,7 @@ $("native-send").addEventListener("click",async()=>{
   $("native-prompt").value="";clearRag();clearMedia();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
   $("native-status").textContent=terminal.finish_reason==="length"?(terminal.context_limited?"Model context full. Start a new chat.":"Output limit reached · "+terminal.generated_tokens+" tokens. Choose a longer reply or ask to continue."):nativeBlocked?"Start a new chat.":"";
+  if(terminal.reused_tokens)$("native-status").textContent+=($("native-status").textContent?" · ":"")+"ggml · "+terminal.reused_tokens+"/"+terminal.prompt_tokens+" prompt tokens reused";
 
  }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}
  finally{

@@ -2,6 +2,8 @@
 """Direct llama/ggml resident worker with bounded pipes and no network listener."""
 from pathlib import Path
 import math
+import os
+import re
 import subprocess
 import tempfile
 
@@ -27,6 +29,11 @@ class Direct(Worker):
                 env = dict(PATH="/usr/bin:/bin", HOME=str(folder), LC_ALL="C.UTF-8",
                            CUDA_VISIBLE_DEVICES=str(ordinal), CUDA_DEVICE_ORDER="PCI_BUS_ID",
                            LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
+            mode = os.environ.get("STRATO_GGML_GREEDY", "1")
+            if mode not in ("0", "1", "verify"):
+                mode = "0"
+            env["STRATO_GGML_GREEDY"] = mode
+            self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
             device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], binary=binary)
             if name in LARGE:
                 model = verified_path(state, name)
@@ -40,6 +47,7 @@ class Direct(Worker):
                 reply = self.read(120)
             except Exception as error:
                 raise HipBenchmarkError("startup") from error
+            self.prefix_capable = reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", "1") == "1"
             self.layers, self.buffer_mib = reply.get("layers"), reply.get("modelMiB")
             if (reply.get("protocol") != "STGGML1" or reply.get("device") != device
                     or type(self.layers) is not int or not 1 <= self.layers <= 10000
@@ -54,7 +62,7 @@ class Direct(Worker):
             super().close()
         self.tmp.cleanup()
 
-    def complete(self, name, device, messages, budget):
+    def complete(self, name, device, messages, budget, *, scope=""):
         if name != self.name or device != self.backend or not self.alive:
             raise HipBenchmarkError("startup")
         try:
@@ -68,11 +76,21 @@ class Direct(Worker):
         if name.startswith("Qwen3-"):
             prompt += "<think>\n\n</think>\n\n"
         raw = prompt.encode()
-        response = self.read(180, f"{budget} {len(raw)}\n".encode() + raw)
+        key = " " + scope if self.prefix_capable and re.fullmatch(r"[a-f0-9]{64}", scope) else ""
+        response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
         if response.get("error") == "context":
             raise BadRequest("ggml context exceeded")
         try:
             count, n, first, duration, stop = (response[k] for k in ("generated", "prompt", "first", "seconds", "stop"))
+            reused = response.get("reused", 0)
+            if type(reused) is not int or not 0 <= reused < n or (reused and not key):
+                raise ValueError
+            selection, decisions = response.get("selection"), response.get("decisions")
+            if selection is not None or decisions is not None:
+                if selection != self.selection or type(decisions) is not int or decisions != count + int(stop):
+                    raise ValueError
+            elif self.selection == "verify":
+                raise ValueError
             text = bytes.fromhex(response["hex"]).decode(errors="replace")
             if (not text or type(count) is not int or not 1 <= count <= budget or type(stop) is not bool
                     or (not stop and count != budget) or type(n) is not int or not 1 <= n <= 4096-budget
@@ -82,7 +100,9 @@ class Direct(Worker):
             self.close()
             raise HipBenchmarkError("generation") from exc
         self.timings = dict(firstMs=1000*first)
+        if selection:
+            self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
         if count > 1 and duration > first:
             self.timings["decodeRate"] = (count - 1) / (duration - first)
         return dict(text=text, finish_reason="eos" if stop else "length", prompt_tokens=n,
-                    native_generated_tokens=count, seconds=duration)
+                    native_generated_tokens=count, seconds=duration, reused_tokens=reused)

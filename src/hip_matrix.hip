@@ -119,17 +119,19 @@ void launch_rows(Group batch,const float* input,float* output,unsigned rows,unsi
 }
 // One wave owns one row. Each lane maintains four independent sums so
 // the order of the 128-thread reference reduction is preserved exactly.
-template<unsigned Type,unsigned N>
+template<unsigned Type,unsigned N,bool Grouped>
 __device__ inline void wave_dot(const std::uint8_t* data,const float* x,float* y,
                                 unsigned cols,unsigned count,std::size_t rows){
     constexpr unsigned bytes=Type==12?144:210;
     const unsigned lane=threadIdx.x&31u;
     double sums[4][N]{};
     for(unsigned base=0;base<cols;base+=256,data+=bytes){
+        float block[8];
+        if constexpr(Grouped)hip_quant::lane8<Type>(data,lane,block);
 #pragma unroll
         for(unsigned g=0;g<8;++g){
             const auto c=32*g+lane;
-            const float weight=hip_quant::value(Type,data,c);
+            const float weight=Grouped?block[g]:hip_quant::value(Type,data,c);
             accumulate_positions(sums[g&3u],weight,x+base+c,cols,count);
         }
     }
@@ -146,7 +148,7 @@ __device__ inline void wave_dot(const std::uint8_t* data,const float* x,float* y
         if(!lane)y[t*rows]=static_cast<float>(v);
     }
 }
-template<unsigned N>
+template<unsigned N,bool Grouped>
 __global__ void wave_gemv(Group group,const float* x,float* y,unsigned cols,unsigned positions){
     const unsigned row=blockIdx.x*4u+(threadIdx.x>>5);
     const auto rows=group.part[0].rows+group.part[1].rows+group.part[2].rows;
@@ -163,16 +165,16 @@ __global__ void wave_gemv(Group group,const float* x,float* y,unsigned cols,unsi
     const auto* data=m.weights+local*m.row_bytes;
     x+=first*cols;
     y+=first*rows+row;
-    if(m.type==12)wave_dot<12,N>(data,x,y,cols,count,rows);
-    else wave_dot<14,N>(data,x,y,cols,count,rows);
+    if(m.type==12)wave_dot<12,N,Grouped>(data,x,y,cols,count,rows);
+    else wave_dot<14,N,Grouped>(data,x,y,cols,count,rows);
 }
-template<unsigned N>
+template<unsigned N,bool Grouped=false>
 void launch_wave(Group batch,const float* input,float* output,unsigned rows,unsigned cols,unsigned n){
     const dim3 grid((rows+3)/4,(n+N-1)/N);
 #ifdef STRATO_HAS_CUDA
-    wave_gemv<N><<<grid,block_threads>>>(batch,input,output,cols,n);
+    wave_gemv<N,Grouped><<<grid,block_threads>>>(batch,input,output,cols,n);
 #else
-    hipLaunchKernelGGL(wave_gemv<N>,grid,dim3(block_threads),0,0,batch,input,output,cols,n);
+    hipLaunchKernelGGL(HIP_KERNEL_NAME(wave_gemv<N,Grouped>),grid,dim3(block_threads),0,0,batch,input,output,cols,n);
 #endif
 }
 
@@ -180,7 +182,7 @@ void launch_wave(Group batch,const float* input,float* output,unsigned rows,unsi
 // samples. Wide blocks reuse the weights for the full prompt tile.
 struct ProjectionTrial {
     unsigned used=0,winner=0;
-    double samples[3][3]{};
+    double samples[4][3]{};
     unsigned plan(unsigned ways)const noexcept{return used<4*ways?used%ways:winner;}
     void record(double seconds,unsigned ways){
         if(used>=4*ways)return;
@@ -232,7 +234,9 @@ struct HipProjectionContext::Impl {
     float* host_input=nullptr;
     float* host_output=nullptr;
     std::map<ShapeKey,ProjectionTrial> trials;
-    std::uint64_t wave_launches=0;
+    std::uint64_t wave_launches=0,grouped_launches=0;
+    double submit_seconds=0;
+    bool grouped=false;
     double wait_seconds=0;
     bool tune=true;
     bool map_workspace(std::size_t bytes,const char* setting,float*& host_ptr,float*& device_ptr){
@@ -275,6 +279,8 @@ struct HipProjectionContext::Impl {
         if(ib>budget||ob>budget-ib)throw std::length_error("GPU workspace exceeds device budget");
         width=std::min(HipPackedMatrix::tile,budget/(ib+ob));
         workspace=width*(ib+ob);
+        grouped=info.architecture=="gfx1151";
+        if(const auto* raw=std::getenv("STRATO_HIP_LANE8");raw&&std::strcmp(raw,"0")==0)grouped=false;
         if(const auto* raw=std::getenv("STRATO_GPU_WAVE32");raw&&std::strcmp(raw,"0")==0)tune=false;
         try{
             if(!map_workspace(ib*width,"STRATO_HIP_MAPPED_INPUT",host_input,input))
@@ -324,6 +330,8 @@ std::uint64_t HipProjectionContext::launches()const noexcept{return p_->launches
 bool HipProjectionContext::mapped_input()const noexcept{return p_->host_input!=nullptr;}
 bool HipProjectionContext::mapped_output()const noexcept{return p_->host_output!=nullptr;}
 std::uint64_t HipProjectionContext::wave_launches()const noexcept{return p_->wave_launches;}
+std::uint64_t HipProjectionContext::grouped_launches()const noexcept{return p_->grouped_launches;}
+double HipProjectionContext::submit_seconds()const noexcept{return p_->submit_seconds;}
 double HipProjectionContext::wait_seconds()const noexcept{return p_->wait_seconds;}
 double HipProjectionContext::upload_seconds()const noexcept{return p_->upload_seconds;}
 double HipProjectionContext::compute_return_seconds()const noexcept{return p_->compute_return_seconds;}
@@ -404,9 +412,11 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
         if(auto it=p.trials.find(shape);it!=p.trials.end())trial=&it->second;
         else if(p.trials.size()<256)trial=&p.trials[shape];
     }
-    const unsigned ways=n>8&&p.info.architecture=="gfx1151"?3u:2u;
+    const unsigned existing=n>8&&p.info.architecture=="gfx1151"?3u:2u;
+    const unsigned ways=existing+(p.grouped?1u:0u);
     const unsigned plan=trial?trial->plan(ways):0;
-    const bool wave=plan==1;
+    const bool grouped=plan==existing;
+    const bool wave=plan==1||grouped;
     std::vector<float> y(rows_total*n);
     p.activate();
     try{
@@ -420,10 +430,14 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
             check(STRATO_GPU_API(Memcpy)(p.input,activations.data(),activations.size()*sizeof(float),STRATO_GPU_API(MemcpyHostToDevice)),"GPU activation upload");
         }
         const auto submitted=std::chrono::steady_clock::now();
-        const auto run=plan==2?launch_rows<16>:wave?(n==1?launch_wave<1>:n<=4?launch_wave<4>:launch_wave<8>):
+        auto run=plan==2?launch_rows<16>:wave?(n==1?launch_wave<1>:n<=4?launch_wave<4>:launch_wave<8>):
                             (n==1?launch_rows<1>:n<=4?launch_rows<4>:launch_rows<8>);
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        if(grouped)run=n==1?launch_wave<1,true>:n<=4?launch_wave<4,true>:launch_wave<8,true>;
+#endif
         run(batch,p.input,p.output,static_cast<unsigned>(rows_total),static_cast<unsigned>(cols()),static_cast<unsigned>(n));
         check(STRATO_GPU_API(GetLastError)(),"GPU packed GEMV launch");
+        p.submit_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-submitted).count();
         if(p.host_output){
             // Establish host visibility before reading the mapped allocation.
             check(STRATO_GPU_API(StreamSynchronize)(nullptr),"GPU mapped result synchronization");
@@ -438,6 +452,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
         for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
         if(trial)trial->record(std::chrono::duration<double>(returned-submitted).count(),ways);
         if(wave)++p.wave_launches;
+        if(grouped)++p.grouped_launches;
         p.completed+=count*n;
         ++p.launches;
     }catch(...){p.poisoned=true;throw;}

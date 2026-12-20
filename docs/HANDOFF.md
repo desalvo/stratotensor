@@ -610,3 +610,13 @@ Estimated implementation 93% from 91%. One point for measured MoE accumulation, 
 Local NumPy 2.3.5 tests on 11,944 scored bytes at 15e69d1 yielded 4.490 bits per byte for the base, 4.414 for same-corpus continuation and 4.151 for transfer. The 334,848-parameter CPU CLI measured 2.83–3.05× higher median decode rates in six comparisons within the original context. This says nothing about accelerator speed or real Qwen4 performance. Reproduce with OPENBLAS_NUM_THREADS=1 python3 -IB tests/moe_transfer.py.
 
 Italiano · L’esperimento usa due documenti del progetto separati dai dati di training. I risultati riguardano il modello CPU di riferimento. La prova del pacchetto NPU ha verificato il demone reale senza pesi caricati. Per la RC servono ancora inferenza XDNA e Qwen4 con pesi reali.
+
+## ST-61/63 · Direct ggml and local comparisons
+
+Reduce greedy scores on the device in strato-ggml, reuse private chat KV continuations, rank comparable warm calls and test grouped native HIP quantization with separate submit and wait intervals. Public early.37 verified on Rocky including the daemon dependency. Early.38 correctly blocked. Bootstrap on 6f156ec passed. Current local checks passed 69 Node cases, 240 greedy reductions, quantization parity, bilingual handbook layout and real CPU ggml protocol tests. Python discovery passed 142 out of 145 with three private Unix socket startup errors in this environment. CI and signed publication for this change pending.
+
+Qualitative implementation estimate 94 out of 100, up one point from 93 for demonstrated gfx1151 hardware startup and measured scoped prefix reuse with independent selection checks. Task counts are separate. No credit for unverified GPU speed, signing or RC qualification.
+
+See [field measurements and settings](benchmarks-gfx1151.md). On a one-layer CPU fixture the direct worker reused 1031 of 1056 tokens. Median worker times were 2.55 ms with reuse and 33.01 ms without. Real GPU performance remains unmeasured.
+
+Italiano · Le prove precedenti su gfx1151 confermano l’esecuzione di SmolLM2 e Qwen3. Ripetere i test sul nuovo plugin con verify, poi confrontare 0 e 1. Il riuso del prefisso richiede la stessa chat autenticata. I benchmark lo escludono.

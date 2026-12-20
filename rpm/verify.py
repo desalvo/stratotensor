@@ -182,7 +182,15 @@ try:
         assert ready["protocol"] == "STGGML1" and ready["device"] == "CPU" and not ready["layers"]
         assert first["hex"] and first["hex"] == second["hex"] and first["generated"] == second["generated"]
         assert first["seconds"] >= first["first"] > 0 and first["prompt"] > 0
-        print("Verified direct ggml loop, two independent SmolLM2 requests on CPU", first["generated"], flush=True)
+        for mode in ("1","verify"):
+            check = subprocess.run([direct, "--cpu-check", weights, "2"], cwd=folder,
+                                   env=dict(env, STRATO_GGML_GREEDY=mode), input=frame*2,
+                                   stdout=subprocess.PIPE, timeout=90, check=True)
+            for record in map(json.loads, check.stdout.splitlines()[1:]):
+                assert record["hex"] == first["hex"] and record["generated"] == first["generated"]
+                assert record["selection"] == ("verify" if mode == "verify" else "graph")
+                assert not record["reused"]
+        print("Verified direct ggml loop, host, graph and verified SmolLM2 requests on CPU", first["generated"], flush=True)
         # Keep a regression check against the actual pinned logger. The CPU
         # model buffer comes from the same LLAMA_LOG_INFO site as the ROCm one.
         for legacy in (True, False):

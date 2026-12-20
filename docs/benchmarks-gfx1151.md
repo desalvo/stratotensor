@@ -1,0 +1,38 @@
+# StratoTensor ggml on gfx1151
+
+## How to qualify the direct plugin
+
+Install matching Early server and plugins. The reference server is built first from b13414. The temporary builder verifies the pinned upstream argument reduction source before substituting the [StratoTensor implementation](../src/ggml_greedy.cu) for the direct binary. It checks the reference binary digest again after linking. No changes are made to the upstream checkout or published llama.cpp server.
+
+1. In /etc/sysconfig/stratotensor-studio set STRATO_GGML_GREEDY=verify, restart stratotensor-studio and run a single ggml benchmark. Every decision, including EOS, must match a strict host scan of the same logits. Failure stops this worker. This diagnostic transfers the full scores. Its timing is unsuitable for ranking.
+2. Repeat with STRATO_GGML_GREEDY=0 for host selection and 1 for the new default graph selection. Restart after each change. In graph mode the single-output sampler exposes only one 32-bit ID per decision. On GPU the first stage scans contiguous stripes in up to 256 groups. A second block reduces at most 2 KiB of partial results. A single block suffices through 8192 scores. The direct GPU worker checks for a dispatch before returning the first result.
+3. Select **Compare installed engines** in Benchmarks. Keep the CPU thread setting fixed. Studio discards one warmup, ranks median wall time over three more calls and rejects mismatched text digests, stop reasons and token counts. The clock includes tokenization, generation and output conversion, plus local transport where applicable. Model load is excluded. No benchmark gets a chat prefix. No private chat output is fingerprinted. If a profile fails parity check the separate results before drawing conclusions.
+4. For interactive latency open a managed chat, send a long prompt then append a short question. Check the reused token count. The worker keeps one in-memory sequence for a matching session and chat. The controller supplies an opaque key. Only an exact extension of the previous tokenized prompt within five minutes qualifies. Compare every token, remove divergent KV entries and evaluate at least one new position. On mismatch, missing scope, failed trim or expiry the next call clears the sequence. Idle expiry limits reuse and does not imply immediate memory erasure. STRATO_GGML_PREFIX=0 disables reuse. Different batch boundaries can affect floating-point results.
+5. For the independent native HIP worker use STRATO_HIP_LANE8=0 to disable the new eight-weight Q4_K/Q6_K candidate. On gfx1151 each shape gets warmup and three trials per candidate. Switching requires a median improvement above 3%. Submit and host synchronization are separate elapsed intervals. The wait includes GPU computation and queue time.
+
+## Baseline before this change
+
+Field report, 20 December 2026. Device gfx1151 ordinal 0, eight CPU threads where displayed. Both models use Q4_K_M. No build ID, warmup history or output IDs were supplied. Rates are as reported. API prompt processing and time to first generated token are different measurements.
+
+| Model | Engine | Input / generated | Total ms | Tokens/s | Prompt or first token ms | Decode tokens/s |
+|---|---|---:|---:|---:|---:|---:|
+| Qwen3-4B | llama HIP | 31 / 32 | 470 | 68.02 | prompt 46.1 | 73.27 |
+| Qwen3-4B | ggml HIP | 31 / 32 | 519 | 61.68 | first 94.0 | 72.98 |
+| Qwen3-4B | native HIP | 31 / 32 | 4017 | 7.97 | first 1550.6 | 12.57 |
+| Qwen3-4B | native digit16 | 31 / 32 | 1900 | 16.84 | first 340.7 | 19.88 |
+| Qwen3-4B | native CPU | 31 / 32 | 5996 | 5.34 | first 1910.6 | 7.59 |
+| Qwen3-4B | llama CPU | 31 / 32 | 1481 | 21.61 | prompt 270.1 | 25.64 |
+| SmolLM2-135M-Instruct | llama HIP | 28 / 9 | 67 | 134.80 | prompt 43.7 | 367.63 |
+| SmolLM2-135M-Instruct | ggml HIP | 28 / 8 | 139 | 57.39 | first 109.2 | 231.54 |
+| SmolLM2-135M-Instruct | native HIP | 28 / 9 | 174 | 51.68 | first 101.9 | 110.77 |
+| SmolLM2-135M-Instruct | native CPU | 28 / 9 | 58 | 155.18 | first 27.4 | 261.35 |
+
+Both offload profiles reported 37 layers and 2375.9 MiB on Qwen3 and 31 layers and 98.9 MiB on SmolLM2. Native Qwen3 reported 15,656 projections, 4784/4784 wave32 launches and 3586.2 ms for launch plus synchronization. Mapped input and host copy took 2.3 and 7.1 ms. Native SmolLM2 reported 7569 projections, 258/1209 wave32 launches and 148.5 ms for launch plus synchronization. Mapped input and host copy took 0.2 and 0.6 ms. These are hardware startup and execution observations. Output equivalence is unknown.
+
+## Controlled local test
+
+Run python3 -IB tests/ggml_direct.py /path/to/strato-ggml. A synthetic one-layer Q4_0 model on two CPU threads repeated 1056 input tokens with eight generated tokens. The continuation reused 1031 positions including seven decoded output positions. Seven warm paired measurements with optimized CPU ggml yielded median worker times of 2.55 ms with reuse and 33.01 ms with full prefill. The test compares generated bytes and covers scope changes, edits, 512-position boundaries, context recovery and ties. This is a deliberately high-overlap case with tiny weights. It cannot predict GPU throughput or first-call latency.
+
+## Prova su Strix Halo
+
+In /etc/sysconfig/stratotensor-studio usare STRATO_GGML_GREEDY=verify per controllare ogni scelta, poi 0 e 1 per confrontare CPU e grafo a parità di modello e thread. Riavviare stratotensor-studio a ogni modifica. In Benchmarks scegliere **Compare installed engines**. La classifica usa tre chiamate dopo il riscaldamento e richiede parità di testo, conteggi e arresto. Per la cache usare due turni della stessa chat autenticata entro cinque minuti. Studio indica quanti token ha riusato. STRATO_GGML_PREFIX=0 disabilita il riuso. I tempi della tabella precedono le modifiche. Servono nuove misure sulla GPU per quantificarne l’effetto.

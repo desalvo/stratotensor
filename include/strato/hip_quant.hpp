@@ -87,5 +87,43 @@ STRATO_HD inline float value(std::uint32_t type,const std::uint8_t* b,std::size_
         default:return bits_float(0x7fc00000u); // unreachable, fail numerical validation
     }
 }
+
+// Decode the eight columns owned by one wave32 lane from one K block.
+// Q4_K has four packed bytes per lane. Q6_K has four low and two high.
+// Reuse each byte and block multiplier without expanding resident weights.
+template<unsigned Type>
+STRATO_HD inline void lane8(const std::uint8_t* b,unsigned lane,float (&out)[8]) noexcept {
+    static_assert(Type==12||Type==14);
+    if constexpr(Type==12){
+        const float d=half(b),m=half(b+2);
+        const auto* scales=b+4;
+        for(unsigned j=0;j<4;++j){
+            const unsigned packed=b[16+32*j+lane];
+            for(unsigned k=0;k<2;++k){
+                const unsigned group=2*j+k;
+                const unsigned scale=group<4?scales[group]&63u:
+                    (scales[group+4]&15u)|((scales[group-4]>>6)<<4);
+                const unsigned offset=group<4?scales[group+4]&63u:
+                    (scales[group+4]>>4)|((scales[group]>>6)<<4);
+                const float code=static_cast<float>((packed>>(4*k))&15u);
+                out[group]=(d*static_cast<float>(scale))*code-m*static_cast<float>(offset);
+            }
+        }
+    }else{
+        const float d=half(b+208);
+        for(unsigned h=0;h<2;++h){
+            const unsigned high=b[128+32*h+lane];
+            for(unsigned j=0;j<2;++j){
+                const unsigned low=b[64*h+32*j+lane];
+                for(unsigned k=0;k<2;++k){
+                    const unsigned g=j+2*k,group=4*h+g;
+                    const unsigned code=((low>>(4*k))&15u)|(((high>>(2*g))&3u)<<4);
+                    const int scale=signed_byte(b[192+group*2+lane/16]);
+                    out[group]=(d*static_cast<float>(scale))*static_cast<float>(static_cast<int>(code)-32);
+                }
+            }
+        }
+    }
+}
 }
 #undef STRATO_HD

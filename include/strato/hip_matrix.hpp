@@ -30,6 +30,8 @@ public:
     bool mapped_input()const noexcept;
     bool mapped_output()const noexcept;
     std::uint64_t wave_launches()const noexcept;
+    std::uint64_t grouped_launches()const noexcept;
+    double submit_seconds()const noexcept;
     double wait_seconds()const noexcept;
     double upload_seconds()const noexcept;
     double compute_return_seconds()const noexcept;

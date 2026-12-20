@@ -527,6 +527,9 @@ class StudioModels:
                     dict(role="user", content="Count from one to fifty in English.")]
         profile = dict(device=self.default_device)
         profile.update(data["profile"])
+        # One wall clock around tokenization, inference and detokenization.
+        # Exclude model selection, hashing, cold load and browser polling.
+        call_start = time.perf_counter()
         if isinstance(worker, ProviderModel):
             try:
                 result = worker.complete(messages, 32)
@@ -547,9 +550,17 @@ class StudioModels:
             backend, timing = worker.worker.ready_info["backend"], "native prefill + generation"
             if profile["device"] not in ("cpu", "native:cpu", "native:digit16") and not result.get("gpu_projections", 0) > 0:
                 raise Unavailable("no GPU execution evidence")
-        if not seconds > 0:
+        call_seconds = time.perf_counter()-call_start
+        if not seconds > 0 or not call_seconds > 0:
             raise Unavailable("timer unavailable")
-        details = {}
+        details = dict(callSeconds=call_seconds)
+        # Only the fixed public workload on local catalog weights. Do not
+        # transmit model output, fingerprint private chat or enroll remote APIs.
+        if (profile["model"] in MODELS or profile["model"] in LARGE or profile["model"] in WEIGHTS):
+            text = result.get("text")
+            if isinstance(text,str) and text.strip() and "\ufffd" not in text and result.get("finish_reason") in ("length","eos"):
+                details.update(outputDigest=hashlib.sha256(text.encode()).hexdigest(),
+                               finishReason=result["finish_reason"])
         if isinstance(worker, ProviderModel) and isinstance(worker.provider, Direct):
             timing = "StratoTensor ggml " + backend.split("-")[-1].upper() + " · prefill + generation"
             details.update(gpuLayers=worker.provider.layers, gpuModelMiB=worker.provider.buffer_mib,
@@ -571,6 +582,9 @@ class StudioModels:
                     details["mappedInput"] = bool(result.get("gpu_mapped_input"))
                     details["mappedOutput"] = bool(result["gpu_mapped_output"])
                     details["waitMs"] = result["gpu_wait_seconds"] * 1000
+                    if "gpu_submit_seconds" in result:
+                        details["submitMs"] = result["gpu_submit_seconds"] * 1000
+                        details["lane8Launches"] = result["gpu_lane8_launches"]
                 details["computeReturnMs"] = result["gpu_compute_return_seconds"] * 1000
             details["gpuBytes"] = info.get("device_weight_payload_bytes", 0)
             details["firstMs"] = result["first_token_seconds"]*1000

@@ -66,7 +66,8 @@ struct ExecutionBackend {
     const strato::HipProjectionContext* gpu=nullptr;
     std::uint64_t before=0,launch_start=0;
     std::uint64_t wave_start=0;
-    double wait_start=0;
+    std::uint64_t grouped_start=0;
+    double submit_start=0,wait_start=0;
     double upload_start=0,compute_return_start=0;
 #endif
 };
@@ -94,6 +95,8 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                              <<",\"gpu_wave_launches\":"<<(backend.gpu->wave_launches()-backend.wave_start)
                              <<",\"gpu_mapped_input\":"<<backend.gpu->mapped_input()
                              <<",\"gpu_mapped_output\":"<<backend.gpu->mapped_output()
+                             <<",\"gpu_lane8_launches\":"<<(backend.gpu->grouped_launches()-backend.grouped_start)
+                             <<",\"gpu_submit_seconds\":"<<(backend.gpu->submit_seconds()-backend.submit_start)
                              <<",\"gpu_wait_seconds\":"<<(backend.gpu->wait_seconds()-backend.wait_start)
                              <<",\"gpu_upload_seconds\":"<<(backend.gpu->upload_seconds()-backend.upload_start)
                              <<",\"gpu_compute_return_seconds\":"<<(backend.gpu->compute_return_seconds()-backend.compute_return_start);
@@ -141,6 +144,8 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
             backend.before=backend.gpu->completed();
             backend.launch_start=backend.gpu->launches();
             backend.wave_start=backend.gpu->wave_launches();
+            backend.grouped_start=backend.gpu->grouped_launches();
+            backend.submit_start=backend.gpu->submit_seconds();
             backend.wait_start=backend.gpu->wait_seconds();
             backend.upload_start=backend.gpu->upload_seconds();
             backend.compute_return_start=backend.gpu->compute_return_seconds();

@@ -73,3 +73,9 @@ Confrontare gli stessi tre file con due limiti GPU, uno sotto la dimensione tota
 Extend the controlled experiment to unrelated documents, larger architectures and compatible accelerator backends. Confirm service-level XDNA counters independently from Qwen4 CPU/GPU testing.
 
 Estendere il confronto a testi di altri domini, modelli più grandi e acceleratori compatibili. Verificare i contatori XDNA separatamente dalle prove Qwen4 CPU/GPU.
+
+### ST-61/63 · Direct ggml
+
+Measure fixed prompt parity, warm calls and long chat continuations on gfx1151 and NVIDIA after installing the matching signed plugins. Confirm independent NPU and large MoE results.
+
+Verificare parità sul prompt fisso, richieste a caldo e continuazioni lunghe su gfx1151 e NVIDIA con i plugin firmati corrispondenti. Qualificare separatamente NPU e grandi MoE.

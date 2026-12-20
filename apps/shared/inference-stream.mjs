@@ -36,6 +36,7 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
       count===x.native_generated_tokens&&count>0&&(x.finish_reason!=="length"||count===maxTokens||(!aggregate&&x.context_limited===true&&count+x.prompt_tokens<=4096)))){
    terminal={type:"done",...(x.context_limited===true?{context_limited:true}:{}),...(x.storage_error===true?{storage_error:true}:{}),
     ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat,...(Number.isSafeInteger(x.file.turn)&&x.file.turn>0?{turn:x.file.turn}:{})}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};
+   if(x.finish_reason!=="cancelled"&&int(x.reused_tokens,1,x.prompt_tokens-1))terminal.reused_tokens=x.reused_tokens;
    if(x.finish_reason!=="cancelled"&&int(x.memory_used,0,3))terminal.memory_used=x.memory_used;
    if(terminal.file&&["saved","updated","confirmed","full"].includes(x.file.memory))terminal.file.memory=x.file.memory;
    if(x.finish_reason!=="cancelled"&&int(x.citation_review?.supplied,1,3))
