@@ -14,9 +14,27 @@ permissions:
   contents: read
 jobs:
   lemonade:
-    uses: ./.github/workflows/lemonade-el10.yml
-    with:
-      sequence: ${{ github.run_number }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and verify the exact Lemonade RPM for this Studio build
+        run: |
+          mkdir result
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" \
+            quay.io/rockylinux/rockylinux:10 bash /src/packaging/lemonade/build.sh "$GITHUB_RUN_NUMBER"
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result:ro" \
+            quay.io/rockylinux/rockylinux:10 bash -ec '
+              dnf -qy install /result/*.rpm util-linux python3
+              bash /src/packaging/lemonade/test.sh'
+          (cd result && sha256sum *.rpm > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lemonade-el10-x86_64
+          path: result/
+          if-no-files-found: error
   el10:
     needs: lemonade
     runs-on: ubuntu-24.04

@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`499aaf763523614abf1c47e88ec3791c5657e584`](https://github.com/desalvo/stratotensor/commit/499aaf763523614abf1c47e88ec3791c5657e584).
+Baseline source commit: [`2ba139dc24c8bd74382ea623d25b433c16dcbb6d`](https://github.com/desalvo/stratotensor/commit/2ba139dc24c8bd74382ea623d25b433c16dcbb6d).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU monitoring only. No RC designation.
 
@@ -57,7 +57,7 @@ Studio early.16 includes experimental Qwen3 4B Q4_K_M native CPU chat with block
 
 ## ST-52 · Lemonade EL10 dependency
 
-Integrate the pinned Lemonade server RPM into Studio Early builds, make it an automatic NPU plugin dependency, gate signed DNF inclusion on tested artifacts, and verify daemon loopback and adapter health. Bootstrap, documentation and native preview passed b750a9b; public Early.34 DNF passed on 499aaf7 (50557395625). Standalone Lemonade run 50557213933 is in progress. Local DNF-selection regression 3/3 and shell/YAML/UAHP checks passed. Studio worker suite 17/20 passed; three Unix-socket tests cannot start in this sandbox (AF_UNIX denied). Integrated RPM, signed feed and physical NPU validation pending. See [RPM instructions](rpm/README.md#gpu-chat-and-npu-adapters).
+Correct the integrated workflow to build Lemonade as a normal prerequisite job, keep public tamper checks before bootstrap migration, and reflow bilingual manuals without reducing page-use requirements. Early.35 run 50557931811 skipped EL10 after the reusable job did not start; direct job replaces it. Public DNF 50557931787 failed because the negative reinstall followed a bootstrap upgrade; transaction order corrected. Early DNF 50557931814 and Bootstrap CI 50557931803 passed on 2ba139d. Documentation preview 50557931817 failed page-use check; both language manual and architecture renderers now pass locally with dimension-only fixtures (not publication evidence). Standalone Lemonade run 50557213933 still compiling. Integrated release and physical NPU pending. See [RPM instructions](rpm/README.md#gpu-chat-and-npu-adapters).
 
 ## ST-51 · DNF plugin visibility
 

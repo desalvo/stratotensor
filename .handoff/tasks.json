@@ -794,7 +794,16 @@
       "dnf/test-prepare.py",
       "dnf/stratotensor-release-early.spec",
       "https://github.com/desalvo/stratotensor/actions/runs/50557213933",
-      "https://github.com/desalvo/stratotensor/actions/runs/50557395625"
+      "https://github.com/desalvo/stratotensor/actions/runs/50557395625",
+      ".github/workflows/dnf-live.yml",
+      "docs/manuals/architecture/chapters.json",
+      "docs/manuals/en/admin-guide.md",
+      "docs/manuals/it/admin-guide.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50557931811",
+      "https://github.com/desalvo/stratotensor/actions/runs/50557931787",
+      "https://github.com/desalvo/stratotensor/actions/runs/50557931814",
+      "https://github.com/desalvo/stratotensor/actions/runs/50557931803",
+      "https://github.com/desalvo/stratotensor/actions/runs/50557931817"
     ]
   }
 ]
