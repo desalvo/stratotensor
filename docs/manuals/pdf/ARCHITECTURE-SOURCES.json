@@ -1,5 +1,5 @@
 {
-  "commit": "cd5ccc8645ba37ddd27b0a0b37768b80893ce89d",
+  "commit": "63c439cba631d01087b2cb56f2881645ec64c1f8",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -112,7 +112,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "3b245d83f979d847dcf0dae12ddae2a3c2d29f3af22192b6eef385a9760e76c5",
+    "docs/manuals/architecture/chapters.json": "f55920e53c0620cb0627e0c6c3c91000d384dfb6f4e571b7f38781a936a3eaca",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -204,7 +204,7 @@
     "rust/strato-native/build.rs": "5a3c76a83fdf3a350777b4cb24bdd2d86d8a3cd8919ee57b0fb88098bf35b8d7",
     "rust/strato-native/src/lib.rs": "970904e4dfab797ff2e6241f5d4a64aae0f08056c8e070e941ee4cbb12eb4977",
     "src/abi.cpp": "062a8772ebaa0e7fa377b88e96bca0472d860db06f7d6246e73e650c32c082cf",
-    "src/decode_model.cpp": "f75c5d95df31e1088ec7e0b49d75bef3942dc07fb663aed446848d217280b8d9",
+    "src/decode_model.cpp": "cad3aa066724640bce85b749b45d5387a9a58a9128cd3f89513e0604ba678005",
     "src/devices.cpp": "4a00c0c85fac9b8a1d08886d04204a23cef1df96912f877aeb385dc5c02c9611",
     "src/ggml_greedy.cu": "4938089e57cde44845bc5a1275e2233b96e81caddf83af853d46d8561eebc164",
     "src/ggml_worker.cpp": "3869cf65956f5e7cfd0f9fa3b0626aabddd97992d15685c2ad1594bf4f58029b",
@@ -267,34 +267,16 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/server-models.mjs",
-    "apps/web/server-models.test.mjs",
-    "benchmarks/studio_moe.py",
-    "benchmarks/test_studio_moe.py",
     "docs/manuals/architecture/chapters.json",
-    "include/strato/decoder.hpp",
-    "include/strato/hybrid_attention.hpp",
-    "include/strato/kv_cache.hpp",
-    "src/decode_model.cpp",
-    "tools/reference_service.py",
-    "tools/studio_models.py"
+    "src/decode_model.cpp"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
-    "transformer": [
-      "include/strato/decoder.hpp",
-      "include/strato/kv_cache.hpp"
-    ],
-    "architecture": [
-      "tools/reference_service.py"
-    ],
-    "hardware": [
-      "include/strato/hybrid_attention.hpp"
-    ],
-    "inference": [
-      "tools/reference_service.py"
-    ],
+    "transformer": [],
+    "architecture": [],
+    "hardware": [],
+    "inference": [],
     "quant": [],
     "training": [],
     "rag": [],
@@ -307,9 +289,6 @@
     "security": [],
     "deployment": [],
     "engineering": [],
-    "moe": [
-      "tools/studio_models.py",
-      "benchmarks/studio_moe.py"
-    ]
+    "moe": []
   }
 }
