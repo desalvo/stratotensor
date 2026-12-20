@@ -176,3 +176,15 @@ Le misure singole confermano il caricamento completo con entrambi i profili HIP.
 Studio confirms that the public test retrieved three distinct original records with the production record first. It fingerprints the question and ordered excerpts. Only comparisons with identical inputs and all four answer checks can qualify. The four flags cover the identifier, time, citation and absence of obsolete identifiers. No model response or private document appears in this diagnostic. The package test records separate results for SmolLM2 and Qwen3 4B. A successful package installation alone says nothing about answer quality.
 
 Studio verifica che la prova abbia recuperato tre record originali distinti con quello di produzione al primo posto. Calcola l’impronta della domanda e degli estratti ordinati. Il confronto richiede gli stessi dati e quattro verifiche della risposta superate. I campi identificano codice, ora, citazione e assenza di codici obsoleti. I test del pacchetto registrano separatamente SmolLM2 e Qwen3 4B. La riuscita dell’installazione non certifica la qualità delle risposte.
+
+## Standalone field check / Prova locale
+
+```sh
+python3 -I studio_moe.py --user admin --field > strix.json
+```
+
+Run the single file from benchmarks on the machine running trusted Studio at 127.0.0.1:8765. Use a private terminal and a quiet server. Append --otp for MFA or --port for another loopback port. The client never enables plugins, installs weights or changes caps. It loads models and occupies the inference queue. No runner or Python dependencies are required. Attach only the reviewed JSON. Exit 2 indicates incomplete evidence, including missing models, refusals or disagreements. Exit 1 indicates an interruption. Empty or partial reports cannot qualify a device.
+
+The public count task compares three measured calls after a separately reported initial call, which may be cached. The native CPU reference is packed SmolLM2 or Qwen3 digit16. The GPU must report actual projections, launches and device bytes. Ratios require matching prompt and output token IDs on all eight calls. Qwen4 Q4 then uses its own four-profile protocol. Add --suite for seven MoE tasks including RAG and MCP when already enabled. A complete report applies only to the selected tasks. No inference about the NPU, simultaneous load, thermal stability, cold start or tail percentiles follows from this sample.
+
+Nel terminale del server Studio fidato, a macchina scarica, eseguire il singolo file Python. Per MFA aggiungere --otp. Password e codice si digitano nel terminale. Nessuna installazione o modifica dei limiti. I test occupano la coda e caricano i modelli già presenti. Dopo il confronto nativo su SmolLM2 e Qwen3 vengono provati i quattro profili Qwen4 Q4. Il codice 2 segnala prove incomplete. Allegare solo il JSON dopo averlo controllato. Per le sette prove MoE aggiungere --suite con RAG e MCP già abilitati. La presenza dell’adattatore NPU non dimostra l’esecuzione su NPU.

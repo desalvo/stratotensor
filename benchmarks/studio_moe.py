@@ -157,7 +157,7 @@ def summarize(rows):
     return result
 
 
-def compare(client, model, target, threads, tasks):
+def compare(client, model, target, threads, tasks, expected=None):
     if not re.fullmatch(r"(hip:gfx[0-9]+|cuda:sm_[0-9]+):[0-9]+",target):
         raise ValueError("invalid GPU target")
     catalog = client.post(ROUTE, {"action":"list"})
@@ -167,6 +167,8 @@ def compare(client, model, target, threads, tasks):
     digests = entry["digests"]
     if len(digests)!=3 or not all(isinstance(d,str) and re.fullmatch("[a-f0-9]{64}",d) for d in digests):
         raise ValueError("missing catalog digests")
+    if expected is not None and digests != expected:
+        raise ValueError("changed catalog")
     reports = {}
     report = dict(schema=1, utc=datetime.now(timezone.utc).isoformat(), model=model,
                   catalogSHA256=digests, target=target, threads=threads, profiles=reports)
@@ -207,6 +209,97 @@ def compare(client, model, target, threads, tasks):
     return report
 
 
+NATIVE = {
+    "SmolLM2-135M-Instruct-Q4_K_M": ("cpu", "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"),
+    "Qwen3-4B-Q4_K_M": ("native:digit16", "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"),
+}
+Q4 = ["3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c",
+      "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634",
+      "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7"]
+
+
+def native_sample(spec, row):
+    api = spec["device"].split(":")[0]
+    gpu = api in ("hip", "cuda")
+    backend = api+"-ggml-hybrid-reference" if gpu else "cpu-ggml-packed-reference"
+    positive = ("promptTokens","tokens") + (("gpuProjections","gpuLaunches","gpuBytes") if gpu else ())
+    if (any(row.get(k) != v or type(row.get(k)) is not type(v) for k,v in spec.items())
+            or row.get("backend") != backend or row.get("workloadVersion") != 1 or row.get("budget") != 32
+            or not re.fullmatch("[0-9a-f]{64}", str(row.get("sequence")))
+            or any(type(row.get(k)) is not int or not 1 <= row[k] < 2**53 for k in positive)
+            or row["tokens"] > 32
+            or any(not number(row.get(k)) or not 1e-9 <= row[k] <= 3600000
+                   for k in ("firstMs","seconds","callSeconds"))
+            or (not gpu and any(row.get(k) != 0 for k in ("gpuProjections","gpuLaunches","gpuBytes")))):
+        raise ValueError("invalid native backend, counters or timing")
+    fields = (*positive,"sequence","firstMs","seconds","callSeconds")
+    result = {k:row[k] for k in fields}
+    result.update({k:row[k] for k in ("decodeRate","waitMs","submitMs","uploadMs","computeReturnMs")
+                   if number(row.get(k))})
+    return result
+
+
+def native_pair(client, name, entry, target, threads):
+    cpu, digest = NATIVE[name]
+    if not entry or entry.get("installed") is not True:
+        return {"issue":"not installed"}
+    if (entry.get("digests") if name.startswith("Qwen") else [entry.get("sha256")]) != [digest]:
+        return {"issue":"unexpected catalog hash"}
+    pair = dict(catalogSHA256=digest, matched=False)
+    for device in (cpu,target):
+        if device not in entry.get("devices",[]):
+            pair[device] = {"issue":"unavailable"}
+            continue
+        spec = dict(model=name, device=device, threads=threads if device==cpu else 0, workload="count")
+        print(name,device,file=sys.stderr,flush=True)
+        try:
+            rows = [native_sample(spec,client.measure(spec)) for _ in range(4)]
+        except Refused as exc:
+            if exc.details["http"] in (401,403,429) or exc.details.get("error")=="benchmark-uncertain":
+                raise
+            pair[device] = exc.details
+            continue
+        except ValueError:
+            pair[device] = {"issue":"invalid native result"}
+            continue
+        pair[device] = dict(initial=rows[0], samples=rows[1:],
+                            medianCallTPS=statistics.median(r["tokens"]/r["callSeconds"] for r in rows[1:]),
+                            medianFirstMs=statistics.median(r["firstMs"] for r in rows[1:]))
+    if all("samples" in pair[d] for d in (cpu,target)):
+        signatures = {(r["sequence"],r["promptTokens"],r["tokens"]) for d in (cpu,target)
+                      for r in [pair[d]["initial"], *pair[d]["samples"]]}
+        if len(signatures)==1:
+            pair.update(matched=True,relativeToCPU=pair[target]["medianCallTPS"]/pair[cpu]["medianCallTPS"])
+        else:
+            pair["issue"]="sequence mismatch"
+    return pair
+
+
+def field(client, target, threads, tasks, report):
+    catalog = client.post(ROUTE,{"action":"list"})
+    threads = min(threads,catalog["maxThreads"])
+    if type(threads) is not int or threads < 1:
+        raise ValueError("invalid thread count")
+    entries = {item["id"]:item for item in catalog["models"] if not item.get("provider")}
+    report.update(schema="studio-field-1",utc=datetime.now(timezone.utc).isoformat(),
+                  target=target,threads=threads,native={},moe={},complete=False,
+                  npuAdapterConfigured=catalog.get("lemonadeConfigured") is True,
+                  npuExecutionVerified=False)
+    for name in NATIVE:
+        report["native"][name] = native_pair(client,name,entries.get(name),target,threads)
+    entry = entries.get(MODEL,{})
+    if entry.get("installed") is not True:
+        report["moe"] = {"issue":"not installed"}
+    elif entry.get("digests") != Q4:
+        report["moe"] = {"issue":"unexpected catalog hashes"}
+    else:
+        report["moe"] = compare(client,MODEL,target,threads,tasks,expected=Q4)
+    profiles = report["moe"].get("profiles",{})
+    report["complete"] = (all(p.get("matched") for p in report["native"].values())
+        and all("relativeToLlama" in profiles.get(prefix,{}).get(task,{})
+                for task in tasks for prefix in PROFILES if prefix!="llama"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--user", required=True)
@@ -216,7 +309,10 @@ def main():
     parser.add_argument("--threads",type=int,default=8)
     parser.add_argument("--model",choices=["Qwen4-35B-A3B-"+q for q in ("Q2_K","Q4_K_M","Q8_0")],default=MODEL)
     parser.add_argument("--suite",action="store_true",help="include the full mixed suite")
+    parser.add_argument("--field",action="store_true",help="native CPU/GPU parity and Qwen4 Q4 MoE")
     args = parser.parse_args()
+    if args.field and (args.model != MODEL or not re.fullmatch(r"(hip:gfx[0-9]+|cuda:sm_[0-9]+):[0-9]+",args.target)):
+        parser.error("field mode requires Q4_K_M and an explicit HIP/CUDA target")
     if not sys.stdin.isatty() or not 1<=args.threads<=4096 or not 1<=args.port<=65535:
         parser.error("use an interactive terminal and valid port and thread counts")
     client = Studio(args.port)
@@ -230,6 +326,13 @@ def main():
             raise ValueError("invalid session")
         client.token = token
         try:
+            if args.field:
+                report = {}
+                try:
+                    field(client,args.target,args.threads,TASKS if args.suite else ("moe",),report)
+                finally:
+                    print(json.dumps(report,indent=2,allow_nan=False))
+                return 0 if report["complete"] else 2
             report = compare(client,args.model,args.target,args.threads,TASKS if args.suite else ("moe",))
             print(json.dumps(report,indent=2,allow_nan=False))
         finally:

@@ -139,3 +139,9 @@ Entrambi i casi di early.50 hanno ottenuto 3/4. Distinguere il recupero dei test
 Separate verified retrieval from answer quality for RAG and MCP. Reject unmatched evidence and report all four checks independently.
 
 Verificare separatamente il recupero e i quattro controlli della risposta su SmolLM2 e Qwen3. Nessun dato privato nel rapporto.
+
+### ST-82 · Physical field client
+
+Run native CPU and GPU parity on pinned SmolLM2 and Qwen3 before the Qwen4 MoE trial from a single standalone client. Preserve partial evidence and refuse ratios on GPU fallback or sequence drift.
+
+Prova locale senza runner, con contatori GPU e confronto dei token. Resta da acquisire il report fisico.

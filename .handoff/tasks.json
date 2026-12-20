@@ -1263,5 +1263,17 @@
       "tests/test_studio_bundled.py",
       "tools/studio_models.py"
     ]
+  },
+  {
+    "id": "ST-82",
+    "title": "Ship the standalone paired native and MoE field client with fail-closed tests.",
+    "status": "done",
+    "evidence": [
+      "benchmarks/studio_moe.py",
+      "benchmarks/test_studio_moe.py",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "https://github.com/desalvo/stratotensor/actions/runs/50690967245"
+    ]
   }
 ]

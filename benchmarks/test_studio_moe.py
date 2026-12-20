@@ -161,5 +161,59 @@ class Evidence(unittest.TestCase):
             conn.return_value.request.assert_called_once()
 
 
+class Field(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(redirect_stderr(io.StringIO()))
+        self.client = Fake()
+        self.client.entry["digests"] = list(bench.Q4)
+        self.native = [dict(id=name,installed=True,devices=[cpu,TARGET],sha256=sha,digests=[sha])
+                       for name,(cpu,sha) in bench.NATIVE.items()]
+        self.client.post = lambda *_: dict(models=[self.client.entry,*self.native],maxThreads=6)
+        self.other = self.client.measure
+        self.client.measure = self.measure
+        self.change = lambda row: None
+
+    def measure(self,spec):
+        if spec["model"]==bench.MODEL:
+            return self.other(spec)
+        gpu = spec["device"]==TARGET
+        row = dict(spec, backend="hip-ggml-hybrid-reference" if gpu else "cpu-ggml-packed-reference",
+                   workloadVersion=1,budget=32,seconds=1,callSeconds=1 if gpu else 2,
+                   promptTokens=28,tokens=9,sequence="f"*64,firstMs=30,gpuBytes=100 if gpu else 0,
+                   gpuLaunches=23 if gpu else 0,gpuProjections=50 if gpu else 0,text="private")
+        self.change(row)
+        return row
+
+    def report(self):
+        result = {}
+        bench.field(self.client,TARGET,8,("moe",),result)
+        self.assertNotIn("private",json.dumps(result))
+        return result
+
+    def test_paired_results(self):
+        report = self.report()
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["threads"],6)
+        self.assertEqual(report["native"][self.native[0]["id"]]["relativeToCPU"],2)
+        self.assertFalse(report["npuExecutionVerified"])
+
+    def test_reject_fallback_drift_and_missing_gpu_counters(self):
+        for changes in (dict(backend="cpu-ggml-packed-reference"),dict(sequence="a"*64),
+                        dict(gpuLaunches=0),dict(firstMs=float("nan")),dict(threads=False)):
+            self.change = lambda row: row.update(changes) if row["device"]==TARGET else None
+            report = self.report()
+            self.assertFalse(report["complete"])
+            for pair in report["native"].values():
+                self.assertNotIn("relativeToCPU",pair)
+
+    def test_changed_hashes_unavailable_plugins_and_uninstalled(self):
+        self.native[0]["devices"]=["cpu"]
+        self.native[1]["installed"]=False
+        self.client.entry["digests"].reverse()
+        report = self.report()
+        self.assertFalse(report["complete"])
+        self.assertFalse(self.client.calls)
+
+
 if __name__=="__main__":
     unittest.main()

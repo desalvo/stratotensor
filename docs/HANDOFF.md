@@ -733,3 +733,10 @@ Separate verified retrieval from answer quality for RAG and MCP. Reject unmatche
 
 
 Italiano · Verificare separatamente il recupero e i quattro controlli della risposta su SmolLM2 e Qwen3. Nessun dato privato nel rapporto.
+
+## ST-82 · Physical field client
+
+Run native CPU and GPU parity on pinned SmolLM2 and Qwen3 before the Qwen4 MoE trial from a single standalone client. Preserve partial evidence and refuse ratios on GPU fallback or sequence drift. 31 benchmark tests passed locally. No attached GPU. Physical trials remain open. Bootstrap CI passed at 9e056f9.
+
+
+Italiano · Prova locale senza runner, con contatori GPU e confronto dei token. Resta da acquisire il report fisico.
