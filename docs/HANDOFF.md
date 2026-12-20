@@ -564,3 +564,5 @@ Deliver the seven accelerator plugins through a signed release configuration upg
 ## ST-52 · lemonade-el10
 
 Build Lemonade 2026.51.5 from pinned sources as a standalone Rocky 10 RPM with a loopback service and client. Public DNF for Early.34 passed run 50554884086. New server build and daemon validation pending before plugin integration. No physical NPU test.
+
+Fix nested dependency license collection and pin the five source archive SHA-256 digests observed in the first Rocky build. Lemonade build 50555933939 failed in RPM prep because nlohmann/json LICENSES is a directory. Patched; repeat build and daemon validation pending. Public Early.34 DNF passed 50556123867. No physical NPU test.

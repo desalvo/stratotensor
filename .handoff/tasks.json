@@ -690,7 +690,7 @@
   },
   {
     "id": "ST-47",
-    "title": "Verify SmolLM2 HIP startup and device evidence on the owner’s gfx1151 host.",
+    "title": "Verify SmolLM2 HIP startup and device evidence on the owner\u2019s gfx1151 host.",
     "status": "in_progress",
     "evidence": [
       "tools/studio_bundled.py",
@@ -779,7 +779,10 @@
       "packaging/lemonade/build.sh",
       "packaging/lemonade/lemonade.spec",
       "packaging/lemonade/lemond.service",
-      "packaging/lemonade/test.sh"
+      "packaging/lemonade/test.sh",
+      "https://github.com/desalvo/stratotensor/actions/runs/50555933939",
+      "https://github.com/desalvo/stratotensor/actions/runs/50556123867",
+      "packaging/lemonade/SHA256SUMS"
     ]
   }
 ]

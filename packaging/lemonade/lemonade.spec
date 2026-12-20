@@ -34,7 +34,7 @@ tar -xzf %{SOURCE5} -C deps/libwebsockets --strip-components=1
 mkdir notices
 for lib in json cli11 httplib libwebsockets; do
     mkdir notices/$lib
-    cp deps/$lib/LICENSE* notices/$lib/
+    cp -a deps/$lib/LICENSE* notices/$lib/
 done
 if test -f NOTICE; then cp NOTICE notices/; fi
 

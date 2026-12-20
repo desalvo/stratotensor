@@ -18,6 +18,6 @@ fetch_source json nlohmann/json 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
 fetch_source cli11 CLIUtils/CLI11 6c7b07a878ad834957b98d0f9ce1dbe0cb204fc9
 fetch_source httplib yhirose/cpp-httplib d66d9a95997d51a8ba9822a611d1267757741535
 fetch_source libwebsockets warmcat/libwebsockets 4415e84c095857629863804e941b9e1c2e9347ef
-sha256sum "$top"/SOURCES/*.tar.gz
+(cd "$top/SOURCES" && sha256sum --strict -c /src/packaging/lemonade/SHA256SUMS)
 rpmbuild -bb --define "_topdir $top" lemonade.spec
 cp "$top"/RPMS/x86_64/*.rpm /result/
