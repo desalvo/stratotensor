@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`3ab8b470b39803859d5242e71aae4a911e98c6c6`](https://github.com/desalvo/stratotensor/commit/3ab8b470b39803859d5242e71aae4a911e98c6c6).
+Baseline source commit: [`54600e61bbc913a52f2736a8723511d12896c3d2`](https://github.com/desalvo/stratotensor/commit/54600e61bbc913a52f2736a8723511d12896c3d2).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`3ab8b470b39803859d5242e71aae4a911e98c6c6`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-84 / ST-86 · Native artifacts and signed workers
+
+Verify OCI generation, streaming and seven export/restore paths plus eight DEB and RPM components on x86-64 and ARM64. Add signed worker status, disable, removal and one-step rollback with sequence retention and explicit resumption. Exclude fault fixtures from portable kits. Run 50692592738 passed all four package jobs. Five local plugin and policy tests passed, including disabled update, legacy migration and expired fallback. Both handbook layouts passed. Production trust rotation and sandboxing remain open.
 
 ## ST-84 / ST-85 · Native quality
 

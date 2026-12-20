@@ -38,7 +38,7 @@ def build(native, rust, out):
             for name in ("include", "src"):
                 shutil.copytree(ROOT / name, kit / "native" / name)
             shutil.copyfile(ROOT / "CMakeLists.txt", kit / "native/CMakeLists.txt")
-        shutil.copytree(ROOT / "apps", kit / "apps", ignore=shutil.ignore_patterns("*.test.mjs", "node_modules"))
+        shutil.copytree(ROOT / "apps", kit / "apps", ignore=shutil.ignore_patterns("*.test.mjs", "node_modules", "quorum.mjs", "fixture.py"))
         (kit / "tools").mkdir()
         for src in (ROOT / "tools").glob("*.py"):
             if not src.name.startswith(("generate-", "render-")):

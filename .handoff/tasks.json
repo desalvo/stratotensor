@@ -1309,7 +1309,7 @@
   {
     "id": "ST-84",
     "title": "Exercise packaged CPU inference, seven exports and package identity evidence for Linux x86_64 and ARM64.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/package-preview.yml",
       "compliance/ssdlc.md",
@@ -1330,7 +1330,14 @@
       "tests/native_server_smoke.py",
       "tests/qwen_quality.py",
       "tests/test_qwen_quality.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/50692280238"
+      "https://github.com/desalvo/stratotensor/actions/runs/50692280238",
+      "apps/control/cli.mjs",
+      "apps/control/plugins.mjs",
+      "apps/control/plugins.test.mjs",
+      "docs/plugins-and-updates.md",
+      "packaging/trial/build.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692592738",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692592751"
     ]
   },
   {
@@ -1345,6 +1352,21 @@
       "tests/qwen_quality.py",
       "tests/test_qwen_quality.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50692280238"
+    ]
+  },
+  {
+    "id": "ST-86",
+    "title": "Implement signed worker administration, preserving replay protection across local removal and rollback.",
+    "status": "done",
+    "evidence": [
+      "apps/control/cli.mjs",
+      "apps/control/plugins.mjs",
+      "apps/control/plugins.test.mjs",
+      "docs/manuals/architecture/chapters.json",
+      "docs/plugins-and-updates.md",
+      "packaging/trial/build.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692592738",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692592751"
     ]
   }
 ]

@@ -25,3 +25,77 @@ test("release origin allowlist",()=>{
   assert.equal(githubAsset("https://github.com/desalvo/stratotensor/releases/download/v1/plugin.json").hostname,"github.com");
   assert.throws(()=>githubAsset("https://example.org/plugin.json"));
 });
+
+import {spawnSync} from "node:child_process";
+import {mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {fileURLToPath} from "node:url";
+
+async function installation(t){
+  const root=await mkdtemp(join(tmpdir(),"strato-plugin-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const key=join(root,"key.pem"),record=join(root,"echo.stable.json");
+  await writeFile(key,pem);
+  async function save(name,value){
+    const path=join(root,name);
+    await writeFile(path,JSON.stringify(value));
+    return path;
+  }
+  function call(sub,source,fail){
+    const args=["plugin",sub,"echo","stable",...(source?[source]:[]),key];
+    const cli=fileURLToPath(new URL("cli.mjs",import.meta.url));
+    const r=spawnSync(process.execPath,[cli,...args],{env:{...process.env,STRATO_STATE_DIR:root},
+      encoding:"utf8",timeout:10000});
+    if(fail){
+      assert.equal(r.status,1);
+      assert.match(r.stderr,fail);
+      return;
+    }
+    assert.equal(r.status,0,r.stderr);
+    return JSON.parse(r.stdout);
+  }
+  return {record,call,save};
+}
+
+test("administrative disable, update, one-step rollback and removal retain replay protection",async t=>{
+  const {record,call,save}=await installation(t);
+  const a=await save("v1",fixture({sequence:1}));
+  const b=await save("v2",fixture({sequence:2,version:"2.0.0"}));
+  const c=await save("v3",fixture({sequence:3,version:"3.0.0"}));
+  assert.equal(call("status").status,"absent");
+  assert.equal(call("install",a).enabled,true);
+  assert.deepEqual(call("run","echo"),{echo:null});
+  assert.equal(call("disable").enabled,false);
+  assert.equal(call("update",b).enabled,false);
+  call("run","echo",/disabled/);
+  assert.equal(call("rollback").manifest.sequence,1);
+  call("rollback",null,/retained/);
+  assert.equal(call("update","missing").status,"held");
+  assert.equal(call("status").status,"disabled");
+  assert.equal(call("enable").manifest.sequence,1);
+  assert.equal(call("install",b).manifest.sequence,2);
+  assert.equal(call("remove").status,"removed");
+  assert.ok(!(await readFile(record,"utf8")).includes('"payload"'));
+  call("run","echo",/absent/);
+  assert.equal(call("update","missing").status,"removed");
+  call("install",a,/Rollback/);
+  call("install",await save("conflict",fixture({sequence:2,version:"2.0.1"})),/conflicting/);
+  assert.equal(call("install",c).enabled,true);
+  call("rollback",null,/retained/);
+});
+
+test("legacy migration, expired fallback and corrupted high-water mark",async t=>{
+  const {record,call,save}=await installation(t);
+  await save("echo.stable.json",fixture({sequence:1,expires:Date.now()-1000}));
+  assert.equal(call("status").status,"expired");
+  call("enable",null,/expired/);
+  const b=await save("v2",fixture());
+  call("update",b);
+  call("rollback",null,/expired/);
+  assert.equal(call("status").manifest.sequence,2);
+  const stored=JSON.parse(await readFile(record,"utf8"));
+  stored.highest.manifest+=" ";
+  await save("echo.stable.json",stored);
+  call("run","echo",/Signature rejected/);
+});

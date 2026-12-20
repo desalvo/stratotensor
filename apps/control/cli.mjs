@@ -7,11 +7,11 @@ import {readFile,mkdir,writeFile,rename,unlink,stat} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {inferenceDeadline,readInferenceStream,validRequestId} from "../shared/inference-stream.mjs";
-import {verifyBundle,fetchBundle,invokePlugin,channels} from "./plugins.mjs";
+import {verifyManifest,verifyBundle,fetchBundle,invokePlugin,channels} from "./plugins.mjs";
 const args=process.argv.slice(2);
 let [cmd,sub,id,channel,source,keyfile]=args;
 let preset=null;
-if(cmd==="plugin"&&["enable","disable","list"].includes(sub)){
+if(cmd==="plugin"&&(sub==="list"||args.length===3&&["enable","disable"].includes(sub))){
  if(sub==="list"?args.length!==2:args.length!==3||!["rag","mcp","documents","training"].includes(id))throw Error("Expected plugin list or enable|disable rag|mcp|documents|training");
  preset=sub==="list"?{}:{name:id,enabled:sub==="enable"};
  cmd="sandbox";sub=sub==="list"?"plugins":"plugin-set";
@@ -130,28 +130,89 @@ async function main(){
     console.log(JSON.stringify(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks)))));return;
   }
   if(cmd==="info"){console.log(JSON.stringify({version:"0.1.0",mode:"headless-preview",channels,guiRequired:false,modelExecution:false}));return;}
-  if(cmd!=="plugin"||!["check","install","update","run"].includes(sub)||!id||!/^[a-z][a-z0-9-]{0,62}$/.test(id)||!channels.includes(channel)||!source||!keyfile)throw Error("Usage: strato info | recovery | server status|health|generate|stream|cancel | plugin check|install|update ID CHANNEL BUNDLE_OR_GITHUB_URL PUBLIC_KEY | plugin run ID CHANNEL CAPABILITY PUBLIC_KEY [JSON_INPUT]");
-  const pem=await bounded(keyfile,16384);
-  // Private, administrator-owned directory only. Never run as root.
+  const local=["status","enable","disable","remove","rollback"].includes(sub);
+  if(cmd!=="plugin"||(!local&&!["check","install","update","run"].includes(sub))||
+      !id||!/^[a-z][a-z0-9-]{0,62}$/.test(id)||!channels.includes(channel)||!source||
+      (local ? args.length!==5 : !keyfile||args.length!==6&&(sub!=="run"||args.length!==7)))
+    throw Error("Usage: strato plugin status|enable|disable|remove|rollback ID CHANNEL PUBLIC_KEY | plugin check|install|update ID CHANNEL BUNDLE_OR_GITHUB_URL PUBLIC_KEY | plugin run ID CHANNEL CAPABILITY PUBLIC_KEY [JSON_INPUT]");
+  const pem=await bounded(local?source:keyfile,16384);
+  // One private record and lock per channel. Previous CLIs fail closed on the new format.
   await mkdir(root,{recursive:true,mode:0o700});
   const path=join(root,id+"."+channel+".json"),lock=path+".lock";
   let locked=false;
   try{
     await mkdir(lock,{mode:0o700});locked=true;
-    let installed=null;
-    try{installed=await load(path);}catch(e){if(e.code!=="ENOENT")throw e;}
-    if(installed){const old=JSON.parse(installed.manifest);verifyBundle(installed,pem,{id,channel,previous:0,now:Math.min(Date.now(),old.expires-1)});}
-    if(sub==="run"){
-      if(!installed)throw Error("Plugin not installed");
-      console.log(JSON.stringify(invokePlugin(installed,pem,{id,channel},source,JSON.parse(args[6]||"null"))));return;
+    let stored;
+    try{stored=await load(path);}catch(e){if(e.code!=="ENOENT")throw e;}
+    const policy={id,channel};
+    const state=readInstall(stored,pem,policy);
+    const {current,previous,highest,enabled}=state;
+    const report=(status,manifest,installed=!!current,active=enabled)=>
+      console.log(JSON.stringify({action:sub,status,manifest,installed,enabled:active}));
+    if(local){
+      if(sub==="status"){
+        const manifest=current?JSON.parse(current.manifest):null;
+        const status=!current?"absent":!enabled?"disabled":manifest.expires<=Date.now()?"expired":"enabled";
+        return report(status,manifest);
+      }
+      if(!current)throw Error("Plugin not installed");
+      if(sub==="remove"){
+        await atomic(path,installRecord(null,null,highest,false));
+        return report("removed",JSON.parse(highest.manifest),false,false);
+      }
+      if(sub==="rollback"){
+        if(!previous)throw Error("No retained version");
+        const {manifest}=verifyBundle(previous,pem,policy);
+        await atomic(path,installRecord(previous,null,highest,enabled));
+        return report("rolled-back",manifest);
+      }
+      const active=sub==="enable";
+      if(active)verifyBundle(current,pem,policy);
+      await atomic(path,installRecord(current,previous,highest,active));
+      return report(active?"enabled":"disabled",JSON.parse(current.manifest),true,active);
     }
-    const previous=installed?JSON.parse(installed.manifest).sequence:0;
-    const bundle=source.startsWith("https://")?await fetchBundle(source):await load(source);
-    const {manifest}=verifyBundle(bundle,pem,{id,channel,previous:0});
-    if(manifest.sequence===previous&&installed&&bundle.manifest===installed.manifest&&bundle.signature===installed.signature&&bundle.payload===installed.payload){console.log(JSON.stringify({action:sub,status:"up-to-date",manifest,installed:true}));return;}
-    if(manifest.sequence<=previous)throw Error("Rollback or conflicting release rejected");
-    if(sub!=="check")await atomic(path,bundle);
-    console.log(JSON.stringify({action:sub,status:sub==="check"?"available":"installed",manifest,installed:sub!=="check"}));
+    if(sub==="run"){
+      if(!current||!enabled)throw Error("Plugin absent or disabled");
+      console.log(JSON.stringify(invokePlugin(current,pem,policy,source,JSON.parse(args[6]||"null"))));return;
+    }
+    // A scheduled update cannot reverse a removal or an operator rollback.
+    if(highest&&sub==="update"&&(!current||current.manifest!==highest.manifest))
+      return report(current?"held":"removed",JSON.parse(highest.manifest));
+    const input=source.startsWith("https://")?await fetchBundle(source):await load(source);
+    const {manifest}=verifyBundle(input,pem,policy);
+    const bundle={manifest:input.manifest,signature:input.signature,payload:input.payload};
+    if(current&&sameRelease(bundle,current))return report("up-to-date",manifest);
+    if(highest&&manifest.sequence<=JSON.parse(highest.manifest).sequence&&!sameRelease(bundle,highest))
+      throw Error("Rollback or conflicting release rejected");
+    if(sub==="check")return report("available",manifest);
+    const active=current?enabled:true;
+    await atomic(path,installRecord(bundle,current,bundle,active));
+    return report("installed",manifest,true,active);
   }finally{if(locked)await import("node:fs/promises").then(fs=>fs.rmdir(lock));}
+}
+
+function sameRelease(a,b){
+  return a.manifest===b.manifest && a.signature===b.signature;
+}
+function installRecord(current,previous,latest,enabled){
+  const highest={manifest:latest.manifest,signature:latest.signature};
+  return {format:"strato-installed-1",current,previous,highest,enabled};
+}
+function readInstall(stored,pem,policy){
+  if(stored===undefined)return {current:null,previous:null,highest:null,enabled:false};
+  const state=stored?.format==="strato-installed-1"?stored:installRecord(stored,null,stored,true);
+  const {current,previous,highest,enabled}=state;
+  if(typeof enabled!=="boolean"||(!current&&(current!==null||enabled||previous!==null)))
+    throw Error("Invalid installed state");
+  // An expired release must still be removable and count towards replay protection.
+  const historical=b=>({...policy,now:Math.min(Date.now(),JSON.parse(b.manifest).expires-1)});
+  const limit=verifyManifest(highest,pem,historical(highest)).sequence;
+  if(current){
+    const sequence=verifyBundle(current,pem,historical(current)).manifest.sequence;
+    if(sequence>limit||(sequence===limit&&!sameRelease(current,highest))||
+       (previous!==null&&(sequence!==limit||verifyBundle(previous,pem,historical(previous)).manifest.sequence>=sequence)))
+      throw Error("Inconsistent installed sequence");
+  }
+  return state;
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

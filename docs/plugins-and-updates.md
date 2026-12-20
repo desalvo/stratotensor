@@ -25,3 +25,21 @@ The one-shot updater reads a private administrator-controlled policy file: schem
 
 ## Foundation pretraining
 An optional training plugin must support random initialization, architecture configuration (decoder-only first; dense/MoE and multimodal later), tokenizer training or explicit tokenizer selection, dataset manifests and license/privacy checks, deduplication and splits, distributed data/tensor/pipeline/expert parallelism, mixed precision, gradient accumulation/checkpointing, optimizer states, deterministic seeds, learning-rate schedules, resumable checkpoints, validation/perplexity and downstream evaluation. Estimate parameter/optimizer/activation memory, tokens, FLOPs and storage; admission control must reject impossible jobs. CPU tiny-model reference for CI, single GPU/UMA training and multi-node qualification; large foundation models need substantial hardware and time. GUI and CLI create equivalent job specs; scratch differs from continued pretraining and fine-tuning. Present implementation is a GUI draft only, with random initialization and parameter/token targets, no actual training.
+
+## Signed worker administration
+
+The channel and pinned public key distinguish these operations from the shorter Studio feature toggles. Use a private STRATO_STATE_DIR and a trusted, unprivileged service account. Only install reviewed worker code. The child process has no OS sandbox.
+
+```sh
+strato plugin status echo stable /path/trusted.pem
+strato plugin disable echo stable /path/trusted.pem
+strato plugin enable echo stable /path/trusted.pem
+strato plugin rollback echo stable /path/trusted.pem
+strato plugin remove echo stable /path/trusted.pem
+```
+
+The first change migrates a legacy signed bundle to a single installation record under the existing per-channel lock. Back up the state directory before upgrading. An older CLI will reject the new record. The current and previous signed payloads are checked on read. Enable, execution and explicit rollback require an unexpired manifest. Rollback consumes the one previous version, keeps the disabled setting and pauses automatic updates. A scheduled update can replace a disabled worker but cannot enable it.
+
+Removal deletes both payloads from the record and retains the signed highest manifest and signature. This blocks older or conflicting sequences while the record remains intact. Backups and users with write access to this directory can change local history. Protect it accordingly. After a rollback or removal, use explicit install with the highest signed release or a newer one to resume updates. Deleting the record discards replay protection. These commands apply to signed Node workers only. RPM, GPU and native ABI plugins require their respective package managers. No automatic health rollback, dependency solver, revocation list or production release is implied.
+
+Italiano · Per i worker firmati, indicare canale e chiave pubblica. Il rollback richiede una versione di riserva valida e sospende gli aggiornamenti automatici. La rimozione elimina i payload e conserva la sequenza firmata massima. Per riprendere usare install con l’ultima versione firmata o una successiva. Le opzioni di Studio e i pacchetti RPM hanno un ciclo di vita separato.

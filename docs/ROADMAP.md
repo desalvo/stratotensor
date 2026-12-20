@@ -163,3 +163,9 @@ Prova di quorum superata. Verifiche aggiunte alle anteprime DEB, RPM e OCI sulle
 Decouple the real server smoke test from fixture-only Python imports and compare Qwen3 numeric and source answers across block and digit16, including EOS and reordered facts.
 
 Corretto il test OCI e aggiunte cinque prove di qualità sul modello Qwen3 nativo.
+
+### ST-84 / ST-86 · Native artifacts and signed workers
+
+Verify OCI generation, streaming and seven export/restore paths plus eight DEB and RPM components on x86-64 and ARM64. Add signed worker status, disable, removal and one-step rollback with sequence retention and explicit resumption. Exclude fault fixtures from portable kits.
+
+Test dei container e dei pacchetti superati su entrambe le architetture. Aggiunti rollback e rimozione dei worker firmati, con blocco del ripristino automatico.

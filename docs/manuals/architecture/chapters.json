@@ -624,7 +624,7 @@
       "17.1 · Memory accounting",
       "For N parameters at nominal q bits, weight payload lower estimate is Nq/8 bytes. Actual allocations include group metadata, padding, unquantized tensors, compiled panels, KV, temporary projections, model importer, worker stacks and allocator overhead. The current packed persistent budget is 1 GiB including specified resident payloads, not entire system memory. GPU/NPU candidates may need device scratch buffers even on UMA. Limit admission according to actual available memory, not nominal parameter weight alone.",
       "17.2 · Packaging and lifecycle",
-      "Linux physical and container environments need compatible driver devices, permissions and libraries; LXC shares the host kernel. OCI images should remain immutable and updated by the orchestrator. macOS Apple Silicon portable CPU path has test evidence; Windows, native iOS/Android and broader accelerators require qualification. Preview signature checks for plugins and test package repositories are not production release feeds. Stable and early channels must enforce trusted keys, sequence, expiry, digest and rollback policy."
+      "Linux physical and container environments need compatible driver devices, permissions and libraries; LXC shares the host kernel. OCI images should remain immutable and updated by the orchestrator. macOS Apple Silicon portable CPU path has test evidence; Windows, native iOS/Android and broader accelerators require qualification. Signed workers retain one verified fallback. Removing a worker preserves its highest signed sequence. Automatic updates respect rollback, removal and disabled state. Production feeds still require key rotation and revocation."
     ],
     "it": [
       "XVII · Deployment",
@@ -633,7 +633,7 @@
       "17.1 · Contabilità della memoria",
       "Per N parametri a q bit nominali una stima inferiore del payload pesi è Nq/8 byte. Le allocazioni reali includono metadati dei gruppi, padding, tensori non quantizzati, pannelli compilati, KV, proiezioni temporanee, importatore, stack e overhead. Il budget packed persistente corrente è 1 GiB per payload residenti specificati, non per l'intera memoria di sistema. Candidati GPU/NPU possono richiedere scratch del dispositivo anche su UMA. Limitare ammissione in base alla memoria effettivamente disponibile, oltre ai pesi nominali.",
       "17.2 · Pacchetti e ciclo di vita",
-      "Ambienti Linux fisici e container richiedono device, permessi e librerie driver compatibili; LXC condivide il kernel host. Le immagini OCI dovrebbero restare immutabili e aggiornate dall'orchestratore. Il percorso CPU portatile macOS Apple Silicon ha evidenze; Windows, iOS/Android nativi e ulteriori acceleratori richiedono qualifica. Controlli sperimentali delle firme plugin e repository di prova non costituiscono feed di produzione. Canali stable ed early devono imporre chiavi fidate, sequenza, scadenza, digest e policy di rollback."
+      "Ambienti Linux fisici e container richiedono device, permessi e librerie driver compatibili; LXC condivide il kernel host. Le immagini OCI dovrebbero restare immutabili e aggiornate dall'orchestratore. Il percorso CPU portatile macOS Apple Silicon ha evidenze; Windows, iOS/Android nativi e ulteriori acceleratori richiedono qualifica. I worker firmati conservano una versione di riserva. La rimozione mantiene la sequenza firmata massima. Gli aggiornamenti rispettano rollback, rimozione e disattivazione. Restano da qualificare rotazione e revoca delle chiavi."
     ],
     "eq": [
       "B_{weights}\\gtrsim Nq/8",
@@ -646,6 +646,8 @@
       "packaging/evidence.py",
       "packaging/trial/trial.py",
       "docs/distribution.md",
+      "apps/control/cli.mjs",
+      "apps/control/plugins.mjs",
       "docs/plugins-and-updates.md"
     ]
   },
@@ -673,6 +675,7 @@
     "refs": [
       "include/strato/abi.h",
       "apps/control/plugins.mjs",
+      "apps/control/cli.mjs",
       "docs/plugins-and-updates.md",
       "docs/rc-criteria.md",
       "AGENTS.md"

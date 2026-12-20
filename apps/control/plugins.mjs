@@ -5,11 +5,10 @@ export const channels=Object.freeze(["stable","early-release"]);
 export const ABI=1;
 const idOk=s=>typeof s==="string"&&/^[a-z][a-z0-9-]{0,62}$/.test(s);
 const semver=s=>typeof s==="string"&&/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(s);
-export function verifyBundle(bundle,pem,{id,channel,previous=0,now=Date.now()}){
+export function verifyManifest(bundle,pem,{id,channel,previous=0,now=Date.now()}){
   if(!idOk(id)||!channels.includes(channel)||!Number.isSafeInteger(previous)||previous<0)throw Error("Invalid component policy");
   if(!bundle||typeof bundle.manifest!=="string"||bundle.manifest.length>16384||
-     typeof bundle.signature!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(bundle.signature)||
-     typeof bundle.payload!=="string"||bundle.payload.length>90000)throw Error("Invalid bundle envelope");
+     typeof bundle.signature!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(bundle.signature))throw Error("Invalid bundle envelope");
   const key=createPublicKey(pem);
   if(key.asymmetricKeyType!=="ed25519"||!verify(null,Buffer.from(bundle.manifest),key,Buffer.from(bundle.signature,"base64")))throw Error("Signature rejected");
   const m=JSON.parse(bundle.manifest);
@@ -20,6 +19,11 @@ export function verifyBundle(bundle,pem,{id,channel,previous=0,now=Date.now()}){
      !Array.isArray(m.capabilities)||m.capabilities.length>32||
      !m.capabilities.every(idOk)||new Set(m.capabilities).size!==m.capabilities.length||
      !/^[a-f0-9]{64}$/.test(m.sha256)||!Number.isSafeInteger(m.size)||m.size<1)throw Error("Incompatible, expired or replayed manifest");
+  return m;
+}
+export function verifyBundle(bundle,pem,policy){
+  const m=verifyManifest(bundle,pem,policy);
+  if(typeof bundle.payload!=="string"||bundle.payload.length>90000)throw Error("Invalid bundle payload");
   const payload=Buffer.from(bundle.payload,"base64");
   if(payload.length!==m.size||payload.toString("base64")!==bundle.payload||createHash("sha256").update(payload).digest("hex")!==m.sha256)throw Error("Payload digest mismatch");
   return {manifest:m,payload};

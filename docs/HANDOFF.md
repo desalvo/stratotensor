@@ -761,3 +761,10 @@ Decouple the real server smoke test from fixture-only Python imports and compare
 
 
 Italiano · Corretto il test OCI e aggiunte cinque prove di qualità sul modello Qwen3 nativo.
+
+## ST-84 / ST-86 · Native artifacts and signed workers
+
+Verify OCI generation, streaming and seven export/restore paths plus eight DEB and RPM components on x86-64 and ARM64. Add signed worker status, disable, removal and one-step rollback with sequence retention and explicit resumption. Exclude fault fixtures from portable kits. Run 50692592738 passed all four package jobs. Five local plugin and policy tests passed, including disabled update, legacy migration and expired fallback. Both handbook layouts passed. Production trust rotation and sandboxing remain open.
+
+
+Italiano · Test dei container e dei pacchetti superati su entrambe le architetture. Aggiunti rollback e rimozione dei worker firmati, con blocco del ripristino automatico.
