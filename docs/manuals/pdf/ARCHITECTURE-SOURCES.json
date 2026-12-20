@@ -1,5 +1,5 @@
 {
-  "commit": "216a0f9189f3038933192e2f077cd567ba07fb5b",
+  "commit": "6f156ec61843ea5303ac0fa112868c68a37cfd1c",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -20,7 +20,7 @@
     "apps/control/identity-providers.mjs": "6123b93fe375803a9ab01ab447d7b83cb48c98b0f420a0a57441d3bfd9c39362",
     "apps/control/inference-proxy.mjs": "70d24fa7fd850aaf12b978e451f2d26179165f9bba73c9b0a1f54efdd96953ff",
     "apps/control/inference-proxy.test.mjs": "dcabba6a8b1fa5944696e0a18f2b584291dafc4ffbc16b76d7c0b86e25234bf9",
-    "apps/control/knowledge-proxy.mjs": "5dd65bf3893b72f071a331e7c77df56f72f2dd32cc0999328d8d9bf7d0fa4a5b",
+    "apps/control/knowledge-proxy.mjs": "8d070f736544199041ff253c9592b6448a2c4fd8ddd7151f2f6ca486e1bb00d4",
     "apps/control/knowledge-proxy.test.mjs": "70380df8c1e618c7af225d10cb6877fb289f258f64b18d860ce3376327a2cb99",
     "apps/control/memory.test.mjs": "cf2894878877c184e96ef26d6676d765f9d54f42e1c024a0cd89ae8277a29677",
     "apps/control/network.mjs": "c2bff13820cd08fc0df16fdf37d22ba48887dd850f909ba82ce6bfd4e6713a73",
@@ -32,7 +32,7 @@
     "apps/control/recovery.test.mjs": "a20e551c6f36e749cda301c6254af2b756b45790925470f70ab079ce35328d6e",
     "apps/control/server.mjs": "bf5e61f2212211017ba7e1e51e66de018768bf6a8f34c86fd43fa78e88dfeb0e",
     "apps/control/server.test.mjs": "6535b34e4c32e5e8f4159270bdc07c4748f649f9f84d7d2795fdfffe13586eb4",
-    "apps/control/training.test.mjs": "dfc3b33e411b146f736870150d2793ef6861906db11256a76b380f7dc968811b",
+    "apps/control/training.test.mjs": "5aef596da091beb60a7f3464822f33fb53b1ffb8c761ac7af86c9e09e05babe4",
     "apps/control/transfer.mjs": "7e57bfea62cf761d7ca0c067f594e04b82a8bcc0eb30ee2a0d1bbc77110f518b",
     "apps/mcp/http-server.mjs": "9d9403669175081f97ff9e7e11905d897e2c439b86af21706122276076551737",
     "apps/mcp/http.mjs": "3ea74112c781b5b674ab46071939701be5a388b86ab6a1be2ddc97da930ca26e",
@@ -63,8 +63,8 @@
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
     "apps/web/server-models.mjs": "ba7d642f43f417f17b07e5756652569d98c28c66c573b8f23f1d913d65837fa9",
-    "apps/web/style.css": "b5a650e5f1de03e46a96aee561be13835979b986c0edc3b6d74287225d962e05",
-    "apps/web/training.mjs": "d49a29380b8f42a3197f486daa14e512781cabaa0b115c10fb786c832eae6d06",
+    "apps/web/style.css": "07720c505c18109662345ec952426ba8d9eef3aaa880b6e36ff1466b9d6c258e",
+    "apps/web/training.mjs": "83b74953a6fbde97e57d8c37fc4fed86329def23842d16afe9daff1553b3d082",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
     "apps/web/workflows.test.mjs": "a5b4f52f9126998a20d0322f157f1529266374f36f5440d5d0bbca52463cea3f",
     "apps/web/workspace.mjs": "219196822ba292f5d3ed0bb5a3d3c2dd00bc2533d5cbf42046fb0e7e6fde6830",
@@ -98,14 +98,14 @@
     "docs/accelerators.md": "3c289e07bfcb713fee4e2705524bd52a9cb9888de3f9d8d212a9077430f00523",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
     "docs/cluster.md": "ff861799ff3b46d116023904b4a4beb99e0781313ccbac0f4d1e26d1bb61d2ae",
-    "docs/cpu-training.md": "20243bb60bd93e2fab3d28997ee9d7098ea528006273e901ff5ecd5601d1a073",
+    "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
     "docs/decoder.md": "781536ba2d9a39780100dd9aeed2755d6b09f3edcaad8c70cda818d19ce73e75",
     "docs/distribution.md": "d4475bbe2820bb32efaa2d94071ecd3bdf036038280321bf2500f5608562c846",
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "943e4669cc5ecf6c8c1adac1d5b3b115ff2c503d52c7359b94df9a46d7cbc82b",
-    "docs/moe.md": "9956b75ac8a77f8755fab4c276dd410a0f17055d3247c6f548c44e02691d810f",
+    "docs/manuals/architecture/chapters.json": "b9758ca257c796f701ca638d0839ca968995b81cdd999c82d1977226e2951779",
+    "docs/moe.md": "010c462a8b1a1e805735fa3ea02214c15f00e1585811239f6c37387440039e5c",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
@@ -217,7 +217,7 @@
     "tools/knowledge_sheets.py": "06fb483908cbb1389424b0c6636471358230a684bf0c4350a38c5d764a1f1511",
     "tools/knowledge_web.py": "4856fc352ca340cb9f754cef2d706b8dfdb0d978c1bcd5725e9364af4f6edd28",
     "tools/lemonade_worker.py": "c680f931ff904be2ab7acf4980f59a893be346bbb22f2de4f67514f58414b4be",
-    "tools/moe_pretrain.py": "4496147f924a2bf196d2650c86f680b58966bc3735625c31c69e5277d0d03554",
+    "tools/moe_pretrain.py": "6b8cede47884830eaff7c83f884770608b957e9d11eed5bc65013247d605d427",
     "tools/npu_plugins.py": "1426f744bd74ba024fabb72f200968635ba43c7cf3bc5e057ce21fdf21f44f29",
     "tools/packed_options.py": "85d7e574329dba4d7063dfdc977cf1bfd4c1185cb430ff004c3e1fc08ab1aecf",
     "tools/personal_library.py": "09bf7dc3cbdc85c4db301619c7e0f90256b0677797f3e1ccc2f12af895275c0b",
@@ -237,41 +237,43 @@
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
     "tools/studio_models.py": "62d3f1f4ed2f534c6c6184f1d973b8b49cf83fd8c0dd1bb4db3e17e869ae7425",
     "tools/studio_providers.py": "6e86f21c2eff39f829d5dbb513b1c891690db4603f97c011f432cf0a91f369a9",
-    "tools/tiny_transformer.py": "8b6adc2cc33a909c028dc3bb6666db416f3e8b035c87c20d912c14badfc3355f",
-    "tools/training_jobs.py": "783b5a395b27a58c6a7a5cafcb07c3b8c284824805a10996b2151371b582c344",
+    "tools/tiny_transformer.py": "c4ef746aa1d4a977d8071a0b995edf5dba77101d9a6d8d325ffdc092ac1ba7b7",
+    "tools/training_jobs.py": "0382e8044c95834796dc313840a1c0efab1b70edbe71047b12ea9983f8a7fca9",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/control/cli.mjs",
-    "apps/control/inference-proxy.mjs",
-    "apps/shared/inference-stream.mjs",
-    "apps/web/inference-session.mjs",
-    "apps/web/inference-session.test.mjs",
-    "apps/web/server-models.mjs",
-    "docs/accelerators.md",
+    "apps/control/knowledge-proxy.mjs",
+    "apps/control/training.test.mjs",
+    "apps/web/style.css",
+    "apps/web/training.mjs",
+    "docs/cpu-training.md",
     "docs/manuals/architecture/chapters.json",
-    "tools/lemonade_worker.py",
-    "tools/studio_bundled.py",
-    "tools/studio_models.py"
+    "docs/moe.md",
+    "tools/moe_pretrain.py",
+    "tools/tiny_transformer.py",
+    "tools/training_jobs.py"
   ],
   "chapter_review": {
     "foundations": [],
-    "math": [],
+    "math": [
+      "tools/tiny_transformer.py"
+    ],
     "transformer": [],
-    "architecture": [
-      "apps/control/inference-proxy.mjs"
-    ],
-    "hardware": [
-      "docs/accelerators.md"
-    ],
+    "architecture": [],
+    "hardware": [],
     "inference": [],
     "quant": [],
-    "training": [],
-    "rag": [],
-    "mcp": [],
-    "memory": [
-      "apps/control/inference-proxy.mjs"
+    "training": [
+      "tools/tiny_transformer.py",
+      "tools/training_jobs.py",
+      "apps/web/training.mjs",
+      "docs/cpu-training.md"
     ],
+    "rag": [],
+    "mcp": [
+      "apps/control/knowledge-proxy.mjs"
+    ],
+    "memory": [],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
@@ -280,9 +282,10 @@
     "deployment": [],
     "engineering": [],
     "moe": [
-      "tools/studio_bundled.py",
-      "tools/studio_models.py",
-      "tools/lemonade_worker.py"
+      "tools/tiny_transformer.py",
+      "tools/moe_pretrain.py",
+      "apps/control/knowledge-proxy.mjs",
+      "docs/moe.md"
     ]
   }
 }
