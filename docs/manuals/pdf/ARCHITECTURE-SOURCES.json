@@ -1,5 +1,5 @@
 {
-  "commit": "e4542de438a4f652f0b9796f34334ea61cb0fe86",
+  "commit": "89aed0e397e6c48ee490307c2c73f32be21806eb",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -8,12 +8,13 @@
     ".handoff/portable.md": "483d5cefa2765e731070738ab02689d490ce87c07d36a73e29c92af9700dd9ca",
     "AGENTS.md": "cc4d687d49c03b61eb89c964003b039c0ed0101f0de354f3f192e8eeaf100301",
     "apps/cluster/coordinator.mjs": "25ef5c901811bd8b1c7ea277ef03df758da051bd8a2fdbc5c6337e4e4f6906ec",
-    "apps/cluster/coordinator.test.mjs": "e5cc85857ad30c8d1ce98439f6b213b5769c717946ed4f2fed54cbe59ffceb76",
+    "apps/cluster/coordinator.test.mjs": "50ecff5a0e22fe2e0ebdbbc577101481c52dd784c30f2b8bdad0c07d61713efd",
     "apps/cluster/export-cli.mjs": "306f95c8ac0c1ef416eaf4eebde2c6ce8199bd63c2b4c1c78297fdcf53bab6e3",
     "apps/cluster/fixture.py": "627e78c69324234ff653d280c91ec072545cc340455400dbb00b3fb65aaaff84",
+    "apps/cluster/ledger-cli.mjs": "d661f49545c764ac66fdaca52507907e0f77c298c7ac3706f347207c4cddb866",
     "apps/cluster/planner.mjs": "1470a44b4a3c3b1a74b9364e941c8d5813e748b71fc1c4dd5320bf249d99b92d",
     "apps/cluster/planner.test.mjs": "7f87c1890d33f366d9286522015499497582f8e01c9d03cbc26ce311d8c09688",
-    "apps/cluster/quorum.mjs": "aa7c30eed4b6abe0c87fe84a9c7c1177ed51742e84d717c3e9455b7fd7a4959e",
+    "apps/cluster/quorum.mjs": "2a203aaac2e9b371ac1c73b1bf6ff9e921eb52d9950b9793e7d7c3722b835c31",
     "apps/cluster/snapshot.mjs": "4edab6e9ec682844086e76b35d6f445daf19b876619f934f7180389071db37ca",
     "apps/cluster/snapshot.test.mjs": "4f977227f748ed3fe5f7c159f0bb1687a74908e06be3df2528ae9742a0fc0994",
     "apps/control/accounts.test.mjs": "c0a9ca927473254c671df343337a9236962c8ce01eb0a622927909576aaedcd0",
@@ -104,14 +105,14 @@
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
     "docs/accelerators.md": "a4276e212e6104e0ef8b78aed578482725ba6a407032e01a3db99ac5bfc99edc",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
-    "docs/cluster.md": "396c274405f4a5b51798ac2c71b80471c1be209f56e29ea152affdbc73cd7ae0",
+    "docs/cluster.md": "b839f796cae660c56c2d3ac1557f2eabf123521b4b9db19ba0c309bfa11c3713",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
     "docs/decoder.md": "781536ba2d9a39780100dd9aeed2755d6b09f3edcaad8c70cda818d19ce73e75",
     "docs/distribution.md": "2111e3353ba0db9c6946aa180b63fc2ea67b0e535e5ea10e9f937a59fcd89972",
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "c0061f2c6a2fbc635b0b30e5ca729e0be9455908c031b84fb9af26e4d348b8bb",
+    "docs/manuals/architecture/chapters.json": "7095f3448368a1f6a90fbfb8595665198ddaa1c22115ad0a669b8ff9e3c1c736",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -265,12 +266,11 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/control/cli.mjs",
-    "apps/control/plugins.mjs",
-    "apps/control/plugins.test.mjs",
-    "docs/manuals/architecture/chapters.json",
-    "docs/plugins-and-updates.md",
-    "packaging/trial/build.py"
+    "apps/cluster/coordinator.test.mjs",
+    "apps/cluster/ledger-cli.mjs",
+    "apps/cluster/quorum.mjs",
+    "docs/cluster.md",
+    "docs/manuals/architecture/chapters.json"
   ],
   "chapter_review": {
     "foundations": [],
@@ -285,20 +285,15 @@
     "mcp": [],
     "memory": [],
     "multimodal": [],
-    "cluster": [],
+    "cluster": [
+      "apps/cluster/ledger-cli.mjs",
+      "docs/cluster.md"
+    ],
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "apps/control/cli.mjs",
-      "apps/control/plugins.mjs",
-      "docs/plugins-and-updates.md"
-    ],
-    "engineering": [
-      "apps/control/plugins.mjs",
-      "apps/control/cli.mjs",
-      "docs/plugins-and-updates.md"
-    ],
+    "deployment": [],
+    "engineering": [],
     "moe": []
   }
 }
