@@ -228,6 +228,11 @@ class StudioModels:
 
     def catalog(self):
         self.refresh_plugins()
+        # Transfer publishes the directory before setting "done". Capture
+        # status first and keep a running transfer pending for this entire
+        # response, even if a slow provider call overlaps the final rename.
+        download = self.downloads.status()
+        pending = download.get("model") if download.get("status") == "running" else None
         llama = self.llama_devices()
         native = [dict(id=name, installed=name == DEFAULT or (self.state / (name + ".gguf")).is_file(),
                        sha256=digest, source="bartowski/SmolLM2-" + size + "-Instruct-GGUF")
@@ -239,7 +244,7 @@ class StudioModels:
             native.extend(dict(id=name, installed=(self.state / (name + ".gguf")).is_file(),
                                source=source, sha256=digest, devices=["cpu"], runtime=BACKEND)
                           for name, (source, _, digest) in WEIGHTS.items())
-            native.extend(dict(id=name, installed=ready(self.state, name), source=repo,
+            native.extend(dict(id=name, installed=name != pending and ready(self.state, name), source=repo,
                                devices=["cpu", "native:cpu", "native:digit16", *[d for d in self.devices if d!="cpu"]] if name == NATIVE_QWEN else ["cpu"],
                                runtime=BACKEND, downloadBytes=size(name),
                                parts=len(parts), digests=[part[1] for part in parts])
@@ -270,7 +275,7 @@ class StudioModels:
                     item["ggmlDevices"] = [] if name in LARGE and name != NATIVE_QWEN else direct
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
-                item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
+                item["partial"] = name != pending and (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
                 item["removable"] = item["partial"]
         warnings = []
         for kind, provider in self.providers.items():
@@ -293,7 +298,7 @@ class StudioModels:
                                   if (gpu_plugins.ROOT / "plugins").is_dir() else [],
                     gpuPlugins=sorted({engine + "-" + api for engine, api, _ in self.plugins}),
                     memory=self.pressure(), adaptive=self.auto,
-                    defaultDevice=self.default_device, warnings=warnings, download=self.downloads.status(),
+                    defaultDevice=self.default_device, warnings=warnings, download=download,
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
 
     def download(self, name):

@@ -297,12 +297,17 @@ try:
             if item.get("downloadBytes"):
                 for _ in range(600):
                     job = result["download"]
+                    assert job["model"] == name, job
                     if job["status"] != "running":
                         break
+                    assert not result["models"][i]["installed"], (name, job["status"])
                     time.sleep(2)
                     result = post(route, {"action":"list"})
                 assert job["status"] == "done", job
-            assert result["models"][i]["installed"]
+            selected = result["models"][i]
+            assert selected["id"] == name and selected["installed"], (name, selected["id"], selected["installed"])
+            if item.get("downloadBytes"):
+                assert selected["installedBytes"] > 0
         device = item["devices"][0]
         threads = (catalog["maxThreads"] if i == 0 else min(i+1, catalog["maxThreads"])) if device == "cpu" else 0
         profile = dict(model=name, threads=threads, device=device)

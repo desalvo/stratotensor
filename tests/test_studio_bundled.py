@@ -656,6 +656,34 @@ class PrivateProvider(unittest.TestCase):
         with self.assertRaises(studio_models.Unavailable):
             runtime.run(data)
 
+    def test_catalog_download_snapshot(self):
+        # The transfer finishes while the server is waiting for provider
+        # inventory, after it has enumerated the local weight files.
+        from unittest.mock import Mock
+        for name in ("Qwen3-4B-Q4_K_M", "Qwen4-35B-A3B-Q4_K_M"):
+            transfer = self.runtime.downloads
+            transfer.job = dict(model=name, status="running")
+            transfer.stage = self.root / (".partial-"+name)
+            transfer.stage.mkdir()
+            for filename,_,_ in studio_models.LARGE[name][1]:
+                (transfer.stage/filename).write_bytes(b"test")
+
+            def publish():
+                if transfer.job["status"]=="running":
+                    transfer.stage.rename(studio_models.location(self.root,name))
+                    transfer.job = dict(model=name,status="done")
+                return {}
+
+            provider = Mock()
+            provider.inventory.side_effect = publish
+            self.runtime.providers = {"ollama":provider}
+            for status, installed in (("running",False), ("done",True)):
+                result = self.runtime.catalog()
+                item = next(m for m in result["models"] if m["id"]==name)
+                self.assertEqual((result["download"]["status"],item["installed"]),(status,installed))
+                if installed:
+                    self.assertEqual(item["installedBytes"],4*len(studio_models.LARGE[name][1]))
+
     def test_remove(self):
         self.model.symlink_to(self.root / "fixture")
         for value in (self.name, "../fixture", studio_models.DEFAULT, "ollama/test"):

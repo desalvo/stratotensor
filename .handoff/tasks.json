@@ -1152,5 +1152,16 @@
       "docs/benchmarks-gfx1151.md",
       "docs/manuals/architecture/chapters.json"
     ]
+  },
+  {
+    "id": "ST-76",
+    "title": "Keep completed weight transfers and installed benchmark models consistent when provider discovery overlaps the final rename.",
+    "status": "done",
+    "evidence": [
+      "tools/studio_models.py",
+      "tests/test_studio_bundled.py",
+      "rpm/verify.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50630257394/job/156233426789"
+    ]
   }
 ]

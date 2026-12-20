@@ -678,3 +678,11 @@ Run Qwen4 through the direct ggml worker, verify top-k metadata and full GPU pla
 Operator baseline for Q4_K_M, 8 threads and 32 generated tokens on gfx1151. HIP 28.65 tokens/s, auto-fit 28.40 and CPU 14.29. The cache rejection lacked same-run memory measurements. Keep the 4096 MiB additional reserve. Old direct workers lack metadata, so update the plugin along with the server. Compare both HIP baselines with the direct worker on the mixed suite and verify answers. The test model has two layers, linear and indexed attention, routed and shared experts. It does not cover the full-size lazy tables or GPU kernels.
 
 Italiano · Su gfx1151 il modello completo è stato provato con llama.cpp. Il nuovo worker diretto richiede il plugin ggml aggiornato e verifica i metadati degli esperti. La cache separata si adatta al margine residuo. Ripetere la suite mista sul modello completo, inclusi RAG e MCP. La prova sintetica su CPU verifica lo stato ibrido, non le prestazioni della GPU.
+
+## ST-76 · Benchmark model readiness
+
+Report a consistent download and model snapshot for Qwen3 and split Qwen4, including slow provider inventory during installation. Early.47 stopped on a stale installation record. Reproduced done/false deterministically before the fix. Both transfers now pass locally. 153/156 local Python passed, three socket fixtures restricted. Direct Qwen4 CPU hybrid rechecked. Prior b69dec4 Bootstrap CI, manuals, comparative and native packages green. Verify this revision and public DNF.
+
+Snapshot transfer state before checking installed files. While a transfer is running, defer eligibility until the next poll. The package check requires matching identity, installed flag and positive file size.
+
+Italiano · Una richiesta al catalogo poteva leggere lo stato dei file prima della pubblicazione e lo stato del trasferimento subito dopo. La correzione mantiene coerente la singola risposta anche se la verifica dei provider è lenta. Il test copre Qwen3 e Qwen4 diviso in tre parti.
