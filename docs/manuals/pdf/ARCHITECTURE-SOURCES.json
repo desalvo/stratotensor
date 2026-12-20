@@ -1,5 +1,5 @@
 {
-  "commit": "c28ccbdca0e1b93427ba6e6a6d88598f3b041d17",
+  "commit": "b750a9b90b5de987e9b69f4634bd76e58ffd8fd9",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -140,8 +140,9 @@
     "include/strato/verified_draft.hpp": "49963d889de12e81472bd198681d2e10a420fdd586cded29d926cb2434c19b79",
     "packaging/backup": "a4f74aa5cec81591c6cba182cfda6fd749efe915b32f6f1ae3341c4224f47d16",
     "packaging/build-preview.sh": "056370c9b4e21f334aa23ab1ac7ccf0e4c52518437b778056c8e82fcaf37c7fb",
-    "packaging/lemonade/build.sh": "b1f4112817377811cf05a358a0c25f2bf3441516a0d95ee26c9c310b6994334e",
-    "packaging/lemonade/lemonade.spec": "566242f4d21820d90412de50a2a86c88a8fecbfdb3d06d0f7c0a7e0686ca0478",
+    "packaging/lemonade/SHA256SUMS": "f54ec1fe776cdf09ea12a757786da959a05dab4551d4a21899bcb229f31151fc",
+    "packaging/lemonade/build.sh": "b9b2d36eb20837e2224f7b5dfd57a9eb180f3225cfa3fb369cf9cd1f4eed7d04",
+    "packaging/lemonade/lemonade.spec": "35f88a2a9e5504976990b9f5b43d98b6e70977b5aaf5ace3d701e8e9b66affe9",
     "packaging/lemonade/lemond.service": "044a4cf050007daa74f1ab8bef9ef36de7793b8922e660e1281f5807844e8058",
     "packaging/lemonade/test.sh": "3712938e74955676f20779d53dc7b595c4e909e484aea021ccc347c577f34a5f",
     "packaging/oci/Dockerfile": "2025b81d23b7c664b78d7fe85c6e4f6eaaf495a83a02cc867f272569981aede9",
@@ -237,10 +238,9 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
+    "packaging/lemonade/SHA256SUMS",
     "packaging/lemonade/build.sh",
-    "packaging/lemonade/lemonade.spec",
-    "packaging/lemonade/lemond.service",
-    "packaging/lemonade/test.sh"
+    "packaging/lemonade/lemonade.spec"
   ],
   "chapter_review": {
     "foundations": [],
