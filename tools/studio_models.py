@@ -28,7 +28,7 @@ MODELS = {
 
 from studio_import import install, installed
 from studio_providers import configured, ProviderModel, capabilities
-from qwen_download import Downloads, LARGE, QWEN_MOE, ready, size, location
+from qwen_download import Downloads, LARGE, QWEN_MOE, ready, size, location, installed_bytes
 from studio_bundled import CUDA_BACKEND, HIP_BACKEND, BACKEND, BINARY, WEIGHTS, Bundled
 
 
@@ -55,11 +55,40 @@ class StudioModels:
         self.npus = npu_plugins.discover()
         self.providers.update(npu_plugins.configured(self.npus))
         self.plugins = gpu_plugins.discover()
+        self.npu_task = None
+        self.npu_result = dict(status="idle")
         self.downloads = Downloads(state)
         self.state, self.primary, self.factory = state, primary, factory
         self.threads = threads
         self.extra = self.key = None
         self.current = primary
+
+    def npu_busy(self):
+        return self.npu_task is not None and self.npu_task.is_alive()
+
+    def npu_admin(self, data):
+        if data=={"action":"npu-status"}:
+            return dict(status="running") if self.npu_busy() else self.npu_result
+        self.refresh_plugins()
+        provider = self.providers.get("lemonade")
+        if not provider or self.npu_busy():
+            raise Unavailable("Lemonade unavailable or busy")
+        if data=={"action":"npu-inspect"}:
+            return provider.inspect_npu()
+        if (set(data)!={"action","operation","name"} or data["operation"] not in ("load","unload","download","install")
+                or not isinstance(data["name"],str) or not 1<=len(data["name"])<=160):
+            raise BadRequest("invalid NPU request")
+
+        def run():
+            try:
+                self.npu_result = provider.manage_npu(data["operation"],data["name"])
+            except (Unavailable,OSError,ValueError,TypeError,KeyError,AttributeError):
+                self.npu_result = dict(status="failed")
+
+        self.npu_result = dict(status="failed")
+        self.npu_task = threading.Thread(target=run, daemon=True)
+        self.npu_task.start()
+        return dict(status="running")
 
     def resident_id(self, worker):
         # Bind identity to the sampled object, never a later selection or file size.
@@ -191,18 +220,24 @@ class StudioModels:
             name = item["id"]
             if name in QWEN_MOE:
                 item["architecture"] = "MoE"
+            if name in LARGE:
                 item["capMiB"] = memory.policy(self.state)["capMiB"]
-            if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS or name in QWEN_MOE) and llama:
+                if item["installed"]:
+                    item["installedBytes"] = installed_bytes(self.state,name)
+            if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS or name in LARGE) and llama:
                 item["llamaDevices"] = [d for d in llama if d.startswith("llama:")]
-                if name in QWEN_MOE and item["capMiB"] and item["downloadBytes"] > item["capMiB"]*memory.MIB:
+                if name in LARGE and item["capMiB"] and item.get("installedBytes",item["downloadBytes"]) > item["capMiB"]*memory.MIB:
                     item["llamaDevices"] = []
-                item["ggmlDevices"] = [] if name in QWEN_MOE else [d for d in llama if d.startswith("ggml:")]
+                item["ggmlDevices"] = [] if name in LARGE and name != NATIVE_QWEN else [d for d in llama if d.startswith("ggml:")]
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
                 item["removable"] = item["partial"]
         warnings = []
         for kind, provider in self.providers.items():
+            if kind=="lemonade" and self.npu_busy():
+                warnings.append("Lemonade · updating")
+                continue
             try:
                 rows = provider.inventory()
                 if not rows:
@@ -212,6 +247,7 @@ class StudioModels:
             except Unavailable:
                 warnings.append(kind + " · unavailable")
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
+                    lemonadeConfigured="lemonade" in self.providers,
                     npuPlugins=sorted(self.npus), pluginRPM=(gpu_plugins.ROOT / "plugins").is_dir(),
                     pluginVendors=sorted({api for api, arch, _ in self.hardware.get("candidates", [])
                                           if arch in gpu_plugins.ARCHES.get(api, ())})
@@ -299,7 +335,7 @@ class StudioModels:
             target = self.llama_devices().get(device)
             if ((not benchmark and not messages) or not target or not 1 <= threads <= cpu_limit()
                     or (name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN
-                        and not (name in QWEN_MOE and device.startswith("llama:")))):
+                        and not (name in LARGE and device.startswith("llama:")))):
                 raise BadRequest("invalid llama.cpp GPU profile")
             if self.key != (name, threads, device) or not self.extra.alive:
                 self.close()
@@ -309,7 +345,7 @@ class StudioModels:
                 except (ValueError, OSError, subprocess.SubprocessError) as exc:
                     raise HipBenchmarkError("probe") from exc
                 try:
-                    payload = size(name) if name in LARGE else (self.state / (name + ".gguf")).stat().st_size
+                    payload = installed_bytes(self.state,name) if name in LARGE else (self.state / (name + ".gguf")).stat().st_size
                     if info and payload > info["budgetMiB"] * memory.MIB:
                         raise HipBenchmarkError("budget")
                     args = dict(target=target, payload=payload, digest=MODELS[name][1] if name in MODELS else None)
@@ -364,6 +400,8 @@ class StudioModels:
             self.current = None
             return ProviderModel(self.extra, name, BACKEND, messages)
         kind, _, model = name.partition("/")
+        if kind=="lemonade" and self.npu_busy():
+            raise Unavailable("NPU maintenance in progress")
         if kind in self.providers and device.startswith(kind + ":"):
             self.current = None
             return ProviderModel(self.providers[kind], model, device, messages)
@@ -400,7 +438,7 @@ class StudioModels:
         kind, _, model = npu.partition("/") if isinstance(npu, str) else ("", "", "")
         provider = self.providers.get(kind)
         device = kind + ":npu"
-        if (not isinstance(gpu, str) or not self.devices.get(gpu)
+        if (self.npu_busy() or not isinstance(gpu, str) or not self.devices.get(gpu)
                 or self.default_device not in ("cpu", gpu) or not provider
                 or not model or (kind != "lemonade" and kind not in self.npus)
                 or provider.inventory().get(model) != device):
@@ -444,6 +482,10 @@ class StudioModels:
     def run(self, data):
         if not isinstance(data, dict):
             raise BadRequest("invalid model request")
+        if data.get("action") in ("npu-status","npu-inspect","npu-manage"):
+            if data["action"] != "npu-manage" and len(data)!=1:
+                raise BadRequest("invalid NPU request")
+            return self.npu_admin(data)
         if data.get("action") == "set-gpu-limit" and set(data) == {"action", "limitMiB"}:
             return self.set_gpu_limit(data["limitMiB"])
         if data == {"action": "chat-options"}:

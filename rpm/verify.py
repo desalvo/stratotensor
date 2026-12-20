@@ -50,7 +50,12 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 
     def do_GET(self):
-        if self.path == "/v1/models":
+        if self.path == "/v1/system-info":
+            self.send(dict(devices=dict(amd_npu=dict(available=True,family="XDNA2")),
+                           recipes=dict(flm=dict(default_backend="default",backends=dict(default=dict(state="installed"))))))
+        elif self.path == "/v1/models?show_all=true":
+            self.send(dict(data=[dict(id="test",recipe="flm",downloaded=True,user_registered=False,labels=["chat"])]))
+        elif self.path == "/v1/models":
             self.send(dict(data=[dict(id="text")]))
         else:
             assert self.path == "/v1/health"
@@ -132,6 +137,9 @@ try:
     route = "/api/v1/server/models"
     catalog = post(route, {"action": "list"})
     assert catalog["npuPlugins"] == ["lemonade"]
+    assert catalog["lemonadeConfigured"]
+    assert post(route,{"action":"npu-inspect"})["models"] == [
+        dict(id="test",recipe="flm",downloaded=True,placement="lemonade:npu")]
     assert catalog["gpuPlugins"] == ["ggml-hip", "llamacpp-hip", "native-hip"]
     def check_resident(expected):
         request = urllib.request.Request(base + "/api/v1/devices", headers={"Authorization": "Bearer " + token})
@@ -205,7 +213,7 @@ try:
     print("Verified HIP binary loads pinned SmolLM2 over a private socket (no offload)", flush=True)
 
     check_resident(catalog["default"])
-    assert catalog["memory"]["reserveMiB"] == 256 and catalog["memory"]["capMiB"] == 1024
+    assert catalog["memory"]["reserveMiB"] == 256 and catalog["memory"]["capMiB"] == 0
     assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 22
     assert sum(m.get("runtime") == "llama.cpp-cpu" for m in catalog["models"]) == 14
     def reject(data, status):
@@ -215,6 +223,8 @@ try:
             assert error.code == status, error.code
         else:
             raise AssertionError("invalid operation accepted")
+    for limit in (65536,0):
+        assert post(route, dict(action="set-gpu-limit",limitMiB=limit))["capMiB"]==limit
     assert catalog["outputTokens"] == 512
     for invalid in [True, 0, 1025, "12"]:
         reject(dict(action="set-chat-options", outputTokens=invalid), 400)
@@ -227,7 +237,7 @@ try:
         name = item["id"]
         if item.get("downloadBytes") and name != "Qwen3-4B-Q4_K_M":
             if name.startswith("Qwen4-"):
-                assert item["parts"] == 3 and len(item["digests"]) == 3
+                assert item["parts"] == 3 and len(item["digests"]) == 3 and item["architecture"]=="MoE"
             continue
         if not item["installed"]:
             print("Installing", name, flush=True)

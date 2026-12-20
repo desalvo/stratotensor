@@ -123,6 +123,64 @@ class MemoryPolicy(unittest.TestCase):
             return SimpleNamespace(st_mode=value.st_mode & ~0o022, st_uid=0, st_size=value.st_size)
         return owned
 
+    def test_npu_management(self):
+        from lemonade_worker import Lemonade
+        agent = Lemonade("lemonade","http://127.0.0.1:13305/v1")
+        backend = dict(state="installable")
+        state = dict(devices=dict(amd_npu=dict(available=True,family="XDNA2")),
+                     recipes=dict(flm=dict(default_backend="default",backends=dict(default=backend))))
+        model = dict(id="Tiny-FLM",recipe="flm",labels=["chat"],downloaded=False,user_registered=False)
+        loaded = []
+        calls = []
+        def request(path,body=None):
+            if path=="/system-info":
+                return state
+            if path=="/health":
+                return dict(all_models_loaded=loaded)
+            if path=="/models?show_all=true":
+                return dict(data=[model,dict(model,recipe="cloud"),dict(model,user_registered=True),
+                                  dict(model,id="../other"),dict(model,labels=["embedding"])])
+            calls.append((path,body))
+            if path=="/install":
+                backend["state"]="installed"
+            elif path=="/load":
+                loaded.append(dict(model_name=model["id"],type="llm",device="gpu|npu",
+                                   loaded=True,backend_alive=True))
+            elif path=="/unload":
+                loaded.clear()
+            else:
+                self.fail(path)
+            return {}
+        with patch.object(agent,"request",side_effect=request):
+            self.assertEqual(agent.inspect_npu()["models"],[])
+            agent.manage_npu("install","flm")
+            self.assertEqual(calls.pop(),("/install",dict(recipe="flm",backend="default",stream=False)))
+            self.assertEqual(len(agent.inspect_npu()["models"]),1)
+            for op,key in (("load","Tiny-FLM"),("load","../other"),("download","unknown"),
+                           ("install","cloud"),("unload","Tiny-FLM")):
+                with self.assertRaises(studio_models.Unavailable):
+                    agent.manage_npu(op,key)
+            self.assertEqual(calls,[])
+            self.assertEqual(agent.manage_npu("download","Tiny-FLM")["device"],"lemonade:gpu|npu")
+            self.assertEqual(agent.manage_npu("unload","Tiny-FLM")["status"],"unloaded")
+            self.assertEqual(calls,[("/load",dict(model_name="Tiny-FLM")),("/unload",dict(model_name="Tiny-FLM"))])
+            state["devices"]["amd_npu"]["available"]=False
+            self.assertEqual(agent.inspect_npu()["models"],[])
+            with self.assertRaises(studio_models.Unavailable):
+                agent.manage_npu("download","Tiny-FLM")
+
+    def test_npu_wrong_placement_and_watchdog(self):
+        from lemonade_worker import Lemonade
+        agent = Lemonade("lemonade","http://127.0.0.1:13305/v1")
+        model = dict(id="fixture",placement=None,downloaded=True)
+        with patch.object(agent,"inspect_npu",return_value=dict(models=[model])), patch.object(agent,"request") as req:
+            req.return_value=dict(all_models_loaded=[dict(model_name="fixture",loaded=True,type="llm",
+                                                          backend_alive=True,device="cpu")])
+            with self.assertRaisesRegex(studio_models.Unavailable,"placement"):
+                agent.manage_npu("load","fixture")
+            req.return_value["all_models_loaded"][0].update(device="npu",watchdog_reset=True)
+            self.assertEqual(agent.inventory(),{})
+
     def test_driver_and_uma_budget(self):
         import device_memory as m
         cfg = dict(capMiB=1024, reserveMiB=256)
@@ -274,9 +332,11 @@ class PrivateProvider(unittest.TestCase):
             self.assertEqual(entry()["ggmlDevices"],[])
             with self.assertRaises(BadRequest):
                 self.runtime.select(dict(profile,device="ggml:"+gpu),[{}])
-            # The fixture driver reports only 800 MiB free. Test the payload
-            # limit independently of the 4 GiB workspace reserve.
-            with patch.object(studio_models.memory,"worker_policy",return_value={"capMiB":65536,"reserveMiB":0}), \
+            self.assertEqual(next(m for m in self.runtime.catalog()["models"]
+                                  if m["id"]=="Qwen3-32B-Q4_K_M")["llamaDevices"], [profile["device"]])
+            # The fixture driver reports only 800 MiB free.
+            with patch.object(studio_models,"installed_bytes",return_value=size), \
+                    patch.object(studio_models.memory,"worker_policy",return_value={"capMiB":65536,"reserveMiB":0}), \
                     self.assertRaisesRegex(studio_models.HipBenchmarkError,"budget"):
                 self.runtime.select(profile,[{}])
             root = studio_models.location(self.root,name)
@@ -331,6 +391,26 @@ class PrivateProvider(unittest.TestCase):
         self.assertIsNone(runtime.resident_id(None))
         with self.assertRaises(BadRequest):
             runtime.select(dict(model=name, device="hip:gfx1151:9", threads=0))
+
+    def test_npu_jobs(self):
+        from unittest.mock import Mock
+        gate = threading.Event()
+        agent = self.runtime.providers["lemonade"] = Mock()
+        agent.manage_npu.side_effect=lambda op,name: {"status":"loaded"} if gate.wait(5) else {}
+        data = dict(action="npu-manage",operation="load",name="demo")
+        with self.assertRaises(BadRequest):
+            self.runtime.run(dict(data,base="other"))
+        try:
+            self.assertEqual(self.runtime.run(data)["status"],"running")
+            self.assertEqual(self.runtime.run(dict(action="npu-status"))["status"],"running")
+            with self.assertRaises(studio_models.Unavailable):
+                self.runtime.run(data)
+            with self.assertRaises(studio_models.Unavailable):
+                self.runtime.select(dict(model="lemonade/demo",device="lemonade:npu",threads=0))
+        finally:
+            gate.set()
+            self.runtime.npu_task.join(5)
+        self.assertEqual(self.runtime.run(dict(action="npu-status"))["status"],"loaded")
 
     def test_gpu_settings_and_hardware_limits(self):
         import device_memory as m

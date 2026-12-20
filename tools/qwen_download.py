@@ -21,8 +21,20 @@ def location(state, name):
     return state / ("weights-" + name)
 
 
+def installed_bytes(state, name):
+    folder = location(state,name)
+    paths = [folder / f for f,_,_ in LARGE[name][1]]
+    if folder.is_symlink() or any(p.is_symlink() or not p.is_file() for p in paths):
+        raise FileNotFoundError("missing GGUF part")
+    return sum(p.stat().st_size for p in paths)
+
+
 def ready(state, name):
-    return all((location(state, name) / f).is_file() for f, _, _ in LARGE[name][1])
+    try:
+        installed_bytes(state,name)
+        return True
+    except OSError:
+        return False
 
 
 def valid(path, digest):

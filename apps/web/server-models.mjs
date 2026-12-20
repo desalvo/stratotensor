@@ -107,6 +107,62 @@ export function serverModels(show,reset,active){
   if(!res.ok)throw Error(({400:"Unsupported model, device or settings. Import requires a compatible public single-file GGUF up to 1 GiB (16 imports maximum).",401:"Please sign in again.",403:"Administrator access required.",429:"Server busy. Retry when the current request finishes.",503:"Could not load or verify this model. Check storage, network access and server logs."})[res.status]||"Model service unavailable.");
   return res.json();
  }
+ let npuTimer,npuEpoch=0;
+ const npuStatus=$("npu-status"),npuChoices=$("npu-choices");
+ async function npuPanel(operation,name){
+  if(!admin||!token||pending)return;
+  if(operation){
+   const consent=operation==="install"?"Install or update the FastFlowLM backend from Lemonade’s configured source? Review its license and system requirements.":
+    operation==="unload"?"Unload "+name+" for all users?":
+    (operation==="download"?"Download and load ":"Load ")+name+" on the server? Review the model license. This may evict other workloads.";
+   if(!confirm(consent))return;
+  }
+  clearTimeout(npuTimer);const epoch=++npuEpoch,session=token;
+  const valid=()=>epoch===npuEpoch&&token===session&&admin;
+  const inspect=$("npu-inspect");
+  inspect.disabled=true;npuChoices.replaceChildren();
+  npuStatus.textContent=operation?"Requesting "+operation+"…":"Checking Lemonade…";
+  const button=(label,op,id)=>{
+   const node=document.createElement("button");node.type="button";node.textContent=label;
+   node.onclick=()=>npuPanel(op,id);return node;
+  };
+  async function poll(){
+   try{
+    if(!valid())return;
+    const job=await call({action:"npu-status"});
+    if(!valid())return;
+    if(job.status==="running"){
+     npuStatus.textContent="Lemonade is working. You can leave this page and check again.";
+     npuTimer=setTimeout(poll,3000);return;
+    }
+    const report=await call({action:"npu-inspect"});
+    if(!valid())return;
+    const rows=Object.entries(report.recipes);
+    npuStatus.textContent=[job.status==="failed"?"Last operation failed. Check lemond logs and placement.":"",
+     report.available?"AMD NPU · "+report.family:"AMD NPU unavailable. Check /dev/accel, service permissions, driver and firmware.",
+     ...rows.map(([key,r])=>key+" · "+r.backend+" · "+r.state),
+     report.available&&!report.models.length?"No eligible models. Check runtime compatibility.":""].filter(Boolean).join(" | ");
+    if(["installable","update_required","update_available"].includes(report.recipes.flm?.state))
+     npuChoices.append(button("Install or update FastFlowLM","install","flm"));
+    for(const item of report.models){
+     const line=document.createElement("div");line.className="entry";
+     const label=document.createElement("span");
+     label.textContent=item.id+" · "+item.recipe+" · "+(item.placement||(item.downloaded?"On disk":"Available"));
+     line.append(label);
+     if(!item.placement)line.append(button(item.downloaded?"Load":"Download and load",item.downloaded?"load":"download",item.id));
+     else if(item.placement.split(":")[1].split("|").includes("npu"))line.append(button("Unload","unload",item.id));
+     npuChoices.append(line);
+    }
+    if(job.status!=="idle")await refresh();
+   }catch(e){if(valid())npuStatus.textContent=e.message+" Check lemond.service and refresh.";}
+   finally{if(valid())inspect.disabled=false;}
+  }
+  try{
+   if(operation)await call({action:"npu-manage",operation,name});
+   await poll();
+  }catch(e){if(valid()){inspect.disabled=false;npuStatus.textContent=e.message;}}
+ }
+ $("npu-inspect").onclick=()=>npuPanel();
  function defaultLabel(limit){
   $("reply-length").options[0].textContent="Server · "+limit;
  }
@@ -249,6 +305,7 @@ export function serverModels(show,reset,active){
    $("chat-server-settings").hidden=!admin;
    $("chat-default-tokens").value=data.outputTokens;
   }
+  $("npu-admin").hidden=!admin||!data.lemonadeConfigured;
   picker(data);monitor(data.download);
   for(const area of controls){
    const select=$(area+"-engine"),threads=$(area+"-threads");
@@ -293,12 +350,12 @@ export function serverModels(show,reset,active){
    list.append(line);
    if(admin&&!data.npuPlugins.includes("lemonade")){
     const cmd=document.createElement("code");
-    cmd.textContent="dnf install --refresh stratotensor-plugin-npu-lemonade";
+    cmd.textContent="dnf upgrade --refresh stratotensor-release-early && dnf install --refresh --best stratotensor-plugin-npu-lemonade";
     list.append(cmd);
    }
    if(admin){
     const help=document.createElement("p");
-    help.textContent="Lemonade requires STRATO_LEMONADE_BASE and a loaded local model. Device labels come from the provider. Detection alone does not confirm NPU inference.";
+    help.textContent=data.lemonadeConfigured?"Open Manage AMD NPU above to inspect available models.":"After installing the plugin, restart Studio to connect to the local lemond service.";
     list.append(help);
    }
   }
@@ -480,7 +537,10 @@ export function serverModels(show,reset,active){
    await call({action:"web-save",config});await webOptions();$("web-status").textContent="Saved.";
   }catch(e){$("web-status").textContent=e.message;}
  };
- return {async login(key,user){catalog=null;token=key;admin=user.role==="admin";$("server-models").hidden=false;await refresh();await webOptions().catch(()=>{});
+ return {async login(key,user){
+   ++npuEpoch;clearTimeout(npuTimer);npuChoices.replaceChildren();npuStatus.textContent="";
+   $("npu-admin").hidden=true;$("npu-inspect").disabled=false;
+   catalog=null;token=key;admin=user.role==="admin";$("server-models").hidden=false;await refresh();await webOptions().catch(()=>{});
    let saved;
    try{saved=sessionStorage.getItem("strato.benchmark");}catch{}
    if(saved&&/^[a-f0-9]{32}$/.test(saved)){

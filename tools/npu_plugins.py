@@ -49,7 +49,7 @@ class Worker:
             data = json.dumps(dict(op=op, base=self.base, **args)).encode()
             proc = subprocess.run([sys.executable, "-IB", str(self.path)], input=data,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  timeout=200 if op == "complete" else 8,
+                                  timeout={"complete":200,"inspect_npu":35,"manage_npu":1900}.get(op,8),
                                   env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True)
             if len(proc.stdout) <= 1048576:
                 result = json.loads(proc.stdout)
@@ -58,6 +58,12 @@ class Worker:
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as exc:
             raise Unavailable("NPU plugin unavailable") from exc
         raise Unavailable("invalid NPU response")
+
+    def inspect_npu(self):
+        return self.invoke("inspect_npu")
+
+    def manage_npu(self, operation, name):
+        return self.invoke("manage_npu",operation=operation,name=name)
 
     def inventory(self):
         rows = self.invoke("inventory")

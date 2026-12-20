@@ -15,7 +15,7 @@ import time
 
 from reference_service import HipBenchmarkError, Unavailable, snapshot_model
 from studio_providers import LocalProvider
-from qwen_download import LARGE, QWEN_MOE, verified_path
+from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
 HIP_BINARY = BINARY.parent / "plugins/llamacpp-hip/llama-server-hip"
@@ -155,6 +155,8 @@ class Bundled(LocalProvider):
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
                 model = verified_path(state, name)
+                if target and installed_bytes(state,name)!=payload:
+                    raise Unavailable("GGUF size changed during admission")
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])

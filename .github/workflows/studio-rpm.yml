@@ -119,6 +119,13 @@ jobs:
       actions: read
       contents: write
     steps:
+      - name: Require successful Bootstrap CI on this exact source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
+            jq -e --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha==$sha and .event=="push" and .head_branch=="main")] | max_by(.id) | .conclusion=="success"'
       - name: Publish only the tested RPM and its matching checksum
         env:
           GH_TOKEN: ${{ github.token }}

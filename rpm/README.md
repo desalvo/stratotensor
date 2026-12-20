@@ -426,11 +426,17 @@ Il pacchetto integrato EL10 prevede l’installazione automatica di stratotensor
 
 ```bash
 dnf upgrade --refresh stratotensor-release-early
-dnf install --refresh stratotensor-plugin-npu-lemonade
+dnf install --refresh --best stratotensor-plugin-npu-lemonade
 systemctl status lemond
 systemctl restart stratotensor-studio
 rpm -q stratotensor-lemonade-server stratotensor-plugin-npu-lemonade
 ```
+
+### Models → Lemonade · Manage AMD NPU
+
+In the MoE early build an administrator can inspect the local daemon, install or update FastFlowLM if the daemon reports it as supported and installable, then download, load or unload eligible catalog chat models. Review rights and the configured source before confirming. Backend and weight downloads run as the Lemonade service user. The server rechecks model identity and placement, refuses to count CPU-only placement as an NPU load, and permits one maintenance task at a time. Return to this panel to check an ongoing operation. Check `journalctl -u lemond` if it fails. Model loading can evict other workloads. Check the driver and firmware on the host and verify that the lemonade user can read and write /dev/accel/accel0 inside the container. Driver installation is outside the RPM. Linux FLM targets XDNA2. See [Lemonade on Linux](https://lemonade-server.ai/flm_npu_linux.html). A Qwen4 GGUF uses the llama.cpp CPU or GPU profile. NPU eligibility depends on the local backend and model format.
+
+Nella build early con MoE, l’amministratore può interrogare il demone locale, installare o aggiornare FastFlowLM se Lemonade lo consente e gestire i modelli di chat idonei. Verificare sorgente e licenza prima di confermare. Un caricamento può sostituire altri modelli. Il server ricontrolla identità e dispositivo. Accetta la NPU o la modalità ibrida e permette una sola operazione di gestione alla volta. Tornare al pannello per verificarne lo stato. In caso di errore controllare `journalctl -u lemond`, driver e firmware sull’host e i permessi di lettura e scrittura dell’utente lemonade su /dev/accel/accel0 nel container. Su Linux FLM richiede XDNA2. Il profilo GGUF di Qwen4 usa llama.cpp su CPU o GPU. Per la NPU serve un modello compatibile con il backend locale.
 
 ## StratoTensor ggml
 

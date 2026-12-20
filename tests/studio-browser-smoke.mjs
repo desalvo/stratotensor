@@ -26,6 +26,9 @@ const upstream=createServer(async(req,res)=>{
    res.statusCode=503;
    return res.end(JSON.stringify({error:"benchmark-hip-hipblas"}));
   }
+  if(data.action==="npu-status")return res.end(JSON.stringify({status:"idle"}));
+  if(data.action==="npu-inspect")return res.end(JSON.stringify({available:true,family:"XDNA2",
+   recipes:{flm:{backend:"default",state:"installed"}},models:[{id:"fixture",recipe:"flm",downloaded:true}]}));
   if(data.action==="set-gpu-limit"){
    limitMiB=data.limitMiB;
    return res.end(JSON.stringify({capMiB:limitMiB}));
@@ -36,7 +39,7 @@ const upstream=createServer(async(req,res)=>{
    assert.equal(data.model,"local");
    removed=true;
   }
-  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
@@ -293,6 +296,10 @@ try{
   await page.click("#chat-default-form button");
   await page.locator("#chat-default-status").filter({hasText:"640"}).waitFor();
   await nav("models");
+  await page.locator("#npu-admin summary").click();
+  await page.locator("#npu-inspect").click();
+  await page.locator("#npu-status").filter({hasText:"XDNA2"}).waitFor();
+  await page.locator("#npu-choices button").filter({hasText:"Load"}).waitFor();
   await page.locator("#engine-list summary").filter({hasText:"Install AMD HIP plugins"}).click();
   assert.equal(await page.locator("#engine-list code").filter({hasText:"dnf install"}).textContent(),
                "dnf install --refresh stratotensor-plugin-native-hip");

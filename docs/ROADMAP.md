@@ -55,3 +55,9 @@ Repeat matched Qwen and SmolLM2 measurements on gfx1151. Profile decode synchron
 - ST-54 requires physical Qwen4 tests on CPU, Strix Halo and CUDA, including trusted source revocation and citations.
 - ST-56 requires corpus governance, independent quality evaluation and distributed accelerator training.
 - Prossime verifiche su pesi reali, memoria unificata e dedicata, qualità di trasferimento e parallelismo degli esperti. Nessuna dichiarazione RC.
+
+### ST-57 · Early hardware acceptance
+
+Check the installed Lemonade worker against the local daemon and validate NPU loading, inference, hybrid reporting and unloading on Strix Halo. Repeat Qwen4 with all three shards, restricted sources and the GPU limit set from Studio. Verify the signed plugin upgrade including Lemonade on a host starting at early.34.
+
+Verificare su Strix Halo il ciclo completo NPU, il modello Qwen4 con fonti protette, i limiti GPU e la migrazione DNF da early.34.

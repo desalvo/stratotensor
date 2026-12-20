@@ -65,7 +65,10 @@ class LocalProvider:
         return http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
 
     def request(self, suffix, body=None):
-        link = self.connection(180 if body else 3)
+        maintenance = self.kind == "lemonade" and suffix in ("/load","/unload","/install")
+        catalog = self.kind == "lemonade" and suffix in ("/system-info","/models?show_all=true")
+        limit = (16 if catalog else 1)*1048576
+        link = self.connection(1800 if maintenance else 12 if catalog else 180 if body else 3)
         try:
             endpoint = "/api/chat" if self.kind == "ollama" and suffix == "/api/chat" else self.path + suffix
             link.request("POST" if body else "GET", endpoint,
@@ -73,8 +76,8 @@ class LocalProvider:
             response = link.getresponse()
             if response.status != 200:
                 raise Unavailable("provider rejected request")
-            raw = response.read(1048577)
-            if len(raw) > 1048576:
+            raw = response.read(limit+1)
+            if len(raw) > limit:
                 raise Unavailable("provider reply too large")
             data = json.loads(raw)
             if not isinstance(data, dict):

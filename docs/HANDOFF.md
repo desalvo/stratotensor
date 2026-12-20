@@ -580,3 +580,13 @@ Add sparse MoE CPU training from scratch and adaptation, Qwen4 llama.cpp profile
 [Instructions, sources and measured losses](moe.md). The managed reference has a learned top-2 router and 4 or 8 experts. The optional CLI uses a separate NPZ format and configurable multi-layer FP32 byte model. No Qwen weight import, GPU training or foundation quality claim. Server-side MCP uses the authenticated read-only knowledge tool. Verify three shard digests, real tokenization, citations, physical placement and startup worker memory on the target systems. For changes to the GPU cap, reload the secondary engine and restart the primary service as documented. No external provider is constrained by this local worker setting.
 
 Italiano · Le prove sintetiche verificano calcolo, gradienti e ripresa del training. Restano da qualificare Qwen4 reale, esecuzione su acceleratori e trasferimento su dati indipendenti. L’operatore può lasciare il limite GPU automatico oppure ridurlo in Settings. La memoria condivisa non si somma alla VRAM.
+
+## ST-57 · NPU and large-model Early
+
+Manage supported AMD NPU backends and chat models through Lemonade, extend llama.cpp GPU profiles through Qwen3 32B and Qwen4 MoE, enforce installed sizes and gate the next Early on exact-source Bootstrap CI. Bootstrap CI 50560343670, portable, native packages, native Qwen3 and comparative workflows passed on bba79f0. PDF publications verified at 6ff4018. Pages retry found duplicate artifacts, now addressed with an attempt-specific name. Local Python tests passed 135/138 (three AF_UNIX tests blocked by the local environment), Node 65/65 and DNF preparation 3/3. Bilingual layout and YAML checks passed. Early.36 from f4f205f still building EL10 at last inspection. New build and live publication pending.
+
+Implementation estimate 88 to 90 for sparse CPU scratch training and transfer, managed MCP retrieval, configurable GPU admission and tested large-model routing. No credit for unqualified physical execution, documents or release publication. Separate backlog count is the fraction of tasks marked done.
+
+The optional server-side adapter restricts maintenance to the administrator, local catalog and supported backends. New backend or model downloads require confirmation. Use the same model on CPU and GPU where available. Record NPU or hybrid placement reported before and after generation and compare against independent device activity. Inspect the signed configuration upgrade and run the live DNF tests before advertising the feed.
+
+Italiano · Il supporto disponibile dipende dai backend esposti da Lemonade. I pesi GGUF di Qwen4 usano llama.cpp. Per la NPU occorre un formato compatibile. Restano aperti la verifica fisica e il collaudo del canale firmato.

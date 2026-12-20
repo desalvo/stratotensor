@@ -180,6 +180,11 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
       const identity=await invoke("account-me",envelope(key,Buffer.from("{}")));
       if(!identity.ok)return reply(401,{error:"Unauthorized"});
       if(["benchmark-start","benchmark-status"].includes(data.action))return benchmark(key,data,reply);
+      if(["npu-inspect","npu-manage","npu-status"].includes(data.action)){
+       if(identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
+       if(body.length>1024)return reply(400,invalid);
+       return await models(data,reply);
+      }
       if(["web-search","web-settings","web-save","web-list"].includes(data.action)){
        if(["web-settings","web-save"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
        if(body.length>65536)return reply(400,invalid);

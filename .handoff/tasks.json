@@ -854,5 +854,24 @@
     "evidence": [
       "docs/moe.md"
     ]
+  },
+  {
+    "id": "ST-57",
+    "title": "Manage local NPU model loading in Studio and qualify a signed Early with large GGUF profiles and real XDNA2 inference.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/lemonade_worker.py",
+      "tools/npu_plugins.py",
+      "tools/studio_models.py",
+      "apps/web/server-models.mjs",
+      "rpm/verify.py",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs",
+      "rpm/README.md",
+      ".github/workflows/studio-rpm.yml",
+      ".github/workflows/documentation.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/50560343670",
+      "https://github.com/desalvo/stratotensor/actions/runs/50560343717"
+    ]
   }
 ]

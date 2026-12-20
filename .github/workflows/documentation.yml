@@ -26,7 +26,7 @@ permissions:
   actions: read
 concurrency:
   group: docs-preview-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   screenshots:
     if: >-
@@ -34,6 +34,8 @@ jobs:
       !contains(github.event.head_commit.message, '[feed-only]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      pages_artifact: ${{ steps.pages_name.outputs.value }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -68,9 +70,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/attach-dnf.sh
+      - id: pages_name
+        run: echo "value=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: pages
+          name: ${{ steps.pages_name.outputs.value }}
   publish-pages:
     needs: [screenshots, publish-pdf]
     if: github.ref == 'refs/heads/main'
@@ -86,6 +91,8 @@ jobs:
       - name: Publish illustrated manuals and handbooks
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        with:
+          artifact_name: ${{ needs.screenshots.outputs.pages_artifact }}
   publish-pdf:
     needs: screenshots
     if: github.ref == 'refs/heads/main'

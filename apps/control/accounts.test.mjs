@@ -135,6 +135,8 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  await request("account/sso-redeem",{grant},"",400);
  await request("account/directory",{},guest,403);
  await request("server/models",{action:"set-gpu-limit",limitMiB:32768},guest,403);
+ for(const action of ["npu-inspect","npu-status","npu-manage"])
+  await request("server/models",{action},guest,403);
  await request("account/audit",{},guest,403);
  const log=await request("account/audit",{action:"inference-health",outcome:"authorized"},token);
  assert.equal(log.events[0].actor,"admin");
