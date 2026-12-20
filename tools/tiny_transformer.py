@@ -322,6 +322,23 @@ def step(state, train):
     return loss
 
 
+def score_document(state, text):
+    """Teacher-forced external document. Every next token is scored once."""
+    if not isinstance(text,str) or not 2 <= len(text) or len(text.encode()) > 2048 or "\0" in text:
+        raise ValueError("invalid test document")
+    ids = tokenize(state,text)
+    if state["tokenizer"]=="char" and 0 in ids:
+        raise ValueError("unseen characters")
+    routes = [0]*state.get("experts",0)
+    w = effective(state)
+    total = 0.
+    for i in range(0,len(ids)-1,CONTEXT):
+        end = min(i+CONTEXT,len(ids)-1)
+        total += (end-i)*forward(w,ids[i:end],ids[i+1:end+1],routes=routes)
+    ce = total/(len(ids)-1)
+    return dict(targets=len(ids)-1,loss=ce,perplexity=math.exp(ce),routes=routes)
+
+
 def evaluate(state, valid):
     # Up to eight fixed, disjoint target windows, all in the held-out tail.
     w = effective(state)

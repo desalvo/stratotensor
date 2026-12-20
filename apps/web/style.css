@@ -87,6 +87,7 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 .cpu-run progress{width:100%;height:.85rem;accent-color:var(--accent)}
 .cpu-run svg{display:block;color:var(--accent);width:min(100%,34rem);background:var(--bg);border-radius:.7rem;margin:1rem 0}
 .cpu-run .actions,#cpu-jobs>.actions,#cpu-panel .actions,.sample-form{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
+.training-eval{margin:.5rem 0}.training-eval summary{cursor:pointer}.training-eval textarea{width:100%;min-height:5rem;resize:vertical;margin-top:.6rem}.training-eval pre{overflow-wrap:anywhere;min-width:0}
 .sample-form input{flex:1 1 14rem;min-width:0}
 .sample-form pre{white-space:pre-wrap;flex-basis:100%;margin:0 0 .8rem}
 #cpu-jobs .card-title{flex-wrap:wrap}

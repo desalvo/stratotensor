@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`ff475a740a3ffa293a4d76f713b06ec8575fc29e`](https://github.com/desalvo/stratotensor/commit/ff475a740a3ffa293a4d76f713b06ec8575fc29e).
+Baseline source commit: [`15e69d1e20dd22aa546f73eb4674d0e16d0abf4e`](https://github.com/desalvo/stratotensor/commit/15e69d1e20dd22aa546f73eb4674d0e16d0abf4e).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -12,9 +12,13 @@ Baseline source commit: [`ff475a740a3ffa293a4d76f713b06ec8575fc29e`](https://git
 
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
-Estimated implementation progress is 91%. Three points since 88% reflect tested CPU MoE training, retrieval, GPU admission, adaptive placement and XDNA probes. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
+Estimated implementation progress is 93%. Since 91% we measured CPU MoE transfer and cached inference, tested private job scoring and verified daemon delivery via public DNF. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-59/60 · Transfer and independent evaluation
+
+[MoE experiment](docs/moe.md) and [Jobs](docs/cpu-training.md) measure next-token loss on separate text. [Public Rocky verification](https://github.com/desalvo/stratotensor/actions/runs/50563572656/job/156019389014) passed on early.36. Upgrade the release configuration before the plugin. Early.38 failed browser CI. Only use a later build after the exact revision and signed public DNF pass.
 
 ## ST-58 · Adaptive placement and XDNA evidence
 
@@ -35,7 +39,7 @@ Estimated implementation progress is 91%. Three points since 88% reflect tested 
 
 [Architecture and AI engineering handbook](docs/manuals/architecture/README.md) contains 19 bilingual chapters with reproducible figures and source references. Both PDF editions are published directly in [docs/manuals/pdf](docs/manuals/pdf/README.md); both HTML editions are live on [GitHub Pages](https://desalvo.github.io/stratotensor/). See [scope and publication evidence](docs/HANDOFF.md#handbook-publication).
 
-[External chat](docs/ollama.md) is available through the Studio control server. 31 of 58 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
+[External chat](docs/ollama.md) is available through the Studio control server. 34 of 60 handoff tasks are complete, including documentation. See [current state](.handoff/state.json) for validation.
 
 [Rocky Linux Studio Server RPM](rpm/README.md) includes the authenticated application, CPU decoder and optional HIP sources. [Early prerelease](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) includes the auto-initializing RPM and checksum. [Signed early DNF setup](rpm/README.md) is preferred for Rocky 10. [Rocky tamper tests](https://github.com/desalvo/stratotensor/actions/runs/50376876496) cover metadata and RPM payload rejection. [ST-23](rpm/README.md) delivers external HTTPS access in signed early.4 with local defaults. [ST-24](docs/kubernetes-haproxy.md) covers the shared stratotensor listener in early.5 and Kubernetes proxy trust. [ST-25](rpm/README.md) fixes the root URL for local and proxied Studio in signed early.6. [ST-26](rpm/README.md) adds server model downloads, CPU threads and model-specific chat and benchmarks in early.8. [ST-27](docs/accelerators.md) adds device selection, local model providers, CPU scaling and HF import in early.9. [ST-28](rpm/README.md) bundles the Qwen CPU engine with signed early.11. [ST-29](rpm/README.md) expands the catalog and records a same-file comparison in early.12. Verify Qwen4, vLLM, systemd, NPU and GPU on a physical host next.
 

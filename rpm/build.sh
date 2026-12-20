@@ -66,6 +66,7 @@ done
 LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 "$gpu/llamacpp-hip/llama-server-hip" --version
 python3 -IB rpm/test_activation.py
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
+runuser -u stratostudio -- python3 -IB /src/tests/test_training.py "$root/tools"
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
 rm "$secret"
 /usr/bin/python3 -IB /usr/libexec/stratotensor-studio/initialize.py

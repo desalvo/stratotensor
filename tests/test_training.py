@@ -34,6 +34,22 @@ class Training(unittest.TestCase):
             rows[i][j] = value
             self.assertAlmostEqual(grad[key][i][j], (plus-minus)/2e-6, 6, key)
 
+    def test_external_document_scores_all_targets(self):
+        state=model.initialize("scratch","char",DATA,42,experts=4)
+        text="baac "*5
+        w=model.effective(state)
+        ids=model.tokenize(state,text)
+        saved=model.encode_json(state)
+        report=model.score_document(state,text)
+        a=model.forward(w,ids[:16],ids[1:17])
+        b=model.forward(w,ids[16:-1],ids[17:])
+        self.assertAlmostEqual(report["loss"],(16*a+8*b)/24)
+        self.assertEqual(sum(report["routes"]),48)
+        self.assertEqual(model.encode_json(state),saved)
+        for text in ("a","z1","a"*2049):
+            with self.assertRaises(ValueError):
+                model.score_document(state,text)
+
     def test_training_replay_and_transfer(self):
         base = model.initialize("scratch", "char", DATA, 42)
         train, valid = model.corpus(base, DATA)

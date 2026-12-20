@@ -600,3 +600,13 @@ Estimated implementation 91% from 90% for adaptive loading with bounded GPU evid
 The fitter uses a single masked GPU. Driver availability minus the budget becomes the target margin. Host admission covers the full file set plus reserve. Check the real b13414 logs and verify peak memory externally. The NPU probe reads DRM ns for the local Lemonade service account only. Unavailable counters mean inconclusive. Keep the service isolated while measuring. No tested Qwen4 NPU or large-scale training claim.
 
 Italiano · Misurare memoria e latenza sullo stesso GGUF con CPU, auto-fit e profilo completo dove possibile. Sul modello compatibile con Lemonade eseguire Test inference e la prova separata dei contatori XDNA. Il percorso GGUF è indipendente dalla NPU.
+
+## ST-59/60 · Controlled transfer and evaluation
+
+Train and evaluate multi-window CPU MoEs, compare controlled adaptation, cache incremental decoding, score private documents against parent jobs, and navigate to Chat options in the browser test before choosing hybrid Qwen. EL10 early.36 is public. Signed DNF install, metadata and package rejection, daemon inventory and automatic Lemonade dependency verified. On 216a0f9 the browser smoke failed by looking for the device outside Chat options. Its release gate must remain closed. Verified PDFs at 15e69d1. This checkpoint passed 66 Node and 24 focused Python tests and bilingual layout locally. New CI, RPM, signing and public checks pending.
+
+Estimated implementation 93% from 91%. One point for measured MoE accumulation, transfer and cached generation. One for external scoring with access checks plus verified real plugin and daemon delivery. This is a qualitative implementation estimate, separate from backlog closure and RC evidence. No points for documents, CI launches or untested accelerator performance.
+
+Local NumPy 2.3.5 tests on 11,944 scored bytes at 15e69d1 yielded 4.490 bits per byte for the base, 4.414 for same-corpus continuation and 4.151 for transfer. The 334,848-parameter CPU CLI measured 2.83–3.05× higher median decode rates in six comparisons within the original context. This says nothing about accelerator speed or real Qwen4 performance. Reproduce with OPENBLAS_NUM_THREADS=1 python3 -IB tests/moe_transfer.py.
+
+Italiano · L’esperimento usa due documenti del progetto separati dai dati di training. I risultati riguardano il modello CPU di riferimento. La prova del pacchetto NPU ha verificato il demone reale senza pesi caricati. Per la RC servono ancora inferenza XDNA e Qwen4 con pesi reali.

@@ -216,6 +216,15 @@ class Workspace(unittest.TestCase):
         self.assertEqual((finished["status"],finished["step"]),("completed",25))
         self.assertNotEqual(finished["sha"],job["sha"])
         self.assertEqual(sum(finished["routes"]),25*16*2)
+        self.fail(self.a,"training-evaluate",id=ident,text="bazaa")
+        for text in ("abaz", "new", 3, "a"*2049, ""):
+            with self.assertRaises(ValueError):
+                self.call(self.b,"training-evaluate",id=ident,text=text)
+        score=self.call(self.b,"training-evaluate",id=ident,text="bazaa"*5)
+        self.assertEqual(score["targets"],24)
+        self.assertEqual(sum(score["routes"]),48)
+        self.assertEqual(score["sha"],finished["sha"])
+        self.assertNotIn("bazaa",json.dumps(score))
         self.assertNotIn("checkpoint",finished)
         child = {**args,"mode":"qlora","base":ident}
         self.fail(self.a, "training-submit", **child)

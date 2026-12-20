@@ -61,6 +61,69 @@ class Pretrain(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model.load(path)
 
+    def test_cache_and_sliding_absolute_positions(self):
+        state=model.fresh(CFG,"synthetic",.002)
+        for _ in range(5):
+            model.step(state,DATA)
+        decoder=model.Decoder(state)
+        for start,end in ((0,3),(3,4),(4,9),(9,12)):
+            actual=decoder.append(DATA[start:end])
+            reference=model.forward(state[1],CFG,DATA[:end])[start:]
+            np.testing.assert_allclose(actual,reference,atol=2e-5,rtol=2e-5)
+        with self.assertRaises(ValueError):
+            decoder.append([12])
+        for prompt in ("a","abac "*5):
+            self.assertEqual(model.generate(state,prompt,25),model.generate(state,prompt,25,cached=False))
+
+    def test_accumulation_and_legacy_resume(self):
+        import copy
+        state=model.fresh(CFG,"a",.002,accumulate=4)
+        legacy=model.fresh(CFG,"a",.002)
+        legacy[0].update(format="strato-moe-byte-v1")
+        del legacy[0]["accumulate"],legacy[0]["ancestors"]
+        model.step(legacy,DATA)
+        repeated=np.array([1]*60,dtype=np.uint8)
+        single=model.fresh(CFG,"a",.002)
+        model.step(state,repeated)
+        model.step(single,repeated)
+        for a,b in zip(state[1:],single[1:]):
+            for k in a:
+                np.testing.assert_allclose(a[k],b[k],atol=1e-6)
+        for row in state[0]["routes"]:
+            self.assertEqual(sum(row),4*12*3)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"state.npz"
+            model.save(legacy,path)
+            self.assertEqual(model.load(path)[0],legacy[0])
+            model.save(state,path)
+            resume=model.load(path)
+            model.step(resume,DATA)
+            model.step(state,DATA)
+            self.assertEqual(resume[0],state[0])
+            for k in state[1]:
+                np.testing.assert_array_equal(resume[1][k],state[1][k])
+            bad=copy.deepcopy(state)
+            bad[0]["accumulate"]=True
+            model.save(bad,path)
+            with self.assertRaises(ValueError):
+                model.load(path)
+
+    def test_external_evaluation_boundaries_and_duplicates(self):
+        with tempfile.TemporaryDirectory() as d:
+            files=[Path(d)/str(i) for i in range(4)]
+            for path,text in zip(files,[b"abcdefghij12345",b"ab",b"training",b"parent"]):
+                path.write_bytes(text)
+            state=model.fresh(CFG,model.fingerprint(files[2]),.002,ancestors=[model.fingerprint(files[3])])
+            result=model.evaluate_documents(state,files[:2])
+            a,b=result["documents"]
+            self.assertEqual((a["windows"],a["targetBytes"],b["targetBytes"]),(2,14,1))
+            self.assertAlmostEqual(result["crossEntropy"],(14*a["crossEntropy"]+b["crossEntropy"])/15)
+            self.assertEqual(sum(a["routes"][0]),14*CFG["top_k"])
+            self.assertEqual(state[0]["step"],0)
+            for docs in ([files[0],files[0]],files[2:],files[3:],[]):
+                with self.assertRaises(ValueError):
+                    model.evaluate_documents(state,docs)
+
     def test_invalid_layout(self):
         for k,v in (("top_k",1),("top_k",5),("width",0),("experts",True),("layers",0)):
             with self.assertRaises(ValueError):

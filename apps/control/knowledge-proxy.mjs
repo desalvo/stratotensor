@@ -15,7 +15,7 @@ const operations=["resume","login","sso-redeem","me","logout","change-password",
 export const managedRoutes=new Map([
  ["/api/v1/server/models","server-models"],
  ["/api/v1/server/network","server-network"],
- ...["submit","list","cancel","resume","checkpoint","generate","delete"].map(op=>["/api/v1/training/"+op,"training-"+op]),
+ ...["submit","list","cancel","resume","checkpoint","generate","evaluate","delete"].map(op=>["/api/v1/training/"+op,"training-"+op]),
  ...["list","mode","save","forget","clear"].map(op=>["/api/v1/memory/"+op,"memory-"+op]),
  ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
  ...["export","chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),

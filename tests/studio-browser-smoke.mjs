@@ -487,7 +487,12 @@ try{
   await page.locator("#cpu-steps").fill("5");
   await page.locator("#cpu-start").click();
   await page.locator('.cpu-run[data-status="completed"]').filter({hasText:"MoE · top 2 of 4"}).waitFor();
-  console.log("CPU training passed with actual worker, mobile download, 4-bit adaptation and MoE.");
+  const probe=page.locator('.cpu-run[data-status="completed"]').filter({hasText:"MoE · top 2 of 4"}).locator(".training-eval");
+  await probe.locator("summary").click();
+  await probe.locator("textarea").fill("beta alpha beta");
+  await probe.locator("button").click();
+  await probe.locator("pre").filter({hasText:"Expert assignments"}).waitFor();
+  console.log("CPU training passed with actual worker, mobile download, 4-bit adaptation, MoE and external scoring.");
   await nav("chat-options");
   const source=page.locator('#rag-documents input[value="managed-doc"]');
   assert.equal(await source.isChecked(),false);
@@ -542,7 +547,10 @@ try{
   await page.locator("#memory-status").filter({hasText:"Adaptive"}).waitFor();
   await page.click('#chat-options [data-go="chat"]');
   await page.selectOption("#chat-engine","Qwen4-35B-A3B-Q4_K_M");
+  await page.click('#chat .chat-links [data-go="chat-options"]');
   await page.selectOption("#chat-device","llama:fit:hip:gfx1151:0");
+  assert.match(await page.locator("#chat-device option:checked").textContent(),/CPU \+ GPU auto-fit/);
+  await page.click('#chat-options [data-go="chat"]');
   await page.locator("#native-prompt").fill("Managed test");
   await page.locator("#native-send").click();
   await page.locator("#native-history button").filter({hasText:"Save to Library"}).click();

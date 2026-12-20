@@ -78,11 +78,22 @@ test("managed training via CLI and HTTP, actual worker, replay and private downl
  const adapted=await post("training/submit",{...data,base:id,mode:"qlora",steps:40,dataset:"acab ".repeat(96)});
  assert.equal(adapted.parent_sha,done.sha);
  assert.ok(adapted.trainable<done.trainable);
+ await until(adapted.id,j=>j.status==="completed");
+ const scored=await post("training/evaluate",{id:adapted.id,text:"bac aabc"});
+ assert.equal(scored.targets,7);
+ assert.equal(scored.delta,scored.loss-scored.parent.loss);
+ assert.equal(scored.parent.loss,(await cli(["training","evaluate"],{id,text:"bac aabc"})).loss);
+ await post("training/evaluate",{id:adapted.id,text:"abac abac"},400);
  await post("training/delete",{id});
+ // An identical replay owned by this account still supplies the parent.
+ assert.deepEqual((await post("training/evaluate",{id:adapted.id,text:"bac aabc"})).parent,scored.parent);
+ await post("training/delete",{id:repeat.id});
+ assert.equal((await post("training/evaluate",{id:adapted.id,text:"bac aabc"})).parent,undefined);
  await post("training/checkpoint",{id},404);
  const child=await until(adapted.id,j=>j.status==="completed");
  assert.ok(child.validation<child.initial);
  assert.equal((await cli(["plugin","disable","training"])).training,false);
+ await post("training/evaluate",{id:child.id,text:"bac aabc"},403);
  await post("training/generate",{id:child.id,prompt:"ab",tokens:1},403);
  assert.equal((await post("training/checkpoint",{id:child.id})).sha,child.sha);
  console.log("CPU training: resumed and continuous weights matched at step",done.step,done.sha);

@@ -76,7 +76,7 @@ def handle(db, uid, op, data, now):
         fields(data)
         rows = db.execute("SELECT "+PUBLIC+",checkpoint FROM training_jobs WHERE uid=? ORDER BY created DESC,rowid DESC", (uid,))
         return dict(enabled=enabled, jobs=[info(r) for r in rows])
-    if op in ("submit", "resume", "generate"):
+    if op in ("submit", "resume", "generate", "evaluate"):
         if not enabled:
             raise Denied("disabled")
         import tiny_transformer as model
@@ -114,7 +114,7 @@ def handle(db, uid, op, data, now):
                    (ident, uid, name, mode, tokenizer, seed, steps, now, time.time_ns(), text,
                     sha(text), raw, sha(raw), parent["sha"] if parent else None, trainable+frozen, trainable))
         return info(owned(ident))
-    fields(data, ("id","prompt","tokens") if op == "generate" else ("id",))
+    fields(data, ("id","prompt","tokens") if op == "generate" else ("id","text") if op=="evaluate" else ("id",))
     job = owned(data["id"])
     ident = job["id"]
     if op == "delete":
@@ -136,6 +136,27 @@ def handle(db, uid, op, data, now):
         checked(job)
         return dict(id=ident, sha=job["sha"], step=job["step"],
                     data=base64.b64encode(job["checkpoint"].encode()).decode("ascii"))
+    elif op == "evaluate":
+        if job["status"]!="completed":
+            raise Denied("conflict")
+        text = data["text"]
+        if not isinstance(text,str) or not text.strip() or len(text.encode())>2048:
+            raise ValueError("invalid evaluation input")
+        current = checked(job)
+        parent = None
+        if job["parent_sha"]:
+            parent = db.execute("SELECT * FROM training_jobs WHERE uid=? AND sha=? AND status='completed' LIMIT 1",
+                                (uid,job["parent_sha"])).fetchone()
+        if text in job["dataset"] or (parent and text in parent["dataset"]):
+            raise ValueError("document found in training data")
+        report = model.score_document(current,text)
+        if parent:
+            original = checked(parent)
+            if (original["tokenizer"],original["alphabet"]) != (current["tokenizer"],current["alphabet"]):
+                raise ValueError("different vocabularies")
+            report["parent"] = model.score_document(original,text)
+            report["delta"] = report["loss"] - report["parent"]["loss"]
+        return dict(id=ident,sha=job["sha"],tokenizer=job["tokenizer"],**report)
     elif op == "generate":
         if not job["step"]:
             raise Denied("conflict")

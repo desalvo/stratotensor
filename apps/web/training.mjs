@@ -85,6 +85,31 @@ export function trainingPanel({call,show,tag,button,verifiedFile}){
   };
   return area;
  }
+ function evaluation(job){
+  const area=tag("details",null,"training-eval"),form=tag("form",null,"sample-form");
+  const input=tag("textarea"),send=tag("button","Evaluate text"),out=tag("pre");
+  input.placeholder="New text outside the training set · up to 2 KiB";
+  input.required=true;input.maxLength=2048;input.autocomplete="off";input.spellcheck=false;
+  input.setAttribute("aria-label","Independent evaluation text");
+  out.setAttribute("role","status");
+  form.append(input,send,out);
+  area.append(tag("summary","Evaluate on new text"),form);
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   const text=input.value;
+   if(!text.trim()||encoder.encode(text).length>2048){out.textContent="Enter up to 2048 UTF-8 bytes.";return;}
+   send.disabled=true;out.textContent="Evaluating…";
+   try{
+    const r=await call("evaluate",{id:job.id,text});
+    if(r.sha!==job.sha)throw Error("Checkpoint changed. Refresh jobs.");
+    out.textContent=r.targets+" "+(r.tokenizer==="byte"?"bytes":"characters")+" scored · loss "+number(r.loss)+" · perplexity "+number(r.perplexity)+
+     (r.parent?"\nParent loss "+number(r.parent.loss)+" · change "+number(r.delta)+" (lower is better)":job.parent_sha?"\nParent unavailable":"")+
+     (r.routes.length?"\nExpert assignments "+r.routes.join(" / "):"");
+   }catch(err){out.textContent=err.status===400?"Use unseen text with the original vocabulary, up to 2048 UTF-8 bytes.":help(err);}
+   finally{send.disabled=false;}
+  };
+  return area;
+ }
  function render(job){
   const card=tag("article",null,"cpu-run");
   card.dataset.job=job.id;card.dataset.status=job.status;card.dataset.step=job.step;
@@ -113,6 +138,7 @@ export function trainingPanel({call,show,tag,button,verifiedFile}){
     await verifiedFile({...blob,name:"strato-"+job.id+"-"+blob.step+".json"});
    }),act("delete","Delete job"));
    if(job.step&&enabled)card.append(sample(job));
+   if(job.status==="completed"&&enabled)card.append(evaluation(job));
   }
   card.append(actions);
   return card;

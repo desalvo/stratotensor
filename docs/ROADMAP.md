@@ -67,3 +67,9 @@ Verificare su Strix Halo il ciclo completo NPU, il modello Qwen4 con fonti prote
 Compare the same three-shard file set with two GPU limits, first under the full weight size. Record peak usage, startup, GPU buffer size, layer counts, generated answer, citations and cold/warm timing. Measure isolated XDNA work separately.
 
 Confrontare gli stessi tre file con due limiti GPU, uno sotto la dimensione totale dei pesi. Registrare picco, avvio, buffer, strati, risposta, fonti e tempi a freddo e a caldo. Misurare separatamente il lavoro XDNA.
+
+### ST-59/60 · Transfer and private evaluation
+
+Extend the controlled experiment to unrelated documents, larger architectures and compatible accelerator backends. Confirm service-level XDNA counters independently from Qwen4 CPU/GPU testing.
+
+Estendere il confronto a testi di altri domini, modelli più grandi e acceleratori compatibili. Verificare i contatori XDNA separatamente dalle prove Qwen4 CPU/GPU.

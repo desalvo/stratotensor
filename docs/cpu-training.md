@@ -49,3 +49,9 @@ Puoi caricare un testo UTF-8 da 96 caratteri a 32 KiB e scegliere da 1 a 2.000 p
 **Stop job** conserva l’ultimo checkpoint, salvato ogni 20 passi e alla fine. **Resume** riprende dallo stato dell’ottimizzatore salvato sul server. Dopo un ripristino controlla **Jobs** e riprendi esplicitamente. **Download checkpoint** verifica il digest SHA-256 del JSON. Il recupero avviene dal database o dal backup cifrato. Il file scaricato è destinato all’ispezione.
 
 Invia solo testi autorizzati. Testi e pesi rimangono in chiaro nel database fino alla cancellazione del lavoro. Chat e memoria personale sono separate. I pesi possono rivelare parti del testo. **Delete job** lascia intatti modelli derivati, copie esportate e backup precedenti.
+
+## Jobs → Evaluate on new text
+
+For a completed job, enter up to 2048 UTF-8 bytes outside its dataset. The service uses your private checkpoint and, if still available under your account, the parent with the matching digest. It rejects a complete test string found in either available dataset. Use the original vocabulary for character models. The score covers every next token in windows of 16, including the tail. Compare loss and perplexity only for identical tokenizers and text. A negative loss change favors the child. Evaluation never trains the model, persists the supplied text or modifies routing totals.
+
+Per un lavoro completato inserire un testo esterno fino a 2048 byte UTF-8. Il servizio usa il checkpoint privato e confronta il genitore con lo stesso digest se ancora disponibile nello stesso account. Rifiuta una stringa interamente contenuta in uno dei due dataset disponibili. I modelli a caratteri richiedono il vocabolario originale. La misura copre tutti i token successivi in finestre da 16, inclusa la coda. Confrontare perdita e perplessità solo a parità di testo e tokenizzazione. Una variazione negativa favorisce il discendente. La valutazione non salva il testo e lascia invariati pesi e contatori.

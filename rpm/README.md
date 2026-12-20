@@ -380,9 +380,9 @@ In Settings → Server · Internet access configure domains, starting pages and 
 
 ## GPU plugins · EL10 x86_64
 
-**Before installing plugins** run `dnf upgrade --refresh stratotensor-release-early` in a separate transaction. The original signed bootstrap has a pinned digest. Version 1-2 of the repository configuration allows all seven plugin packages. If you customized the repo file, review the .rpmnew file and merge the includepkgs entry.
+**Before installing plugins** run `dnf upgrade --refresh stratotensor-release-early` in a separate transaction. The original signed bootstrap has a pinned digest. Version 1-2 allows all seven plugins. Version 1-3 or newer also allows the required Lemonade daemon. If you customized the repo file, review the .rpmnew file and merge the includepkgs entry.
 
-**Prima di installare i plugin** eseguire `dnf upgrade --refresh stratotensor-release-early` in una transazione separata. Il pacchetto di configurazione iniziale conserva il digest originale. La versione 1-2 abilita i sette plugin. In caso di configurazione personalizzata confrontare il file .rpmnew e integrare la riga includepkgs.
+**Prima di installare i plugin** eseguire `dnf upgrade --refresh stratotensor-release-early` in una transazione separata. Il pacchetto di configurazione iniziale conserva il digest originale. La versione 1-2 abilita i sette plugin. Dalla 1-3 è visibile anche il demone Lemonade richiesto. In caso di configurazione personalizzata confrontare il file .rpmnew e integrare la riga includepkgs.
 
 EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegliere hip per AMD gfx1151 o gfx1103 e cuda per NVIDIA con capacità di calcolo 8.6, 8.9 o 12.0. DNF risolve le dipendenze runtime dai repository del produttore abilitati. Driver e accesso ai dispositivi rimangono a carico del sistema ospitante. Aggiornare Server models per rileggere i manifest installati. In modalità Auto i nuovi processi nativi devono superare i controlli su proiezioni e token. Riavviare il servizio dopo un aggiornamento o per sostituire il processo residente iniziale. La versione portabile GB10 resta separata.
 
