@@ -1,5 +1,5 @@
 {
-  "commit": "aaaa04b5b1655353046fe02328fa0c07dea7083c",
+  "commit": "4087000afa7263d9ceb6bcd9be105a2863988635",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -101,7 +101,7 @@
     "docs/cluster.md": "ff861799ff3b46d116023904b4a4beb99e0781313ccbac0f4d1e26d1bb61d2ae",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
     "docs/decoder.md": "781536ba2d9a39780100dd9aeed2755d6b09f3edcaad8c70cda818d19ce73e75",
-    "docs/distribution.md": "d4475bbe2820bb32efaa2d94071ecd3bdf036038280321bf2500f5608562c846",
+    "docs/distribution.md": "023c2aba04ff9792cd55ac0b831d7f9ab8ba3c470dde1d3ee4dea894f661717a",
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
@@ -157,7 +157,7 @@
     "packaging/oci/Dockerfile": "2025b81d23b7c664b78d7fe85c6e4f6eaaf495a83a02cc867f272569981aede9",
     "packaging/preview.cmake": "b08629c62510df2081c00bd4da2c204a5d5c8dde7e81ef95f4387336a1323152",
     "packaging/proxmox/README.md": "50bdc1c76ab6c71ec49ad10f487543e56c801b551e98299e223a8ca3c2a29676",
-    "packaging/repositories/stage.sh": "cff60f4d663511b04380544083921a7f0b9e6287f40c4d69d66a128b41c2b4da",
+    "packaging/repositories/stage.sh": "6f484abacc0e05c26066ee9674ae7e06611e99744b3ed6249f62fb3b6d153c3c",
     "packaging/strato": "e304ff701d06b52150bc800b5a0695df42626fb1ed778c60cc37c6630e600908",
     "packaging/systemd/stratotensor-backup.service": "ffe0d3306957b3506367c3a21ba6b933bca130afb525dd389f61a8b860a7fd68",
     "packaging/systemd/stratotensor-backup.timer": "4fbace241a469d2a2b692f591cd60ad22c2ca0dd5ec309946403c840e4a7ca3c",
@@ -254,7 +254,8 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "tools/studio_models.py"
+    "docs/distribution.md",
+    "packaging/repositories/stage.sh"
   ],
   "chapter_review": {
     "foundations": [],
@@ -273,10 +274,10 @@
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [],
+    "deployment": [
+      "docs/distribution.md"
+    ],
     "engineering": [],
-    "moe": [
-      "tools/studio_models.py"
-    ]
+    "moe": []
   }
 }
