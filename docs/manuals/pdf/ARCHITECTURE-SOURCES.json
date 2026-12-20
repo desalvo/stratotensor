@@ -1,5 +1,5 @@
 {
-  "commit": "b750a9b90b5de987e9b69f4634bd76e58ffd8fd9",
+  "commit": "f4f205fe92cc5dabe03e03f6a3abbca1c1c39879",
   "chapters": 18,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -95,7 +95,7 @@
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
-    "docs/accelerators.md": "3c1ac55526659c6056ab9d83a4bf38da3a10b0016379a3e236c7d14500def3fe",
+    "docs/accelerators.md": "acc854295cf190b56f593c74dd1facecc2df32e5ea30d7fde42b361d3daa31e3",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
     "docs/cluster.md": "ff861799ff3b46d116023904b4a4beb99e0781313ccbac0f4d1e26d1bb61d2ae",
     "docs/cpu-training.md": "ee3cf09ace3049e512a8e3f9bfa08fbbea9e4c350a3d807057222b0d484c0549",
@@ -104,7 +104,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "c0720469f16f825eee044b683251f0890b5c00bac8ff435bbc2868033476aefe",
+    "docs/manuals/architecture/chapters.json": "769b1150cb8f3dbbbcf0281f7458f4c36b9c37a2559de96e65fdd1d72de0c9e9",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
     "docs/native-server.md": "f68dfb415ceada5b4d50b1f44dca200d1a893c29e0082ff05cf961e2fa9c52fb",
@@ -141,10 +141,10 @@
     "packaging/backup": "a4f74aa5cec81591c6cba182cfda6fd749efe915b32f6f1ae3341c4224f47d16",
     "packaging/build-preview.sh": "056370c9b4e21f334aa23ab1ac7ccf0e4c52518437b778056c8e82fcaf37c7fb",
     "packaging/lemonade/SHA256SUMS": "f54ec1fe776cdf09ea12a757786da959a05dab4551d4a21899bcb229f31151fc",
-    "packaging/lemonade/build.sh": "b9b2d36eb20837e2224f7b5dfd57a9eb180f3225cfa3fb369cf9cd1f4eed7d04",
-    "packaging/lemonade/lemonade.spec": "35f88a2a9e5504976990b9f5b43d98b6e70977b5aaf5ace3d701e8e9b66affe9",
+    "packaging/lemonade/build.sh": "84edcaa9d78f7bebe74a51b3caa5b52d4ec05023256992bec432a014e343a6fb",
+    "packaging/lemonade/lemonade.spec": "b78619d8485e0b0ece66b0ecc6b1d848bf3c06018c5e5fb2e9caec99e12eca85",
     "packaging/lemonade/lemond.service": "044a4cf050007daa74f1ab8bef9ef36de7793b8922e660e1281f5807844e8058",
-    "packaging/lemonade/test.sh": "3712938e74955676f20779d53dc7b595c4e909e484aea021ccc347c577f34a5f",
+    "packaging/lemonade/test.sh": "415d6f199e473af4626cbf3aa0c8b75a67d6bd6b305c519309d46fe8e295ab07",
     "packaging/oci/Dockerfile": "2025b81d23b7c664b78d7fe85c6e4f6eaaf495a83a02cc867f272569981aede9",
     "packaging/preview.cmake": "0a8ffe19b915acef624c0c4d265ecacf1ddb591e8e9e02f03cfd0c73cd2c0723",
     "packaging/proxmox/README.md": "50bdc1c76ab6c71ec49ad10f487543e56c801b551e98299e223a8ca3c2a29676",
@@ -164,6 +164,8 @@
     "packaging/trial/trial.py": "444134d92eb044795cde39353af76d7ab7f7b533df4962da3a0460bf68d3c9a9",
     "packaging/trial/universal.py": "c1cbacdac9a64bbaace6e9491e97650ce910a77cd5c8f0c30f2055f7c015b876",
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
+    "rpm/lemonade.conf": "17f20548d6614347710af163d49732cbcd3c398155939321517fd4359dd81259",
+    "rpm/npu-lemonade.spec": "00abe8aef91b03d18eef1db4b2758865d4bee98d33fe88bc7d6291a9e15b7fa3",
     "rust/strato-model/Cargo.lock": "ba5af3918faaba759c993cc9caf845c6f873a9cc05fbf84dde278c701b29ca63",
     "rust/strato-model/Cargo.toml": "15d11824615326e45a88561c9ce2dad8336817d52d714b8977f6d3662722223e",
     "rust/strato-model/src/bin/strato-export-decoder.rs": "4bc30b3c8cab80e714623a924772e670c8aa75cb272732d21193b52c708c1961",
@@ -238,17 +240,27 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "packaging/lemonade/SHA256SUMS",
+    "docs/accelerators.md",
+    "docs/manuals/architecture/chapters.json",
     "packaging/lemonade/build.sh",
-    "packaging/lemonade/lemonade.spec"
+    "packaging/lemonade/lemonade.spec",
+    "packaging/lemonade/test.sh",
+    "rpm/lemonade.conf",
+    "rpm/npu-lemonade.spec"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [],
-    "inference": [],
+    "hardware": [
+      "docs/accelerators.md"
+    ],
+    "inference": [
+      "rpm/npu-lemonade.spec",
+      "packaging/lemonade/lemonade.spec",
+      "rpm/lemonade.conf"
+    ],
     "quant": [],
     "training": [],
     "rag": [],
