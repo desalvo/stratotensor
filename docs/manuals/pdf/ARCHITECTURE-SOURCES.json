@@ -1,5 +1,5 @@
 {
-  "commit": "ecbad20d58cbc8738009a844c74f5a8c863afee4",
+  "commit": "9625fcbd4543d349e5f92d421cc4a8c27d184b4c",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -62,8 +62,8 @@
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
-    "apps/web/server-models.mjs": "214c7784c87900d37c4bec1f9b9b10b851ae1101f1db24162687c08d55efa22e",
-    "apps/web/server-models.test.mjs": "5bdfb24723a2ac3bfbcf80f7bdf01ed83acaac9c43ac9842dab14d49ba98189a",
+    "apps/web/server-models.mjs": "3d8438e21c8d43ddfa370fbcd47f856a2b9e65df1b3d6459f9fdd669224b21ea",
+    "apps/web/server-models.test.mjs": "4320b0b70e5abf408c215b30b1e3e1a8e936f7e7d08b2930eda4eedc7bece697",
     "apps/web/style.css": "07720c505c18109662345ec952426ba8d9eef3aaa880b6e36ff1466b9d6c258e",
     "apps/web/training.mjs": "83b74953a6fbde97e57d8c37fc4fed86329def23842d16afe9daff1553b3d082",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
@@ -249,35 +249,15 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/index.html",
     "apps/web/server-models.mjs",
-    "apps/web/server-models.test.mjs",
-    "docs/manuals/architecture/chapters.json",
-    "docs/moe.md",
-    "include/strato/ggml_lookahead.hpp",
-    "include/strato/ggml_monte_carlo.hpp",
-    "include/strato/ggml_numeric.hpp",
-    "src/ggml_greedy.cu",
-    "src/ggml_worker.cpp",
-    "tools/moe_factor_probe.py",
-    "tools/moe_pretrain.py",
-    "tools/studio_bundled.py",
-    "tools/studio_ggml.py",
-    "tools/studio_models.py"
+    "apps/web/server-models.test.mjs"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "src/ggml_worker.cpp",
-      "src/ggml_greedy.cu",
-      "include/strato/ggml_lookahead.hpp",
-      "include/strato/ggml_monte_carlo.hpp",
-      "include/strato/ggml_numeric.hpp",
-      "tools/studio_ggml.py"
-    ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
@@ -291,12 +271,6 @@
     "security": [],
     "deployment": [],
     "engineering": [],
-    "moe": [
-      "tools/moe_pretrain.py",
-      "tools/studio_bundled.py",
-      "tools/studio_models.py",
-      "tools/moe_factor_probe.py",
-      "docs/moe.md"
-    ]
+    "moe": []
   }
 }
