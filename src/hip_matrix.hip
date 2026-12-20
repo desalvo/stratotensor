@@ -10,6 +10,7 @@
 #include "strato/transformer_ops.hpp"
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
 #include "strato/hip_pipeline.hpp"
+#include "strato/hip_precision.hpp"
 #endif
 #include <algorithm>
 #include <chrono>
@@ -183,6 +184,93 @@ void launch_wave(Group batch,const float* input,float* output,unsigned rows,unsi
 }
 
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+__device__ inline Projection projection_for(Group batch,unsigned& row){
+    unsigned index=0;
+    while(index<2&&row>=batch.part[index].rows){row-=batch.part[index].rows;++index;}
+    return batch.part[index];
+}
+template<unsigned N>
+__global__ void fast_rows(Group batch,const float* x,float* y,unsigned rows,unsigned cols,unsigned n){
+    const unsigned row=blockIdx.x*4+(threadIdx.x>>5),lane=threadIdx.x&31;
+    if(row>=rows)return;
+    unsigned local=row;
+    const auto m=projection_for(batch,local);
+    auto* data=m.weights+local*m.row_bytes;
+    float sum[N]{};
+    const unsigned first=blockIdx.y*N;
+    for(unsigned col=0;col<cols;col+=256,data+=m.bytes){
+        float w[8];
+        if(m.type==12)hip_quant::lane8<12>(data,lane,w);
+        else hip_quant::lane8<14>(data,lane,w);
+#pragma unroll
+        for(unsigned j=0;j<8;++j)
+#pragma unroll
+            for(unsigned t=0;t<N;++t)
+                if(first+t<n)sum[t]=::fmaf(w[j],x[(first+t)*cols+col+j*32+lane],sum[t]);
+    }
+#pragma unroll
+    for(unsigned t=0;t<N;++t){
+        for(unsigned stride=16;stride;stride/=2)sum[t]+=__shfl_down(sum[t],stride,32);
+        if(!lane&&first+t<n)y[(first+t)*rows+row]=sum[t];
+    }
+}
+__global__ void int8_rows(Group batch,const precision::Activation* x,float* y,unsigned rows,unsigned cols){
+    const unsigned row=blockIdx.x*4+(threadIdx.x>>5),lane=threadIdx.x&31;
+    if(row>=rows)return;
+    unsigned local=row;
+    const auto m=projection_for(batch,local);
+    auto* data=m.weights+local*m.row_bytes;
+    float sum=0;
+    for(unsigned col=0;col<cols;col+=256,data+=m.bytes,x+=8){
+        const auto& a=x[lane/4];
+        sum+=m.type==12?precision::dot_lane<12>(data,a,lane):precision::dot_lane<14>(data,a,lane);
+    }
+    for(unsigned stride=16;stride;stride/=2)sum+=__shfl_down(sum,stride,32);
+    if(!lane)y[row]=sum;
+}
+// RDNA3 wave32 maps A rows and B columns twice, then stores alternating
+// output rows in the low/high halves of the wave. Pad both ragged axes.
+__global__ void matrix_rows(Group batch,const float* x,float* y,unsigned rows,unsigned cols,unsigned n){
+#if defined(__HIP_DEVICE_COMPILE__) && defined(__gfx1151__)
+    using Half16=_Float16 __attribute__((ext_vector_type(16)));
+    using Float8=float __attribute__((ext_vector_type(8)));
+    const unsigned lane=threadIdx.x&15u,half_wave=(threadIdx.x>>4)&1u;
+    const unsigned first=(blockIdx.x*4+(threadIdx.x>>5))*16;
+    if(first>=rows)return;
+    const unsigned row=first+lane;
+    unsigned local=row<rows?row:0;
+    const auto m=projection_for(batch,local);
+    const auto* data=m.weights+local*m.row_bytes;
+    Float8 sum{};
+    for(unsigned col=0;col<cols;col+=16){
+        Half16 a{},b{};
+#pragma unroll
+        for(unsigned k=0;k<16;++k){
+            if(row<rows)a[k]=static_cast<_Float16>(hip_quant::value(m.type,data+(col/256)*m.bytes,col%256+k));
+            if(lane<n)b[k]=static_cast<_Float16>(x[lane*cols+col+k]);
+        }
+        sum=__builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a,b,sum);
+    }
+    for(unsigned i=0;i<8;++i){
+        const unsigned r=first+2*i+half_wave;
+        if(lane<n&&r<rows)y[lane*rows+r]=sum[i];
+    }
+#else
+    (void)batch;(void)x;(void)y;(void)rows;(void)cols;(void)n;
+#endif
+}
+void reduced_launch(unsigned path,Group batch,const float* in,float* out,unsigned rows,unsigned cols,unsigned n){
+    if(path==precision::turbo&&n==1)
+        hipLaunchKernelGGL(int8_rows,dim3((rows+3)/4),dim3(block_threads),0,0,batch,
+                           reinterpret_cast<const precision::Activation*>(in),out,rows,cols);
+    else if(path==precision::turbo&&n>=8)
+        hipLaunchKernelGGL(matrix_rows,dim3((rows+63)/64),dim3(block_threads),0,0,batch,in,out,rows,cols,n);
+    else if(n==1)
+        hipLaunchKernelGGL(fast_rows<1>,dim3((rows+3)/4),dim3(block_threads),0,0,batch,in,out,rows,cols,n);
+    else
+        hipLaunchKernelGGL(fast_rows<4>,dim3((rows+3)/4,(n+3)/4),dim3(block_threads),0,0,batch,in,out,rows,cols,n);
+}
+
 __device__ inline float pipeline_dot(Projection m,unsigned row,const float* x,unsigned cols) {
     const auto* src=m.weights+row*m.row_bytes;
     const unsigned lane=threadIdx.x&31u;
@@ -280,6 +368,8 @@ struct HipProjectionContext::Impl {
     bool pipeline=false;
     HipCounters counters{};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    precision::Path mode=precision::accurate;
+    std::map<ShapeKey,precision::Race> races;
     float* intermediate=nullptr;
     hipStream_t stream=nullptr;
     hipEvent_t start_event=nullptr,stop_event=nullptr;
@@ -366,8 +456,9 @@ struct HipProjectionContext::Impl {
     }
     std::uint64_t completed=0,launches=0;
     double upload_seconds=0,compute_return_seconds=0;
-    Impl(int ordinal,std::size_t cap,std::size_t in_count,std::size_t out_count)
+    Impl(int ordinal,std::size_t cap,std::size_t in_count,std::size_t out_count,bool precision_trial)
         :info(hip_device_info(ordinal)),budget(cap),max_input(in_count),max_output(out_count){
+        (void)precision_trial;
         if(!budget||budget>info.free_bytes||!in_count||!out_count||in_count>131072||out_count>1000000)
             throw std::invalid_argument("invalid GPU device budget or workspace shape");
         // Recheck in this context after the separate free-memory probe has exited.
@@ -392,8 +483,14 @@ struct HipProjectionContext::Impl {
             if(!map_workspace(ob*width,"STRATO_HIP_MAPPED_OUTPUT",host_output,output))
                 check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&output),ob*width),"GPU output workspace");
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+            if(precision_trial && tune && grouped && host_input && host_output){
+                const auto* raw=std::getenv("STRATO_HIP_PRECISION");
+                if(raw && std::strcmp(raw,"fast")==0)mode=precision::fast;
+                if(raw && std::strcmp(raw,"turbo")==0)mode=precision::turbo;
+                if(raw && std::strcmp(raw,"auto")==0)mode=precision::automatic;
+            }
             pipeline=tune && grouped && enabled("STRATO_HIP_PIPELINE");
-            if(tune && grouped && host_input && host_output && enabled("STRATO_HIP_FFN") && ib<=budget-workspace){
+            if(mode==precision::accurate && tune && grouped && host_input && host_output && enabled("STRATO_HIP_FFN") && ib<=budget-workspace){
                 check(hipMalloc(reinterpret_cast<void**>(&intermediate),ib),"GPU FFN intermediate");
                 workspace+=ib;
                 check(hipStreamCreateWithFlags(&stream,hipStreamNonBlocking),"GPU FFN stream");
@@ -445,8 +542,8 @@ struct HipProjectionContext::Impl {
         return ptr;
     }
 };
-HipProjectionContext::HipProjectionContext(int ordinal,std::size_t budget,std::size_t max_input,std::size_t max_output)
-    :p_(std::make_unique<Impl>(ordinal,budget,max_input,max_output)){}
+HipProjectionContext::HipProjectionContext(int ordinal,std::size_t budget,std::size_t max_input,std::size_t max_output,bool precision_trial)
+    :p_(std::make_unique<Impl>(ordinal,budget,max_input,max_output,precision_trial)){}
 HipProjectionContext::~HipProjectionContext()=default;
 const HipDeviceInfo& HipProjectionContext::device()const noexcept{return p_->info;}
 std::size_t HipProjectionContext::device_weight_bytes()const noexcept{return p_->weight_bytes;}
@@ -587,23 +684,55 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
                        (m.cols()>>shift)*layout.bytes,shift,static_cast<unsigned>(layout.bytes),m.host_.ggml_type()};
     }
     ProjectionTrial* trial=nullptr;
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    precision::Race* race=nullptr;
+#endif
     if(p.tune&&std::all_of(batch.part,batch.part+count,[](const Projection& m){return m.type==12||m.type==14;})){
         const ShapeKey shape{cols(),n,batch.part[0].rows,batch.part[0].type,
                              batch.part[1].rows,batch.part[1].type,batch.part[2].rows,batch.part[2].type};
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        if(p.mode!=precision::accurate){
+            if(auto it=p.races.find(shape);it!=p.races.end())race=&it->second;
+            else if(p.races.size()<256)race=&p.races[shape];
+        }
+        if(!race)
+#endif
+        {
         if(auto it=p.trials.find(shape);it!=p.trials.end())trial=&it->second;
         else if(p.trials.size()<256)trial=&p.trials[shape];
+        }
     }
     const unsigned existing=n>8&&p.info.architecture=="gfx1151"?3u:2u;
     const bool adaptive=p.pipeline && n==1;
     const unsigned ways=existing+(p.grouped?1u:0u)+unsigned(adaptive);
-    const unsigned plan=trial?trial->plan(ways):0;
+    unsigned plan=trial?trial->plan(ways):0;
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    if(race)plan=existing;
+#endif
     const bool piped=adaptive && plan==existing+1;
     const bool grouped=plan==existing||piped;
     const bool wave=plan==1||grouped;
     std::vector<float> y(rows_total*n);
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    // WMMA converts to half. Preserve the reference for out-of-range activations.
+    const bool matrix_safe=!race || n<8 || std::all_of(inputs.begin(),inputs.end(),[](const auto& v){
+        return std::all_of(v.begin(),v.end(),[](float a){return std::abs(a)<=65504.f;});
+    });
+#endif
     p.activate();
     try{
+        auto execute=[&]([[maybe_unused]] unsigned path){
         const auto begin=std::chrono::steady_clock::now();
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        if(path==precision::turbo&&n==1){
+            auto* destination=reinterpret_cast<unsigned char*>(p.host_input);
+            for(unsigned c=0;c<cols();c+=32){
+                const auto a=precision::pack(x.data()+c);
+                std::memcpy(destination,&a,sizeof(a));
+                destination+=sizeof(a);
+            }
+        }else
+#endif
         if(p.host_input){
             // The previous call synchronized the result or completed a blocking
             // readback. Populate the coherent UMA workspace before dispatch.
@@ -620,7 +749,13 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
 #endif
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
         p.start_profile(nullptr);
-        if(piped){
+        if(path){
+            reduced_launch(path,batch,p.input,p.output,static_cast<unsigned>(rows_total),
+                           static_cast<unsigned>(cols()),static_cast<unsigned>(n));
+            if(path==precision::turbo&&n==1)++p.counters.int8_dot;
+            else if(path==precision::turbo&&n>=8)++p.counters.wmma;
+            else ++p.counters.fp32;
+        }else if(piped){
             hipLaunchKernelGGL(pipelined_rows,dim3(blocks_for(static_cast<unsigned>(rows_total))),dim3(block_threads),0,0,
                                batch,p.input,p.output,static_cast<unsigned>(rows_total),static_cast<unsigned>(cols()));
             ++p.counters.pipelined;
@@ -649,12 +784,46 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
 #endif
         p.upload_seconds+=std::chrono::duration<double>(submitted-begin).count();
         p.compute_return_seconds+=std::chrono::duration<double>(returned-submitted).count();
-        for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
+        if(!path)for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
         if(trial)trial->record(std::chrono::duration<double>(returned-submitted).count(),ways);
         if(wave)++p.wave_launches;
-        if(grouped)++p.grouped_launches;
-        p.completed+=count*n;
+        if(grouped&&(path!=2||(n>1&&n<8)))++p.grouped_launches;
         ++p.launches;
+        return std::chrono::duration<double>(returned-begin).count();
+        };
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+        if(race && race->testing()){
+            const double seconds=execute(0);
+            race->measure(0,seconds,y,y,0);
+            auto ref=y;
+            for(unsigned code=1;code<=2;++code){
+                if(p.mode!=precision::automatic && code!=p.mode)continue;
+                if(code==precision::turbo && (!matrix_safe || (n>1&&n<8))){
+                    if(!matrix_safe || p.mode==precision::automatic){
+                        race->valid[code]=false;
+                        continue;
+                    }
+                }
+                if(!race->valid[code])continue;
+                const double elapsed=execute(code);
+                const double tolerance=code==1|| (n>1&&n<8)?1.e-4:n==1?.02:.005;
+                race->measure(code,elapsed,y,ref,tolerance);
+                ++p.counters.checks;
+                if(!race->valid[code])++p.counters.rejected;
+            }
+            race->finish(p.mode);
+            y.swap(ref);
+        }else if(race&&race->choice && (matrix_safe || race->choice!=precision::turbo)){
+            execute(race->choice);
+            if(!std::all_of(y.begin(),y.end(),[](float a){return std::isfinite(a);})){
+                ++p.counters.rejected;
+                race->choice=0;
+                execute(0);
+            }
+        }else
+#endif
+        execute(0);
+        p.completed+=count*n;
     }catch(...){p.poisoned=true;throw;}
     if(count==1&&n==1)result[0][0]=std::move(y);
     else{

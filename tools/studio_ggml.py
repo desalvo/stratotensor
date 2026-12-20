@@ -37,8 +37,9 @@ class Direct(Worker):
             self.lookahead = (sampling == "lookahead" or
                               (sampling is None and mode != "0" and os.environ.get("STRATO_GGML_LOOKAHEAD") == "1"))
             env["STRATO_GGML_LOOKAHEAD"] = "1" if self.lookahead else "0"
-            compact = os.environ.get("STRATO_GGML_KV") == "q8_0"
-            self.kv = env["STRATO_GGML_KV"] = "q8_0" if compact else "default"
+            cache = os.environ.get("STRATO_GGML_KV")
+            self.kv = env["STRATO_GGML_KV"] = cache if cache in ("auto","q8_0") else "default"
+            env["STRATO_GGML_WARMUP"] = "0" if os.environ.get("STRATO_GGML_WARMUP")=="0" else "1"
             self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
             device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], binary=binary)
             if name in LARGE:
@@ -54,6 +55,9 @@ class Direct(Worker):
             except Exception as error:
                 raise HipBenchmarkError("startup") from error
             self.prefix_capable = reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", "1") == "1"
+            self.warmup = reply.get("warmup",0)
+            if type(self.warmup) not in (int,float) or not 0 <= self.warmup <= 120:
+                raise HipBenchmarkError("startup")
             self.layers, self.buffer_mib = reply.get("layers"), reply.get("modelMiB")
             if (reply.get("kv","default") != self.kv or reply.get("protocol") != "STGGML1" or reply.get("device") != device
                     or type(self.layers) is not int or not 1 <= self.layers <= 10000
@@ -91,6 +95,12 @@ class Direct(Worker):
             reused = response.get("reused", 0)
             if type(reused) is not int or not 0 <= reused < n or (reused and not key):
                 raise ValueError
+            kv = response.get("activeKV",self.kv)
+            reset = response.get("kvReset",False)
+            if (kv not in ("default","q8_0") or type(reset) is not bool or (reset and reused)
+                    or (self.kv!="auto" and (kv!=self.kv or reset))
+                    or (self.kv=="auto" and n<1024 and kv!="default")):
+                raise ValueError
             selection, decisions = response.get("selection"), response.get("decisions")
             if selection is not None or decisions is not None:
                 if selection != self.selection or type(decisions) is not int or decisions != count + int(stop):
@@ -104,11 +114,14 @@ class Direct(Worker):
                     ("passes", "proposed", "accepted", "regular", "copied"))
                 poly, kept = response.get("polynomial",0), response.get("polyKept",0)
                 trials, drawn, hits = (response.get(k,0) for k in ("mcTrials","mcDrawn","mcKept"))
-                if (any(type(x) is not int or x < 0 for x in (passes,proposed,accepted,regular,copied,poly,kept,trials,drawn,hits))
+                edge, edge_hit, net, net_hit = (response.get(k,0) for k in ("transitions","transitionKept","neural","neuralKept"))
+                counts = (passes,proposed,accepted,regular,copied,poly,kept,trials,drawn,hits,edge,edge_hit,net,net_hit)
+                if (any(type(x) is not int or x < 0 for x in counts)
+                        or edge_hit>edge or net_hit>net or edge+net>passes
                         or kept > poly or hits > drawn or drawn > 3*trials or trials > passes
-                        or not 0 <= accepted-kept-hits <= regular+copied
+                        or not 0 <= accepted-kept-hits-edge_hit-net_hit <= regular+copied
                         or passes+accepted != decisions-1 or not accepted <= proposed <= passes*7
-                        or regular+copied+poly+drawn != proposed or (not self.lookahead and proposed)):
+                        or regular+copied+poly+drawn+edge+net != proposed or (not self.lookahead and proposed)):
                     raise ValueError
             split = {}
             if "prefillCall" in response:
@@ -131,12 +144,13 @@ class Direct(Worker):
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
             self.close()
             raise HipBenchmarkError("generation") from exc
-        self.timings = dict(firstMs=1000*first,ggmlKV=self.kv,**split)
+        self.timings = dict(firstMs=1000*first,ggmlKV=kv,ggmlReset=reset,ggmlWarmupMs=1000*self.warmup,**split)
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
         if self.lookahead:
             self.timings.update(ggmlPasses=passes, ggmlProposed=proposed, ggmlAccepted=accepted,
                                 ggmlRegular=regular, ggmlCopied=copied, ggmlPolynomial=poly, ggmlPolyAccepted=kept,
+                                ggmlTransitions=edge, ggmlTransitionKept=edge_hit, ggmlNeural=net, ggmlNeuralKept=net_hit,
                                 ggmlMcTrials=trials, ggmlMcDrawn=drawn, ggmlMcAccepted=hits)
         if count > 1 and duration > first:
             self.timings["decodeRate"] = (count - 1) / (duration - first)

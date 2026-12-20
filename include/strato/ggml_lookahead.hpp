@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 #pragma once
 #include "ggml_monte_carlo.hpp"
+#include "ggml_draft.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <vector>
@@ -15,6 +16,9 @@ struct Lookahead {
     int proposed = 0, accepted = 0, regular = 0, copied = 0;
     int polynomial = 0, polynomial_kept = 0;
     bool numeric = false, sampled = false;
+    LocalDraft draft;
+    int transitions=0, transition_kept=0, neural=0, neural_kept=0;
+    bool edge=false, learned=false;
     Continuations simulations;
     int draws = 0, draws_kept = 0;
 
@@ -92,7 +96,7 @@ struct Lookahead {
     }
     template<class Predict>
     int propose(const std::vector<Token>& seq, int vocab, int remaining, Token * dest, Predict predict) {
-        numeric = sampled = false;
+        edge = learned = numeric = sampled = false;
         if (cooldown > 0) { --cooldown; return 0; }
         const int cap = std::min(window, remaining-1);
         if (cap <= 0) return 0;
@@ -102,6 +106,18 @@ struct Lookahead {
         else if ((n = pattern(seq, vocab, cap, dest))) regular += n;
         else if ((n = match(seq, cap, dest))) copied += n;
         else {
+            Token id=draft.transition();
+            edge=id>=0 && id<vocab;
+            if (!edge) {
+                id=draft.neural();
+                learned=id>=0 && id<vocab;
+            }
+            if (edge || learned) {
+                ++(edge ? transitions : neural);
+                ++proposed;
+                *dest=id;
+                return 1;
+            }
             n = simulations.propose(seq,cap,dest);
             sampled = n > 0;
             draws += n;
@@ -114,6 +130,8 @@ struct Lookahead {
         accepted += kept;
         if (numeric) polynomial_kept += kept;
         if (sampled) draws_kept += kept;
+        if (edge) transition_kept+=kept;
+        if (learned) neural_kept+=kept;
         if (kept == offered) { misses = 0; window = limit; }
         else if (kept * 2 < offered) {
             window = std::max(1, window / 2);

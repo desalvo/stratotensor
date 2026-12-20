@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import time
+import statistics
+from reference_service import Tokenizer
 
 from chat_messages import pack_messages
 from qwen_download import Downloads, verified_path
@@ -28,6 +31,23 @@ def main():
                                dict(role="user", content="What is 2 + 2? Reply with only the number.")])
         ids = subprocess.check_output(tokenizer + ["chatml"], input=frame).decode().split()
         print("prompt", ids)
+        hot = Tokenizer(*tokenizer,30)
+        try:
+            timings = [[],[]]
+            for i in range(6):
+                for path in (i%2,1-i%2):
+                    start=time.perf_counter()
+                    def run(op,data):
+                        return hot.request(op,data) if path else subprocess.check_output(tokenizer+[op],input=data,timeout=30)
+                    encoded=run("chatml",frame)
+                    decoded=run("decode",b"19")
+                    elapsed=time.perf_counter()-start
+                    assert encoded.decode().split()==ids and decoded==b"4"
+                    if i:
+                        timings[path].append(elapsed*1000)
+            print("Qwen3 encode and decode median ms, one-shot / resident",*[round(statistics.median(t),3) for t in timings])
+        finally:
+            hot.close()
         outputs = []
         for plan, threads in [("block", 4), ("serial", 1)]:
             cmd = ["build/strato-decode", ref, "8", "--packed-kernel=avx2",

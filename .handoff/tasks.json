@@ -1057,5 +1057,41 @@
       "rpm/studio.conf",
       "docs/manuals/architecture/chapters.json"
     ]
+  },
+  {
+    "id": "ST-70",
+    "title": "Measure native resident BPE against separate processes and validate packaged Qwen3 streaming.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/reference_service.py",
+      "rust/strato-model/src/bin/strato-tokenize.rs",
+      "tests/native_qwen.py",
+      "tests/decoder_bridge.py",
+      "rpm/verify.py"
+    ]
+  },
+  {
+    "id": "ST-71",
+    "title": "Validate ggml warmup, KV reset, request-local transition and neural proposals on physical devices and independent prompts.",
+    "status": "in_progress",
+    "evidence": [
+      "src/ggml_worker.cpp",
+      "include/strato/ggml_draft.hpp",
+      "include/strato/ggml_lookahead.hpp",
+      "tests/ggml_direct.py",
+      "tests/ggml_predictions.cpp",
+      "tools/studio_ggml.py"
+    ]
+  },
+  {
+    "id": "ST-72",
+    "title": "Compare tuned FP32, INT8 and WMMA against FP64 on gfx1151 with output and timing evidence.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "src/hip_matrix.hip",
+      "include/strato/hip_precision.hpp",
+      "tests/hip_quant.cpp"
+    ]
   }
 ]

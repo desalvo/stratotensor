@@ -33,7 +33,14 @@ def projection_metrics(report):
             or type(elapsed) not in (int,float) or not 0 <= elapsed <= 86400
             or not math.isfinite(elapsed) or (not intervals and elapsed)):
         raise Unavailable("invalid projection evidence")
-    return dict(gpuSyncs=syncs,gpuFused=fused,gpuPipeline=pipeline,gpuGraphRuns=runs,
+    precision = {}
+    if "gpu_fp32" in report:
+        extra = [report.get("gpu_"+key) for key in ("fp32","int8_dot","wmma","checks","rejected")]
+        if (any(type(x) is not int or x < 0 for x in extra) or sum(extra[:3]) > launches
+                or max(extra[3:]) > sum(extra[:3])):
+            raise Unavailable("invalid precision evidence")
+        precision = dict(zip(("gpuFP32","gpuINT8","gpuWMMA","gpuChecks","gpuRejected"),extra))
+    return dict(**precision,gpuSyncs=syncs,gpuFused=fused,gpuPipeline=pipeline,gpuGraphRuns=runs,
                 gpuGraphFailures=failures,gpuIntervals=intervals,gpuEventMs=1000*elapsed)
 
 
@@ -613,6 +620,9 @@ class StudioModels:
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info
             details.update(projection_metrics(result))
+            if "resident_bpe" in result:
+                details.update(nativeBpe=result["resident_bpe"], encodeMs=1000*result["encode_seconds"],
+                               detokenizeMs=1000*result["detokenize_seconds"])
             details["gpuLaunches"] = result.get("gpu_launches", 0)
             if details["gpuLaunches"] and "gpu_compute_return_seconds" in result:
                 details["uploadMs"] = result["gpu_upload_seconds"] * 1000

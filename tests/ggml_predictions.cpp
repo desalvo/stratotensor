@@ -10,6 +10,39 @@ static bool check(std::string_view input, std::string_view prefix, int degree) {
     return run.degree==degree && (prefix.empty() ? text.empty() : text.starts_with(prefix));
 }
 int main() {
+    strato::LocalDraft d;
+    for (int i=0;i<5;++i) {
+        d.observe(100+i*31," field");
+        if (i==4 && d.transition()!=7) return 9;
+        d.observe(7,",");
+    }
+    d.observe(999," word");
+    d.observe(8,"|");
+    d.observe(1000," other");
+    if (d.transition()!=-1) return 10;
+    strato::LocalDraft net;
+    for (int i=0;i<20;++i) {
+        net.observe(30,"alpha"); net.observe(52,"beta");
+        net.observe(75,"gamma"); net.observe(33,"delta");
+    }
+    net.observe(30,"alpha");
+    if (net.neural()!=52 || net.transition()!=-1 || strato::LocalDraft{}.neural()!=-1) return 11;
+    for (bool neural : {false,true}) {
+        strato::Lookahead planner;
+        planner.draft=neural?net:d;
+        if (!neural) {
+            for (int i=0;i<4;++i) {
+                planner.draft.observe(7,",");
+                planner.draft.observe(200+i," field");
+            }
+        }
+        int32_t guess[7]{};
+        auto none=[](int, int32_t*){return 0;};
+        if (planner.propose({71,500},600,1,guess,none)!=0 ||
+            planner.propose({71,500},600,2,guess,none)!=1 || guess[0]!=(neural?52:7)) return 12;
+        planner.feedback(1,1);
+        if (planner.accepted!=1 || planner.transition_kept!=int(!neural) || planner.neural_kept!=int(neural)) return 13;
+    }
     for (double cost : {2.,5.}) {
         strato::Lookahead planner;
         for (int i=0;i<4;i++) planner.observe(0,0,1.);

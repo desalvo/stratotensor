@@ -49,6 +49,11 @@ test("partial GPU telemetry never hides a benchmark result",()=>{
 
 test("device event time and host phases are separate intervals",()=>{
  assert.equal(phaseTiming({}),"");
+ assert.match(phaseTiming({nativeBpe:true,encodeMs:.1,detokenizeMs:.2}),/resident BPE.*0.10 ms.*0.20 ms/);
+ assert.match(phaseTiming({ggmlWarmupMs:21,ggmlReset:true,ggmlKV:"default",ggmlTransitions:4,ggmlTransitionKept:3,
+  ggmlNeural:2,ggmlNeuralKept:1}),/default .*reset.*21.0 ms once.*3\/4.*1\/2/);
+ assert.match(phaseTiming({gpuSyncs:5,gpuFP32:2,gpuINT8:1,gpuWMMA:1,gpuChecks:3,gpuRejected:1}),
+  /FP32 2.*INT8 1.*WMMA 1.*3 calibration checks.*1 rejections/);
  assert.match(phaseTiming({gpuSyncs:5,gpuFused:2,gpuPipeline:4,gpuGraphRuns:1,gpuIntervals:5,gpuEventMs:8}),
   /5 syncs.*2 fused FFNs.*GPU events 8.00 ms/);
  assert.match(phaseTiming({firstMs:14,prefillCallMs:11,ggmlKV:"q8_0",specTimeMs:8,draftTimeMs:1,

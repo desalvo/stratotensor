@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`f167a13094cc04760ed2ce56960983bd3ec1243f`](https://github.com/desalvo/stratotensor/commit/f167a13094cc04760ed2ce56960983bd3ec1243f).
+Baseline source commit: [`54688ea60d1b6b53afb2a9b4e1f399bc6e1ce18e`](https://github.com/desalvo/stratotensor/commit/54688ea60d1b6b53afb2a9b4e1f399bc6e1ce18e).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`f167a13094cc04760ed2ce56960983bd3ec1243f`](https://git
 Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-70/72 · Resident tokenizer, direct ggml and native HIP
+
+Keep native byte BPE resident, prewarm direct ggml, add automatic KV selection and two verified draft sources, and trial gfx1151 FP32, INT8 and WMMA with shape-local timing and error checks. Early.44 passed Bootstrap, Rocky, signed DNF and public installation. Locally passed 72 Node tests, 148 of 151 Python tests with three private socket errors, optimized host parity, decoder, direct CPU fixture and bilingual layout. New Rust, device builds, public feed and physical tests pending. See [comparison procedure](docs/benchmarks-gfx1151.md). Reduced precision and automatic KV are opt-in. Repeat on the 8060S with event timing off before claiming gains.
 
 ## ST-69 · Optimized pipeline check
 

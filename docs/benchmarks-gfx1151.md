@@ -100,3 +100,37 @@ The analyzer merges overlapping kernel and synchronization intervals before meas
 With the cost guard and timing enabled, five CPU series on the same tiny synthetic tasks gave median overall/decode ratios of 3.382×/3.998× for stride, 3.417×/4.165× for copy and 1.016×/1.037× for irregular data. Each series compared 18 measured calls per mode. One preliminary irregular run was 0.750× overall. Small timings fluctuate. These ratios compare proposals against graph selection in this build. They do not measure an improvement over the previous release or over Qwen3. The compact cache passed synthetic continuation, context and output checks. Real Q8 attention performance and accuracy are unverified.
 
 Italiano · Le opzioni sono indipendenti salvo i grafi che richiedono FFN. Provare una modifica alla volta e togliere la misura degli eventi per la prova finale. Il kernel unificato evita il ritorno alla CPU fra attivazione e proiezione finale. I gruppi di lavoro riusano le stesse corsie su più righe nella singola proiezione. La traccia distingue attesa CPU sovrapposta ai kernel e attesa esterna. Per misurare la saturazione della memoria servono i contatori fisici. In ggml il costo di preparazione è separato dalla generazione. La cache Q8 e la verifica di più token vanno qualificate separatamente su testi reali.
+
+## Qwen3 4B Q4_K_M · 20 December 2026
+
+Operator observations on gfx1151, eight CPU threads, 31 prompt tokens and 32 generated. Single observations with no output digests. Reported rates exclude some request work.
+
+| Engine | Full call ms | Generation incl. prefill tokens/s | Decode tokens/s |
+| --- | ---: | ---: | ---: |
+| llama.cpp HIP fit | 470.9 | 68.03 | 73.35 |
+| llama.cpp HIP | 484.7 | 66.11 | 73.40 |
+| StratoTensor ggml HIP Q8 KV | 554.6 | 58.01 | 69.90 |
+| Native HIP with event timing | 4259.2 | 7.84 | 12.21 |
+| Native digit16 | 2403.1 | 14.35 | 16.62 |
+| Native CPU | 5720.0 | 5.76 | 7.90 |
+| llama.cpp CPU | 1481.4 | 21.61 | 25.27 |
+
+The direct worker spent 103.08 ms in prefill and 5.07 ms on its first decision. It proposed no tokens. The fit reference reported 46.5 ms of prompt processing under a different timing definition. For native HIP, 3595.91 ms of GPU events overlapped 3657.1 ms of host wait. The 175 ms outside native generation needs separate measurement. Do not assign all of it to tokenization.
+
+### Repeatable comparisons
+
+In /etc/sysconfig/stratotensor-studio change one setting at a time and restart stratotensor-studio. Record startup, calibration, first call and median of five warm calls separately. Compare the same input, thread count, layer placement, budget, token IDs or output digest, and stopping reason. Keep the public workload separate from a held-out prompt set. Compare accuracy on the latter before enabling reduced precision. A 200% increase over 58.01 requires 174.03 tokens/s on the same measurement.
+
+* Native BPE uses a framed resident process by default. STRATO_RESIDENT_BPE=0 restores separate processes. Check both encode and detokenization.
+* STRATO_HIP_PRECISION defaults to accurate. On gfx1151, fast enables FP32 and turbo tests signed integer dot products with symmetric 32-element activation blocks for one position, FP32 for 2–7, and FP16 WMMA with FP32 sums for 8–16. Mapped input/output, wave32, lane8 and Q4_K or Q6_K are required. The FFN graph is disabled for these trials. Disable STRATO_HIP_PROFILE for throughput.
+* Auto (STRATO_HIP_PRECISION=auto) checks one warmup and three timed comparisons per shape. It requires over 3% lower median latency including packing and synchronization. Relative L2 error limits per projection are 0.0001 for FP32, 0.02 for INT8 and 0.005 for WMMA. Checks return reference results and count actual launches. These local bounds do not certify downstream tokens.
+* Direct ggml prewarms 32 synthetic tokens and one decode at startup. STRATO_GGML_WARMUP=0 disables this. STRATO_GGML_KV=auto selects Q8 for prompts of at least 1024 tokens when available. It recreates the context on a switch. This threshold is a heuristic. Compare default and q8_0 separately.
+* STRATO_GGML_LOOKAHEAD=1 checks new proposals from repeated transitions between piece classes or a 32-unit network with a 64-token online classifier. All learning is request-local and uses committed output only. Each new method proposes at most one token. The target checks every proposal. Compare against graph-only on the same cache format. Speculative batching can affect floating-point results.
+
+### Riproduzione
+
+Le misure singole della tabella precedono le modifiche. I tempi GPU e di attesa CPU si sovrappongono. Ripetere i test sullo stesso hardware e sullo stesso testo, controllando anche l’esito e il contenuto. Tenere separati avvio, calibrazione, prima chiamata e mediana di cinque chiamate a caldo. Modificare una variabile per volta in /etc/sysconfig/stratotensor-studio e riavviare il servizio. Usare anche richieste indipendenti.
+
+Il tokenizer BPE nativo rimane in memoria. STRATO_RESIDENT_BPE=0 ripristina i processi separati. STRATO_HIP_PRECISION accetta accurate, fast, turbo e auto. Auto confronta FP64 con FP32 e Turbo per forma su gfx1151. Turbo usa INT8 in decode, FP32 per 2–7 posizioni e WMMA per 8–16. Durante queste prove il grafo FFN è escluso. Disattivare STRATO_HIP_PROFILE quando si misura la velocità. Le soglie locali di errore non garantiscono la qualità finale.
+
+Il preriscaldamento di ggml usa dati sintetici e si esclude con STRATO_GGML_WARMUP=0. STRATO_GGML_KV=auto sceglie Q8 da 1024 token di ingresso se disponibile e ricrea il contesto al cambio. STRATO_GGML_LOOKAHEAD=1 aggiunge proposte da transizioni ripetute e da una rete locale di 32 unità e fino a 64 classi. Impara dai soli token confermati nella risposta. Verificare quante proposte vengono accettate e il costo per decisione a parità di cache.

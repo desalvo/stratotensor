@@ -139,6 +139,21 @@ def main():
         expected = [256, *b"system\nRules", 257, 10, 256, *"user\nCaffè?".encode(), 257, 10, 256, *b"assistant\n"]
         ids = subprocess.check_output([tok, str(model), "chatml"], input=frame, timeout=30)
         assert [int(x) for x in ids.split()] == expected
+        from reference_service import Tokenizer
+        resident = Tokenizer(tok,model,30)
+        try:
+            assert resident.request("chatml",frame).split()==ids.split()
+            assert resident.request("encode",b"AB\n")==b"65 66 10"
+            assert resident.request("decode",b"65 0 10 66")==b"A\x00\nB"
+            try:
+                resident.request("chatml",frame[:-1])
+            except subprocess.CalledProcessError:
+                pass
+            else:
+                raise AssertionError("invalid ChatML accepted")
+            assert resident.request("chatml",frame).split()==ids.split()
+        finally:
+            resident.close()
         for bad in [frame[:-1], frame+b"extra", b"broken frame"]:
             assert subprocess.run([tok, str(model), "chatml"], input=bad, capture_output=True, timeout=30).returncode != 0
         # The raw text operation never interprets marker spellings as control IDs.

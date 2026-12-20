@@ -97,6 +97,11 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                              <<",\"gpu_mapped_input\":"<<backend.gpu->mapped_input()
                              <<",\"gpu_mapped_output\":"<<backend.gpu->mapped_output()
                              <<",\"gpu_lane8_launches\":"<<(backend.gpu->grouped_launches()-backend.grouped_start)
+                             <<",\"gpu_fp32\":"<<(backend.gpu->counters().fp32-backend.counters.fp32)
+                             <<",\"gpu_int8_dot\":"<<(backend.gpu->counters().int8_dot-backend.counters.int8_dot)
+                             <<",\"gpu_wmma\":"<<(backend.gpu->counters().wmma-backend.counters.wmma)
+                             <<",\"gpu_checks\":"<<(backend.gpu->counters().checks-backend.counters.checks)
+                             <<",\"gpu_rejected\":"<<(backend.gpu->counters().rejected-backend.counters.rejected)
                              <<",\"gpu_fused\":"<<(backend.gpu->counters().fused-backend.counters.fused)
                              <<",\"gpu_pipelined\":"<<(backend.gpu->counters().pipelined-backend.counters.pipelined)
                              <<",\"gpu_syncs\":"<<(backend.gpu->counters().syncs-backend.counters.syncs)
@@ -414,7 +419,7 @@ int main(int argc,char** argv){
             if(hip){
                 auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(hip_device),
                     strato::checked_product(hip_budget_mib,std::size_t{1024*1024}),std::max(s.hidden,s.ff),
-                    std::max({s.vocab,s.hidden,s.ff}));
+                    std::max({s.vocab,s.hidden,s.ff}),true);
                 bool embedding=true;
                 const auto host_kernel=qwen&&strato::packed_kernel_supported(strato::PackedKernel::avx2)?
                     strato::PackedKernel::avx2:strato::PackedKernel::scalar;

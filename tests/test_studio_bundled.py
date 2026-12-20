@@ -183,6 +183,11 @@ class MemoryPolicy(unittest.TestCase):
                  gpu_graph_failures=0,gpu_intervals=7,gpu_event_seconds=.003)
         self.assertEqual(studio_models.projection_metrics({}),{})
         self.assertEqual(studio_models.projection_metrics(r)["gpuEventMs"],3)
+        trial=dict(r,gpu_fp32=2,gpu_int8_dot=1,gpu_wmma=2,gpu_checks=3,gpu_rejected=1)
+        self.assertEqual(studio_models.projection_metrics(trial)["gpuINT8"],1)
+        for key,bad in (("checks",6),("wmma",10),("int8_dot",True),("rejected",-1)):
+            with self.assertRaises(studio_models.Unavailable):
+                studio_models.projection_metrics({**trial,"gpu_"+key:bad})
         for key,bad in (("syncs",6),("intervals",True),("pipelined",3),("graph_runs",3),
                         ("event_seconds",float("nan")),("graph_failures",-1)):
             with self.assertRaises(studio_models.Unavailable):
@@ -741,7 +746,7 @@ if sys.argv[1] == "--list-devices":
     print("ROCm0: ggml (4096 MiB, 3990 MiB free)")
     sys.exit(0)
 assert sys.argv[1] == "ROCm0" and sys.argv[3] == "1"
-print(json.dumps(dict(protocol="STGGML1",device="ROCm0",prefix=True,layers=37,modelMiB=2375.2,kv=os.environ["STRATO_GGML_KV"])),flush=True)
+print(json.dumps(dict(protocol="STGGML1",device="ROCm0",warmup=.015,prefix=True,layers=37,modelMiB=2375.2,kv=os.environ["STRATO_GGML_KV"])),flush=True)
 for line in sys.stdin.buffer:
     fields = line.split()
     assert len(fields)==2 or fields[2:]==[b"a"*64]
@@ -749,7 +754,7 @@ for line in sys.stdin.buffer:
     data = sys.stdin.buffer.read(length)
     assert data.startswith(b"<|im_start|>system") and b"<|im_start|>assistant" in data
     ahead = os.environ["STRATO_GGML_LOOKAHEAD"]=="1"
-    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,tokenize=.001,prepare=.002,prefillCall=.04,draftTime=0,specTime=.049 if ahead else 0,plainTime=0 if ahead else .049,specPasses=int(ahead),costStops=0,stop=True,hex="4869",lookahead=ahead,passes=1 if ahead else 3,proposed=2 if ahead else 0,accepted=2 if ahead else 0,regular=2 if ahead else 0,copied=0,selection={"0":"host","1":"graph","verify":"verify"}[os.environ["STRATO_GGML_GREEDY"]],decisions=4,reused=23 if len(fields)==3 else 0)),flush=True)
+    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,tokenize=.001,prepare=.002,prefillCall=.04,draftTime=0,specTime=.049 if ahead else 0,plainTime=0 if ahead else .049,specPasses=2*int(ahead),costStops=0,stop=True,hex="4869",lookahead=ahead,passes=2 if ahead else 3,proposed=2 if ahead else 0,accepted=int(ahead),regular=0,transitions=int(ahead),transitionKept=int(ahead),neural=int(ahead),neuralKept=0,copied=0,selection={"0":"host","1":"graph","verify":"verify"}[os.environ["STRATO_GGML_GREEDY"]],decisions=4,reused=23 if len(fields)==3 else 0)),flush=True)
 ''')
         binary.chmod(0o700)
         profile = dict(self.profile, device="ggml:hip:gfx1151:2")
@@ -767,6 +772,7 @@ for line in sys.stdin.buffer:
             self.assertEqual(result["gpuLayers"],37)
             self.assertEqual(result["firstMs"],50)
             self.assertEqual(result["decodeRate"],40)
+            self.assertEqual(result["ggmlWarmupMs"],15)
             self.assertEqual(result["ggmlSelection"],"graph")
             self.assertEqual(result["ggmlDecisions"],4)
             self.assertEqual((result["ggmlKV"],result["prefillCallMs"],result["plainPasses"]),
@@ -790,7 +796,8 @@ for line in sys.stdin.buffer:
                     timed = self.runtime.run(dict(action="benchmark",profile=spec))
                     self.assertEqual(timed["ggmlSelection"],"graph" if mode == "lookahead" else mode)
                     if mode == "lookahead":
-                        self.assertEqual((timed["ggmlAccepted"],timed["ggmlPasses"]),(2,1))
+                        self.assertEqual((timed["ggmlAccepted"],timed["ggmlPasses"]),(1,2))
+                        self.assertEqual((timed["ggmlTransitionKept"],timed["ggmlNeuralKept"]),(1,0))
             self.runtime.select(profile,messages)
             self.assertIsNone(self.runtime.extra.sampling)
             for spec in (dict(profile,ggmlMode="other"),dict(profile,device="cpu",ggmlMode="graph")):

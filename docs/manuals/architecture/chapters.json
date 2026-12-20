@@ -152,7 +152,7 @@
       "5.3 · Illustrative bandwidth calculation",
       "Assume 2 GiB of resident weights and effective weight streaming bandwidth of 100 GiB/s. A single complete pass costs at least 20 ms of data movement if weights are read once and cache reuse is negligible. This gives a rough upper limit of 50 passes/s, before KV, synchronization and arithmetic. Actual machines require observed bandwidth, thermal state, power and kernel timing. Multiple concurrent requests may improve reuse while harming per-user latency.",
       "Resident decoder",
-      "The native decoder reserves GPU weights and workspace within a budget. On gfx1151 an optional kernel combines gate, up and SwiGLU. The down projection follows on the same stream before a single host wait. HIP graphs can replay this pair. Stream events overlap host intervals. Direct ggml can trade accuracy for a smaller Q8 KV cache."
+      "On gfx1151 the native decoder defaults to FP64 accumulation. Optional HIP graphs replay a fused gate and SwiGLU followed by the down projection. In a separate trial, auto times FP32 and Turbo against FP64 by shape. Turbo uses INT8 dot products for decode and FP16 matrix instructions for large tiles. Local error checks cannot guarantee identical text."
     ],
     "it": [
       "V · Hardware",
@@ -165,7 +165,7 @@
       "5.3 · Esempio teorico di banda",
       "Supponiamo 2 GiB di pesi residenti e banda effettiva di lettura 100 GiB/s. Una passata completa costa almeno 20 ms di movimento dati se si leggono i pesi una volta e il riuso è trascurabile. Ne deriva un limite indicativo di 50 passate/s, prima di KV, sincronizzazione e aritmetica. Sulle macchine reali occorrono banda osservata, temperatura, potenza e tempi kernel. Richieste concorrenti possono migliorare il riuso aggravando la latenza individuale.",
       "Decoder residente",
-      "Il decoder nativo riserva memoria GPU per pesi e lavoro. Su gfx1151 un kernel opzionale combina gate, up e SwiGLU. La proiezione down segue nello stesso stream prima di una sola attesa CPU. I grafi HIP riusano la sequenza. I tempi degli eventi si sovrappongono a quelli CPU. In ggml diretto la cache KV Q8 può ridurre la precisione."
+      "Su gfx1151 il decoder nativo accumula in FP64. I grafi HIP opzionali ripetono gate e SwiGLU fusi seguiti dalla proiezione finale. In una prova separata auto confronta FP32 e Turbo con FP64 per forma. Turbo usa prodotti INT8 in decode e matrici FP16 per blocchi ampi. I controlli locali di errore non garantiscono testo identico."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -187,7 +187,8 @@
       "include/strato/ggml_greedy.hpp",
       "tools/studio_ggml.py",
       "docs/hip-preview.md",
-      "docs/accelerators.md"
+      "docs/accelerators.md",
+      "include/strato/hip_precision.hpp"
     ]
   },
   {
@@ -215,7 +216,7 @@
       "Benchmark diagnostics",
       "Before loading a GGUF, Studio asks the installed llama.cpp HIP executable to enumerate devices under the same visibility mask as the benchmark. A single visible GPU, full layer offload and a positive model buffer on that GPU are required. The result area distinguishes runtime and BLAS failures, device access, memory limits, model verification, placement and startup. The browser receives fixed diagnostics only. The llama.cpp plugin requires the corresponding BLAS libraries. The pinned b13414 logger requires verbosity 4 to expose the model buffer and offloaded layer records. Studio consumes these privately and discards the raw output.",
       "StratoTensor ggml",
-      "The direct strato-ggml worker uses one GPU, 512-token prompt tiles and a 4096-token context. Its HIP and CUDA kernels reduce scores in two stages and return one token ID with first-index tie breaking. STRATO_GGML_GREEDY=verify checks each choice against the CPU. Set it to 0 for host sampling. A longer prompt can reuse matching KV entries from the same authenticated session and chat for five minutes. Benchmarks always start without a prefix. Compare installed engines ranks the median of three warm calls only when text, finish reason and token counts match. The llama.cpp reference server remains unchanged."
+      "Direct ggml uses one GPU, 512-token tiles and a 4096-token context. Worker warmup uses synthetic input. Auto KV switches to Q8 at 1024 prompt tokens and discards old state on any switch. Q8 can change output. Only a longer prompt in the same authenticated chat can reuse a prefix within five minutes. Lookahead checks proposals from recurring separators and a small network trained on committed output. The native decoder separately keeps byte BPE resident. Compare identical outputs and count cold start separately."
     ],
     "it": [
       "VI · Inferenza",
@@ -240,7 +241,7 @@
       "Diagnostica del benchmark",
       "Prima di caricare un GGUF, Studio chiede al binario llama.cpp HIP installato di elencare i dispositivi con la stessa visibilità del benchmark. Sono richiesti una sola GPU visibile, tutti i layer trasferiti e un buffer del modello su quella GPU. Il risultato distingue problemi di runtime e BLAS, accesso al dispositivo, limiti di memoria, verifica del modello, caricamento e avvio. Il browser riceve solo messaggi predefiniti. Il plugin llama.cpp richiede le relative librerie BLAS. Con b13414 serve il livello 4 per ottenere i dati sul buffer del modello e sui layer trasferiti. Studio li legge internamente e scarta le righe originali.",
       "StratoTensor ggml",
-      "Il processo strato-ggml usa una GPU, blocchi di 512 token e un contesto di 4096 token. I kernel HIP e CUDA selezionano il massimo in due fasi e restituiscono un solo ID. A parità prevale il primo indice. STRATO_GGML_GREEDY=verify confronta ogni scelta con la CPU. Con 0 seleziona la CPU. Un prompt più lungo può riutilizzare la cache KV per cinque minuti nella stessa sessione autenticata e nella stessa chat. I benchmark escludono il riuso. Compare installed engines confronta la mediana di tre chiamate a caldo solo se testo, motivo di arresto e conteggi coincidono. Il server llama.cpp di riferimento resta invariato."
+      "Il motore ggml usa una GPU, blocchi di 512 token e contesto di 4096. Il preriscaldamento usa dati sintetici. KV auto passa a Q8 da 1024 token di ingresso e scarta lo stato a ogni cambio. Q8 può cambiare il testo. Solo un prompt più lungo nella stessa chat autenticata può riusare il prefisso entro cinque minuti. Lookahead verifica le proposte dei separatori ricorrenti e di una piccola rete addestrata sui token confermati. Il decoder nativo tiene il BPE residente. Confrontare testi identici e misurare a parte l’avvio."
     ],
     "eq": [
       "\\hat{x}_{t}=\\arg\\max_j z_j",
@@ -257,7 +258,10 @@
       "apps/control/inference-proxy.test.mjs",
       "rpm/npu-lemonade.spec",
       "packaging/lemonade/lemonade.spec",
-      "rpm/lemonade.conf"
+      "rpm/lemonade.conf",
+      "include/strato/ggml_draft.hpp",
+      "tools/reference_service.py",
+      "rust/strato-model/src/bin/strato-tokenize.rs"
     ]
   },
   {

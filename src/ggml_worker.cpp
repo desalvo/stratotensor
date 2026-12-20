@@ -157,11 +157,9 @@ int run(int argc, char** argv) {
     cp.n_batch = cp.n_ubatch = tile;
     cp.n_seq_max = 1;
     const char * cache_mode = std::getenv("STRATO_GGML_KV");
-    const bool q8 = cache_mode && std::strcmp(cache_mode, "q8_0") == 0;
-    if (q8) {
-        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
-        cp.type_k = cp.type_v = GGML_TYPE_Q8_0;
-    }
+    const bool adaptive = cache_mode && std::strcmp(cache_mode, "auto") == 0;
+    bool q8 = cache_mode && std::strcmp(cache_mode, "q8_0") == 0;
+    bool compact_supported = true;
     const char * mode = std::getenv("STRATO_GGML_GREEDY");
     const bool verify = mode && std::strcmp(mode, "verify") == 0;
     const bool graph = mode ? verify || std::strcmp(mode, "1") == 0 : !check;
@@ -169,10 +167,8 @@ int run(int argc, char** argv) {
     const bool lookahead = graph && ahead && std::strcmp(ahead, "1") == 0;
     GraphMode settings{verify, check};
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
-        llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
-    if (!sampler) return 7;
-    llama_sampler_chain_add(sampler.get(), graph ? graph_sampler(&settings) : llama_sampler_init_greedy());
-    llama_sampler_seq_config config{0, sampler.get()};
+        nullptr, llama_sampler_free);
+    llama_sampler_seq_config config{0, nullptr};
     if (graph) {
         cp.n_outputs_max = cp.n_outputs_max_per_seq = lookahead ? strato::Lookahead::limit+1 : 1;
         cp.samplers = &config;
@@ -180,15 +176,62 @@ int run(int argc, char** argv) {
     }
     cp.n_threads = cp.n_threads_batch = threads;
     cp.offload_kqv = cp.op_offload = !check;
-    std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
-        llama_init_from_model(model.get(), cp), llama_free);
-    if (!ctx || !llama_get_memory(ctx.get()) || !vocab) return 6;
-    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
-        llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
-    if (!batch) return 7;
+    std::unique_ptr<llama_context, decltype(&llama_free)> ctx(nullptr,llama_free);
+    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(nullptr,llama_batch_ext_free);
+    auto configure = [&](bool compact) {
+        batch.reset();
+        ctx.reset();
+        settings.matrix = settings.choices = nullptr;
+        // Backend registration is a one-time operation on each chain.
+        sampler.reset(llama_sampler_chain_init(llama_sampler_chain_default_params()));
+        if (!sampler) return false;
+        llama_sampler_chain_add(sampler.get(), graph ? graph_sampler(&settings) : llama_sampler_init_greedy());
+        config={0,sampler.get()};
+        auto params = cp;
+        if (compact) {
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+            params.type_k = params.type_v = GGML_TYPE_Q8_0;
+        }
+        ctx.reset(llama_init_from_model(model.get(),params));
+        if (!ctx || !llama_get_memory(ctx.get())) return false;
+        batch.reset(llama_batch_ext_init(ctx.get()));
+        q8 = compact;
+        return bool(batch);
+    };
+    if (!vocab || !configure(q8)) return 6;
+    int pos = 0;
+    auto evaluate = [&](const llama_token* input, int count, bool logits, bool all = false) {
+        llama_batch_ext_clear(batch.get());
+        for (int j = 0; j < count; ++j) {
+            const int idx = llama_batch_ext_add_token(batch.get(), 0, input[j]);
+            const llama_pos offset = pos++;
+            if (idx < 0 || !llama_batch_ext_set_pos(batch.get(), idx, &offset) ||
+                !llama_batch_ext_set_output_logits(batch.get(), idx, logits && (all || j + 1 == count))) return false;
+        }
+        return llama_process(ctx.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0;
+    };
+    // Compile the initial prompt and decode graphs without user data. This
+    // cost belongs to startup and must remain visible in cold comparisons.
+    double warmup = 0;
+    const auto * warm = std::getenv("STRATO_GGML_WARMUP");
+    if (warm ? std::strcmp(warm,"1")==0 : !check) {
+        const auto before = Clock::now();
+        llama_token sample[32]{};
+        const int size = llama_tokenize(vocab,"A",1,sample,32,false,false);
+        if (size>0 && size<=32) {
+            std::fill_n(sample,32,sample[0]);
+            if (!evaluate(sample,32,true) || !evaluate(sample,1,true)) return 20;
+            llama_synchronize(ctx.get());
+            llama_memory_clear(llama_get_memory(ctx.get()),true);
+            llama_sampler_reset(sampler.get());
+            llama_synchronize(ctx.get());
+            warmup=std::chrono::duration<double>(Clock::now()-before).count();
+        }
+    }
     std::cout << std::setprecision(12) << "{\"protocol\":\"STGGML1\",\"prefix\":true,\"device\":\"" << name
               << "\",\"layers\":" << placement.layers << ",\"modelMiB\":" << placement.mib
-              << ",\"kv\":\"" << (q8 ? "q8_0" : "default") << "\"}" << std::endl;
+              << ",\"kv\":\"" << (adaptive ? "auto" : q8 ? "q8_0" : "default")
+              << "\",\"warmup\":" << warmup << "}" << std::endl;
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
@@ -210,6 +253,17 @@ int run(int argc, char** argv) {
         const auto request_begin = Clock::now();
         const int n = llama_tokenize(vocab, prompt.data(), len, ids.data(), context_size, false, true);
         const auto tokenized = Clock::now();
+        // Use the exact prompt length. A format switch destroys the old
+        // context before allocation and invalidates every cached position.
+        const bool compact = n >= 1024 && compact_supported;
+        const bool switched = adaptive && n>0 && n+budget<=context_size && compact!=q8;
+        if (switched) {
+            previous_prompt=0;
+            if (!configure(compact)) {
+                if (!compact || !configure(false)) return 6;
+                compact_supported=false;
+            }
+        }
         auto memory = llama_get_memory(ctx.get());
         // Require an exact continuation of the previous prompt on the same
         // authenticated chat. Re-evaluate the last input for fresh logits.
@@ -230,17 +284,7 @@ int run(int argc, char** argv) {
         }
         llama_sampler_reset(sampler.get());
         out.clear();
-        int pos = reused;
-        auto evaluate = [&](const llama_token* input, int count, bool logits, bool all = false) {
-            llama_batch_ext_clear(batch.get());
-            for (int j = 0; j < count; ++j) {
-                const int idx = llama_batch_ext_add_token(batch.get(), 0, input[j]);
-                const llama_pos offset = pos++;
-                if (idx < 0 || !llama_batch_ext_set_pos(batch.get(), idx, &offset) ||
-                    !llama_batch_ext_set_output_logits(batch.get(), idx, logits && (all || j + 1 == count))) return false;
-            }
-            return llama_process(ctx.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0;
-        };
+        pos = reused;
         const auto start = Clock::now();
         for (int i = reused; i < n; i += tile) {
             if (!evaluate(ids.data() + i, std::min(tile, n - i), i + tile >= n)) return 10;
@@ -295,8 +339,11 @@ int run(int argc, char** argv) {
                     history.push_back(token);
                     char bytes[64];
                     const int length = llama_token_to_piece(vocab,token,bytes,sizeof(bytes),0,false);
-                    if (length > 0 && length <= int(sizeof(bytes))) numeric.append({bytes,size_t(length)});
+                    const auto piece=length>0 && length<=int(sizeof(bytes))
+                        ? std::string_view(bytes,size_t(length)) : std::string_view{};
+                    if (!piece.empty()) numeric.append(piece);
                     else numeric.tail.clear();
+                    planner.draft.observe(token,piece);
                 }
                 if (row < offered && block[row+1] == token) {
                     ++row;
@@ -364,6 +411,9 @@ int run(int argc, char** argv) {
                   << ",\"mcTrials\":" << planner.simulations.trials << ",\"mcDrawn\":" << planner.draws
                   << ",\"mcKept\":" << planner.draws_kept
                   << ",\"polynomial\":" << planner.polynomial << ",\"polyKept\":" << planner.polynomial_kept
+                  << ",\"transitions\":" << planner.transitions << ",\"transitionKept\":" << planner.transition_kept
+                  << ",\"neural\":" << planner.neural << ",\"neuralKept\":" << planner.neural_kept
+                  << ",\"activeKV\":\"" << (q8 ? "q8_0" : "default") << "\",\"kvReset\":" << (switched ? "true" : "false")
                   << ",\"regular\":" << planner.regular << ",\"copied\":" << planner.copied
                   << ",\"reused\":" << reused << ",\"prompt\":" << n << ",\"generated\":" << out.size() << ",\"first\":" << first
                   << ",\"tokenize\":" << std::chrono::duration<double>(tokenized-request_begin).count()

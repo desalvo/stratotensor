@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 #include "strato/hip_quant.hpp"
 #include "strato/hip_pipeline.hpp"
+#include "strato/hip_precision.hpp"
 #include "strato/transformer_ops.hpp"
 #include "strato/packed_matrix.hpp"
 #include <iostream>
@@ -71,6 +72,23 @@ int main(){
                         packed.at(offset+17)^=static_cast<std::uint8_t>(i);
                     }
                     for(auto& x:input)x=static_cast<float>(static_cast<int>(rng()%401)-200)/31;
+                    for(unsigned g=0;g<8;++g){
+                        auto a=strato::precision::pack(input.data()+32*g);
+                        double oracle_dot=0,actual=0,magnitude=0;
+                        for(unsigned i=0;i<32;++i){
+                            const auto byte=(a.words[i/4]>>(8*(i%4)))&255u;
+                            const int code=static_cast<int>(byte)-(byte>127?256:0);
+                            const auto reconstructed=code*a.scale;
+                            require(std::abs(input[32*g+i]-reconstructed)<=.501f*a.scale);
+                            const double v=double(oracle[32*g+i])*reconstructed;
+                            magnitude+=std::abs(v);
+                            oracle_dot+=v;
+                        }
+                        for(unsigned j=0;j<4;++j)
+                            actual+=type==12?strato::precision::dot_lane<12>(b.data(),a,g*4+j):
+                                             strato::precision::dot_lane<14>(b.data(),a,g*4+j);
+                        require(std::abs(actual-oracle_dot)<=.00001*(1+magnitude));
+                    }
                     std::array<double,128> ref{};
                     for(unsigned i=0;i<input.size();++i){
                         const auto weight=strato::hip_quant::value(type,packed.data()+(i/256)*l.bytes,i%256);
@@ -99,6 +117,17 @@ int main(){
             std::array<float,1> gate{g},up{.3125f};
             require(strato::hip_pipeline::activation(g,up[0])==strato::swiglu(gate,up)[0]);
         }
+        std::array<float,32> zeros{};
+        require(strato::precision::pack(zeros.data()).scale==0);
+        std::array<float,2> ref{2.f,-5.f},bad{2.f,8.f};
+        strato::precision::Race race;
+        for(int i=0;i<4;++i){
+            race.measure(0,1.,ref,ref,0);
+            race.measure(1,i==2?2.:.85,ref,ref,.001);
+            race.measure(2,.25,bad,ref,.02);
+            race.finish(strato::precision::automatic);
+        }
+        require(race.choice==1 && !race.valid[2]);
         std::cout<<"HIP shared quant element parity: "<<count<<" values, 65536 binary16 conversions, 11 GGML formats (host only)\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

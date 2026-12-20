@@ -91,3 +91,9 @@ Misurare espulsioni, byte attivi, qualità e velocità in decode sullo stesso mo
 Record launch-to-start gaps, actual memory traffic, request medians and exact generated IDs on gfx1151. Measure the direct GPU path independently of native fusion. Validate long-context quality with and without quantized KV.
 
 Registrare attese, traffico reale e identificativi dei token sulla 8060S. Verificare separatamente worker diretto e fusione nativa. Confrontare la qualità su contesti lunghi con e senza cache KV quantizzata.
+
+### ST-70/72 · Device measurements
+
+Compare BPE startup, direct prefill, accepted transitions and neural drafts, cache switches and native precision modes on held-out prompts.
+
+Confrontare avvio BPE, prefill, proposte confermate, cambi di cache e precisione nativa su richieste indipendenti.

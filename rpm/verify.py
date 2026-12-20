@@ -338,6 +338,7 @@ try:
                 trial = post(route, dict(action="benchmark", profile=native))
                 check_resident(name)
                 assert trial["tokens"] > 0 and trial["backend"] == "cpu-ggml-packed-reference"
+                assert trial["nativeBpe"] and trial["encodeMs"]>=0 and trial["detokenizeMs"]>=0
                 assert (trial["indexBytes"] > 0) == (choice == "native:digit16")
                 print("Native Qwen3 4B CPU", choice, trial["tokens"], trial["rate"], "tokens/s", trial, flush=True)
                 req.data = json.dumps(dict(payload, profile=native, request_id=("2" if choice=="native:cpu" else "3")*32)).encode()

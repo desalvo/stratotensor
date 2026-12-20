@@ -16,6 +16,7 @@ struct HipDeviceInfo {
 HipDeviceInfo hip_device_info(int ordinal);
 struct HipCounters {
     std::uint64_t fused=0,pipelined=0,syncs=0,graph_runs=0,graph_failures=0,intervals=0;
+    std::uint64_t fp32=0,int8_dot=0,wmma=0,checks=0,rejected=0;
     double event_seconds=0;
 };
 class HipProjectionContext {
@@ -23,7 +24,7 @@ class HipProjectionContext {
     std::unique_ptr<Impl> p_;
     friend class HipPackedMatrix;
 public:
-    HipProjectionContext(int ordinal,std::size_t budget,std::size_t max_input,std::size_t max_output);
+    HipProjectionContext(int ordinal,std::size_t budget,std::size_t max_input,std::size_t max_output,bool precision_trial=false);
     ~HipProjectionContext();
     HipProjectionContext(const HipProjectionContext&)=delete;
     HipProjectionContext& operator=(const HipProjectionContext&)=delete;

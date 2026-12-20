@@ -52,10 +52,17 @@ export function phaseTiming(r){
  if(Number.isSafeInteger(r.gpuSyncs)){
   fields.push(r.gpuSyncs+" syncs",r.gpuFused+" fused FFNs",r.gpuPipeline+" pipelined kernels",
               r.gpuGraphRuns+" graph runs");
+  if(r.gpuFP32||r.gpuINT8||r.gpuWMMA)fields.push("FP32 "+r.gpuFP32,"INT8 "+r.gpuINT8,"WMMA "+r.gpuWMMA,
+    r.gpuChecks+" calibration checks",r.gpuRejected+" rejections");
   if(r.gpuGraphFailures)fields.push("graph fallback");
   if(r.gpuIntervals&&Number.isFinite(r.gpuEventMs))fields.push("GPU events "+r.gpuEventMs.toFixed(2)+" ms");
  }
- if(r.ggmlKV)fields.push("KV "+r.ggmlKV);
+ if(typeof r.nativeBpe==="boolean"&&Number.isFinite(r.encodeMs)&&Number.isFinite(r.detokenizeMs))
+  fields.push((r.nativeBpe?"resident":"one-shot")+" BPE","encode "+r.encodeMs.toFixed(2)+" ms","detokenize "+r.detokenizeMs.toFixed(2)+" ms");
+ if(r.ggmlKV)fields.push("KV "+r.ggmlKV+(r.ggmlReset?" (reset)":""));
+ if(r.ggmlWarmupMs>0)fields.push("worker warmup "+r.ggmlWarmupMs.toFixed(1)+" ms once");
+ if(r.ggmlTransitions||r.ggmlNeural)fields.push("transitions "+r.ggmlTransitionKept+"/"+r.ggmlTransitions,
+  "neural "+r.ggmlNeuralKept+"/"+r.ggmlNeural);
  if(Number.isFinite(r.prefillCallMs)&&Number.isFinite(r.firstMs)){
   const ms=v=>v.toFixed(2)+" ms";
   if(Number.isFinite(r.tokenizeMs)&&Number.isFinite(r.prepareMs))

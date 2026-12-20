@@ -157,7 +157,7 @@ class Worker:
             if f:
                 f.close()
 
-    def read(self, timeout, frame=None):
+    def read(self, timeout, frame=None, *, limit=MAX_REPLY):
         result = queue.Queue(maxsize=1)
         def reader():
             try:
@@ -170,13 +170,13 @@ class Worker:
                         if not written:
                             raise OSError("worker write failed")
                         view = view[written:]
-                result.put(self.process.stdout.readline(MAX_REPLY + 1))
+                result.put(self.process.stdout.readline(limit + 1))
             except (OSError, ValueError):
                 result.put(b"")
         threading.Thread(target=reader, daemon=True).start()
         try:
             line = result.get(timeout=timeout)
-            if not line.endswith(b"\n") or len(line) > MAX_REPLY:
+            if not line.endswith(b"\n") or len(line) > limit:
                 raise ValueError("invalid response frame")
             obj = json.loads(line)
             if not isinstance(obj, dict):
@@ -283,6 +283,43 @@ class Worker:
             raise Unavailable("worker unavailable") from None
 
 
+class Tokenizer(Worker):
+    """One bounded, serial byte-BPE process for a verified model snapshot."""
+    def __init__(self, binary, model, timeout):
+        self.timeout = min(30,timeout)
+        import io
+        self.lock = threading.Lock()
+        self.process = subprocess.Popen([binary,str(model),"worker"],stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
+        self.process.stdout = io.BufferedReader(self.process.stdout)
+        try:
+            if self.read(self.timeout).get("protocol") != "STBPE1":
+                raise Unavailable("invalid tokenizer handshake")
+        except BaseException:
+            self.close()
+            raise
+
+    def request(self, operation, payload):
+        if operation not in ("encode","decode","chatml") or len(payload)>262144:
+            raise ValueError("invalid tokenizer request")
+        with self.lock:
+            reply = self.read(self.timeout,f"{operation} {len(payload)}\n".encode()+payload,
+                              limit=8*1024*1024+64 if operation=="decode" else 3*1024*1024)
+            if reply.get("rejected") is True:
+                raise subprocess.CalledProcessError(1,"strato-tokenize")
+            if operation=="decode" and isinstance(reply.get("hex"),str):
+                try:
+                    return bytes.fromhex(reply["hex"])
+                except ValueError:
+                    pass
+            elif operation!="decode":
+                ids = reply.get("ids")
+                if isinstance(ids,list) and all(type(i) is int and 0<=i<1000000 for i in ids):
+                    return " ".join(map(str,ids)).encode()
+            self.close()
+            raise Unavailable("bad tokenizer frame")
+
+
 class ResidentModel:
     """Snapshot and verify a single operator-selected model; export/load once."""
     def __init__(self, model, expected_sha, rust_bin, decoder, context=128,
@@ -324,6 +361,7 @@ class ResidentModel:
             raise ValueError("invalid timeout")
         self.last_generation = None
         self.context, self.timeout = context, timeout
+        self.bpe = None
         self.tmp = tempfile.TemporaryDirectory(prefix="strato-resident-")
         self.worker = None
         try:
@@ -334,6 +372,8 @@ class ResidentModel:
             exporter = str((Path(rust_bin) / "strato-export-decoder").resolve(strict=True))
             decoder = str(Path(decoder).resolve(strict=True))
             meta = json.loads(self.tokenize("info"))
+            if meta.get("protocol")=="STBPE1" and os.environ.get("STRATO_RESIDENT_BPE","1")!="0":
+                self.bpe = Tokenizer(self.tokenizer,self.model,timeout)
             eos = meta["eos"]
             if eos is not None and (type(eos) is not int or eos < 0):
                 raise ValueError("invalid EOS")
@@ -371,12 +411,14 @@ class ResidentModel:
             raise
 
     def tokenize(self, operation, prompt=b""):
+        if self.bpe is not None and operation!="info":
+            return self.bpe.request(operation,prompt)
         return subprocess.check_output([self.tokenizer, str(self.model), operation],
                                        input=prompt, stderr=subprocess.DEVNULL, timeout=min(30, self.timeout))
 
     @property
     def alive(self):
-        return self.worker is not None and self.worker.alive
+        return self.worker is not None and self.worker.alive and (self.bpe is None or self.bpe.alive)
 
     def prepare(self, operation, prompt, n):
         if not self.alive:
@@ -398,15 +440,19 @@ class ResidentModel:
                                 "cancelled": bool(response.get("cancelled"))}
 
     def generate(self, operation, prompt, n):
+        before_tokens = time.perf_counter()
         ids = self.prepare(operation, prompt, n)
+        encode_seconds = time.perf_counter()-before_tokens
         response = self.worker.generate(ids, n)
         self.record_generation(response)
         tokens = response["tokens"]
+        before_decode = time.perf_counter()
         try:
             text = self.tokenize("decode", " ".join(map(str, tokens)).encode("ascii"))
         except subprocess.SubprocessError:
             raise Unavailable("output decoding failed") from None
-        return dict(response, prompt_format=("qwen3-chatml" if self.qwen else "smollm-chatml") if operation == "chatml" else "raw-text",
+        return dict(response, resident_bpe=self.bpe is not None, encode_seconds=encode_seconds,
+                    detokenize_seconds=time.perf_counter()-before_decode, prompt_format=("qwen3-chatml" if self.qwen else "smollm-chatml") if operation == "chatml" else "raw-text",
                     prompt_tokens=len(ids), prompt_token_ids=ids,
                     text=text.decode("utf-8", errors="replace"),
                     finish_reason="eos" if tokens[-1] == self.eos else "length",
@@ -438,6 +484,8 @@ class ResidentModel:
     def close(self):
         if self.worker is not None:
             self.worker.close()
+        if self.bpe is not None:
+            self.bpe.close()
         self.tmp.cleanup()
 
     def __enter__(self):
