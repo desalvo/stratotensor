@@ -447,7 +447,15 @@ int main(int argc,char** argv){
                 backend.device_budget=context->budget_bytes();backend.device=context->device().ordinal;
                 backend.runtime=context->device().runtime_version;backend.driver=context->device().driver_version;
 #if defined(STRATO_HAS_HIP)
+#if defined(_MSC_VER)
+                char value[2]{};
+                std::size_t length=0;
+                if(getenv_s(&length,value,sizeof(value),"STRATO_HIP_ATTENTION_THREADS")!=0)
+                    throw std::invalid_argument("invalid HIP attention thread count");
+                const char* raw=length?value:nullptr;
+#else
                 const auto* raw=std::getenv("STRATO_HIP_ATTENTION_THREADS");
+#endif
                 const auto helpers=raw?parse(raw):std::size_t{1};
                 if(helpers>8)throw std::invalid_argument("HIP attention expects 0..8 threads");
                 strato::HybridAttention attention(helpers);

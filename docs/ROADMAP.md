@@ -187,3 +187,9 @@ Il comando --hip-long raccoglie i contatori sul carico lungo Qwen3. Verificati T
 Parallelize causal host attention over prompt positions and decode heads with a persistent quota-aware team and AVX2 KV tiling. Report host phase timings separately and keep a serial control.
 
 Attenzione lato CPU del decoder HIP parallelizzata e misurata separatamente. La qualifica fisica del modello resta aperta.
+
+### ST-88 · Portable host option
+
+Use bounded getenv_s in the MSVC HIP host compilation check. Stop the long Rocky assembly early when the exact push has already failed Bootstrap. The independent final publication gate remains mandatory.
+
+Corretto il controllo MSVC. La pubblicazione richiede la CI verde sulla stessa revisione.

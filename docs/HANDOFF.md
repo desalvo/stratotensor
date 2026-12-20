@@ -789,3 +789,10 @@ Parallelize causal host attention over prompt positions and decode heads with a 
 
 
 Italiano · Attenzione lato CPU del decoder HIP parallelizzata e misurata separatamente. La qualifica fisica del modello resta aperta.
+
+## ST-88 · Portable host option
+
+Use bounded getenv_s in the MSVC HIP host compilation check. Stop the long Rocky assembly early when the exact push has already failed Bootstrap. The independent final publication gate remains mandatory. cd5ccc8 passed both OCI and DEB/RPM matrices but MSVC C4996 blocked Bootstrap and publication. Four workflow filter cases passed. Local CUDA host compile, decoder and packed plans passed. ASan/UBSan KV passed with leak detection disabled because this sandbox uses ptrace. Verify new Windows CI and signed Early before installation.
+
+
+Italiano · Corretto il controllo MSVC. La pubblicazione richiede la CI verde sulla stessa revisione.

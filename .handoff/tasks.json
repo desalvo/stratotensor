@@ -1431,7 +1431,10 @@
       "tools/reference_service.py",
       "tools/studio_models.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50692592802/job/156423036667",
-      "https://github.com/desalvo/stratotensor/actions/runs/50692902219"
+      "https://github.com/desalvo/stratotensor/actions/runs/50692902219",
+      ".github/workflows/studio-rpm.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/50693989208/job/156427488315",
+      "https://github.com/desalvo/stratotensor/actions/runs/50693989226"
     ]
   }
 ]
