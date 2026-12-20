@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {inferenceDeadline} from "../shared/inference-stream.mjs";
 const $=id=>document.getElementById(id);
-const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":"");
-const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[])];
+const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":d.startsWith("llama:experts:")?" · MoE expert cache (experimental)":"");
+const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[]),...(m?.expertDevices||[])];
 export function localProfiles(model){
  if(!model||model.provider||!model.installed||!model.devices?.includes("cpu"))return [];
  const all=[...model.devices,...(model.ggmlDevices||[]),...llamaChoices(model)];
@@ -16,6 +16,19 @@ export function localMedian(spec,samples,baseline){
    ["eos","length"].includes(r.finishReason)&&signature(r)===signature(samples[0])))throw Error("unstable or incomplete result");
  if(baseline&&(baseline.model!==spec.model||signature(baseline)!==signature(samples[0])))throw Error("different text, stop or token counts");
  return samples.slice(1).sort((a,b)=>a.callSeconds-b.callSeconds)[1];
+}
+export function samplingReport(spec,verify,host,graph,ahead=[]){
+ const check=(r,mode)=>r.ggmlSelection===(mode==="lookahead"?"graph":mode)&&r.ggmlMode===mode&&r.model===spec.model&&
+  r.device===spec.device&&r.threads===spec.threads&&r.ggmlDecisions===r.tokens+Number(r.finishReason==="eos")&&
+  Number.isSafeInteger(r.gpuLayers)&&r.gpuLayers>0&&r.gpuLayers===verify.gpuLayers;
+ if(!check(verify,"verify")||host.length!==4||graph.length!==4||
+     !host.every(r=>check(r,"host"))||!graph.every(r=>check(r,"graph")))throw Error("incomplete sampling or placement evidence");
+ const a=localMedian(spec,host,verify),b=localMedian(spec,graph,verify);
+ if(!ahead.length)return [a,b];
+ if(!ahead.every(r=>check(r,"lookahead")&&[r.ggmlPasses,r.ggmlProposed,r.ggmlAccepted].every(x=>Number.isSafeInteger(x)&&x>=0)&&
+    r.ggmlPasses+r.ggmlAccepted===r.ggmlDecisions-1&&r.ggmlAccepted<=r.ggmlProposed&&r.ggmlProposed<=7*r.ggmlPasses))
+    throw Error("invalid multi-token verification counts");
+ return [a,b,localMedian(spec,ahead,verify)];
 }
 const hipErrors={
  probe:"Cannot read GPU memory. Check GPU device permissions and runtime availability.",
@@ -39,7 +52,7 @@ export function serverModels(show,reset,active){
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
  const threaded=d=>["cpu","native:cpu","native:digit16"].includes(d)||d.startsWith("llama:")||d.startsWith("ggml:");
- const placement=r=>(r.gpuLayers?" · "+r.gpuLayers+(r.totalLayers?"/"+r.totalLayers+" layers · auto-fit "+r.fitLimitMiB+" MiB":" layers on GPU")+" · "+r.gpuModelMiB.toFixed(1)+" MiB model buffer":"")+
+ const placement=r=>(r.gpuLayers?" · "+r.gpuLayers+(r.totalLayers?"/"+r.totalLayers+" layers"+(r.expertCacheMiB?" · "+r.expertCacheMiB+" MiB GPU cache for "+r.hostExpertMiB+" MiB host experts":" · auto-fit "+r.fitLimitMiB+" MiB"):" layers on GPU")+" · "+r.gpuModelMiB.toFixed(1)+" MiB model buffer":"")+
   (r.llamaPromptMs?" · prompt "+r.llamaPromptMs.toFixed(1)+" ms":"")+
   (r.llamaDecodeRate?" · decode "+r.llamaDecodeRate.toFixed(2)+" tokens/s":"");
  const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:threaded($(area+"-device").value)?Number($(area+"-threads").value):0});
@@ -212,7 +225,7 @@ export function serverModels(show,reset,active){
  };
  function lock(value){
   pending=value;simultaneous.disabled=value;
-  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#native-race,#local-race,#use-winner,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
+  for(const node of document.querySelectorAll("#server-models button,#run-benchmark,#native-race,#ggml-race,#local-race,#use-winner,#compare-run,#compare-engine,#bench-engine,#bench-device,#bench-threads"))node.disabled=value;
  }
  function devices(area,preferred){
   const node=$(area+"-device"),model=catalog.models.find(m=>m.id===$(area+"-engine").value);
@@ -238,6 +251,7 @@ export function serverModels(show,reset,active){
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
   node.replaceChildren(...choices.map(d=>new Option(d.startsWith("ggml:")?"StratoTensor · ggml "+d.split(":")[1].toUpperCase()+" · "+d.slice(5):d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
   node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
+  if(area==="bench")$("ggml-race").hidden=!node.value.startsWith("ggml:");
   $(area+"-threads").parentElement.hidden=!threaded(node.value);
  }
  for(const area of controls)$(area+"-device").onchange=()=>devices(area,$(area+"-device").value);
@@ -457,6 +471,36 @@ export function serverModels(show,reset,active){
   choose(winner.model);devices("chat",winner.device);
   if(winner.threads)$("chat-threads").value=String(winner.threads);
  };
+ $("ggml-race").onclick=async()=>{
+  const spec=profile("bench"),out=$("race-result"),session=token;
+  if(pending||active()||!spec.device.startsWith("ggml:")||
+     !confirm("Check every greedy decision against the CPU, then compare host, GPU and speculative sampling? This reloads the same model for each mode and leaves chat settings unchanged."))return;
+  winner=null;$("use-winner").hidden=true;
+  lock(true);
+  try{
+   const runs={verify:[],host:[],graph:[],lookahead:[]};
+   for(const mode of ["verify","host","graph","lookahead"]){
+    for(let i=0;i<(mode==="verify"?1:4);i++){
+     if(session!==token)return;
+     out.textContent=spec.device+" · "+(mode==="verify"?"checking token decisions":mode+(i?" · run "+i+"/3":" · warmup"));
+     runs[mode].push(await benchmark({...spec,ggmlMode:mode}));
+    }
+   }
+   if(session!==token)return;
+   const [a,b,c]=samplingReport(spec,runs.verify[0],runs.host,runs.graph,runs.lookahead);
+   const detail=(name,r)=>name+" "+(1000*r.callSeconds).toFixed(1)+" ms"+
+     (r.firstMs!=null?" · first "+r.firstMs.toFixed(1)+" ms":"")+
+     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"");
+   out.textContent=[spec.model,spec.device,b.ggmlDecisions+" verified decisions","matching text and counts",
+     detail("Host",a),detail("GPU",b),"GPU / host throughput "+(a.callSeconds/b.callSeconds).toFixed(3)+"×",
+     detail("Lookahead",c),c.ggmlAccepted+"/"+c.ggmlProposed+" proposals accepted · "+c.ggmlPasses+" decode passes"+
+      (c.ggmlPolynomial?" · polynomial "+c.ggmlPolyAccepted+"/"+c.ggmlPolynomial:"")+(c.ggmlMcTrials?" · MC "+c.ggmlMcAccepted+"/"+c.ggmlMcDrawn:""),
+     "Lookahead / GPU throughput "+(b.callSeconds/c.callSeconds).toFixed(3)+"×"].join(" | ");
+   const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
+   if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
+  }catch(e){if(session===token)out.textContent="ggml comparison unavailable · "+e.message;}
+  finally{lock(false);}
+ };
  $("local-race").onclick=async()=>{
   if(pending||active())return;
   const model=catalog.models.find(m=>m.id===bench.value),profiles=localProfiles(model);
@@ -542,6 +586,7 @@ export function serverModels(show,reset,active){
     (r.callSeconds?" · full call "+(1000*r.callSeconds).toFixed(1)+" ms":"")+placement(r)+(r.firstMs!=null?" · first token "+r.firstMs.toFixed(1)+" ms":"")+
     (r.decodeRate?" · decode "+r.decodeRate.toFixed(2)+" tokens/s":"")+
     (r.ggmlSelection?" · greedy "+r.ggmlSelection+" · "+r.ggmlDecisions+" decisions":"")+
+    (r.ggmlPasses!=null?" · "+r.ggmlAccepted+"/"+r.ggmlProposed+" proposals accepted · "+r.ggmlPasses+" decode passes"+(r.ggmlPolynomial?" · polynomial "+r.ggmlPolyAccepted+"/"+r.ggmlPolynomial:"")+(r.ggmlMcTrials?" · MC "+r.ggmlMcAccepted+"/"+r.ggmlMcDrawn:""):"")+
     (r.gpuLaunches?" · "+r.gpuLaunches+" GPU launches":"")+
     (r.gpuBytes?" · GPU weights "+(r.gpuBytes/2**20).toFixed(1)+" MiB":"")+projectionTimes(r);
    const item=document.createElement("li");item.textContent=status.textContent;

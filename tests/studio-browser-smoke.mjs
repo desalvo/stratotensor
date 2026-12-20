@@ -43,7 +43,9 @@ const upstream=createServer(async(req,res)=>{
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
-    {...data.profile,callSeconds:data.profile.device.startsWith("hip:")?1:2,finishReason:"length",
+    {...data.profile,ggmlSelection:data.profile.ggmlMode==="lookahead"?"graph":data.profile.ggmlMode,ggmlDecisions:32,gpuLayers:31,
+     ggmlPasses:15,ggmlProposed:20,ggmlAccepted:16,
+     callSeconds:data.profile.ggmlMode==="graph"||data.profile.device.startsWith("hip:")?1:2,finishReason:"length",
      outputDigest:(data.profile.device.startsWith("ggml:")?"b":"a").repeat(64),sequence:"abc",gpuProjections:data.profile.device.startsWith("hip:")?10:0,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
  }
  if(req.url==="/v1/cancel"){
@@ -355,6 +357,11 @@ try{
   page.once("dialog", dialog=>dialog.accept());
   await page.click("#compare-run");
   await page.locator("#compare-result").filter({hasText:"1.00×"}).waitFor();
+  page.once("dialog", dialog=>dialog.accept());
+  await page.selectOption("#bench-device","ggml:hip:gfx1151:0");
+  await page.click("#ggml-race");
+  await page.locator("#race-result").filter({hasText:"GPU / host throughput 2.000×"}).waitFor();
+  await page.selectOption("#bench-device","hip:gfx1151:0");
   page.once("dialog", dialog=>dialog.accept());
   await page.click("#local-race");
   await page.locator("#race-result").filter({hasText:"Matching text and counts"}).waitFor();

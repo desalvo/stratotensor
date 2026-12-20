@@ -191,6 +191,25 @@ try:
                 assert record["selection"] == ("verify" if mode == "verify" else "graph")
                 assert not record["reused"]
         print("Verified direct ggml loop, host, graph and verified SmolLM2 requests on CPU", first["generated"], flush=True)
+        # Compare actual fixed-budget outputs. Never report speed on disagreement.
+        reference = None
+        for ahead in ("0","1"):
+            payload = f"32 {len(prompt)}\n".encode() + prompt
+            trial = subprocess.run([direct, "--cpu-check", weights, "2"], cwd=folder,
+                                   env=dict(env, STRATO_GGML_GREEDY="1", STRATO_GGML_LOOKAHEAD=ahead),
+                                   input=payload*4, stdout=subprocess.PIPE, timeout=180, check=True)
+            samples = list(map(json.loads,trial.stdout.splitlines()[1:]))
+            assert len(samples)==4 and all(s["passes"]+s["accepted"]==s["decisions"]-1 for s in samples)
+            signature = [(s["hex"],s["generated"],s["stop"],s["prompt"]) for s in samples]
+            assert len(set(signature))==1 and samples[0]["hex"]
+            median = sorted(s["seconds"] for s in samples[1:])[1]
+            if reference is None:
+                reference = (signature,median)
+            else:
+                print("SmolLM2 CPU 32-token cap",samples[0]["generated"],"generated",
+                      samples[0]["accepted"],"accepted of",samples[0]["proposed"],
+                      "warm worker speedup",reference[1]/median if reference[0]==signature else "excluded: differing output",
+                      flush=True)
         # Keep a regression check against the actual pinned logger. The CPU
         # model buffer comes from the same LLAMA_LOG_INFO site as the ROCm one.
         for legacy in (True, False):

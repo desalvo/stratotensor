@@ -620,3 +620,13 @@ Qualitative implementation estimate 94 out of 100, up one point from 93 for demo
 See [field measurements and settings](benchmarks-gfx1151.md). On a one-layer CPU fixture the direct worker reused 1031 of 1056 tokens. Median worker times were 2.55 ms with reuse and 33.01 ms without. Real GPU performance remains unmeasured.
 
 Italiano · Le prove precedenti su gfx1151 confermano l’esecuzione di SmolLM2 e Qwen3. Ripetere i test sul nuovo plugin con verify, poi confrontare 0 e 1. Il riuso del prefisso richiede la stessa chat autenticata. I benchmark lo escludono.
+
+## ST-64/66 · Selective reads and batched checks
+
+Read routed experts on demand in reference generation, add an experimental Qwen4 cache profile, verify adaptive proposals in the direct ggml worker and compare low-rank maps offline. Public early.39 verified on Rocky. Bootstrap passed for 556b30b. Current local checks passed 70 Node tests, 8 reference MoE tests, five CPU ggml series, prediction checks and bilingual layout. Python discovery passed 145 of 148 with three private Unix socket startup errors in this environment. CI and signed publication for the new change pending.
+
+Implementation estimate held at 94%. CPU proposals and selective reads are measured. Hardware, large MoE, NPU and release qualification are independent open criteria.
+
+See [reference CPU and factor experiments](moe.md) and [sampling protocol](benchmarks-gfx1151.md). The low-rank tool measures approximations without writing checkpoints. Keep the new sampling path opt-in.
+
+Italiano · La lettura su richiesta ha risparmiato il 58,7% dei pesi al primo passo. La fattorizzazione calibrata riduce il volume a costo di alcune decisioni diverse. Verificare su hardware reale cache Qwen4, selezione in blocco e plugin NPU.

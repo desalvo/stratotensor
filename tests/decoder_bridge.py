@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-def fixture(path, quantized=False, chat=False):
+def fixture(path, quantized=False, chat=False, cycle=None):
     def u32(x): return struct.pack("<I", x)
     def u64(x): return struct.pack("<Q", x)
     def string(x):
@@ -53,6 +53,17 @@ def fixture(path, quantized=False, chat=False):
         norm = suffix.endswith("norm")
         tensors.append(("blk.0." + suffix + ".weight", [h] if norm else [h, h],
                         [1.] * h if norm else [0.] * (h*h)))
+    if cycle is not None:
+        # A controlled next-symbol transition table for decoder tests. The
+        # input embedding selects a column and the output maps it to a token.
+        assert quantized and 1 <= len(cycle) <= h and len(set(cycle)) == len(cycle)
+        inp = [0.] * (h*len(tokens))
+        out = inp.copy()
+        for j, symbol in enumerate(cycle):
+            inp[h*symbol + j] = 1.
+            out[h*cycle[(j+1) % len(cycle)]+j] = 1.
+        tensors[0] = ("token_embd.weight",[h,len(tokens)],inp)
+        tensors.append(("output.weight",[h,len(tokens)],out))
     directory = bytearray(b"GGUF" + u32(3) + u64(len(tensors)) + u64(len(metadata)))
     for key, typ, val in metadata:
         directory += string(key) + u32(typ) + val

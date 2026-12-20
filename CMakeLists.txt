@@ -119,6 +119,9 @@ if(BUILD_TESTING)
   add_executable(strato_greedy_tests tests/ggml_greedy.cpp)
   target_link_libraries(strato_greedy_tests PRIVATE strato_core)
   add_test(NAME ggml_greedy_host_parity COMMAND strato_greedy_tests)
+  add_executable(strato_prediction_tests tests/ggml_predictions.cpp)
+  target_link_libraries(strato_prediction_tests PRIVATE strato_core)
+  add_test(NAME ggml_proposals COMMAND strato_prediction_tests)
   # Compile the actual host-facing hybrid decoder path without ROCm on every
   # ordinary CI platform. This is NOT a HIP device compilation or execution.
   add_library(strato_hip_host_compile OBJECT src/decode_model.cpp)

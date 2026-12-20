@@ -181,7 +181,7 @@ class StudioModels:
         if found == self.plugins:
             return
         previous, self.plugins = self.plugins, found
-        if self.key and self.key[2].startswith(("llama:", "ggml:")) and self.key[2].replace("llama:fit:", "llama:", 1) not in self.llama_devices():
+        if self.key and self.key[2].startswith(("llama:", "ggml:")) and self.key[2].replace("llama:fit:", "llama:", 1).replace("llama:experts:", "llama:", 1) not in self.llama_devices():
             self.close()
         for key, target in list(self.devices.items()):
             if target and ("native", *target[:2]) in previous and ("native", *target[:2]) not in found:
@@ -230,6 +230,8 @@ class StudioModels:
                     item["fitDevices"] = [d.replace("llama:", "llama:fit:", 1) for d in item["llamaDevices"]]
                 if name in LARGE and item["capMiB"] and item.get("installedBytes",item["downloadBytes"]) > item["capMiB"]*memory.MIB:
                     item["llamaDevices"] = []
+                if name in QWEN_MOE:
+                    item["expertDevices"] = [d.replace("llama:","llama:experts:",1) for d in item["llamaDevices"]]
                 item["ggmlDevices"] = [] if name in LARGE and name != NATIVE_QWEN else [d for d in llama if d.startswith("ggml:")]
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
@@ -325,6 +327,13 @@ class StudioModels:
         return self.catalog()
 
     def select(self, profile, messages=None, *, benchmark=False):
+        sampling = None
+        if benchmark and isinstance(profile, dict) and "ggmlMode" in profile:
+            profile = profile.copy()
+            sampling = profile.pop("ggmlMode")
+            if (sampling not in ("host", "graph", "verify", "lookahead") or not isinstance(profile.get("device"), str)
+                    or not profile["device"].startswith("ggml:")):
+                raise BadRequest("invalid ggml benchmark mode")
         if not isinstance(profile, dict) or set(profile) not in ({"model", "threads"}, {"model", "threads", "device"}):
             raise BadRequest("invalid profile")
         name, threads = profile["model"], profile["threads"]
@@ -337,12 +346,17 @@ class StudioModels:
             fit = device.startswith("llama:fit:")
             if fit and name not in LARGE:
                 raise BadRequest("adaptive placement requires catalog GGUF")
-            target = self.llama_devices().get(device.replace("llama:fit:", "llama:", 1))
+            experts = device.startswith("llama:experts:")
+            if experts and name not in QWEN_MOE:
+                raise BadRequest("expert cache requires a catalog MoE")
+            prefix = "llama:experts:" if experts else "llama:fit:"
+            target = self.llama_devices().get(device.replace(prefix, "llama:", 1))
             if ((not benchmark and not messages) or not target or not 1 <= threads <= cpu_limit()
                     or (name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN
                         and not (name in LARGE and device.startswith("llama:")))):
                 raise BadRequest("invalid llama.cpp GPU profile")
-            if self.key != (name, threads, device) or not self.extra.alive:
+            if (self.key != (name, threads, device) or not self.extra.alive
+                    or getattr(self.extra, "sampling", None) != sampling):
                 self.close()
                 try:
                     info = (memory.probe(Path(target[3]).with_name("bench"), target[2],
@@ -354,13 +368,15 @@ class StudioModels:
                     if info and not fit and payload > info["budgetMiB"] * memory.MIB:
                         raise HipBenchmarkError("budget")
                     args = dict(target=target, payload=payload, digest=MODELS[name][1] if name in MODELS else None)
-                    if fit:
+                    if fit or experts:
                         args["fit"] = {"limit":info["budgetMiB"]} if info else {}
+                        if experts:
+                            args["fit"]["experts"] = True
                     if device.startswith("ggml:"):
                         folder = gpu_plugins.discover().get(("ggml", *target[:2]))
                         if not folder:
                             raise HipBenchmarkError("binary")
-                        self.extra = Direct(self.state, name, threads, binary=folder / "strato-ggml", **args)
+                        self.extra = Direct(self.state, name, threads, binary=folder / "strato-ggml", sampling=sampling, **args)
                     else:
                         self.extra = Bundled(self.state, name, threads, **args)
                 except HipBenchmarkError:
@@ -572,6 +588,8 @@ class StudioModels:
             details.update(gpuLayers=worker.provider.layers, gpuModelMiB=worker.provider.buffer_mib)
             if getattr(worker.provider, "fit", None) is not None:
                 details.update(fitLimitMiB=worker.provider.fit["limit"], totalLayers=worker.provider.total_layers)
+                if worker.provider.fit.get("experts"):
+                    details.update(expertCacheMiB=worker.provider.fit["resident"],hostExpertMiB=worker.provider.fit["host"])
         if not isinstance(worker, ProviderModel):
             info = worker.worker.ready_info
             details["gpuLaunches"] = result.get("gpu_launches", 0)

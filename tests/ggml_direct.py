@@ -13,11 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from decoder_bridge import fixture
 
 
-def run(binary, device, model, mode, frames):
-    data = b"".join(f"8 {len(prompt)}{(' ' + scope) if scope else ''}\n".encode() + prompt
+def run(binary, device, model, mode, frames, ahead=False, budget=8):
+    data = b"".join(f"{budget} {len(prompt)}{(' ' + scope) if scope else ''}\n".encode() + prompt
                     for prompt, scope in frames)
     proc = subprocess.run([binary, device, model, "2"], input=data, capture_output=True,
-                          env=dict(os.environ, STRATO_GGML_GREEDY=mode), timeout=120, check=True)
+                          env=dict(os.environ, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
     ready, *results = map(json.loads, proc.stdout.splitlines())
     assert ready["prefix"] and len(results) == len(frames)
     return results
@@ -43,6 +43,21 @@ def main():
                     assert x["selection"] == ("verify" if mode == "verify" else "graph")
             assert [x.get("reused") for x in result] == [0,511,512,0,1024,0,0,1027,0,0,None,0,0,0]
             assert result[10]["error"] == "context" and result[11]["hex"]
+        # Historical assistant text loses the temporary Qwen3 no-think suffix.
+        base = b"A"*384 + b"<|im_start|>assistant\n"
+        follow = base + b"A"*64
+        qwen = run(binary, "--cpu-check", model, "verify",
+                   [(base+b"<think>\n\n</think>\n\n",a), (follow,a), (follow,"")])
+        assert qwen[1]["reused"] == qwen[0]["prompt"]-len(b"<think>\n\n</think>\n\n")
+        assert qwen[1]["hex"] == qwen[2]["hex"] and qwen[2]["reused"] == 0
+        # Exercise rollback when a plausible earlier suffix predicts B instead of A.
+        edited = [(b"ABBAABCABA",a),(b"ABBAABCABA"+b"A"*20,a)]
+        rollback = run(binary, "--cpu-check", model, "verify", edited, True, 32)
+        assert rollback[0]["copied"] and rollback[0]["proposed"] > rollback[0]["accepted"]
+        assert rollback[1]["reused"] and all(r["hex"] == "41"*32 for r in rollback)
+        for budget in (1,2,3,7,8,9,16,32,63):
+            r, = run(binary, "--cpu-check", model, "verify", [(b"A"*(4096-budget),"")], True, budget)
+            assert r["passes"] + r["accepted"] == budget-1 and r["hex"] == "41"*budget
         # Interleave full calls and continuations. Same measured text and budget.
         experiments = [(b"A"*1024,a), (b"A"*1056,a), (b"A"*1056,"")] * 8
         runs = run(binary, "--cpu-check", model, "1", experiments)
@@ -52,5 +67,33 @@ def main():
               {k:statistics.median(r["seconds"] for r in v) for k,v in (("continuation",saved),("full",full))})
 
 
+def compare(binary):
+    # Three deterministic tasks. No warm prefix, trained weights or network.
+    with tempfile.TemporaryDirectory() as work:
+        model = Path(work) / "transition.gguf"
+        irregular = b"ZQTSUKGANRCOHJPXBYWFDMLIVE"
+        for label,cycle,prompt in [
+                ("stride",b"ABCDEFGHIJKLMNOPQRSTUVWXYZ",b"x"*30+b"A"),
+                ("copy",irregular,irregular+b"xx"+irregular[:3]),
+                ("unpredictable",irregular,b"x"*30+irregular[:1])]:
+            fixture(model,True,True,cycle)
+            expected = bytes(cycle[(cycle.index(prompt[-1])+i+1)%len(cycle)] for i in range(32))
+            samples = [[],[]]
+            for ahead in (False,True,True,False):
+                records = run(binary,"--cpu-check",model,"1",[(prompt,"")]*10,ahead,32)
+                for r in records:
+                    assert r["generated"] == 32 and r["prompt"] == 31 and not r["reused"]
+                    assert bytes.fromhex(r["hex"]) == expected and r["lookahead"] == ahead
+                    assert r["passes"] + r["accepted"] == 31
+                samples[int(ahead)].extend(records[1:])
+            a,b = samples
+            median = lambda rows: statistics.median(r["seconds"] for r in rows)
+            decode = lambda rows: statistics.median(r["seconds"]-r["first"] for r in rows)
+            print(label, "steps",b[0]["passes"],"accepted",b[0]["accepted"],"proposed",b[0]["proposed"],
+                  "tokens/s",round(32/median(a)),round(32/median(b)), "overall",round(median(a)/median(b),3),
+                  "decode",round(decode(a)/decode(b),3))
+
+
 if __name__ == "__main__":
     main()
+    compare(sys.argv[1])

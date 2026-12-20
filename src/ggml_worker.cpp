@@ -3,6 +3,8 @@
 // libraries. No HTTP, plugin search path, remote model resolution or prompt log.
 #include "llama.h"
 #include "../include/strato/ggml_greedy.hpp"
+#include "../include/strato/ggml_lookahead.hpp"
+#include "../include/strato/ggml_numeric.hpp"
 #ifdef STRATO_GGML_ACCELERATED
 extern "C" bool strato_argmax_dispatched();
 #endif
@@ -58,16 +60,22 @@ ggml_backend_dev_t single_gpu() {
 void check_argmax(ggml_tensor * dst, int, int, void *) {
     using namespace strato_greedy;
     const auto * src = dst->src[0];
-    const auto * logits = static_cast<const float *>(src->data);
-    Best best{0u, 0x7fffffff};
-    for (int j = 0; j < src->ne[0]; ++j) {
-        uint32_t bits;
-        std::memcpy(&bits, logits + j, sizeof(bits));
-        best = choose(best, candidate(bits, j));
+    for (int row = 0; row < src->ne[1]; ++row) {
+        const auto * logits = static_cast<const float *>(src->data) + row*src->ne[0];
+        Best best{0u, 0x7fffffff};
+        for (int j = 0; j < src->ne[0]; ++j) {
+            uint32_t bits;
+            std::memcpy(&bits, logits + j, sizeof(bits));
+            best = choose(best, candidate(bits, j));
+        }
+        static_cast<int32_t *>(dst->data)[row] = best.index;
     }
-    *static_cast<int32_t *>(dst->data) = best.index;
 }
-struct GraphMode { bool verify, check; };
+struct GraphMode {
+    bool verify, check;
+    ggml_tensor * matrix = nullptr;
+    ggml_tensor * choices = nullptr;
+};
 llama_sampler * graph_sampler(GraphMode * mode) {
     static llama_sampler_i iface = [] {
         llama_sampler_i i{};
@@ -78,15 +86,39 @@ llama_sampler * graph_sampler(GraphMode * mode) {
                 if (a->data[j].logit > a->data[a->selected].logit) a->selected = j;
         };
         i.backend_init = [](llama_sampler *, ggml_backend_buffer_type_t, uint32_t rows) {
-            return rows == 1;
+            return rows >= 1 && rows <= strato::Lookahead::limit+1;
+        };
+        i.backend_reset = [](llama_sampler * self) {
+            auto & options = *static_cast<GraphMode *>(self->ctx);
+            options.matrix = options.choices = nullptr;
         };
         i.backend_apply = [](llama_sampler * self, ggml_context * c, ggml_cgraph *, llama_sampler_data * d) {
             // This is the only stage, before any candidate filtering.
-            const auto & options = *static_cast<GraphMode *>(self->ctx);
-            d->sampled = options.check
-                ? ggml_custom_4d(c, GGML_TYPE_I32, 1, 1, 1, 1, &d->logits, 1, check_argmax, 1, nullptr)
-                : ggml_argmax(c, d->logits);
-            ggml_set_name(d->sampled, "strato_greedy");
+            auto & options = *static_cast<GraphMode *>(self->ctx);
+            // b13414 presents one view per decision, including unused rows.
+            // Recover only the contiguous, unpadded source of a single
+            // sequence. One reduction serves all rows of this graph build.
+            auto * pad = d->logits->view_src;
+            auto * matrix = pad && pad->op == GGML_OP_PAD ? pad->src[0] : nullptr;
+            const size_t stride = sizeof(float)*d->logits->ne[0];
+            const bool joint = matrix && stride && matrix->type == GGML_TYPE_F32 &&
+                ggml_is_matrix(matrix) && ggml_is_contiguous(matrix) &&
+                matrix->ne[0] == d->logits->ne[0] && matrix->ne[1] > 0 &&
+                matrix->ne[1] <= strato::Lookahead::limit+1 &&
+                pad->nb[1] == stride && pad->ne[1] == matrix->ne[1]+1 &&
+                d->logits->view_offs % stride == 0 &&
+                d->logits->view_offs / stride < static_cast<size_t>(matrix->ne[1]);
+            auto * scores = joint ? matrix : d->logits;
+            if (scores != options.matrix) {
+                options.matrix = scores;
+                options.choices = options.check
+                    ? ggml_custom_4d(c, GGML_TYPE_I32, scores->ne[1], 1, 1, 1, &scores, 1, check_argmax, 1, nullptr)
+                    : ggml_argmax(c, scores);
+                ggml_set_name(options.choices, "strato_greedy");
+            }
+            d->sampled = joint && scores->ne[1] > 1
+                ? ggml_view_1d(c, options.choices, 1, sizeof(int32_t)*(d->logits->view_offs / stride))
+                : options.choices;
             if (!options.verify) d->logits = nullptr;
         };
         return i;
@@ -127,6 +159,8 @@ int run(int argc, char** argv) {
     const char * mode = std::getenv("STRATO_GGML_GREEDY");
     const bool verify = mode && std::strcmp(mode, "verify") == 0;
     const bool graph = mode ? verify || std::strcmp(mode, "1") == 0 : !check;
+    const char * ahead = std::getenv("STRATO_GGML_LOOKAHEAD");
+    const bool lookahead = graph && ahead && std::strcmp(ahead, "1") == 0;
     GraphMode settings{verify, check};
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
@@ -134,7 +168,7 @@ int run(int argc, char** argv) {
     llama_sampler_chain_add(sampler.get(), graph ? graph_sampler(&settings) : llama_sampler_init_greedy());
     llama_sampler_seq_config config{0, sampler.get()};
     if (graph) {
-        cp.n_outputs_max = cp.n_outputs_max_per_seq = 1;
+        cp.n_outputs_max = cp.n_outputs_max_per_seq = lookahead ? strato::Lookahead::limit+1 : 1;
         cp.samplers = &config;
         cp.n_samplers = 1;
     }
@@ -152,7 +186,7 @@ int run(int argc, char** argv) {
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
     std::string owner;
-    int previous_prompt = 0;
+    int previous_prompt = 0, stable_prompt = 0;
     Clock::time_point last{};
     int budget = 0, len = 0;
     while (std::cin >> budget >> len) {
@@ -174,7 +208,7 @@ int run(int argc, char** argv) {
         if (n > previous_prompt && n + budget <= context_size && previous_prompt > 0 &&
                 !scope.empty() && owner == scope && Clock::now() - last < std::chrono::minutes(5)) {
             while (reused < n-1 && reused < int(cached.size()) && cached[reused] == ids[reused]) ++reused;
-            if (reused < previous_prompt || !llama_memory_seq_rm(memory, 0, reused, -1)) reused = 0;
+            if (reused < stable_prompt || !llama_memory_seq_rm(memory, 0, reused, -1)) reused = 0;
         }
         if (!reused) llama_memory_clear(memory, true);
         std::fill(cached.begin(), cached.end(), 0);
@@ -188,13 +222,13 @@ int run(int argc, char** argv) {
         llama_sampler_reset(sampler.get());
         out.clear();
         int pos = reused;
-        auto evaluate = [&](const llama_token* input, int count, bool logits) {
+        auto evaluate = [&](const llama_token* input, int count, bool logits, bool all = false) {
             llama_batch_ext_clear(batch.get());
             for (int j = 0; j < count; ++j) {
                 const int idx = llama_batch_ext_add_token(batch.get(), 0, input[j]);
                 const llama_pos offset = pos++;
                 if (idx < 0 || !llama_batch_ext_set_pos(batch.get(), idx, &offset) ||
-                    !llama_batch_ext_set_output_logits(batch.get(), idx, logits && j + 1 == count)) return false;
+                    !llama_batch_ext_set_output_logits(batch.get(), idx, logits && (all || j + 1 == count))) return false;
             }
             return llama_process(ctx.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0;
         };
@@ -204,8 +238,28 @@ int run(int argc, char** argv) {
         }
         double first = 0;
         bool eos = false;
+        strato::Lookahead planner;
+        strato::NumericRun numeric;
+        const auto predict = [&](int cap, llama_token * dest) -> int {
+            auto text_run = numeric.predict();
+            if (text_run.empty()) return 0;
+            llama_token guess[256];
+            const int count = llama_tokenize(vocab, text_run.data(), int(text_run.size()), guess, 256, false, false);
+            if (count <= 0 || count > 256) return 0;
+            const int use = std::min(cap,count);
+            std::copy_n(guess,use,dest);
+            return use;
+        };
+        std::vector<llama_token> history;
+        if (lookahead) {
+            history.reserve(n + budget);
+            history.assign(ids.begin(), ids.begin()+n);
+        }
+        llama_token block[strato::Lookahead::limit+1]{};
+        int offered = 0, row = 0, passes = 0;
         while (static_cast<int>(out.size()) < budget) {
-            const llama_token token = graph ? llama_get_sampled_token_ith(ctx.get(), -1)
+            const int output = offered ? row : -1;
+            const llama_token token = graph ? llama_get_sampled_token_ith(ctx.get(), output)
                                             : llama_sampler_sample(sampler.get(), ctx.get(), -1);
             const int vocab_size = llama_vocab_n_tokens(vocab);
             if (token < 0 || token >= vocab_size) return 11;
@@ -214,20 +268,63 @@ int run(int argc, char** argv) {
             if (graph && !check && !strato_argmax_dispatched()) return 17;
 #endif
             if (verify) {
-                const auto * scores = llama_get_sampled_logits_ith(ctx.get(), -1);
-                if (!scores || llama_get_sampled_logits_count_ith(ctx.get(), -1) != uint32_t(vocab_size)) return 15;
+                const auto * scores = llama_get_sampled_logits_ith(ctx.get(), output);
+                if (!scores || llama_get_sampled_logits_count_ith(ctx.get(), output) != uint32_t(vocab_size)) return 15;
                 if (std::max_element(scores, scores + vocab_size) - scores != token) return 16;
             }
-            if (llama_vocab_is_eog(vocab, token)) { eos = true; break; }
-            if (out.empty()) first = std::chrono::duration<double>(Clock::now() - start).count();
-            out.push_back(token);
-            if (static_cast<int>(out.size()) < budget && !evaluate(&token, 1, true)) return 12;
+            eos = llama_vocab_is_eog(vocab, token);
+            if (!eos) {
+                if (out.empty()) first = std::chrono::duration<double>(Clock::now() - start).count();
+                out.push_back(token);
+                if (lookahead) {
+                    history.push_back(token);
+                    char bytes[64];
+                    const int length = llama_token_to_piece(vocab,token,bytes,sizeof(bytes),0,false);
+                    if (length > 0 && length <= int(sizeof(bytes))) numeric.append({bytes,size_t(length)});
+                    else numeric.tail.clear();
+                }
+                if (row < offered && block[row+1] == token) {
+                    ++row;
+                    continue;
+                }
+            }
+            // Each accepted guess was already evaluated as an input. On a
+            // mismatch, keep the target correction but discard its wrong KV
+            // row and every later guess before decoding the correction.
+            if (row < offered) {
+                pos -= offered-row;
+                if (!llama_memory_seq_rm(memory, 0, pos, -1)) return 18;
+            }
+            planner.feedback(offered, row);
+            const int remaining = budget - static_cast<int>(out.size());
+            if (eos || !remaining) break;
+            row = 0;
+            block[0] = token;
+            offered = lookahead ? planner.propose(history, vocab_size, remaining, block+1, predict) : 0;
+            if (!evaluate(block, 1+offered, true, true)) return 12;
+            ++passes;
         }
+        if (pos-n != static_cast<int>(out.size()) - int(!eos)) return 19;
         const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
         if (!scope.empty() && !out.empty()) {
             owner = scope;
             last = Clock::now();
-            previous_prompt = n;
+            previous_prompt = stable_prompt = n;
+            // Qwen3 suppresses reasoning only on the current assistant turn.
+            // That marker disappears when this turn becomes chat history.
+            // Never reuse a token across the changing boundary, even if a
+            // tokenizer merges trailing newlines into a single token.
+            constexpr char suffix[] = "<think>\n\n</think>\n\n";
+            constexpr int tail = sizeof(suffix) - 1;
+            if (len > tail && prompt.compare(len-tail, tail, suffix) == 0) {
+                std::vector<llama_token> stable(n);
+                const int m = llama_tokenize(vocab, prompt.data(), len-tail, stable.data(), n, false, true);
+                if (m > 0 && m <= n) {
+                    int common = 0;
+                    while (common < m && stable[common] == ids[common]) ++common;
+                    if (common > 1) stable_prompt = common - 1;
+                }
+            }
             cached.assign(ids.begin(), ids.begin() + n);
             // The final token of a length-limited reply has not been decoded.
             cached.insert(cached.end(), out.begin(), out.begin() + (pos - n));
@@ -237,6 +334,12 @@ int run(int argc, char** argv) {
         if (bytes < 0) return 13;
         std::cout << "{\"selection\":\"" << (verify ? "verify" : graph ? "graph" : "host")
                   << "\",\"decisions\":" << out.size() + int(eos)
+                  << ",\"lookahead\":" << (lookahead ? "true" : "false") << ",\"passes\":" << passes
+                  << ",\"proposed\":" << planner.proposed << ",\"accepted\":" << planner.accepted
+                  << ",\"mcTrials\":" << planner.simulations.trials << ",\"mcDrawn\":" << planner.draws
+                  << ",\"mcKept\":" << planner.draws_kept
+                  << ",\"polynomial\":" << planner.polynomial << ",\"polyKept\":" << planner.polynomial_kept
+                  << ",\"regular\":" << planner.regular << ",\"copied\":" << planner.copied
                   << ",\"reused\":" << reused << ",\"prompt\":" << n << ",\"generated\":" << out.size() << ",\"first\":" << first
                   << ",\"seconds\":" << seconds << ",\"stop\":" << (eos ? "true" : "false") << ",\"hex\":\"";
         constexpr char hex[] = "0123456789abcdef";

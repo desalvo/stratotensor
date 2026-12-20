@@ -967,5 +967,48 @@
       "include/strato/hip_quant.hpp",
       "tests/hip_quant.cpp"
     ]
+  },
+  {
+    "id": "ST-64",
+    "title": "Load only routed experts in reference generation and compare dense and calibrated factor projections on independent texts.",
+    "status": "done",
+    "evidence": [
+      "docs/moe.md",
+      "tools/moe_pretrain.py",
+      "tests/test_moe_pretrain.py",
+      "tools/moe_factor_probe.py"
+    ]
+  },
+  {
+    "id": "ST-65",
+    "title": "Verify batched ggml proposals, rollback and sampling comparisons on CPU fixtures.",
+    "status": "done",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "src/ggml_worker.cpp",
+      "src/ggml_greedy.cu",
+      "include/strato/ggml_lookahead.hpp",
+      "include/strato/ggml_numeric.hpp",
+      "include/strato/ggml_monte_carlo.hpp",
+      "tests/ggml_predictions.cpp",
+      "tests/ggml_direct.py",
+      "rpm/verify.py",
+      "tools/studio_ggml.py"
+    ]
+  },
+  {
+    "id": "ST-66",
+    "title": "Measure expert placement, cache reuse, limits and multi-turn parity with a real Qwen4 GGUF on accelerators.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/moe.md",
+      "tools/studio_models.py",
+      "tools/studio_bundled.py",
+      "tests/test_studio_bundled.py",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "docs/manuals/architecture/chapters.json"
+    ]
   }
 ]

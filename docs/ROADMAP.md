@@ -79,3 +79,9 @@ Estendere il confronto a testi di altri domini, modelli più grandi e accelerato
 Measure fixed prompt parity, warm calls and long chat continuations on gfx1151 and NVIDIA after installing the matching signed plugins. Confirm independent NPU and large MoE results.
 
 Verificare parità sul prompt fisso, richieste a caldo e continuazioni lunghe su gfx1151 e NVIDIA con i plugin firmati corrispondenti. Qualificare separatamente NPU e grandi MoE.
+
+### ST-64/66 · Routed weights
+
+Compare cache eviction, active bytes, output quality and single-user decode against the same quantized model on real accelerators. Retain the simple path where factorization or proposals lose time.
+
+Misurare espulsioni, byte attivi, qualità e velocità in decode sullo stesso modello quantizzato. Conservare il percorso semplice quando fattorizzazione o proposte rallentano la risposta.

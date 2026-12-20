@@ -100,6 +100,15 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
             if host is None or host < payload + config["reserveMiB"] * memory.MIB:
                 raise HipBenchmarkError("budget")
             budget = min(fit.get("limit", budget), budget)
+            if fit.get("experts"):
+                # Separate from auto-fit. Retain the full-model admission
+                # guard until actual non-expert tensor sizes are available.
+                cache = min(4096, payload//(8*memory.MIB))
+                extra = cache*memory.MIB if memory.unified(arch) else 0
+                if (not moe or cache < 256 or payload > budget*memory.MIB
+                        or host < payload + extra + config["reserveMiB"]*memory.MIB):
+                    raise HipBenchmarkError("budget")
+                fit["cache"] = cache
             fit.update(limit=budget, margin=free//memory.MIB - budget)
         elif payload > budget * memory.MIB:
             raise HipBenchmarkError("budget")
@@ -114,6 +123,8 @@ def hip_options(device, layers="all"):
 
 
 def fit_options(device, plan):
+    if plan.get("experts"):
+        return [*hip_options(device),"--cpu-moe","--moe-cache-mib",str(plan["cache"])]
     # The pinned fitter handles expert tensor overrides as well as layers.
     # An explicit --gpu-layers would disable its search.
     return ["--device", device, "--fit", "on", "--fit-target", str(plan["margin"]),
@@ -214,6 +225,8 @@ class Bundled(LocalProvider):
         buffer = re.compile(rb"\b" + re.escape(self.device.encode("ascii")) +
                             rb"\s+model buffer size\s*=\s*([0-9]{1,9}(?:\.[0-9]+)?) MiB", re.I)
         fit = getattr(self, "fit", None)
+        cache = re.compile(rb"\b" + re.escape(self.device.encode("ascii")) +
+            rb"\s+MoE cache size =\s+([0-9]{1,9}\.[0-9]{2}) MiB for ([0-9]{1,9}\.[0-9]{2}) MiB of host experts")
         with self.process.stdout as stream:
             while line := stream.readline(4096):
                 if self.confirmed.is_set():
@@ -241,6 +254,18 @@ class Bundled(LocalProvider):
                 if match:
                     self.buffer_mib += float(match[1])
                 if fit is not None:
+                    if fit.get("experts"):
+                        evidence = cache.search(line)
+                        if evidence:
+                            size, host = map(float,evidence.groups())
+                            if self.layers != self.total_layers or not self.layers or not self.buffer_mib or not 0 < size < host:
+                                self.failure = "placement"
+                            elif size > fit["cache"] or self.buffer_mib+size > fit["limit"]:
+                                self.failure = "budget"
+                            else:
+                                fit.update(resident=size,host=host)
+                            self.confirmed.set()
+                        continue
                     # Wait for the end of model placement, summing every
                     # buffer on the selected GPU. Never report CPU-only fit.
                     if b"constructing llama_context" in line:

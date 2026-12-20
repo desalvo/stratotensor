@@ -36,3 +36,23 @@ Run python3 -IB tests/ggml_direct.py /path/to/strato-ggml. A synthetic one-layer
 ## Prova su Strix Halo
 
 In /etc/sysconfig/stratotensor-studio usare STRATO_GGML_GREEDY=verify per controllare ogni scelta, poi 0 e 1 per confrontare CPU e grafo a parità di modello e thread. Riavviare stratotensor-studio a ogni modifica. In Benchmarks scegliere **Compare installed engines**. La classifica usa tre chiamate dopo il riscaldamento e richiede parità di testo, conteggi e arresto. Per la cache usare due turni della stessa chat autenticata entro cinque minuti. Studio indica quanti token ha riusato. STRATO_GGML_PREFIX=0 disabilita il riuso. I tempi della tabella precedono le modifiche. Servono nuove misure sulla GPU per quantificarne l’effetto.
+
+## Batched verification on the direct worker
+
+In Benchmarks select the direct ggml GPU and use **Compare ggml sampling**. Start with a device check against host greedy selection, then compare host, graph and lookahead after warm-up with three measured calls each. Compare elapsed time only when generated counts, finish condition, output digest and GPU layer counts agree. For normal use the experimental setting is `STRATO_GGML_LOOKAHEAD=1` in `/etc/sysconfig/stratotensor-studio` followed by a service restart. Leave it off until the chosen model and backend pass. A change in the batch can change the rounding of nearly tied logits.
+
+A private request supplies the history. Decimal runs use finite differences up to degree three with extra observations. Repeated templates can copy earlier fields or advance a field. A bounded fallback samples empirical continuations with a reproducible seed. No candidate bypasses the model. One causal pass checks up to seven candidates. A single device reduction can handle eight rows. Accept the contiguous matching prefix, emit the first correction or a bonus and remove the uncommitted KV suffix. Back off after poor proposals. Counters separate passes, accepted tokens and proposals.
+
+### CPU experiment only
+
+Five series of tests/ggml_direct.py on the local optimized CPU worker, with 32 output tokens on a tiny synthetic model. Values are median ratios of paired timings against greedy graph decoding. The earlier series preceded the numeric and sampling additions. The range is for total time ratios in the final series.
+
+| Generated structure | Earlier overall / decode | Final overall / decode | Final overall range |
+| --- | --- | --- | --- |
+| Regular stride | 2.865× / 3.459× | 3.029× / 3.516× | 2.545–4.773× |
+| Repeated text | 3.015× / 3.615× | 2.469× / 3.008× | 2.060–3.892× |
+| Irregular | 0.997× / 1.004× | 1.064× / 1.091× | 1.055–1.179× |
+
+The first two cases needed five verification passes after the initial decision, the third needed 28. These very short runs are noisy. There is no gfx1151 speed claim. In a separate controlled 10,000-step sampling test with 16 equally likely symbols the stochastic predictor abstained throughout. With one dominant symbol it got 6,294 of 7,763 attempts right. The simple modal choice got 8,124 of 10,000 right. The data do not establish an advantage for Monte Carlo.
+
+Italiano · Confrontare prima i token della GPU con il riferimento, poi i tempi a parità di risultato. La verifica in blocco riduce le scansioni sui testi ripetitivi. I dati della tabella provengono da un modello sintetico su CPU. La soglia del +200% su Qwen3 resta da provare su hardware reale.

@@ -206,26 +206,31 @@ def save(state, path):
             name.unlink(missing_ok=True)
 
 
+def metadata(data):
+    meta = json.loads(data["metadata"].item())
+    cfg = meta["config"]
+    shapes = layout(**cfg)
+    routes = np.asarray(meta["routes"])
+    version = meta["format"]
+    batch = meta.get("accumulate",1)
+    if (version not in ("strato-moe-byte-v1","strato-moe-byte-v2") or
+            version=="strato-moe-byte-v1" and ("accumulate" in meta or "ancestors" in meta) or
+            version=="strato-moe-byte-v2" and ("accumulate" not in meta or "ancestors" not in meta) or
+            type(batch) is not int or not 1 <= batch <= 256 or
+            not isinstance(meta.get("ancestors",[]),list) or
+            any(not isinstance(x,str) for x in meta.get("ancestors",[])) or
+            type(meta["step"]) is not int or meta["step"] < 0
+            or not 0 < meta["lr"] <= .1 or routes.shape != (cfg["layers"],cfg["experts"])
+            or routes.dtype.kind != "i" or np.any(routes<0)
+            or np.any(routes>meta["step"]*batch*cfg["context"])
+            or np.any(routes.sum(axis=1)!=meta["step"]*batch*cfg["context"]*cfg["top_k"])):
+        raise ValueError("invalid checkpoint")
+    return meta, shapes
+
+
 def load(path):
     with np.load(path,allow_pickle=False) as data:
-        meta = json.loads(data["metadata"].item())
-        cfg = meta["config"]
-        shapes = layout(**cfg)
-        routes = np.asarray(meta["routes"])
-        version = meta["format"]
-        batch = meta.get("accumulate",1)
-        if (version not in ("strato-moe-byte-v1","strato-moe-byte-v2") or
-                version=="strato-moe-byte-v1" and ("accumulate" in meta or "ancestors" in meta) or
-                version=="strato-moe-byte-v2" and ("accumulate" not in meta or "ancestors" not in meta) or
-                type(batch) is not int or not 1 <= batch <= 256 or
-                not isinstance(meta.get("ancestors",[]),list) or
-                any(not isinstance(x,str) for x in meta.get("ancestors",[])) or
-                type(meta["step"]) is not int or meta["step"] < 0
-                or not 0 < meta["lr"] <= .1 or routes.shape != (cfg["layers"],cfg["experts"])
-                or routes.dtype.kind != "i" or np.any(routes<0)
-                or np.any(routes>meta["step"]*batch*cfg["context"])
-                or np.any(routes.sum(axis=1)!=meta["step"]*batch*cfg["context"]*cfg["top_k"])):
-            raise ValueError("invalid checkpoint")
+        meta, shapes = metadata(data)
         blocks = []
         for p in "wmv":
             block = {}
@@ -237,6 +242,73 @@ def load(path):
                 block[k] = a
             blocks.append(block)
         return meta,*blocks
+
+
+class InferenceWeights:
+    """Load shared tensors once and expert pairs only after real router decisions."""
+    def __init__(self, data, shapes, cfg, slots):
+        self.data, self.shapes = data, shapes
+        # A ceiling, never a preallocation. A pair has two 2*d*d float matrices.
+        pair_bytes = 16*cfg["width"]**2
+        auto = max(1, (256 << 20)//(pair_bytes*cfg["layers"]))
+        self.slots = min(cfg["experts"], auto) if slots is None else slots
+        if type(self.slots) is not int or not 1 <= self.slots <= cfg["experts"]:
+            raise ValueError("invalid expert cache size")
+        self.resident = [{} for _ in range(cfg["layers"])]
+        self.hits = self.misses = self.clock = self.shared_bytes = self.expert_bytes = 0
+        self.frequency = np.zeros((cfg["layers"],cfg["experts"]),dtype=np.int32)
+        self.shared = {}
+        for k in shapes:
+            if k.count(".") != 2:
+                self.shared[k] = self.read(k)
+                self.shared_bytes += self.shared[k].nbytes
+
+    def read(self, key):
+        a = self.data["w"+key]
+        if a.shape != self.shapes[key] or a.dtype != np.float32 or not np.isfinite(a).all():
+            raise ValueError("invalid inference tensor")
+        a.flags.writeable = False
+        return a
+
+    def __getitem__(self, key):
+        if key in self.shared:
+            return self.shared[key]
+        layer, expert, projection = key.split(".")
+        i, e = int(layer), int(expert)
+        cache = self.resident[i]
+        # Count one dispatch per up/down pair. Only actual selection changes priority.
+        if projection == "up":
+            self.clock += 1
+            if self.clock % (16*len(self.resident)) == 0:
+                self.frequency //= 2
+            self.frequency[i,e] += 1
+            if e in cache:
+                self.hits += 1
+        if e not in cache:
+            self.misses += 1
+            if len(cache) >= self.slots:
+                evict = min(cache, key=lambda a: (self.frequency[i,a],cache[a][0]))
+                del cache[evict]
+            pair = {k:self.read(f"{i}.{e}.{k}") for k in ("up","down")}
+            self.expert_bytes += sum(a.nbytes for a in pair.values())
+            cache[e] = (self.clock,pair)
+        pair = cache[e][1]
+        cache[e] = (self.clock,pair)
+        return pair[projection]
+
+    def stats(self):
+        return dict(sharedBytes=self.shared_bytes, expertBytesRead=self.expert_bytes,
+                    residentExperts=sum(map(len,self.resident)), slotsPerLayer=self.slots,
+                    expertMisses=self.misses, expertHits=self.hits,
+                    allWeightsBytes=sum(4*math.prod(shape) for shape in self.shapes.values()))
+
+
+def generate_checkpoint(path, prompt, tokens, *, cached=True, slots=None):
+    with np.load(path,allow_pickle=False) as data:
+        meta, shapes = metadata(data)
+        weights = InferenceWeights(data, shapes, meta["config"], slots)
+        text = generate((meta,weights),prompt,tokens,cached=cached)
+        return text, weights.stats()
 
 
 class Decoder:
@@ -327,6 +399,8 @@ def main():
                          help="evaluate complete documents independently without changing the model")
     parser.add_argument("--accumulate",type=int,help="windows per Adam step, 1 to 256")
     parser.add_argument("--no-cache",action="store_true",help="recompute the full prefix during generation")
+    parser.add_argument("--expert-cache",type=int,help="resident expert pairs per layer for inference")
+    parser.add_argument("--io-stats",action="store_true",help="report logical weight reads on stderr")
     parser.add_argument("--tokens",type=int,default=64)
     parser.add_argument("--steps",type=int,default=100)
     parser.add_argument("--lr",type=float)
@@ -338,6 +412,8 @@ def main():
         parser.add_argument("--"+key.replace("_","-"),type=int)
     args = parser.parse_args()
     path = args.checkpoint
+    if (args.io_stats or args.expert_cache is not None) and args.prompt is None:
+        parser.error("expert cache options require --prompt")
     if args.no_cache and args.prompt is None:
         parser.error("--no-cache requires --prompt")
     if args.train is None and (args.base or args.resume or args.accumulate is not None or
@@ -351,7 +427,11 @@ def main():
         print(json.dumps(dict(checkpoint=fingerprint(path),**result),allow_nan=False))
         return
     if args.prompt is not None:
-        print(generate(load(path),args.prompt,args.tokens,cached=not args.no_cache))
+        import sys
+        text, stats = generate_checkpoint(path,args.prompt,args.tokens,cached=not args.no_cache,slots=args.expert_cache)
+        if args.io_stats:
+            print(json.dumps(stats),file=sys.stderr)
+        print(text)
         return
     if args.steps < 1 or (path.exists() and not args.resume) or path.resolve()==args.train.resolve():
         parser.error("use positive steps and a fresh output, or resume its original corpus")

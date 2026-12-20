@@ -14,7 +14,7 @@ from qwen_download import LARGE, verified_path
 
 
 class Direct(Worker):
-    def __init__(self, state, name, threads, *, target, binary, digest, payload):
+    def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None):
         self.name = name
         api, _, ordinal = target[:3]
         self.backend = "stratotensor-ggml-" + api
@@ -29,10 +29,14 @@ class Direct(Worker):
                 env = dict(PATH="/usr/bin:/bin", HOME=str(folder), LC_ALL="C.UTF-8",
                            CUDA_VISIBLE_DEVICES=str(ordinal), CUDA_DEVICE_ORDER="PCI_BUS_ID",
                            LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
-            mode = os.environ.get("STRATO_GGML_GREEDY", "1")
+            self.sampling = sampling
+            mode = {"host":"0", "graph":"1", "verify":"verify", "lookahead":"1"}.get(sampling, os.environ.get("STRATO_GGML_GREEDY", "1"))
             if mode not in ("0", "1", "verify"):
                 mode = "0"
             env["STRATO_GGML_GREEDY"] = mode
+            self.lookahead = (sampling == "lookahead" or
+                              (sampling is None and mode != "0" and os.environ.get("STRATO_GGML_LOOKAHEAD") == "1"))
+            env["STRATO_GGML_LOOKAHEAD"] = "1" if self.lookahead else "0"
             self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
             device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], binary=binary)
             if name in LARGE:
@@ -89,8 +93,21 @@ class Direct(Worker):
             if selection is not None or decisions is not None:
                 if selection != self.selection or type(decisions) is not int or decisions != count + int(stop):
                     raise ValueError
-            elif self.selection == "verify":
+            elif self.selection == "verify" or self.sampling:
                 raise ValueError
+            if self.lookahead or "lookahead" in response:
+                if response["lookahead"] is not self.lookahead:
+                    raise ValueError
+                passes, proposed, accepted, regular, copied = (response[k] for k in
+                    ("passes", "proposed", "accepted", "regular", "copied"))
+                poly, kept = response.get("polynomial",0), response.get("polyKept",0)
+                trials, drawn, hits = (response.get(k,0) for k in ("mcTrials","mcDrawn","mcKept"))
+                if (any(type(x) is not int or x < 0 for x in (passes,proposed,accepted,regular,copied,poly,kept,trials,drawn,hits))
+                        or kept > poly or hits > drawn or drawn > 3*trials or trials > passes
+                        or not 0 <= accepted-kept-hits <= regular+copied
+                        or passes+accepted != decisions-1 or not accepted <= proposed <= passes*7
+                        or regular+copied+poly+drawn != proposed or (not self.lookahead and proposed)):
+                    raise ValueError
             text = bytes.fromhex(response["hex"]).decode(errors="replace")
             if (not text or type(count) is not int or not 1 <= count <= budget or type(stop) is not bool
                     or (not stop and count != budget) or type(n) is not int or not 1 <= n <= 4096-budget
@@ -102,6 +119,10 @@ class Direct(Worker):
         self.timings = dict(firstMs=1000*first)
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
+        if self.lookahead:
+            self.timings.update(ggmlPasses=passes, ggmlProposed=proposed, ggmlAccepted=accepted,
+                                ggmlRegular=regular, ggmlCopied=copied, ggmlPolynomial=poly, ggmlPolyAccepted=kept,
+                                ggmlMcTrials=trials, ggmlMcDrawn=drawn, ggmlMcAccepted=hits)
         if count > 1 and duration > first:
             self.timings["decodeRate"] = (count - 1) / (duration - first)
         return dict(text=text, finish_reason="eos" if stop else "length", prompt_tokens=n,

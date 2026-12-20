@@ -14,6 +14,49 @@ DATA = np.frombuffer(b"abac "*100,dtype=np.uint8)
 
 
 class Pretrain(unittest.TestCase):
+    def test_factor_probe(self):
+        import moe_factor_probe as probe
+        state = model.fresh(CFG,"model",.001)
+        w = state[1]["0.0.up"]
+        x = np.eye(8,dtype=np.float32)
+        np.testing.assert_allclose(x @ probe.factor(w,8),w,atol=1.e-6)
+        with self.assertRaises(ValueError):
+            probe.factor(w,0)
+        empty = probe.Observe(w)
+        self.assertIs(probe.factor(w,3,empty),w)
+        with self.assertRaises(ValueError):
+            probe.probe(state,DATA,DATA,[2])
+        result = probe.probe(state,DATA,DATA[:40],[2],benchmark=True)
+        self.assertEqual(len(result["trials"]),2)
+        self.assertAlmostEqual(result["baselineBitsPerByte"],model.evaluate(state,DATA[:40])["bitsPerByte"],places=5)
+        for row in result["trials"]:
+            self.assertLess(row["modelBytes"],result["modelBytes"])
+            self.assertTrue(0 <= row["greedyAgreement"] <= 1)
+            self.assertEqual(row["cpu"]["steps"],CFG["context"])
+        np.testing.assert_array_equal(w,model.fresh(CFG,"model",.001)[1]["0.0.up"])
+
+    def test_selective_checkpoint_reads(self):
+        state = model.fresh(CFG,"model",.001)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work)/"test.npz"
+            model.save(state,path)
+            for slots in (1,3,None):
+                text, info = model.generate_checkpoint(path,"a",1,slots=slots)
+                self.assertEqual(text,model.generate(state,"a",1))
+                self.assertEqual(info["expertMisses"],CFG["layers"]*CFG["top_k"])
+                self.assertLess(info["expertBytesRead"]+info["sharedBytes"],info["allWeightsBytes"])
+                text, info = model.generate_checkpoint(path,"abc",25,slots=slots)
+                self.assertEqual(text,model.generate(state,"abc",25))
+                self.assertLessEqual(info["residentExperts"],CFG["layers"]*(slots or CFG["experts"]))
+            with self.assertRaises(ValueError):
+                model.generate_checkpoint(path,"a",1,slots=0)
+            # Optimizer validation still applies to training and is unnecessary for inference.
+            state[3]["token"].fill(-1)
+            model.save(state,path)
+            self.assertEqual(model.generate_checkpoint(path,"abc",3)[0],model.generate(state,"abc",3))
+            with self.assertRaises(ValueError):
+                model.load(path)
+
     def test_derivatives_and_causality(self):
         w = model.initialize(CFG,np.float64)
         ids,targets = DATA[:12],DATA[1:13]

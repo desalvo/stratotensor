@@ -89,6 +89,43 @@ class MemoryPolicy(unittest.TestCase):
                 with self.assertRaisesRegex(studio_models.HipBenchmarkError,"budget"):
                     admit({})
 
+    def test_expert_cache(self):
+        import subprocess
+        import io
+        from unittest.mock import Mock
+        mib = studio_bundled.memory.MIB
+        plan = dict(experts=True)
+        with patch("studio_bundled.subprocess.run") as run, patch("device_memory.available",return_value=60*1024*mib), \
+                patch("device_memory.worker_policy",return_value=dict(reserveMiB=4352,capMiB=0)):
+            run.return_value = subprocess.CompletedProcess([],0,b"  ROCm0: test (65536 MiB, 60000 MiB free)")
+            device = studio_bundled.hip_device(Path("/tmp"),{},api="hip",arch="gfx1151",
+                    payload=24*1024*mib, moe=True, fit=plan)
+            args = studio_bundled.fit_options(device,plan)
+            self.assertIn("--cpu-moe",args)
+            self.assertEqual(args[args.index("--moe-cache-mib")+1],"3072")
+            self.assertEqual(args[args.index("--fit")+1],"off")
+            with self.assertRaisesRegex(studio_models.HipBenchmarkError,"budget"):
+                studio_bundled.hip_device(Path("/tmp"),{},api="hip",arch="gfx1151",
+                    payload=24*1024*mib, moe=True, fit=dict(experts=True,limit=8000))
+        def evidence(name, amount):
+            obj=object.__new__(studio_bundled.Bundled)
+            obj.device="ROCm0"
+            obj.confirmed=threading.Event()
+            obj.failure=None
+            obj.layers=obj.buffer_mib=0
+            obj.fit=plan.copy()
+            obj.process=Mock(stdout=io.BytesIO((
+                "load_tensors: offloaded 37/37 layers to GPU\n"
+                "load_tensors: ROCm0 model buffer size = 1400 MiB\n"
+                "llama_context: constructing llama_context\n"
+                f"cache: {name} MoE cache size =  {amount}.00 MiB for 19000.00 MiB of host experts, 0% of the misses on the CPU\n").encode()))
+            obj.read_placement()
+            return obj
+        self.assertFalse(evidence("ROCm1",3000).confirmed.is_set())
+        self.assertEqual(evidence("ROCm0",3073).failure,"budget")
+        self.assertEqual(evidence("ROCm0",0).failure,"placement")
+        self.assertEqual(evidence("ROCm0",3000).fit["resident"],3000)
+
     def test_fit_evidence(self):
         from unittest.mock import Mock
         import io
@@ -409,6 +446,9 @@ class PrivateProvider(unittest.TestCase):
                 self.runtime.select(dict(profile,model=studio_models.DEFAULT,device="llama:fit:"+gpu),[{}])
             os.environ.pop("STRATO_GPU_MAX_MIB")
             self.assertEqual(entry()["llamaDevices"],[profile["device"]])
+            self.assertEqual(entry()["expertDevices"],["llama:experts:"+gpu])
+            with self.assertRaises(BadRequest):
+                self.runtime.select(dict(profile,model=studio_models.DEFAULT,device="llama:experts:"+gpu),[{}])
             self.assertEqual(entry()["ggmlDevices"],[])
             with self.assertRaises(BadRequest):
                 self.runtime.select(dict(profile,device="ggml:"+gpu),[{}])
@@ -698,7 +738,8 @@ for line in sys.stdin.buffer:
     budget, length = map(int, fields[:2])
     data = sys.stdin.buffer.read(length)
     assert data.startswith(b"<|im_start|>system") and b"<|im_start|>assistant" in data
-    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,stop=True,hex="4869",selection="graph",decisions=4,reused=23 if len(fields)==3 else 0)),flush=True)
+    ahead = os.environ["STRATO_GGML_LOOKAHEAD"]=="1"
+    print(json.dumps(dict(prompt=31,generated=3,first=.05,seconds=.1,stop=True,hex="4869",lookahead=ahead,passes=1 if ahead else 3,proposed=2 if ahead else 0,accepted=2 if ahead else 0,regular=2 if ahead else 0,copied=0,selection={"0":"host","1":"graph","verify":"verify"}[os.environ["STRATO_GGML_GREEDY"]],decisions=4,reused=23 if len(fields)==3 else 0)),flush=True)
 ''')
         binary.chmod(0o700)
         profile = dict(self.profile, device="ggml:hip:gfx1151:2")
@@ -729,6 +770,20 @@ for line in sys.stdin.buffer:
             self.assertEqual(self.runtime.select(profile,messages).complete(messages,8)["reused_tokens"],0)
             self.assertTrue(self.runtime.run(dict(action="benchmark",profile=profile))["rate"] > 0)
             self.assertIs(self.runtime.extra.process,process)
+            for mode in ("host", "verify", "graph", "lookahead"):
+                spec = dict(profile,ggmlMode=mode)
+                with self.assertRaises(BadRequest):
+                    self.runtime.select(spec,messages)
+                for _ in range(2):
+                    timed = self.runtime.run(dict(action="benchmark",profile=spec))
+                    self.assertEqual(timed["ggmlSelection"],"graph" if mode == "lookahead" else mode)
+                    if mode == "lookahead":
+                        self.assertEqual((timed["ggmlAccepted"],timed["ggmlPasses"]),(2,1))
+            self.runtime.select(profile,messages)
+            self.assertIsNone(self.runtime.extra.sampling)
+            for spec in (dict(profile,ggmlMode="other"),dict(profile,device="cpu",ggmlMode="graph")):
+                with self.assertRaises(BadRequest):
+                    self.runtime.select(spec,benchmark=True)
         self.runtime.catalog()
         self.assertIsNotNone(process.poll())
         with patch("gpu_plugins.discover", return_value={("ggml","hip","gfx1151"): self.root}):
