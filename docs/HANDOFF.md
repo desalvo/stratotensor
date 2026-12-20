@@ -694,3 +694,11 @@ Retain ten releases independently per DNF channel, including matching plugins an
 Only the unindexed copies in DNF staging rotate. Keep the installation packages, public key and archive history. Review stable inputs separately. Never promote early builds to stable automatically.
 
 Italiano · Il limite è di dieci release per ciascun canale DNF, incluse tutte le architetture e i plugin della build. Restano disponibili le chiavi e gli RPM di configurazione. Il canale stable è predisposto solo per la preparazione, senza pubblicazione.
+
+## ST-78 · DNF publication recovery
+
+Recover missed Studio builds from successful main CI and transfer only the tested DNF archive, retaining its original name across retries. Early.49 passed Rocky install, upgrade and rollback but archive retry looked for attempt 2. Public install last verified at early.48. Eleven offline DNF tests passed. Verify the next signed snapshot, Pages and public installation.
+
+[Rocky test](https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156269880886) and [archive failure](https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156271412287). The old glob uploaded 3,354,067,522 bytes including a previous snapshot. Check the actual public job and RPM version. A successful handoff job can coexist with a skipped public job.
+
+Italiano · La build 49 ha superato i test Rocky. Dopo il timeout il secondo tentativo ha cercato il nome errato. Verificare su Pages la versione installata dal job public e la dipendenza Lemonade. Stable resta in preparazione.

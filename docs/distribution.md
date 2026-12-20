@@ -12,6 +12,12 @@ The optional third directory argument to `packaging/repositories/stage.sh` suppl
 
 Ciascun canale DNF conserva le ultime dieci release pubblicate. Server, architetture, plugin e Lemonade della stessa build occupano un solo posto. Gli RPM di configurazione e le chiavi restano disponibili. Il controllo di aggiornamento e ripristino usa gli estremi delle versioni conservate. La rotazione agisce solo sulle copie in preparazione prima della firma dei metadati. Gli archivi storici GitHub, APT e le installazioni esistenti restano invariati. Il terzo argomento facoltativo di `packaging/repositories/stage.sh` prepara i pacchetti stable già verificati senza pubblicarli.
 
+## Recovering an interrupted Early publication
+
+On a DNF push, compare the newest staged server with the latest successful Studio RPM push on main. If newer, recover that build through the same artifact and release comparisons. A failed asset listing stops preparation. Store the restored archive separately. Transfer only the new archive and keep its signing attempt number on retry. An existing asset must match byte for byte. Verify the version printed by the public Rocky installation after Pages deploys.
+
+Al push delle modifiche DNF, se il workflow Studio RPM su main ha già verificato una build più recente, la preparazione la recupera e confronta gli RPM con gli artefatti originali. Se la lettura delle release fallisce, la procedura si ferma. Si trasferisce solo il nuovo archivio. Un nuovo tentativo riutilizza il nome assegnato alla firma e verifica il contenuto senza sovrascriverlo. Controllare infine la versione installata da Pages su Rocky.
+
 ## Component preview
 GitHub Pages is configured by the administrator to use GitHub Actions. Native package preview CI builds separate core/server/studio/mcp/rag/documents/inference RPM and DEB artifacts on Linux amd64/arm64; OCI smoke builds a non-root CLI container. These are development artifacts; the new inference component bundles the native service and Rust model tools, with exact core version dependency and package extraction smoke. New artifacts are pending CI qualification. RPMs built on Ubuntu are not qualified for Rocky Linux 10; native EL10 builds and install tests are required. Proxmox rootfs template design is documented under packaging/proxmox, not yet generated.
 

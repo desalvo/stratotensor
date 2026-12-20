@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Exercise artifact selection and comparison without contacting GitHub or signing."""
 import io
+import hashlib
+import textwrap
 import os
 from pathlib import Path
 import subprocess
@@ -21,7 +23,14 @@ from pathlib import Path
 root = Path(os.environ["FIXTURES"])
 args = sys.argv[1:]
 if args[:2] == ["release", "view"]:
+    if os.environ.get("FAIL_LIST"):
+        raise SystemExit(1)
     print("dnf-el10-1-1.tar.gz")
+elif args[0] == "api":
+    import json
+    print(json.dumps({"workflow_runs":[dict(workflow_id=459598095, conclusion="success",
+        event="push",head_branch="main",head_repository=dict(full_name=os.environ["ORIGIN"]),
+        id=777,run_number=int(os.environ["CANDIDATE"]))]}))
 elif args[:2] == ["release", "download"]:
     pattern = args[args.index("-p") + 1]
     dest = Path(args[args.index("-D") + 1]) if "-D" in args else Path(".")
@@ -30,6 +39,7 @@ elif args[:2] == ["release", "download"]:
         if fnmatch.fnmatch(path.name, pattern):
             shutil.copyfile(path, dest / path.name)
 elif args[:2] == ["run", "download"]:
+    assert args[2] == "777"
     source = "hip" if args[args.index("-n") + 1] == "studio-server-el10-x86_64" else "cuda"
     dest = Path(args[args.index("-D") + 1])
     dest.mkdir(exist_ok=True)
@@ -41,7 +51,7 @@ else:
 
 
 class PrepareTest(unittest.TestCase):
-    def prepare(self, integrated, mismatch=False):
+    def prepare(self, integrated, mismatch=False, candidate=None, origin="desalvo/stratotensor", fail_list=False):
         with tempfile.TemporaryDirectory() as temp:
             top = Path(temp)
             fixtures = top / "fixtures"
@@ -78,13 +88,42 @@ class PrepareTest(unittest.TestCase):
                 (fixtures / "published" / name).write_bytes(b"changed" if mismatch and name == LEMONADE else payload)
             env = dict(os.environ, PATH=str(bin_dir) + ":" + os.environ["PATH"],
                        FIXTURES=str(fixtures), SOURCE_RUN="777", BUILD="35")
+            if candidate is not None:
+                env.update(GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY="desalvo/stratotensor",
+                           CANDIDATE=str(candidate), ORIGIN=origin, SOURCE_RUN="", BUILD="")
+            if fail_list:
+                env["FAIL_LIST"]="1"
             result = subprocess.run(["bash", str(SCRIPT)], cwd=work, env=env, capture_output=True)
+            if fail_list or origin != "desalvo/stratotensor":
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(any((work / "incoming").iterdir()))
+                self.assertFalse((work / "verified").exists())
+                return
             if mismatch:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse((work / "incoming" / LEMONADE).exists())
                 return
             self.assertEqual(result.returncode, 0, result.stderr.decode())
+            self.assertFalse(list(work.glob("dnf-el10-*.tar.gz")))
+            if candidate is not None and candidate <= 33:
+                self.assertFalse((work / "verified").exists())
+                self.assertFalse(any((work / "incoming").iterdir()))
+                return
             self.assertEqual({p.name for p in (work / "incoming").glob("*.rpm")}, {n for n, _ in names})
+
+    def test_recover_newer_studio_build(self):
+        self.prepare(True, candidate=35)
+        self.prepare(True, mismatch=True, candidate=35)
+
+    def test_no_replay(self):
+        for number in (31,33):
+            self.prepare(True, candidate=number)
+
+    def test_reject_foreign_source(self):
+        self.prepare(True, candidate=35, origin="other/stratotensor")
+
+    def test_listing_error_cannot_bootstrap(self):
+        self.prepare(True, fail_list=True)
 
     def test_integrated_release(self):
         self.prepare(True)
@@ -94,6 +133,47 @@ class PrepareTest(unittest.TestCase):
 
     def test_reject_lemonade_artifact_mismatch(self):
         self.prepare(True, mismatch=True)
+
+
+class ArchiveTest(unittest.TestCase):
+    def test_archive_retry(self):
+        # Exercise the actual write-enabled step offline, including its second attempt.
+        workflow = (SCRIPT.parents[1]/".github/workflows/early-dnf.yml").read_text()
+        script = textwrap.dedent(workflow.split("  archive:\n",1)[1].split("        run: |\n",1)[1])
+        with tempfile.TemporaryDirectory() as temp:
+            top = Path(temp)
+            gh = top/"gh"
+            gh.write_text("""#!/bin/bash
+set -eu
+case "$1 $2" in
+  'run download') [[ "$3" == 42 && "$5" == signed-dnf-el10-42-1.tar.gz ]]
+                  cp "$FIXTURES/original" "$FILE" ;;
+  'release view') if test -f "$FIXTURES/published"; then echo "$FILE"; fi ;;
+  'release upload') test ! -f "$FIXTURES/published"
+                    cp "$4" "$FIXTURES/published" ;;
+  'release download') mkdir verify; cp "$FIXTURES/published" "verify/$FILE" ;;
+  *) exit 1 ;;
+esac
+""")
+            gh.chmod(0o755)
+            (top/"original").write_bytes(b"fixture")
+            env = dict(os.environ, PATH=temp+":"+os.environ["PATH"], FIXTURES=temp,
+                       GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2", FILE="dnf-el10-42-1.tar.gz",
+                       DIGEST=hashlib.sha256(b"fixture").hexdigest())
+            def attempt(**kwargs):
+                with tempfile.TemporaryDirectory(dir=temp) as work:
+                    return subprocess.run(["bash","-c",script],env={**env,**kwargs},cwd=work,capture_output=True)
+            self.assertNotEqual(attempt(DIGEST="0"*64).returncode,0)
+            self.assertNotEqual(attempt(FILE="dnf-el10-41-1.tar.gz").returncode,0)
+            asset=top/"published"
+            self.assertFalse(asset.exists())
+            for _ in range(2):
+                result=attempt()
+                self.assertEqual(result.returncode,0,result.stderr.decode())
+                self.assertEqual(asset.read_bytes(),b"fixture")
+            asset.write_bytes(b"mismatch")
+            self.assertNotEqual(attempt().returncode,0)
+            self.assertEqual(asset.read_bytes(),b"mismatch")
 
 
 class WindowTest(unittest.TestCase):

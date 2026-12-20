@@ -1177,5 +1177,20 @@
       "packaging/repositories/stage.sh",
       "docs/distribution.md"
     ]
+  },
+  {
+    "id": "ST-78",
+    "title": "Recover early.49, verify a single immutable archive and confirm the installed public DNF version.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/early-dnf.yml",
+      "dnf/prepare.sh",
+      "dnf/test-prepare.py",
+      "docs/distribution.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50636301797",
+      "https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156269880886",
+      "https://github.com/desalvo/stratotensor/actions/runs/50642791661/job/156271412287",
+      "https://github.com/desalvo/stratotensor/actions/runs/50640466450/job/156262803819"
+    ]
   }
 ]

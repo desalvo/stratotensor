@@ -109,3 +109,9 @@ Misurare le distribuzioni a caldo sulla 8060S con Qwen3 e Qwen4 MoE, verificando
 Verify full-size direct Qwen4 on HIP and CUDA. Measure per-phase timings, top-k metadata, real memory pressure, and the separate expert cache on the same weights. Require equivalent results before attempting hybrid-state speculation.
 
 Verificare il modello completo su HIP e CUDA, confrontare i tempi per fase e la memoria effettiva con i profili llama.cpp. Prima di introdurre proposte speculative sullo stato ibrido, verificare l’equivalenza dei risultati.
+
+### ST-78 · DNF delivery
+
+Confirm early.49 or later by installing from Pages after recovery. Keep the two channels independent.
+
+Verificare il recupero con installazione da Pages di early.49 o successiva. Mantenere separati i due canali.

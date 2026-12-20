@@ -5,11 +5,12 @@ tag=server-packages-early
 mkdir -p incoming site/early-release/dnf
 dest=site/early-release/dnf
 # Restore only previously signed packages. Verify them against the configured key before indexing.
-previous=$(gh release view "$tag" --json assets --jq '.assets[].name' |
-  grep -E '^dnf-el10-[0-9]+-[0-9]+\.tar\.gz$' | sort -V | tail -1 || :)
+# An API error is not an empty repository. Ignore incomplete release uploads.
+assets=$(gh release view "$tag" --json assets --jq '.assets[] | select(.state=="uploaded" and .size>0) | .name')
+previous=$(printf '%s\n' "$assets" | sed -nE '/^dnf-el10-[0-9]+-[0-9]+\.tar\.gz$/p' | sort -V | tail -1)
 if [[ -n "$previous" ]]; then
-  gh release download "$tag" -p "$previous"
-  python3 - "$previous" <<'PY'
+  gh release download "$tag" -p "$previous" -D restored
+  python3 - "restored/$previous" <<'PY'
 import re,sys,tarfile
 from pathlib import Path
 with tarfile.open(sys.argv[1]) as archive:
@@ -44,6 +45,25 @@ if [[ -z "$previous" ]]; then
       .conclusion == "success" and .event == "push" and .head_branch == "main" and
       .head_repository.full_name == "desalvo/stratotensor" and .run_number == 34 and
       .workflow_id == 459598095 and .head_sha == "ae9bf8764e4c6f8a84c7f799e7862d16408c20b9"'
+  fi
+fi
+# A signing-only push can recover the latest successful Studio build after
+# an archive timeout. Never reintroduce a superseded build or trust a tag alone.
+if [[ -n "$previous" && -z "${SOURCE_RUN:-}" && "${GITHUB_EVENT_NAME:-}" == push ]]; then
+  newest=$(find "$dest" -name 'stratotensor-studio-server-*.rpm' -printf '%f\n' |
+    sed -nE 's/^.*\.early\.([0-9]+)\.el10\.x86_64\.rpm$/\1/p' | sort -n | tail -1)
+  [[ "$newest" =~ ^[0-9]+$ ]]
+  run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/studio-rpm.yml/runs?branch=main&event=push&status=success&per_page=1" |
+    jq -er --arg repo "$GITHUB_REPOSITORY" '.workflow_runs[0] |
+      select(.workflow_id == 459598095 and .conclusion == "success" and .event == "push" and
+             .head_branch == "main" and .head_repository.full_name == $repo) |
+      [.id,.run_number] | @tsv')
+  read -r candidate number <<< "$run"
+  [[ "$candidate" =~ ^[0-9]+$ && "$number" =~ ^[0-9]+$ ]]
+  if (( number > newest )); then
+    SOURCE_RUN=$candidate
+    BUILD=$number
+    echo "Recovering verified Studio early.$BUILD from run $SOURCE_RUN"
   fi
 fi
 if [[ -n "${SOURCE_RUN:-}" ]]; then

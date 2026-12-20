@@ -26,7 +26,8 @@ jobs:
     environment: release-signing
     outputs:
       digest: ${{ steps.pack.outputs.digest }}
-    timeout-minutes: 10
+      filename: ${{ steps.pack.outputs.filename }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -63,17 +64,19 @@ jobs:
             quay.io/rockylinux/rockylinux:10 bash /test.sh
           file="dnf-el10-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
           tar -C site -czf "$file" early-release
+          echo "filename=$file" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum "$file" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: signed-dnf
-          path: dnf-el10-*.tar.gz
+          name: signed-${{ steps.pack.outputs.filename }}
+          path: ${{ steps.pack.outputs.filename }}
+          compression-level: 0
           if-no-files-found: error
   archive:
     name: Archive SHA256 ${{ needs.sign.outputs.digest }}
     needs: sign
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 20
     permissions:
       contents: write
       actions: read
@@ -82,11 +85,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          FILE: ${{ needs.sign.outputs.filename }}
+          DIGEST: ${{ needs.sign.outputs.digest }}
         run: |
           set -euo pipefail
-          file="dnf-el10-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
-          gh run download "$GITHUB_RUN_ID" -n signed-dnf
-          echo "${{ needs.sign.outputs.digest }}  $file" | sha256sum -c -
-          gh release upload server-packages-early "$file"
-          gh release download server-packages-early -p "$file" -D verify
-          cmp "$file" "verify/$file"
+          tag=server-packages-early
+          [[ "$FILE" =~ ^dnf-el10-${GITHUB_RUN_ID}-[0-9]+\.tar\.gz$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          # A failed-job rerun keeps the original sign job and its attempt number.
+          gh run download "$GITHUB_RUN_ID" -n "signed-$FILE"
+          echo "$DIGEST  $FILE" | sha256sum -c -
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if ! grep -Fxq "$FILE" <<< "$assets"; then
+            gh release upload "$tag" "$FILE"
+          fi
+          gh release download "$tag" -p "$FILE" -D verify
+          cmp "$FILE" "verify/$FILE"
