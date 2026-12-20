@@ -261,11 +261,13 @@ try:
     assert catalog["memory"]["reserveMiB"] == 256 and catalog["memory"]["capMiB"] == 0
     assert catalog["threads"] == min(2, catalog["maxThreads"]) and len(catalog["models"]) == 22
     assert sum(m.get("runtime") == "llama.cpp-cpu" for m in catalog["models"]) == 14
-    def reject(data, status):
+    def reject(data, status, reason=None):
         try:
             post(route, data)
         except urllib.error.HTTPError as error:
             assert error.code == status, error.code
+            if reason:
+                assert json.load(error)["error"]==reason
         else:
             raise AssertionError("invalid operation accepted")
     for limit in (65536,0):
@@ -276,7 +278,10 @@ try:
     for count in [768, 512]:
         assert post(route, dict(action="set-chat-options", outputTokens=count))["outputTokens"] == count
         assert post(route, dict(action="chat-options"))["outputTokens"] == count
-    reject(dict(action="benchmark", profile=dict(model=catalog["default"], threads=catalog["maxThreads"] + 1)), 400)
+    reject(dict(action="benchmark",profile=dict(model=catalog["default"],device="cpu",
+                                                threads=catalog["maxThreads"]+1)),400,"benchmark-threads")
+    reject(dict(action="benchmark",profile=dict(model=catalog["default"],device="cpu",
+                                                threads=1,workload="moe")),400,"benchmark-moe")
     reject(dict(action="import", repo="org/model", revision="a"*40, file="../invalid.gguf"), 400)
     for i, item in enumerate(catalog["models"]):
         name = item["id"]

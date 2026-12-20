@@ -664,3 +664,9 @@ Italiano · Confrontare i tempi a caldo e a freddo sullo stesso input con identi
 Show optional per-turn rates, handle transient benchmark contention and add versioned mixed workloads with RAG, MCP and MoE checks. Early.45 verified publicly. Qwen3 encode plus single-token decode median 299.421 vs 0.371 ms in CI. Operator observed 98.08 tokens/s on counting with all 11 transitions accepted. Locally passed 74 JS and 150/153 Python tests. Three socket fixtures blocked by EPERM and Chromium binary absent. Architecture rendered in both languages. New CI, RPM, public feed and physical suite pending.
 
 Italiano · Il conteggio da 32 token resta una prova storica. Confrontare le nuove prove sulla stessa macchina e verificare manualmente la qualità. Le fonti temporanee sono indipendenti dai documenti personali.
+
+## ST-73/74 · Comparison validation
+
+Check separate full-call rates and suppress unverifiable external ratios, validate specific package errors, and rebalance handbook references. Early.46 blocked by the obsolete external ratio assertion and a sparse Italian PDF page. Both language layouts passed locally with screenshot-sized fixtures. Verify browser, package and signed public DNF on the next revision.
+
+Italiano · La prova browser verifica separatamente le due velocità quando non si possono confermare i pesi del provider esterno. Verificare anche la diagnostica nel pacchetto Rocky.

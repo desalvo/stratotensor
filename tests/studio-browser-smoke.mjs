@@ -360,7 +360,11 @@ try{
   await page.selectOption("#compare-engine","ollama/test");
   page.once("dialog", dialog=>dialog.accept());
   await page.click("#compare-run");
-  await page.locator("#compare-result").filter({hasText:"1.00×"}).waitFor();
+  // An external provider cannot demonstrate local weight identity.
+  const comparison=page.locator("#compare-result");
+  await comparison.filter({hasText:"ratio omitted"}).waitFor();
+  assert.match(await comparison.textContent(),/full call.*32.00 tokens\/s.*16.00 tokens\/s/);
+  assert.doesNotMatch(await comparison.textContent(),/×/);
   page.once("dialog", dialog=>dialog.accept());
   await page.selectOption("#bench-device","ggml:hip:gfx1151:0");
   await page.click("#ggml-race");
