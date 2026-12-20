@@ -38,7 +38,9 @@ class Fake:
         if device.startswith("llama:experts:"):
             row.update(expertCacheMiB=2900, cacheTargetMiB=2963, cacheRequestedMiB=3923, hostExpertMiB=16500)
         if spec["workload"] in ("mcp","rag"):
-            row.update(retrievalMs=4, factChecks=4, factsPassed=True,hits=3,tool="strato_search_knowledge")
+            row.update(retrievalMs=4, factChecks=4, factsPassed=True,hits=3,tool="strato_search_knowledge",
+                retrievalVerified=True,evidenceDigest="c"*64,
+                sourceChecks=dict(identifier=True,switchTime=True,citation=True,noDistractors=True))
         self.edit(row)
         return row
 
@@ -62,7 +64,8 @@ class Evidence(unittest.TestCase):
     def test_no_ratio_without_equivalent_evidence(self):
         for change in (dict(outputDigest="b"*64),dict(outputDigest="bad"),dict(promptTokens=199),
                        dict(tokens=60),dict(finishReason="length"),dict(repeatedFourGrams=.4),
-                       dict(factsPassed=False),dict(tool="other"),dict(hits=1),dict(activeExperts=0),
+                       dict(factsPassed=False),dict(retrievalVerified=False),dict(evidenceDigest="f"*64),
+                       dict(sourceChecks={}),dict(tool="other"),dict(hits=1),dict(activeExperts=0),
                        dict(gpuLayers=0),dict(callSeconds=float("nan")),dict(backend="llama.cpp-cpu")):
             with self.subTest(change=change):
                 def edit(r):

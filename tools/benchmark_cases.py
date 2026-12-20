@@ -173,9 +173,11 @@ def task(name, evidence):
 
 def evidence_score(text):
     # Literal checks are reproducible. They do not grade semantic correctness.
-    checks=[bool(re.search(r"\bJX7429\b",text,re.I)),bool(re.search(r"\b16:40\b",text)),
-            "[north]" in text.lower(),not re.search(r"\b(LS9216|MT1583)\b",text,re.I)]
-    return dict(factChecks=sum(checks),factsPassed=all(checks))
+    checks = dict(identifier=bool(re.search(r"\bJX7429\b",text,re.I)),
+                  switchTime=bool(re.search(r"\b16:40\b",text)),
+                  citation="[north]" in text.lower(),
+                  noDistractors=not re.search(r"\b(LS9216|MT1583)\b",text,re.I))
+    return dict(factChecks=sum(checks.values()),factsPassed=all(checks.values()),sourceChecks=checks)
 
 
 def repetition(text):

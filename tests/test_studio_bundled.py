@@ -863,7 +863,14 @@ class PrivateProvider(unittest.TestCase):
             result["hits"][0]["text"]="untrusted"
             with self.assertRaises(BadRequest):
                 cases.task(task,result["hits"])
-        self.assertTrue(cases.evidence_score("JX7429 16:40 UTC [north]")["factsPassed"])
+        good="JX7429 16:40 UTC [north]"
+        self.assertTrue(cases.evidence_score(good)["factsPassed"])
+        for key,text in [("identifier",good[6:]),("switchTime",good.replace("16:40","16:41")),
+                         ("citation",good.replace("[north]","[old]")),("noDistractors",good+" MT1583")]:
+            score=cases.evidence_score(text)
+            self.assertEqual(score["factChecks"],3)
+            self.assertFalse(score["factsPassed"])
+            self.assertEqual([k for k,v in score["sourceChecks"].items() if not v],[key])
         for bad in ("JX7429", "JX7429 16:40 [north] LS9216","JX7429 16:40"):
             self.assertFalse(cases.evidence_score(bad)["factsPassed"])
         self.assertEqual(list(self.root.glob("*.db")),[])
@@ -887,6 +894,10 @@ class PrivateProvider(unittest.TestCase):
             self.assertNotIn("text",result)
             if task!="moe":
                 self.assertTrue(result["factsPassed"])
+                self.assertTrue(result["retrievalVerified"])
+                self.assertRegex(result["evidenceDigest"],r"^[a-f0-9]{64}$")
+                self.assertTrue(all(result["sourceChecks"].values()))
+                self.assertNotIn("JX7429",str(result))
 
     @patch.dict("os.environ", STRATO_GGML_LOOKAHEAD="1", STRATO_GGML_KV="q8_0")
     def test_direct_qwen4(self):

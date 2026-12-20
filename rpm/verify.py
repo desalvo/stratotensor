@@ -331,7 +331,9 @@ try:
         if name == catalog["default"]:
             assert len(result["sequence"]) == 64 and result["firstMs"] > 0
             assert result["gpuBytes"] == 0
-            for workload in ("analysis","code","italian","long","rag","mcp"):
+        if name in (catalog["default"], "Qwen3-4B-Q4_K_M"):
+            workloads = ("rag","mcp") if name != catalog["default"] else ("analysis","code","italian","long","rag","mcp")
+            for workload in workloads:
                 # Isolated package-test database. Restore disabled plugins afterwards.
                 if workload in ("rag","mcp"):
                     post("/api/v1/sandbox/plugin-set",dict(name=workload,enabled=True))
@@ -346,12 +348,19 @@ try:
                     assert sample["budget"]==192 and sample["workload"]==workload and sample["promptTokens"]>100
                     assert sample["tokens"]>0 and sample["callRate"]>0
                     if workload in ("rag","mcp"):
-                        assert sample["hits"]==3 and 0<=sample["factChecks"]<=4 and sample["retrievalMs"]>0
+                        assert sample["hits"]==3 and sample["retrievalVerified"] is True and sample["retrievalMs"]>0
+                        checks=sample["sourceChecks"]
+                        assert set(checks)=={"identifier","switchTime","citation","noDistractors"}
+                        assert all(type(v) is bool for v in checks.values()) and len(sample["evidenceDigest"])==64
+                        assert sum(checks.values())==sample["factChecks"] and all(checks.values())==sample["factsPassed"]
+                        assert not any(key in sample for key in ("text","evidence","messages"))
+                        print("Grounding",name,workload,sample["evidenceDigest"],json.dumps(checks,sort_keys=True),flush=True)
                         assert workload!="mcp" or sample["tool"]=="strato_search_knowledge"
                     print("Studio workload",workload,sample["promptTokens"],sample["tokens"],sample.get("factChecks"),flush=True)
                 finally:
                     if workload in ("rag","mcp"):
                         post("/api/v1/sandbox/plugin-set",dict(name=workload,enabled=False))
+        if name == catalog["default"]:
             assert "uploadMs" not in result and "computeReturnMs" not in result
             if result["tokens"] > 1:
                 assert result["decodeRate"] > 0

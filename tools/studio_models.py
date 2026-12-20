@@ -647,7 +647,11 @@ class StudioModels:
         if profile["model"] in QWEN_MOE:
             details.update(architecture="MoE",modelParts=len(LARGE[profile["model"]][1]))
         if workload in ("rag","mcp"):
-            details.update(cases.evidence_score(result.get("text","")))
+            # task() already checked every public source against the fixed corpus.
+            # Bind comparisons to the ordered excerpts, without exporting prompt text.
+            details.update(cases.evidence_score(result.get("text","")),
+                           evidenceDigest=hashlib.sha256(messages[-1]["content"].encode()).hexdigest(),
+                           retrievalVerified=True)
         if "prompt_tps" in result:
             details.update(promptRate=result["prompt_tps"])
         if "response_tps" in result:

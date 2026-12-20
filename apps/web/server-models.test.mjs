@@ -65,10 +65,19 @@ test("device event time and host phases are separate intervals",()=>{
 test("workload medians exclude failed evidence, early stops and unstable text",()=>{
  const samples=[.2,.5,.1].map(callSeconds=>({model:"moe",device:"cpu",threads:2,workload:"mcp",
   workloadVersion:1,budget:192,tokens:144,promptTokens:250,outputDigest:"b".repeat(64),finishReason:"eos",
+  retrievalVerified:true,evidenceDigest:"c".repeat(64),tool:"strato_search_knowledge",hits:3,
+  sourceChecks:{identifier:true,switchTime:true,citation:true,noDistractors:true},
   factsPassed:true,factChecks:4,callSeconds,callRate:144/callSeconds}));
  const r=suiteMedian("mcp",samples);
  assert.equal(r.mid.callSeconds,.2);assert.deepEqual(r.issues,[]);
  assert.match(workloadInfo({...r.mid,tool:"strato_search_knowledge",retrievalMs:10,indexMs:4,searchMs:1,hits:3}),/4\/4 source checks.*210.0 ms/);
+ for(const bad of [{sourceChecks:{}},{factChecks:3},{tool:"other"},{hits:0},{retrievalVerified:false},
+  {evidenceDigest:"d".repeat(64)},{sourceChecks:{...samples[0].sourceChecks,citation:false}}]){
+  const altered=[{...samples[0],...bad},...samples.slice(1)];
+  assert.ok(suiteMedian("mcp",altered).issues.length);
+  assert.throws(()=>localMedian(r.mid,[r.mid,...altered]));
+ }
+ assert.match(workloadInfo({...r.mid,sourceChecks:{...r.mid.sourceChecks,citation:false}}),/failed checks: citation/);
  samples[0].factsPassed=false;
  samples[1].tokens=10;
  assert.equal(suiteMedian("mcp",samples).issues.length,3);

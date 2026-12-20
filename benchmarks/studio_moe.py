@@ -118,14 +118,21 @@ def sample(spec, row):
                     outputDigest=digest if isinstance(digest,str) and re.fullmatch("[0-9a-f]{64}",digest) else None,
                     finishReason=stop if stop in ("length","eos") else None)
     if spec["workload"] in ("rag","mcp"):
-        measured["sourcesOK"] = (row.get("factsPassed") is True and row.get("factChecks")==4
+        checks = row.get("sourceChecks")
+        keys = ("identifier","switchTime","citation","noDistractors")
+        evidence = row.get("evidenceDigest")
+        measured["evidenceDigest"] = evidence if isinstance(evidence,str) and re.fullmatch("[a-f0-9]{64}",evidence) else None
+        measured["sourceChecks"] = {k:checks.get(k) is True for k in keys} if isinstance(checks,dict) else {}
+        measured["sourcesOK"] = (row.get("retrievalVerified") is True and measured["evidenceDigest"] is not None
+            and len(measured["sourceChecks"])==4 and all(measured["sourceChecks"].values())
+            and row.get("factsPassed") is True and row.get("factChecks")==4
             and number(row.get("retrievalMs")) and row.get("hits")==3 and
             (spec["workload"]!="mcp" or row.get("tool")=="strato_search_knowledge"))
     return measured
 
 
 def signature(row):
-    return tuple(row[k] for k in ("promptTokens","tokens","finishReason","outputDigest"))
+    return tuple(row.get(k) for k in ("promptTokens","tokens","finishReason","outputDigest","evidenceDigest"))
 
 
 def summarize(rows):
@@ -194,7 +201,7 @@ def compare(client, model, target, threads, tasks):
                 if signature(base["samples"][0]) == signature(result["samples"][0]):
                     result["relativeToLlama"] = result["medianCallTPS"]/base["medianCallTPS"]
                 else:
-                    result["issues"].append("different output or token counts from llama.cpp")
+                    result["issues"].append("different sources, output or token counts from llama.cpp")
     if all(r.get("unavailable") for r in reports.values()):
         print("No matching profiles. Check the target, installed plugins and effective GPU cap.",file=sys.stderr)
     return report

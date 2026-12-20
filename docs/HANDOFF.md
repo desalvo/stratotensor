@@ -726,3 +726,10 @@ Signed early.50 from f17019f installed from Pages on Rocky 10 with automatic Lem
 [Signed DNF](https://github.com/desalvo/stratotensor/actions/runs/50657775646/job/156313501697) retained 36, 37, 39, 40, 42, 44, 45, 48, 49 and 50. The archive contained a single snapshot (1,681,397,440 bytes transferred). The [comparison job](https://github.com/desalvo/stratotensor/actions/runs/50652804955/job/156297942914) exercised the client with fixtures. The RPM ran real Qwen3 CPU chat and synthetic Qwen4 hybrid top-2/4. The aggregate source count does not identify which check failed. Preserve the threshold. No physical GPU speed claim or stable release.
 
 Italiano · Confermata early.50 su Rocky 10 da Pages con firma verificata e dipendenza Lemonade. Il canale conserva dieci build. Il test Qwen4 usa un modello sintetico. Il confronto fisico resta aperto. I due casi RAG e MCP hanno ottenuto 3/4 ciascuno. Identificare quale controllo manca senza allentare la soglia.
+
+## ST-81 · Source checks
+
+Separate verified retrieval from answer quality for RAG and MCP. Reject unmatched evidence and report all four checks independently. Eight Studio JS, eight comparison and two targeted provider tests passed locally. Verify installed SmolLM2 and Qwen3 results before interpreting scores.
+
+
+Italiano · Verificare separatamente il recupero e i quattro controlli della risposta su SmolLM2 e Qwen3. Nessun dato privato nel rapporto.

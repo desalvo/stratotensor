@@ -8,13 +8,23 @@ export function localProfiles(model){
  const all=[...model.devices,...(model.ggmlDevices||[]),...llamaChoices(model)];
  return [...new Set(all.filter(d=>d!=="auto"))];
 }
+const sourceLabels={identifier:"release ID",switchTime:"UTC time",citation:"citation",noDistractors:"obsolete ID included"};
+const grounded=r=>["rag","mcp"].includes(r.workload);
+const digest=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
+export function sourcesVerified(r){
+ return !grounded(r)||(r.retrievalVerified===true&&digest(r.evidenceDigest)&&r.hits===3&&
+  (r.workload!=="mcp"||r.tool==="strato_search_knowledge")&&
+  r.factChecks===4&&r.factsPassed===true&&Object.keys(sourceLabels).every(k=>r.sourceChecks?.[k]===true));
+}
+const matchedSources=(r,base)=>sourcesVerified(r)&&sourcesVerified(base)&&r.workload===base.workload&&
+ r.workloadVersion===base.workloadVersion&&r.evidenceDigest===base.evidenceDigest;
 export function localMedian(spec,samples,baseline){
  const signature=r=>JSON.stringify([r.outputDigest,r.finishReason,r.promptTokens,r.tokens]);
  if(samples.length!==4||!samples.every(r=>r.model===spec.model&&r.device===spec.device&&r.threads===spec.threads&&
    Number.isFinite(r.callSeconds)&&r.callSeconds>0&&Number.isSafeInteger(r.tokens)&&r.tokens>0&&
    Number.isSafeInteger(r.promptTokens)&&r.promptTokens>0&&/^[a-f0-9]{64}$/.test(r.outputDigest)&&
-   ["eos","length"].includes(r.finishReason)&&signature(r)===signature(samples[0])))throw Error("unstable or incomplete result");
- if(baseline&&(baseline.model!==spec.model||signature(baseline)!==signature(samples[0])))throw Error("different text, stop or token counts");
+   ["eos","length"].includes(r.finishReason)&&matchedSources(r,samples[0])&&signature(r)===signature(samples[0])))throw Error("unstable or incomplete result");
+ if(baseline&&(baseline.model!==spec.model||!matchedSources(baseline,samples[0])||signature(baseline)!==signature(samples[0])))throw Error("different text, stop or token counts");
  return samples.slice(1).sort((a,b)=>a.callSeconds-b.callSeconds)[1];
 }
 export function samplingReport(spec,verify,host,graph,ahead=[]){
@@ -51,6 +61,11 @@ export function workloadInfo(r){
  if(Number.isFinite(r.repeatedFourGrams))parts.push("repeated 4-grams "+(100*r.repeatedFourGrams).toFixed(1)+"%");
  if(r.callRate>0)parts.push("full call "+r.callRate.toFixed(2)+" tok/s");
  if(r.promptRate>0)parts.push("prompt "+(r.estimatedPrompt?"≈ ":"")+r.promptRate.toFixed(2)+" tok/s");
+ if(grounded(r)){
+  parts.push(r.retrievalVerified===true?"retrieval verified":"retrieval unverified");
+  const missed=Object.entries(sourceLabels).filter(([key])=>r.sourceChecks?.[key]===false).map(([,label])=>label);
+  if(missed.length)parts.push("failed checks: "+missed.join(", "));
+ }
  if(Number.isFinite(r.retrievalMs)){
   parts.push((r.tool||"RAG")+" "+r.retrievalMs.toFixed(2)+" ms incl. index "+r.indexMs.toFixed(2)+
    " ms and search "+r.searchMs.toFixed(2)+" ms",r.hits+" hits",r.factChecks+"/4 source checks",
@@ -67,8 +82,9 @@ export function suiteMedian(workload,rows){
  const issues=[];
  if(rows.some(r=>r.tokens<64))issues.push("short answer");
  if(rows.some(r=>r.repeatedFourGrams>.25))issues.push("high repetition");
- if(grounded&&!rows.every(r=>r.factsPassed===true))issues.push("source check failed");
- if(!rows.every(r=>r.outputDigest&&r.outputDigest===mid.outputDigest&&r.tokens===mid.tokens&&
+ if(grounded&&!rows.every(r=>matchedSources(r,mid)))issues.push("unverified or different sources or failed answer checks");
+ if(!rows.every(r=>digest(r.outputDigest)&&["eos","length"].includes(r.finishReason)&&
+     Number.isSafeInteger(r.promptTokens)&&r.promptTokens>0&&r.outputDigest===mid.outputDigest&&r.tokens===mid.tokens&&
      r.promptTokens===mid.promptTokens&&r.finishReason===mid.finishReason))issues.push("output varies or is unverified");
  return {mid,issues};
 }
@@ -580,7 +596,7 @@ export function serverModels(show,reset,active){
    const [a,b]=rates.map(rows=>rows.sort((x,y)=>full(x)-full(y))[1]);
    const describe=r=>r.model+" ("+r.device+(r.threads?", "+r.threads+" threads":"")+", full call) "+full(r).toFixed(2)+" tokens/s"+placement(r);
    const comparable=local&&rates.flat().every(r=>!r.shortSample&&!(r.repeatedFourGrams>.25)&&r.outputDigest&&r.outputDigest===a.outputDigest&&
-    r.tokens===a.tokens&&r.promptTokens===a.promptTokens&&r.finishReason===a.finishReason&&r.factsPassed!==false);
+    r.tokens===a.tokens&&r.promptTokens===a.promptTokens&&r.finishReason===a.finishReason&&matchedSources(r,a));
    out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(full(a)/full(b)).toFixed(2)+"×"+(local?" · same GGUF":" · external setup unverified"):" · unmatched or unverified outputs, ratio omitted");
    const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
@@ -669,7 +685,7 @@ export function serverModels(show,reset,active){
   winner=null;$("use-winner").hidden=true;
   lock(true);
   try{
-   let sequence=null;
+   let sequence=null,firstSample=null;
    for(const device of profiles){
     const spec={model:model.id,device,threads:cpus.includes(device)?threads:0};
     const samples=[];
@@ -678,8 +694,10 @@ export function serverModels(show,reset,active){
      for(let i=0;i<4;i++){
       out.textContent=device+" · "+(i?"measuring "+i+"/3":"warming up");
       const r=await benchmark(spec);
+      if(!matchedSources(r,firstSample??r))throw Error("source checks failed or unverified");
       if(!r.sequence||r.model!==model.id||r.device!==device||!(r.seconds>0)||
           (signature&&signature!==r.sequence))throw Error("inconsistent results");
+      firstSample??=r;
       signature=r.sequence;
       if(i)samples.push(r);
      }

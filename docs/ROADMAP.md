@@ -133,3 +133,9 @@ Usare il client locale per le misure ST-74 e ST-75. Controllare i motivi di escl
 Both early.50 smoke samples scored 3/4. Identify failed fields separately for RAG and MCP and compare retrieval with generation without lowering the threshold.
 
 Entrambi i casi di early.50 hanno ottenuto 3/4. Distinguere il recupero dei testi dalla generazione e identificare il campo mancante per ciascun caso.
+
+### ST-81 · Source checks
+
+Separate verified retrieval from answer quality for RAG and MCP. Reject unmatched evidence and report all four checks independently.
+
+Verificare separatamente il recupero e i quattro controlli della risposta su SmolLM2 e Qwen3. Nessun dato privato nel rapporto.
