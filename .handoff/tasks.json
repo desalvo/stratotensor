@@ -690,7 +690,7 @@
   },
   {
     "id": "ST-47",
-    "title": "Verify SmolLM2 HIP startup and device evidence on the owner\u2019s gfx1151 host.",
+    "title": "Verify SmolLM2 HIP startup and device evidence on the owner’s gfx1151 host.",
     "status": "in_progress",
     "evidence": [
       "tools/studio_bundled.py",
@@ -808,6 +808,51 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50558290631",
       "https://github.com/desalvo/stratotensor/actions/runs/50558290762",
       "https://github.com/desalvo/stratotensor/actions/runs/50558290640"
+    ]
+  },
+  {
+    "id": "ST-53",
+    "title": "Train and resume sparse CPU base models in Studio and the multilayer CLI, including derivative checks and adaptation.",
+    "status": "done",
+    "evidence": [
+      "docs/moe.md",
+      "tools/tiny_transformer.py",
+      "tools/moe_pretrain.py",
+      "tests/test_training.py",
+      "tests/test_moe_pretrain.py",
+      "tests/test_workspace.py"
+    ]
+  },
+  {
+    "id": "ST-54",
+    "title": "Qualify Qwen4 GGUF CPU, HIP and CUDA inference with active RAG and MCP sources and physical device evidence.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/studio_models.py",
+      "tools/device_memory.py",
+      "apps/control/knowledge-proxy.mjs",
+      "tests/test_studio_bundled.py",
+      "tests/studio-browser-smoke.mjs",
+      "docs/manuals/architecture/chapters.json"
+    ]
+  },
+  {
+    "id": "ST-55",
+    "title": "Persist the administrator GPU memory ceiling and apply shared or dedicated memory accounting to new loads.",
+    "status": "done",
+    "evidence": [
+      "tools/device_memory.py",
+      "tools/studio_models.py",
+      "tests/test_studio_bundled.py",
+      "apps/web/server-models.mjs"
+    ]
+  },
+  {
+    "id": "ST-56",
+    "title": "Evaluate MoE transfer on curated independent corpora, implement accelerator expert parallelism and measure quality and scaling.",
+    "status": "pending",
+    "evidence": [
+      "docs/moe.md"
     ]
   }
 ]

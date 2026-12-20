@@ -10,6 +10,7 @@ import random
 WIDTH, CONTEXT, RANK = 12, 16, 2
 SCALE = WIDTH ** -0.5
 FORMAT = "stratotensor-tiny-v1"
+MOE_FORMAT = "stratotensor-tiny-moe-v1"
 ADAPTED = ("q", "v", "head")
 SIZES = dict(pos=(CONTEXT, WIDTH), q=(WIDTH, WIDTH), k=(WIDTH, WIDTH),
              v=(WIDTH, WIDTH), out=(WIDTH, WIDTH), up=(2*WIDTH, WIDTH), down=(WIDTH, 2*WIDTH))
@@ -74,7 +75,64 @@ def softmax(values):
     return [v/total for v in p]
 
 
-def forward(w, ids, targets=None, grad=None):
+def shapes_for(vocab, experts):
+    shapes = dict(SIZES, token=(vocab, WIDTH), head=(vocab, WIDTH))
+    if experts:
+        shapes["router"] = (experts, WIDTH)
+        for key in ("up", "down"):
+            shape = shapes.pop(key)
+            for i in range(experts):
+                shapes[f"expert.{i}.{key}"] = shape
+    return shapes
+
+
+def validate_layout(state):
+    e = state.get("experts", 0)
+    if (type(e) is not int or e not in (0, 4, 8) or state["width"] != WIDTH
+            or state["context"] != CONTEXT or state["format"] != (MOE_FORMAT if e else FORMAT)):
+        raise ValueError("invalid architecture")
+    if e:
+        counts = state["routes"]
+        if (state["top_k"] != 2 or not isinstance(counts, list) or len(counts) != e
+                or any(type(c) is not int or not 0 <= c <= state["step"]*CONTEXT for c in counts)
+                or sum(counts) != 2*state["step"]*CONTEXT):
+            raise ValueError("invalid routing statistics")
+    elif "routes" in state or "top_k" in state:
+        raise ValueError("unexpected routing statistics")
+    vocab = len(state["alphabet"])+1 if state["tokenizer"] == "char" else 256
+    shapes = shapes_for(vocab, e)
+
+    def verify(weights, expected):
+        if (weights.keys() != expected.keys() or any(len(weights[key]) != n or
+                any(len(r) != m or not all(map(math.isfinite, r)) for r in weights[key])
+                for key, (n, m) in expected.items())):
+            raise ValueError("invalid checkpoint matrix")
+
+    if state["mode"] in ("lora", "qlora"):
+        base = state["base"]
+        verify({k: unpack4(v) for k,v in base.items()} if state["mode"] == "qlora" else base, shapes)
+        shapes = {k+s: dims for k in ADAPTED for s, dims in
+                  (("_a", (RANK, WIDTH)), ("_b", (shapes[k][0], RANK)))}
+    elif state["base"]:
+        raise ValueError("unexpected base")
+    for field in ("weights", "first", "second"):
+        verify(state[field], shapes)
+
+
+def dispatch(w, x, routes):
+    if "router" not in w:
+        return [("", 1.)]
+    logits = linear(w["router"], x)
+    # Stable ties prefer the smaller expert index. Normalize over selected logits.
+    chosen = sorted(range(len(logits)), key=logits.__getitem__, reverse=True)[:2]
+    if routes is not None:
+        for index in chosen:
+            routes[index] += 1
+    return [(f"expert.{index}.", gate) for index, gate in
+            zip(chosen, softmax([logits[index] for index in chosen]))]
+
+
+def forward(w, ids, targets=None, grad=None, routes=None):
     """Teacher forcing. Earlier positions cannot read a later key or value."""
     n = len(ids)
     x = [add(w["token"][t], w["pos"][i]) for i, t in enumerate(ids)]
@@ -92,8 +150,13 @@ def forward(w, ids, targets=None, grad=None):
             accumulate(ctx, v[j], p)
         y = add(x[i], linear(w["out"], ctx))
         yn = norm(y)
-        hid = [max(0., a) for a in linear(w["up"], yn)]
-        z = add(y, linear(w["down"], hid))
+        mix, cache = [0.]*WIDTH, []
+        for prefix, gate in dispatch(w, yn, routes):
+            hid = [max(0., a) for a in linear(w[prefix+"up"], yn)]
+            out = linear(w[prefix+"down"], hid)
+            accumulate(mix, out, gate)
+            cache.append((prefix, gate, hid, out))
+        z = add(y, mix)
         zn = norm(z)
         probs = softmax(linear(w["head"], zn))
         if targets is None:
@@ -103,8 +166,17 @@ def forward(w, ids, targets=None, grad=None):
             continue
         probs[targets[i]] -= 1.
         dz = norm_grad(z, backward(w["head"], grad["head"], zn, [p/n for p in probs]))
-        dh = backward(w["down"], grad["down"], hid, dz)
-        dyn = backward(w["up"], grad["up"], yn, [d if a > 0 else 0. for d, a in zip(dh, hid)])
+        dyn = [0.]*WIDTH
+        for prefix, gate, hid, out in cache:
+            up, down = prefix+"up", prefix+"down"
+            dh = backward(w[down], grad[down], hid, [gate*d for d in dz])
+            accumulate(dyn, backward(w[up], grad[up], yn, [d if a > 0 else 0. for d, a in zip(dh, hid)]))
+            if prefix:
+                # The discrete selection is fixed locally. Differentiate its softmax.
+                index = int(prefix.split(".")[1])
+                ds = gate*(dot(dz, out)-dot(dz, mix))
+                accumulate(grad["router"][index], yn, ds)
+                accumulate(dyn, w["router"][index], ds)
         dy = add(dz, norm_grad(y, dyn))
         accumulate(grad["token"][ids[i]], dy)
         accumulate(grad["pos"][i], dy)
@@ -180,13 +252,16 @@ def corpus(state, text):
     return ids[:split], ids[split:]
 
 
-def initialize(mode, tokenizer, text, seed, parent=None):
+def initialize(mode, tokenizer, text, seed, parent=None, *, experts=None):
     if mode not in ("scratch", "continue", "lora", "qlora") or tokenizer not in ("char", "byte"):
         raise ValueError("unsupported training mode")
     if (parent is None) != (mode == "scratch") or (parent and parent["tokenizer"] != tokenizer):
         raise ValueError("incompatible checkpoint")
     if not 96 <= len(text) or len(text.encode()) > 32768 or len(set(text)) < 2:
         raise ValueError("dataset size")
+    if experts is not None and (parent or type(experts) is not int or experts not in (0, 4, 8)):
+        raise ValueError("invalid expert count")
+    experts = parent.get("experts", 0) if parent else experts or 0
     rng = random.Random(seed)
 
     def init(n, m):
@@ -198,13 +273,15 @@ def initialize(mode, tokenizer, text, seed, parent=None):
     vocab = len(alphabet)+1 if tokenizer == "char" else 256
     state = dict(format=FORMAT, mode=mode, seed=seed, step=0, alphabet=alphabet, tokenizer=tokenizer,
                  corpus_sha256=digest(text), base={}, width=WIDTH, context=CONTEXT)
+    if experts:
+        state.update(format=MOE_FORMAT, experts=experts, top_k=2, routes=[0]*experts)
     train, _ = corpus(state, text)
     if tokenizer == "char" and (0 in train or len(set(train)) < 2):
         raise ValueError("corpus incompatible with vocabulary")
     if parent:
         weights = effective(parent)
     else:
-        shapes = dict(SIZES, token=(vocab, WIDTH), head=(vocab, WIDTH))
+        shapes = shapes_for(vocab, experts)
         weights = {name: init(n, m) for name, (n, m) in shapes.items()}
     if mode in ("lora", "qlora"):
         state["base"] = {key: pack4(w) for key, w in weights.items()} if mode == "qlora" else weights
@@ -226,7 +303,7 @@ def step(state, train):
     sample = train[offset:offset+CONTEXT+1]
     w = effective(state)
     dw = blank(w)
-    loss = forward(w, sample[:-1], sample[1:], dw)
+    loss = forward(w, sample[:-1], sample[1:], dw, state.get("routes"))
     if state["base"]:
         dw = adapter_grad(state["weights"], dw)
     size = math.sqrt(sum(dot(r, r) for rows in dw.values() for r in rows))

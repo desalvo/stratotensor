@@ -20,7 +20,7 @@ export const managedRoutes=new Map([
  ...["context","quota","list","begin","append","finish","read","save","delete"].map(op=>["/api/v1/library/"+op,"sandbox-lib-"+op]),
  ...["export","chats","history","share-chat","revoke-chat","delete-chat","plugins","plugin-set","configure","policy","purge","list","download","share","redeem","revoke","delete"].map(op=>["/api/v1/sandbox/"+op,"sandbox-"+op]),
  ...operations.map(op=>["/api/v1/account/"+op,op==="login"?op:"account-"+op]),
- ...["original","activate","share","sharing","rag-search","rag-quotes"].map(op=>["/api/v1/knowledge/"+op,op])
+ ...["original","activate","share","sharing","rag-search","rag-quotes","mcp-search"].map(op=>["/api/v1/knowledge/"+op,op])
 ]);
 const MAX_BODY=6*256*1024+4096,MAX_REPLY=2*1024*1024;
 const unavailable={error:"Local knowledge index unavailable."};
@@ -186,8 +186,8 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
        const result=await invoke("studio-web",Buffer.from(JSON.stringify(data)));
        return result.ok?reply(200,result.data):reply(400,invalid);
       }
-      if(!["list","benchmark","chat-options","download","import","remove","simultaneous","set-chat-options"].includes(data.action))return reply(400,invalid);
-      if(["download","import","remove","simultaneous","set-chat-options"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
+      if(!["list","benchmark","chat-options","download","import","remove","simultaneous","set-chat-options","set-gpu-limit"].includes(data.action))return reply(400,invalid);
+      if(["download","import","remove","simultaneous","set-chat-options","set-gpu-limit"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
       return await models(data,reply);
      }
      if(action==="server-network"){
@@ -207,7 +207,7 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
      body=envelope(key,body);
     }catch{return reply(400,invalid);}
    }
-   const result=await invoke(action,body);
+   const result=action==="mcp-search"?await chatSearch(key,body):await invoke(action,body);
    if(result?.ok&&["training-submit","training-resume"].includes(action))wake();
    if(result?.ok&&action==="sandbox-plugin-set"&&JSON.parse(body).body.name==="mcp")mcpServer=null;
    if(accounts&&result?.ok===false){
@@ -259,6 +259,29 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
   const r=await invoke(action,envelope(token,Buffer.from(JSON.stringify(data))));
   if(!r.ok)throw Error("Operation rejected");
   return r.data;
+ }
+ // Single-use, server-side MCP client. The browser cannot supply a tool,
+ // endpoint or credential inside the tool arguments. Keep /mcp origin rules intact.
+ async function chatSearch(key,body){
+  if(!mcpInstalled())return {ok:false,error:"disabled"};
+  const request=JSON.parse(body).body;
+  if(Object.keys(request).some(k=>!["query","source_id"].includes(k)))return {ok:false,error:"invalid"};
+  const {createSession}=await import("../mcp/protocol.mjs");
+  let failure;
+  const dispatch=createSession(async (token,query)=>{
+   const result=await invoke("mcp-search",envelope(token,Buffer.from(JSON.stringify({...request,query}))));
+   if(!result.ok){failure=result;throw Error("Knowledge access unavailable");}
+   return result.data;
+  });
+  const init=dispatch({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-11-25",
+   capabilities:{},clientInfo:{name:"stratotensor-chat",version:"0.1.0"}}},key);
+  if(!init.result?.capabilities?.tools)throw Error("MCP initialization failed");
+  dispatch({jsonrpc:"2.0",method:"notifications/initialized"},key);
+  const response=await dispatch({jsonrpc:"2.0",id:2,method:"tools/call",
+   params:{name:"strato_search_knowledge",arguments:{query:request.query}}},key);
+  if(failure)return failure;
+  if(response.error||response.result.isError)return {ok:false,error:"invalid"};
+  return {ok:true,data:JSON.parse(response.result.content[0].text)};
  }
  let mcpServer=null,pendingRuntime=null;
  async function mcp(req,res,reply,port){

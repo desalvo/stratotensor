@@ -63,7 +63,7 @@ export async function workbookUpload(file,sheet){
  return {format,sheet,data:btoa(data)};
 }
 export async function knowledgeCall(action,credential,body={}){
- if(!localCredential(credential)||!["list","search","share","sharing","activate","rag-search","rag-quotes","ingest","delete","ingest-url","refresh-url","preview-sheet","ingest-sheet"].includes(action))throw Error("Invalid knowledge credential or operation.");
+ if(!localCredential(credential)||!["list","search","share","sharing","activate","mcp-search","rag-search","rag-quotes","ingest","delete","ingest-url","refresh-url","preview-sheet","ingest-sheet"].includes(action))throw Error("Invalid knowledge credential or operation.");
  const response=await fetch("/api/v1/knowledge/"+action,{method:"POST",headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},
   body:JSON.stringify(body),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
  if(!response.ok){
@@ -74,7 +74,7 @@ export async function knowledgeCall(action,credential,body={}){
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1024*1024)throw Error("Knowledge response too large.");chunks.push(value);}}finally{await reader.cancel();}
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
  const result=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
- if(action==="search"||action==="rag-search"){
+ if(action==="search"||action==="mcp-search"||action==="rag-search"){
   const hits=validateHits(result.hits);
   if(body.source_id!==undefined&&hits.some(h=>h.source_id!==body.source_id))throw Error("Unexpected source in retrieval results.");
   if(action==="rag-search"){

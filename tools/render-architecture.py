@@ -51,6 +51,18 @@ def figure(kind,it,path):
             ax.add_patch(FancyBboxPatch((1.2,y-.30),7.6,.6,boxstyle="round,pad=0.04",facecolor="#edf4f8",edgecolor="#007c91"))
             ax.text(5,y,label,ha="center",va="center",color="#152742",fontsize=11)
             if i<len(labels)-1:ax.annotate("",xy=(5,y-.64),xytext=(5,y-.34),arrowprops={"arrowstyle":"->","color":"#52637b"})
+    elif kind=="moe":
+        f,ax=plt.subplots(figsize=(7,3.3))
+        labels=["E1","E2","E3","E4"]
+        y=[3,2,1,0]
+        ax.barh([i+.17 for i in y],[.5,.3,.15,.05],.31,color=COLORS[1],label="Router")
+        ax.barh([i-.17 for i in y],[.625,.375,0,0],.31,color=COLORS[0],label="Top 2")
+        for group in ax.containers:
+            ax.bar_label(group,labels=[f"{v*100:g}%" if v else "–" for v in group.datavalues],padding=4)
+        ax.set_yticks(y,labels)
+        ax.set_xlim(0,.84)
+        ax.set_xlabel("Peso per il token corrente" if it else "Weight for this token")
+        ax.legend(loc="lower right",frameon=False)
     elif kind=="training":
         r=rows(".handoff/cpu-training.md")[1:5];f,ax=plt.subplots(figsize=(7,3.2))
         x=list(range(len(r)));ax.bar([v-.16 for v in x],[num(v[3]) for v in r],.32,label="Iniziale" if it else "Initial",color=COLORS[1])
@@ -99,7 +111,7 @@ def render(out,work,chapters,lang,sha,screens):
             body.append(f'<figure><img src="{m.image_uri(pic)}" alt="{m.esc(eq)}"></figure>')
         kind=c.get("fig")
         if kind:
-            cap=("Schema concettuale del percorso descritto." if it else "Conceptual diagram of the described path.") if kind in DIAGRAMS else {"training":"Held-out loss / perdita di validazione · .handoff/cpu-training.md","memory":"Paired HTTP latency / latenza HTTP · .handoff/personalization.md","benchmarks":"Xeon, 2 threads · .handoff/early.40.md"}[kind]
+            cap=("Schema concettuale del percorso descritto." if it else "Conceptual diagram of the described path.") if kind in DIAGRAMS else {"moe":("Esempio numerico. Solo E1 ed E2 vengono eseguiti." if it else "Worked example. Only E1 and E2 run."),"training":"Held-out loss / perdita di validazione · .handoff/cpu-training.md","memory":"Paired HTTP latency / latenza HTTP · .handoff/personalization.md","benchmarks":"Xeon, 2 threads · .handoff/early.40.md"}[kind]
             add_fig(figure(kind,it,work/f'{c["id"]}-{lang}.png'),cap)
         if c["id"]=="benchmark":
             add_fig(figure("portable",it,work/f"portable-{lang}.png"),"ARM64 · .handoff/portable.md")
@@ -123,6 +135,8 @@ def render(out,work,chapters,lang,sha,screens):
     para(gl,m.LARGE);body.append(f"<h2>{gl}</h2><dl>")
     glossary=[
         ("AI","Artificial Intelligence","Intelligenza artificiale"),
+        ("MoE","Mixture of Experts","Miscela di esperti"),
+        ("FFN","Feed-forward network","Rete a propagazione in avanti"),
         ("LLM","Large Language Model","Modello linguistico di grandi dimensioni"),
         ("RAG","Retrieval-Augmented Generation","Generazione aumentata dal recupero di fonti"),
         ("MCP","Model Context Protocol","Protocollo per strumenti e contesto"),

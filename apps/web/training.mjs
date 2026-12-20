@@ -32,6 +32,7 @@ export function trainingPanel({call,show,tag,button,verifiedFile}){
  function configure(){
   const needs=method.value!=="scratch";
   $("cpu-base-field").hidden=!needs;
+  $("cpu-experts-field").hidden=needs;
   base.required=needs;tokenizer.disabled=needs;
   const source=jobs.find(j=>j.id===base.value);
   if(needs&&source)tokenizer.value=source.tokenizer;
@@ -63,6 +64,7 @@ export function trainingPanel({call,show,tag,button,verifiedFile}){
   const data={name:$("cpu-name").value,mode:method.value,tokenizer:tokenizer.value,dataset:text.value,
    seed:Number($("cpu-seed").value),steps:Number($("cpu-steps").value)};
   if(method.value!=="scratch")data.base=base.value;
+  else data.experts=Number($("cpu-experts").value);
   if([...data.dataset].length<96||encoder.encode(data.dataset).length>32768){
    status.textContent="Training text must have at least 96 characters and fit within 32 KiB.";return;
   }
@@ -92,6 +94,7 @@ export function trainingPanel({call,show,tag,button,verifiedFile}){
   progress.setAttribute("aria-label","Training steps");
   card.append(title,tag("p",job.mode+" · "+job.tokenizer+" · seed "+job.seed+" · "+job.trainable+" / "+job.params+" trainable parameters"),
    progress,tag("p",job.step+" / "+job.steps+" steps · "+job.tokens+" tokens · "+number(job.seconds)+" s CPU training · "+number(job.tokens_per_second)+" tokens/s"));
+  if(job.experts)card.append(tag("p","MoE · top "+job.top_k+" of "+job.experts+" · training assignments per expert · "+job.routes.join(" / ")));
   if(job.step){
    card.append(tag("p","Training loss "+number(job.loss)+" · Validation loss "+number(job.initial)+" → "+number(job.validation)),plot(job));
   }
@@ -128,7 +131,7 @@ export function trainingPanel({call,show,tag,button,verifiedFile}){
    if(page==="training"){
     const selected=base.value;
     base.replaceChildren(new Option("Choose a completed job",""));
-    for(const job of jobs.filter(j=>j.status==="completed"))base.add(new Option(job.name+" · "+job.id.slice(0,8),job.id));
+    for(const job of jobs.filter(j=>j.status==="completed"))base.add(new Option(job.name+(job.experts?" · MoE 2/"+job.experts:"")+" · "+job.id.slice(0,8),job.id));
     if([...base.options].some(o=>o.value===selected))base.value=selected;
     $("cpu-form").hidden=!enabled;configure();size();
    }

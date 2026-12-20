@@ -10,6 +10,9 @@ from qwen_catalog import LARGE
 from reference_service import BadRequest, Unavailable
 
 
+QWEN_MOE = frozenset(name for name in LARGE if name.startswith("Qwen4-35B-A3B-"))
+
+
 def size(name):
     return sum(part[2] for part in LARGE[name][1])
 

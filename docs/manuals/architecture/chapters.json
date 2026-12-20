@@ -659,5 +659,71 @@
       "AGENTS.md"
     ],
     "eq": []
+  },
+  {
+    "id": "moe",
+    "it": [
+      "XIX · Modelli sparsi",
+      "19. Mixture of Experts (MoE)",
+      "Una miscela di esperti è una rete che sceglie quali parti eseguire in base all’ingresso. In un Transformer denso ogni posizione attraversa la stessa rete feed-forward (FFN) dello strato. In un blocco MoE un piccolo router appreso distribuisce le posizioni fra più FFN. Gli esperti trasformano vettori intermedi. Il modello produce una sola distribuzione sul vocabolario dopo aver combinato questi contributi e attraversato gli strati successivi.",
+      "19.1 · Che cosa sceglie il router",
+      "Per la parola «rete», il contesto «rete di calcolatori» produce uno stato diverso da «rete da pesca». Il router può quindi scegliere esperti diversi anche a parità di token. La scelta si ripete a ogni strato MoE. Il numero di un esperto identifica un insieme di pesi locale allo strato. Per attribuirgli una specializzazione servono misure su molti esempi. Un esperto non è un agente MCP, un motore di ricerca o un modello completo che vota una risposta.",
+      "19.2 · Un esempio calcolabile a mano",
+      "Supponiamo che quattro esperti ricevano probabilità 0,50, 0,30, 0,15 e 0,05. Con top-2 si eseguono i primi due. Dividendo per la massa selezionata, 0,80, i pesi diventano 0,625 e 0,375. Se i due esperti restituiscono (2, 0) e (0, 4), la miscela vale (1,25, 1,50). La connessione residua aggiunge questo vettore all’ingresso del blocco. Un eventuale esperto condiviso fornisce un altro contributo a ogni posizione. La figura mostra le probabilità prima e dopo la selezione.",
+      "19.3 · Parametri totali, attivi e tempo di risposta",
+      "Con E esperti uguali di P parametri per strato, la banca contiene E × P parametri. Per un token si usano k × P pesi degli esperti instradati, più router, attenzione e parti condivise. Un batch può coinvolgere tutti gli esperti. Nel prefill si raggruppano molte righe per esperto. Durante il decode di una sola chat, gruppi piccoli e letture irregolari possono dominare la latenza. Confrontare tempo al primo token, token al secondo in decode, memoria di picco e distribuzione dei tempi a parità di contesto, batch, quantizzazione e hardware.",
+      "19.4 · Il caso Qwen4-35B-A3B",
+      "La scheda di Qwen descrive 256 esperti selezionabili, otto attivi per token e uno condiviso. I blocchi alternano Gated DeltaNet e Qwen Sparse Attention. La sigla riporta circa 35 miliardi di parametri e 3 miliardi attivi. La scheda elenca a parte gli embedding di n-grammi e il modulo per la predizione di più token. Per dimensionare il server si sommano le dimensioni effettive dei tre file GGUF della variante scelta. A questi si aggiungono cache, stati ricorrenti, buffer temporanei e runtime. La cifra A3B da sola non misura la memoria necessaria.",
+      "19.5 · Come avviene l’inferenza in Studio",
+      "In Models scegliere Qwen4-35B-A3B e una variante Q2_K, Q4_K_M o Q8_0. Il server verifica il digest di ogni parte e passa la prima a llama.cpp con i nomi numerati originali. Selezionare CPU o un plugin llama.cpp HIP o CUDA compatibile. Il server privato applica il formato conversazionale del modello. Il decoder nativo Qwen3 e il ciclo ggml diretto restano esclusi per Qwen4. Con pesi reali occorre verificare identificativi dei token, dialogo su più turni, collocazione degli strati e risposta su fonti controllate.",
+      "19.6 · RAG, MCP e confini di fiducia",
+      "Attivare il plugin desiderato e scegliere i documenti personali. In Chat options è possibile recuperare estratti per parole chiave, con vettori o in modalità ibrida tramite RAG. La modalità MCP apre una sessione interna e invoca in sola lettura strato_search_knowledge con l’identità corrente. Il server interseca fonti visibili e attive. L’utente sceglie fino a tre estratti, entro 6.000 byte di contesto serializzato. Prima dell’invio Studio ricontrolla plugin, permessi e versione delle fonti. I riferimenti [S1] e successivi permettono di risalire al testo. Verificare che ogni affermazione sia sostenuta dalla fonte. Il modello non ottiene credenziali né accesso autonomo ad altri strumenti.",
+      "19.7 · Costruire un modello di base",
+      "Per creare un modello fondazionale definire lingue, domini e compiti di trasferimento. Documentare licenze e provenienza, filtrare dati personali, deduplicare prima di separare training e valutazione e tenere interi documenti fuori dal training. Scegliere tokenizzazione, profondità, larghezza, contesto, numero di esperti e k. Inizializzare i pesi e addestrare sulla predizione causale del token successivo. Monitorare la perdita su dati indipendenti e confrontare il trasferimento a più compiti con una base densa a costo attivo simile. La sola riduzione della perdita su una sequenza ripetuta verifica il codice di training.",
+      "19.8 · Gradiente, sbilanciamento e capacità",
+      "Per una selezione fissa, il gradiente di ciascun esperto è pesato dalla sua porta. Il router riceve un segnale proporzionale alla differenza fra l’uscita dell’esperto e la miscela. La scelta discreta cambia ai confini fra punteggi. Per questo la prova alle differenze finite evita i pareggi. Con un solo esperto rinormalizzato a uno, quel gradiente si annulla. Un problema distinto è il collasso verso pochi esperti. La CLI aggiunge alla perdita media il termine ausiliario in figura, dove f è la quota di assegnazioni e p la probabilità media prima del top-k. Le frequenze restano costanti durante il calcolo del gradiente. Controllare anche esperti inattivi e carico massimo.",
+      "19.9 · Esperimenti riproducibili",
+      "In Training scegliere From scratch e MoE a quattro o otto esperti con top-2. Jobs mostra le assegnazioni per esperto. Con 80 passi da 16 posizioni ci si attendono 2.560 assegnazioni. Continue aggiorna anche router ed esperti. LoRA e la variante a base congelata a 4 bit aggiornano solo le proiezioni di query, valore e uscita sul vocabolario. La CLI moe_pretrain.py usa più strati, byte, FP32 e Adam. Resume recupera i momenti dell’ottimizzatore e verifica il corpus. Con --base si crea un discendente con ottimizzatore nuovo. I formati JSON di Studio e NPZ della CLI sono distinti dai GGUF di inferenza.",
+      "19.10 · Memoria e distribuzione",
+      "In Settings → Server · GPU memory, zero attiva il calcolo automatico. Su Strix Halo, Phoenix e GB10 si considera il minimo fra memoria libera del dispositivo e disponibilità del sistema o del cgroup. Su GPU dedicate si usa la VRAM libera. Si sottrae la riserva e si applica il minore dei limiti positivi del gestore e di Studio. Il controllo riguarda ciascun nuovo caricamento. Con più nodi si possono distribuire gli esperti e scambiare attivazioni tramite comunicazioni all-to-all. Se un esperto è saturo si possono accodare o reinstradare le righe. Le implementazioni CPU locali elaborano tutte le assegnazioni su un solo host. Il training distribuito e la qualità su scala fondazionale richiedono ulteriori verifiche."
+    ],
+    "en": [
+      "XIX · Sparse models",
+      "19. Mixture of Experts (MoE)",
+      "A mixture of experts chooses which parts of a network to execute based on the input. In a dense Transformer every position passes through the same feed-forward network (FFN) in a layer. In an MoE block a small learned router distributes positions across several FFNs. Experts transform intermediate vectors. The model produces one vocabulary distribution after combining their contributions and passing through subsequent layers.",
+      "19.1 · What the router selects",
+      "The word ‘net’ has different contextual states in ‘safety net’ and ‘fishing net’ when represented by the same token. Those states can lead to different experts. Routing repeats at each MoE layer. An expert number identifies a local set of weights within that layer. Establishing specialization requires evidence from many examples. An expert is neither an MCP agent nor a search engine or a complete model voting on answers.",
+      "19.2 · A worked example",
+      "Suppose four experts receive probabilities 0.50, 0.30, 0.15 and 0.05. Top-2 runs the first two. Dividing by the selected mass of 0.80 yields weights of 0.625 and 0.375. If the two experts return (2, 0) and (0, 4), the mixture is (1.25, 1.50). The residual connection adds this vector to the block input. An optional shared expert contributes at every position. The figure compares probabilities before and after selection.",
+      "19.3 · Total parameters, active parameters and response time",
+      "With E equal experts of P parameters per layer, the bank holds E × P parameters. One token uses k × P routed expert weights plus routing, attention and shared components. A batch can touch all experts. Prefill can group many rows by expert. During single-chat decoding small groups and irregular reads can dominate latency. Compare time to first token, decode tokens per second, peak memory and latency distributions at equal context, batch size, quantization and hardware.",
+      "19.4 · Qwen4-35B-A3B",
+      "The Qwen model card describes 256 routable experts with eight active per token and one shared expert. Its blocks alternate Gated DeltaNet and Qwen Sparse Attention. The name describes roughly 35 billion parameters with 3 billion active. The card accounts separately for n-gram embeddings and multi-token prediction. Size the server using the actual sum of the three GGUF files of the selected variant. Add caches, recurrent state, scratch buffers and runtime overhead. A3B alone cannot predict memory requirements.",
+      "19.5 · Studio inference",
+      "In Models select Qwen4-35B-A3B and the Q2_K, Q4_K_M or Q8_0 variant. The server verifies each part’s digest and passes the first file to llama.cpp with the original numbered names. Select CPU or a matching llama.cpp HIP or CUDA plugin. The private server applies the model’s chat formatting. The native Qwen3 decoder and the direct ggml loop exclude Qwen4. Qualification with real weights must check token IDs, multiple chat turns, layer placement and answers against controlled sources.",
+      "19.6 · RAG, MCP and trust boundaries",
+      "Enable the appropriate plugin and select personal documents. Chat options provides keyword, vector and hybrid retrieval through RAG. MCP mode opens an internal session and calls the read-only strato_search_knowledge tool under the current identity. The server intersects visible and active sources. Select up to three excerpts within 6,000 bytes of serialized context. Before sending, Studio rechecks plugin availability, permissions and source versions. References starting at [S1] lead back to the excerpts. Check each claim against its source. The model receives no credentials or autonomous access to other tools.",
+      "19.7 · Building a base model",
+      "To create a foundation model, define languages, domains and transfer tasks. Document rights and provenance, filter personal data, deduplicate before splitting and hold out entire documents. Choose a tokenizer, depth, width, context, number of experts and k. Initialize the weights and train on causal next-token prediction. Monitor loss on independent data and compare transfer across tasks with a dense baseline at similar active compute. Loss reduction on a repeated sequence only checks the training machinery.",
+      "19.8 · Gradients, imbalance and capacity",
+      "For a fixed selection, each expert’s gradient is weighted by its gate. The router receives a signal proportional to the difference between the expert output and the mixture. Discrete selection changes at score boundaries, so finite-difference checks avoid ties. With one expert renormalized to one, this gradient vanishes. A separate risk is collapse onto a few experts. The CLI adds the auxiliary term below to mean loss. Here f is the share of assignments and p the average probability before top-k. Frequencies are held fixed for differentiation. Inspect idle experts and peak loads as well.",
+      "19.9 · Reproducible experiments",
+      "In Training choose From scratch and four or eight experts with top-2. Jobs shows assignments per expert. Expect 2,560 assignments after 80 steps of 16 positions. Continue updates the router and experts. LoRA and its frozen 4-bit variant update only query, value and vocabulary projections. The moe_pretrain.py CLI uses multiple layers, bytes, FP32 and Adam. Resume restores optimizer moments and checks the corpus. Use --base to start a descendant with a fresh optimizer. Studio JSON and CLI NPZ checkpoints are separate from inference GGUF files.",
+      "19.10 · Memory and distribution",
+      "Under Settings → Server · GPU memory, zero selects automatic sizing. On Strix Halo, Phoenix and GB10 the budget uses the minimum of device free memory and system or cgroup headroom. Dedicated GPUs use free VRAM. Subtract the reserve and apply the smaller positive operator and Studio ceilings. The check applies to each new load. Across nodes, experts can be partitioned and activations exchanged using all-to-all communication. An overloaded expert can queue or reroute rows. The local CPU implementations process all assignments on a single host. Distributed training and foundation-scale quality require further work."
+    ],
+    "eq": [
+      "S=\\mathrm{TopK}(W_r x,k),\\quad g_i=\\frac{e^{z_i}}{\\sum_{j\\in S}e^{z_j}},\\quad z=W_r x",
+      "y=x+\\sum_{i\\in S}g_i F_i(x),\\qquad L_{aux}=0.01\\, E\\sum_{i=1}^{E} f_i\\,\\bar p_i"
+    ],
+    "fig": "moe",
+    "refs": [
+      "tools/tiny_transformer.py",
+      "tools/moe_pretrain.py",
+      "tools/studio_models.py",
+      "tools/device_memory.py",
+      "apps/control/knowledge-proxy.mjs",
+      "docs/moe.md"
+    ]
   }
 ]

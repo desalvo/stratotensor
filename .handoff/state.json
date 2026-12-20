@@ -2,23 +2,27 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "210c867c12366206f35e70fc91160e61e287820b",
+  "baseline_source_commit": "49c702773c86f27885c1b5a298ca2d6b753790c7",
   "status": "active",
   "updated_at": "2026-12-20",
   "last_agent": "ChatGPT",
-  "summary": "Verify bootstrap, public signed DNF and bilingual PDF rendering on f4f205f; track fresh Early.36 compilation and eventual signed publication.",
+  "summary": "Add sparse MoE CPU training from scratch and adaptation, Qwen4 llama.cpp profiles with managed MCP retrieval, hardware-based GPU limits in Settings and bilingual architecture chapter 19.",
   "progress_percent": 88,
   "progress_basis": "Implementation estimate 87 to 88 for tested external text chat. No weighted RC denominator. Report done tasks separately by counting status=done over all .handoff/tasks.json entries. Documents earn no implementation points.",
-  "ci_status": "Bootstrap CI 50558290669 and public Early DNF 50558290631 passed for f4f205f. Documentation preview 50558290762 rendered actual captures successfully and merged only PDF publications and metadata at 210c867; Pages deploy still pending when checked. Integrated Studio RPM Early.36 run 50558290640 has Lemonade and CUDA build jobs in progress; EL10 and signed publication remain dependent on successful compilation and daemon/integration checks. Standalone Lemonade run 50557213933 still compiling. No new RPM availability, physical NPU or HIP performance claim.",
+  "ci_status": "Local Python discovery passed 132 of 135 tests. The host rejects AF_UNIX sockets, blocking three private server tests. All 65 Node tests passed. C++ syntax and bilingual publication layout checks passed using local layout fixtures. Remote verification pending for the new source. Early.36 build 50558290640 belongs to f4f205f, separate from MoE.",
   "evidence": [
-    "https://github.com/desalvo/stratotensor/actions/runs/50558290669",
-    "https://github.com/desalvo/stratotensor/actions/runs/50558290631",
-    "https://github.com/desalvo/stratotensor/actions/runs/50558290762",
-    "https://github.com/desalvo/stratotensor/actions/runs/50558290640",
-    "https://github.com/desalvo/stratotensor/actions/runs/50557213933",
-    "dnf/test-prepare.py",
-    "rpm/npu-lemonade.spec",
-    "rpm/lemonade.conf"
+    "docs/moe.md",
+    "tools/tiny_transformer.py",
+    "tools/moe_pretrain.py",
+    "tests/test_training.py",
+    "tests/test_moe_pretrain.py",
+    "tests/test_workspace.py",
+    "tools/studio_models.py",
+    "tools/device_memory.py",
+    "apps/control/knowledge-proxy.mjs",
+    "tests/test_studio_bundled.py",
+    "tests/studio-browser-smoke.mjs",
+    "docs/manuals/architecture/chapters.json"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
@@ -38,7 +42,8 @@
     "docs/ollama.md",
     "rpm/README.md",
     "docs/kubernetes-haproxy.md",
-    "docs/accelerators.md"
+    "docs/accelerators.md",
+    "docs/moe.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md"
 }

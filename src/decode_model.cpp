@@ -361,8 +361,8 @@ int main(int argc,char** argv){
 #if !defined(STRATO_HAS_HIP) && !defined(STRATO_HAS_CUDA)
             throw std::invalid_argument("HIP not compiled; build the separate opt-in decoder");
 #endif
-            if(!hip_device_set||hip_device>255||!hip_budget_set||!hip_budget_mib||hip_budget_mib>4096)
-                throw std::invalid_argument("GPU requires explicit device 0..255 and budget 1..4096 MiB");
+            if(!hip_device_set||hip_device>255||!hip_budget_set||!hip_budget_mib||hip_budget_mib>1048576)
+                throw std::invalid_argument("GPU requires explicit device 0..255 and budget 1..1048576 MiB");
         }else if(hip_device_set||hip_budget_set)throw std::invalid_argument("GPU options require a matching kernel");
         for(int i=first;i<argc;++i)prompt.push_back(parse(argv[i]));
         if(audit){

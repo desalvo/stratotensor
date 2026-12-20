@@ -33,6 +33,9 @@ INTERVAL = 20
 def info(row):
     result = {field: row[field] for field in PUBLIC.split(", ")}
     result["history"] = json.loads(row["history"])
+    state = json.loads(row["checkpoint"])
+    if "experts" in state:
+        result.update(experts=state["experts"], top_k=state["top_k"], routes=state["routes"])
     result["tokens"] = row["step"] * 16
     result["tokens_per_second"] = result["tokens"]/row["seconds"] if row["seconds"] else None
     return result
@@ -46,8 +49,9 @@ def checked(row):
     if sha(row["checkpoint"]) != row["sha"] or sha(row["dataset"]) != row["corpus_sha256"]:
         raise ValueError("training digest mismatch")
     state = json.loads(row["checkpoint"])
-    if (state["format"] != "stratotensor-tiny-v1" or state["context"] != 16 or
-            any(state[key] != row[key] for key in ("step", "corpus_sha256", "mode", "tokenizer", "seed"))):
+    import tiny_transformer as model
+    model.validate_layout(state)
+    if any(state[key] != row[key] for key in ("step", "corpus_sha256", "mode", "tokenizer", "seed")):
         raise ValueError("inconsistent training state")
     return state
 
@@ -70,7 +74,7 @@ def handle(db, uid, op, data, now):
     enabled = plugins(db)["training"]
     if op == "list":
         fields(data)
-        rows = db.execute("SELECT "+PUBLIC+" FROM training_jobs WHERE uid=? ORDER BY created DESC,rowid DESC", (uid,))
+        rows = db.execute("SELECT "+PUBLIC+",checkpoint FROM training_jobs WHERE uid=? ORDER BY created DESC,rowid DESC", (uid,))
         return dict(enabled=enabled, jobs=[info(r) for r in rows])
     if op in ("submit", "resume", "generate"):
         if not enabled:
@@ -81,7 +85,7 @@ def handle(db, uid, op, data, now):
                       (uid,)).fetchone()[0] >= 2:
             raise Denied("limited")
     if op == "submit":
-        fields(data, ("name", "mode", "tokenizer", "seed", "steps", "dataset"), ("base",))
+        fields(data, ("name", "mode", "tokenizer", "seed", "steps", "dataset"), ("base", "experts"))
         if (db.execute("SELECT count(*) FROM training_jobs WHERE uid=?", (uid,)).fetchone()[0] >= 8 or
                 db.execute("SELECT count(*) FROM training_jobs").fetchone()[0] >= 128):
             raise Denied("quota")
@@ -90,12 +94,15 @@ def handle(db, uid, op, data, now):
         if (type(seed) is not int or not 0 <= seed < 2**31 or type(steps) is not int or not 1 <= steps <= 2000
                 or not isinstance(text, str) or "\0" in text or (mode == "scratch") == ("base" in data)):
             raise ValueError("invalid training request")
+        if "experts" in data and (mode != "scratch" or type(data["experts"]) is not int):
+            raise ValueError("invalid topology")
         parent = None
         if "base" in data:
             parent = owned(data["base"])
             if parent["status"] != "completed":
                 raise Denied("conflict")
-        state = model.initialize(mode, tokenizer, text, seed, checked(parent) if parent else None)
+        state = model.initialize(mode, tokenizer, text, seed, checked(parent) if parent else None,
+                                 experts=data.get("experts"))
         raw = model.encode_json(state)
         trainable = sum(len(r) for mat in state["weights"].values() for r in mat)
         frozen = sum(len(r) for mat in model.effective(state).values() for r in mat) if state["base"] else 0

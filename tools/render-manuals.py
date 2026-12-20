@@ -159,7 +159,7 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
                   Paragraph(('Studio reale, sessione offline.' if it else 'Actual Studio, offline session.')+' '+esc(commit[:12]),CAP)]))
     else:
         overview("desktop",118)
-        overview("narrow",94)
+        overview("narrow",139 if kind=="admin-guide" else 94)
     doc.build(story,onFirstPage=cover_page,onLaterPages=inner)
 def render_html(out,lang,kind,content,cover,screens,commit):
     label=TITLE[lang][kind];it=lang=='it'

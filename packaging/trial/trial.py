@@ -286,7 +286,7 @@ def main():
         from qwen_catalog import LARGE
         native_qwen = digest == LARGE["Qwen3-4B-Q4_K_M"][1][0][1]
         binary = target[3] if target else decoder
-        options = dict(gpu_target=target[:3]) if target else dict(
+        options = dict(gpu_target=target[:3], gpu_state=state) if target else dict(
             kernel="avx2" if kernels["avx2"] else "scalar", plan=("qwen16" if panels else "block") if native_qwen else "digit16", threads=threads or tuning["threads"])
         return ResidentModel(path, digest, BIN, binary, context=2048, timeout=180, **options)
     probe = {} if args.self_test else None

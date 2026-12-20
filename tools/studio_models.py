@@ -28,7 +28,7 @@ MODELS = {
 
 from studio_import import install, installed
 from studio_providers import configured, ProviderModel, capabilities
-from qwen_download import Downloads, LARGE, ready, size, location
+from qwen_download import Downloads, LARGE, QWEN_MOE, ready, size, location
 from studio_bundled import CUDA_BACKEND, HIP_BACKEND, BACKEND, BINARY, WEIGHTS, Bundled
 
 
@@ -85,7 +85,9 @@ class StudioModels:
                                   weights=info["device_weight_payload_bytes"], workspace=info["device_workspace_bytes"]))
             elif isinstance(engine, (Bundled, Direct)) and engine.alive and engine.layers:
                 loads.append(dict(model=engine.name, device=self.key[2], bufferMiB=engine.buffer_mib))
-        return dict(**memory.policy(), qwenCapMiB=memory.policy()["capMiB"] if "STRATO_GPU_MAX_MIB" in os.environ else 3072, cards=memory.cards(pids), loads=loads,
+        return dict(**memory.policy(self.state), cards=memory.cards(pids), loads=loads,
+                    pools=[dict(device=label(t), unified=memory.unified(t[1]))
+                           for t in self.hardware.get("candidates", [])],
                     hostAvailableBytes=memory.available())
 
     def automatic(self):
@@ -98,6 +100,20 @@ class StudioModels:
                 return self.select(dict(model=DEFAULT, device="cpu", threads=self.threads))
         self.current = self.primary
         return self.primary
+
+    def set_gpu_limit(self, value):
+        if type(value) is not int or not 0 <= value <= memory.MAX_MIB:
+            raise BadRequest("invalid GPU limit")
+        with tempfile.TemporaryDirectory(dir=self.state) as tmp:
+            new = Path(tmp)/"limit"
+            new.write_text(str(value), encoding="ascii")
+            new.chmod(0o600)
+            os.replace(new, self.state/"gpu-limit-mib")
+        # No model unload during a request. The server serializes model
+        # operations. The primary startup worker is owned by the launcher.
+        if self.key and self.key[2].startswith(("llama:", "ggml:", "hip:", "cuda:")):
+            self.close()
+        return memory.policy(self.state)
 
     def options(self, value=None):
         path = self.state / "chat-output-tokens"
@@ -173,9 +189,14 @@ class StudioModels:
                           for name, (repo, parts) in LARGE.items())
         for item in native:
             name = item["id"]
-            if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS) and llama:
+            if name in QWEN_MOE:
+                item["architecture"] = "MoE"
+                item["capMiB"] = memory.policy(self.state)["capMiB"]
+            if (name in MODELS or name == NATIVE_QWEN or name in WEIGHTS or name in QWEN_MOE) and llama:
                 item["llamaDevices"] = [d for d in llama if d.startswith("llama:")]
-                item["ggmlDevices"] = [d for d in llama if d.startswith("ggml:")]
+                if name in QWEN_MOE and item["capMiB"] and item["downloadBytes"] > item["capMiB"]*memory.MIB:
+                    item["llamaDevices"] = []
+                item["ggmlDevices"] = [] if name in QWEN_MOE else [d for d in llama if d.startswith("ggml:")]
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
@@ -277,17 +298,18 @@ class StudioModels:
         if device.startswith(("llama:", "ggml:")):
             target = self.llama_devices().get(device)
             if ((not benchmark and not messages) or not target or not 1 <= threads <= cpu_limit()
-                    or name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN):
+                    or (name not in MODELS and name not in WEIGHTS and name != NATIVE_QWEN
+                        and not (name in QWEN_MOE and device.startswith("llama:")))):
                 raise BadRequest("invalid llama.cpp GPU profile")
             if self.key != (name, threads, device) or not self.extra.alive:
                 self.close()
                 try:
                     info = (memory.probe(Path(target[3]).with_name("bench"), target[2],
-                                         large=name == NATIVE_QWEN) if len(target) == 4 else None)
+                                         state=self.state, arch=target[1], moe=name in QWEN_MOE) if len(target) == 4 else None)
                 except (ValueError, OSError, subprocess.SubprocessError) as exc:
                     raise HipBenchmarkError("probe") from exc
                 try:
-                    payload = size(name) if name == NATIVE_QWEN else (self.state / (name + ".gguf")).stat().st_size
+                    payload = size(name) if name in LARGE else (self.state / (name + ".gguf")).stat().st_size
                     if info and payload > info["budgetMiB"] * memory.MIB:
                         raise HipBenchmarkError("budget")
                     args = dict(target=target, payload=payload, digest=MODELS[name][1] if name in MODELS else None)
@@ -422,6 +444,8 @@ class StudioModels:
     def run(self, data):
         if not isinstance(data, dict):
             raise BadRequest("invalid model request")
+        if data.get("action") == "set-gpu-limit" and set(data) == {"action", "limitMiB"}:
+            return self.set_gpu_limit(data["limitMiB"])
         if data == {"action": "chat-options"}:
             return self.options()
         if data.get("action") == "set-chat-options" and set(data) == {"action", "outputTokens"}:

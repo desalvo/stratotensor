@@ -27,7 +27,7 @@ class Direct(Worker):
                 env = dict(PATH="/usr/bin:/bin", HOME=str(folder), LC_ALL="C.UTF-8",
                            CUDA_VISIBLE_DEVICES=str(ordinal), CUDA_DEVICE_ORDER="PCI_BUS_ID",
                            LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
-            device = hip_device(folder, env, api=api, payload=payload, large=name in LARGE, binary=binary)
+            device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], binary=binary)
             if name in LARGE:
                 model = verified_path(state, name)
             else:
@@ -43,7 +43,7 @@ class Direct(Worker):
             self.layers, self.buffer_mib = reply.get("layers"), reply.get("modelMiB")
             if (reply.get("protocol") != "STGGML1" or reply.get("device") != device
                     or type(self.layers) is not int or not 1 <= self.layers <= 10000
-                    or type(self.buffer_mib) not in (int, float) or not 0 < self.buffer_mib <= 4096):
+                    or type(self.buffer_mib) not in (int, float) or not 0 < self.buffer_mib <= 1048576):
                 raise HipBenchmarkError("placement")
         except BaseException:
             self.close()

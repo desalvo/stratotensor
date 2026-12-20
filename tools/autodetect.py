@@ -358,7 +358,7 @@ def select(root, cache, report, requested, factory, *, evidence=None, qualified=
         try:
             folder = compile_device(root, cache, api, arch)
             stage = "memory"
-            entry["memory"] = memory.probe(folder/"bench", ordinal)
+            entry["memory"] = memory.probe(folder/"bench", ordinal, state=cache, arch=arch)
             limit = entry["memory"]["budgetMiB"]
             stage = "projections"
             check = subprocess.run([folder/"bench", str(ordinal), str(limit)], stdout=subprocess.PIPE,

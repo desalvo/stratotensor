@@ -48,3 +48,10 @@ Repeat matched Qwen and SmolLM2 measurements on gfx1151. Profile decode synchron
 
 ## ST-52 · Local Lemonade RPM
 - Verify standalone pinned source build, automatic dependency resolution from the signed Early DNF repository, loopback-only daemon, clean RPM install and provider inventory. Test real NPU model loading and counters on Strix Halo separately; do not infer native execution from adapter discovery.
+
+## Sparse models and memory / Modelli sparsi e memoria
+
+- ST-53 and ST-55 deliver CPU MoE training and configurable GPU admission. See [measurements](moe.md).
+- ST-54 requires physical Qwen4 tests on CPU, Strix Halo and CUDA, including trusted source revocation and citations.
+- ST-56 requires corpus governance, independent quality evaluation and distributed accelerator training.
+- Prossime verifiche su pesi reali, memoria unificata e dedicata, qualità di trasferimento e parallelismo degli esperti. Nessuna dichiarazione RC.

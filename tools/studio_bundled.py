@@ -15,7 +15,7 @@ import time
 
 from reference_service import HipBenchmarkError, Unavailable, snapshot_model
 from studio_providers import LocalProvider
-from qwen_download import LARGE, verified_path
+from qwen_download import LARGE, QWEN_MOE, verified_path
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
 HIP_BINARY = BINARY.parent / "plugins/llamacpp-hip/llama-server-hip"
@@ -63,7 +63,7 @@ def hip_environment(folder, ordinal):
                 LD_LIBRARY_PATH=":".join(dict.fromkeys(libraries)), HIP_VISIBLE_DEVICES=str(ordinal))
 
 
-def hip_device(folder, env, *, api="hip", payload=None, large=False, binary=None):
+def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, moe=False, binary=None):
     # Query the same binary under the exact device mask used for inference.
     try:
         binary = binary or (CUDA_BINARY if api == "cuda" else HIP_BINARY)
@@ -88,11 +88,9 @@ def hip_device(folder, env, *, api="hip", payload=None, large=False, binary=None
         if not available:
             raise HipBenchmarkError("probe")
         total, free = (int(value) * memory.MIB for value in available.groups())
-        config = memory.policy()
-        if large and "STRATO_GPU_MAX_MIB" not in os.environ:
-            config["capMiB"] = 3072
+        config = memory.worker_policy(state, moe)
         try:
-            budget = memory.budget(free, total, memory.available(), config)
+            budget = memory.budget(free, total, memory.available(), config, shared=memory.unified(arch))
         except ValueError as exc:
             raise HipBenchmarkError("probe") from exc
         if payload > budget * memory.MIB:
@@ -151,7 +149,8 @@ class Bundled(LocalProvider):
                                LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
                 else:
                     env = hip_environment(folder, target[2])
-                self.device = hip_device(folder, env, api=target[0], payload=payload, large=name in LARGE)
+                self.device = hip_device(folder, env, api=target[0], payload=payload, state=state, arch=target[1],
+                                         moe=name in QWEN_MOE)
                 options = hip_options(self.device)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.

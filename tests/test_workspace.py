@@ -182,10 +182,10 @@ class Workspace(unittest.TestCase):
         self.fail(self.b, "sandbox-plugin-set", name="training", enabled=True)
         self.call(self.a, "sandbox-plugin-set", name="training", enabled=True)
         for key, value in (("seed", True), ("dataset", "a"*100), ("steps", 2001), ("mode","lora"),
-                           ("tokenizer", "shell"), ("dataset", "too short"), ("uid", 1)):
+                           ("experts", True), ("experts", 3), ("tokenizer", "shell"), ("dataset", "too short"), ("uid", 1)):
             with self.assertRaises(ValueError):
                 self.call(self.b, "training-submit", **{**args, key:value})
-        job = self.call(self.b, "training-submit", **args)
+        job = self.call(self.b, "training-submit", experts=4, **args)
         self.assertNotIn("dataset", job)
         ident = job["id"]
         self.assertEqual(self.call(self.a, "training-list")["jobs"], [])
@@ -215,9 +215,11 @@ class Workspace(unittest.TestCase):
         finished = self.call(self.b,"training-list")["jobs"][0]
         self.assertEqual((finished["status"],finished["step"]),("completed",25))
         self.assertNotEqual(finished["sha"],job["sha"])
+        self.assertEqual(sum(finished["routes"]),25*16*2)
+        self.assertNotIn("checkpoint",finished)
         child = {**args,"mode":"qlora","base":ident}
         self.fail(self.a, "training-submit", **child)
-        self.call(self.b, "training-submit", **child)
+        self.assertEqual(self.call(self.b, "training-submit", **child)["experts"],4)
         self.call(self.b, "training-submit", **args)
         self.fail(self.b, "training-submit", **args)
         audit = json.dumps(self.call(self.a,"account-audit"))

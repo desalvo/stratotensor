@@ -1,6 +1,6 @@
 # Training a small Transformer on the server
 
-[Italiano](#italiano)
+[Italiano](#italiano) · [MoE training, CLI and evidence / Addestramento MoE, CLI e misure](moe.md)
 
 Use a managed account on Linux or macOS with Python 3.11+ and Node.js 20+. The portable kit includes the code. On a packaged Linux server install the matching `stratotensor-training` component. An administrator enables **Training** in **Plugins**. Training runs locally on one CPU worker. It needs no external model weights. The portable launcher still loads a separate chat model.
 

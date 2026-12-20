@@ -162,7 +162,9 @@ $("native-send").addEventListener("click",async()=>{
  try{
   if(managed&&rag.citations.length){
    const state=await (await fetch("/api/v1/status",{cache:"no-store"})).json();
-   if(!state.ragConfigured)throw Error("RAG disabled.");
+   if(rag.citations.some(h=>h.method==="mcp"?!state.mcpConfigured:!state.ragConfigured)){
+    clearRag();throw Error("Retrieval plugin disabled. Select excerpts again.");
+   }
    const current=await knowledgeCall("list",indexToken);
    if(epoch!==nativeEpoch)return;
    if(rag.citations.some(h=>!current.some(s=>s.active===true&&s.id===h.source_id&&s.sha256===h.sha256&&s.label===h.label&&s.original_sha256===h.original_sha256&&s.source_url===h.source_url&&s.source_format===h.source_format))){
@@ -252,7 +254,7 @@ function clearRag(){
 function knowledgeControls(){
  const connected=indexConfigured&&Boolean(indexToken),busy=indexBusy||nativeBusy;
  $("persistent-knowledge").hidden=!indexConfigured;
- $("persistent-rag").hidden=!indexConfigured||!ragEnabled;
+ $("persistent-rag").hidden=!indexConfigured||!(ragEnabled||(managed&&mcpEnabled));
  $("exact-lookup").hidden=!ragEnabled;
  $("personal-rag").hidden=!managed||!connected||!indexConfigured;
  $("personal-rag").querySelector("h2").textContent=ragEnabled?"My RAG documents":"My MCP documents";
@@ -276,9 +278,15 @@ function knowledgeControls(){
  for(const button of $("index-sources").querySelectorAll("button"))button.disabled=!connected||busy;
  $("rag-mode-field").hidden=!managed;
  $("native-rag-mode").disabled=!connected||busy||!nativeToken;
- const method=$("native-rag-mode").value;
+ const selector=$("native-rag-mode");
+ for(const option of selector.options){
+  option.disabled=option.hidden=option.value==="mcp"?!(managed&&mcpEnabled):!ragEnabled;
+ }
+ if(selector.selectedOptions[0]?.disabled)selector.value=managed&&mcpEnabled&&!ragEnabled?"mcp":"keyword";
+ const method=selector.value;
  $("rag-method-note").hidden=!managed||method==="keyword";
- $("rag-method-note").textContent=method==="semantic"?
+ $("rag-method-note").textContent=method==="mcp"?
+  "Read-only MCP search in your active documents. Only selected excerpts are sent to the model.":method==="semantic"?
   "Local vector similarity only. Unknown terms may give no results.":
   "Combines keywords and local vectors. Inspect the matches before sharing them with the model.";
  $("native-rag-source").disabled=!connected||busy||!nativeToken;
@@ -297,7 +305,8 @@ function excerptCard(hit,ref){
  if(hit.cosine!==undefined){
   const method=hit.bm25===null?"Semantic":"Keyword + semantic";
   row.append(el("small",method+" · cosine "+hit.cosine.toFixed(3),"rag-match"));
- }else if(hit.method==="hybrid")row.append(el("small","Keyword match","rag-match"));
+ }else if(hit.method==="mcp")row.append(el("small","MCP · strato_search_knowledge","rag-match"));
+ else if(hit.method==="hybrid")row.append(el("small","Keyword match","rag-match"));
  if(hit.source_format==="web")row.append(el("small",hit.source_url));
  return row;
 }
@@ -491,7 +500,10 @@ $("native-rag-search").addEventListener("click",()=>{
  clearRag();void indexOperation(async call=>{
   const request=searchRequest("native-rag");
   let note="";
-  if(managed){
+  if(managed&&$("native-rag-mode").value==="mcp"){
+   ragHits=(await call("mcp-search",request)).map(hit=>({...hit,method:"mcp"}));
+   note=" · MCP · strato_search_knowledge";
+  }else if(managed){
    const {hits,mode,encoder,covered}=await call("rag-search",{...request,mode:$("native-rag-mode").value});
    ragHits=hits.map(hit=>({...hit,method:mode}));
    if(mode!=="keyword"){
@@ -708,7 +720,7 @@ async function refreshDevices(){
      for(const b of document.querySelectorAll('[data-page="'+id+'"],[data-go="'+id+'"]'))b.hidden=!enabled;
      if(!enabled&&!$(id).hidden)show("overview");
     }
-    if(!ragEnabled)clearRag();
+    if(ragHits.some(h=>h.method==="mcp"?!mcpEnabled:!ragEnabled))clearRag();
     if(!indexConfigured){
      if(!managed&&(indexToken||indexBusy))indexDisconnect();
      originalText=null;$("index-ingest").reset();indexSources=[];ragSources=[];renderSourceFilters();

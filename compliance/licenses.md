@@ -16,3 +16,7 @@ The bilingual glossary and PPMI learner are original EUPL-1.2 work. They add no 
 ## Portable GPU trial
 
 The portable kit ships first-party source, CPU binaries and no vendor SDK, firmware, driver or model weights. HIP and CUDA device modules are built locally using the operator's separately installed tools on matching targets. The CUDA path uses an optional proprietary platform SDK. Review the exact SDK, compiler, linked runtimes, EULA, driver, hardware support and redistribution terms before any redistribution of a local GPU build. No vendor binary is approved for release by this experiment. Use the CPU mode to avoid the optional toolchains.
+
+## Optional offline MoE experiments
+
+The first-party CPU CLI uses an operator-installed NumPy (tested with 2.3.5, BSD-3-Clause). CI tests that exact version in an isolated environment. No NumPy wheel or numerical library is redistributed. Keep the distribution notices and review the actual BLAS, compiler runtimes and transitive licenses in the deployment inventory before enabling the CLI. The managed trainer remains standard-library only. Qwen4 model and GGUF cards identify Apache-2.0. Weights remain separate downloads subject to independent review. See [model and dataset notes](../docs/moe.md).

@@ -29,7 +29,7 @@ class ServiceTests(unittest.TestCase):
     def test_explicit_hip_options_and_backend_attestation(self):
         self.assertEqual(packed_args(True,"hip",0,256),["--packed-kernel=hip","--hip-device=0","--hip-budget-mib=256"])
         for args in [(False,"hip",0,256),(True,"hip",None,256),(True,"hip",0,0),
-                     (True,"hip",0,4097),(True,"hip",True,256),(True,"avx2",0,256)]:
+                     (True,"hip",0,1048577),(True,"hip",True,256),(True,"avx2",0,256)]:
             with self.assertRaises(ValueError): packed_args(*args)
         info={"backend":"hip-ggml-hybrid-reference","packed_kernel":"hip-gfx1151","hip_architecture":"gfx1151",
               "hip_device":0,"device_budget_bytes":256*1024**2,"device_weight_payload_bytes":120,

@@ -12,8 +12,8 @@ def packed_args(packed, kernel="scalar", hip_device=None, hip_budget_mib=None):
         raise ValueError("packed kernel requires packed model")
     if kernel == "hip":
         if (type(hip_device) is not int or not 0 <= hip_device <= 255
-                or type(hip_budget_mib) is not int or not 1 <= hip_budget_mib <= 4096):
-            raise ValueError("HIP requires explicit device 0..255 and budget 1..4096 MiB")
+                or type(hip_budget_mib) is not int or not 1 <= hip_budget_mib <= 1048576):
+            raise ValueError("HIP requires explicit device 0..255 and budget 1..1048576 MiB")
         return ["--packed-kernel=hip", f"--hip-device={hip_device}", f"--hip-budget-mib={hip_budget_mib}"]
     if hip_device is not None or hip_budget_mib is not None:
         raise ValueError("HIP options require HIP kernel")

@@ -13,7 +13,7 @@ import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
 const upstreamToken="a".repeat(64),clientToken="b".repeat(64),knowledgeToken="c".repeat(64);
 const turns=[];let benchmarkCalls=0;
-let active=null,stop,removed=false,outputTokens=512;
+let active=null,stop,removed=false,outputTokens=512,limitMiB=0;
 const upstream=createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
  if(req.url==="/health"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({ready:true,mode:"resident-reference"}));}
@@ -26,14 +26,18 @@ const upstream=createServer(async(req,res)=>{
    res.statusCode=503;
    return res.end(JSON.stringify({error:"benchmark-hip-hipblas"}));
   }
+  if(data.action==="set-gpu-limit"){
+   limitMiB=data.limitMiB;
+   return res.end(JSON.stringify({capMiB:limitMiB}));
+  }
   if(data.action==="set-chat-options")outputTokens=data.outputTokens;
   if(["set-chat-options","chat-options"].includes(data.action))return res.end(JSON.stringify({outputTokens}));
   if(data.action==="remove"){
    assert.equal(data.model,"local");
    removed=true;
   }
-  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
-    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,devices:["cpu"],installed:false},
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
+    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
     {...data.profile,sequence:"abc",gpuProjections:data.profile.device.startsWith("hip:")?10:0,timing:"provider round trip",tokens:32,seconds:8,promptTokens:6,rate:4}));
@@ -280,6 +284,11 @@ try{
   await nav("models");
   await waitUntil(async()=>Boolean(await page.inputValue("#qwen-size")),"server catalog loaded");
   await nav("settings");
+  await page.locator("#gpu-pools").filter({hasText:"unified memory"}).waitFor();
+  await page.fill("#gpu-limit","65536");
+  await page.click("#gpu-limit-form button");
+  await page.locator("#gpu-limit-status").filter({hasText:"65536 MiB"}).waitFor();
+  await page.locator("#gpu-limit:enabled").waitFor({state:"attached"});
   await page.fill("#chat-default-tokens","640");
   await page.click("#chat-default-form button");
   await page.locator("#chat-default-status").filter({hasText:"640"}).waitFor();
@@ -416,6 +425,8 @@ try{
   assert.equal(await page.locator('#nav [data-page="knowledge"]').isVisible(),false);
   await page.locator("#enable-rag").click();
   await page.locator("#enable-rag").filter({hasText:"Disable"}).waitFor();
+  await page.locator("#enable-mcp").click();
+  await page.locator("#enable-mcp").filter({hasText:"Disable"}).waitFor();
   await page.locator('#nav [data-page="knowledge"]').waitFor({state:"visible"});
   await nav("knowledge");
   await page.locator("#index-id").fill("managed-doc");
@@ -462,7 +473,14 @@ try{
   await page.locator("#cpu-steps").fill("20");
   await page.locator("#cpu-start").click();
   await page.locator('.cpu-run[data-status="completed"]').filter({hasText:"qlora"}).waitFor();
-  console.log("CPU training passed in Studio with actual worker, sample, mobile download and 4-bit adaptation.");
+  await page.locator("#cpu-jobs").getByText("New training job").click();
+  await page.locator("#cpu-method").selectOption("scratch");
+  await page.locator("#cpu-experts").selectOption("4");
+  await page.locator("#cpu-example").click();
+  await page.locator("#cpu-steps").fill("5");
+  await page.locator("#cpu-start").click();
+  await page.locator('.cpu-run[data-status="completed"]').filter({hasText:"MoE · top 2 of 4"}).waitFor();
+  console.log("CPU training passed with actual worker, mobile download, 4-bit adaptation and MoE.");
   await nav("chat-options");
   const source=page.locator('#rag-documents input[value="managed-doc"]');
   assert.equal(await source.isChecked(),false);
@@ -481,6 +499,10 @@ try{
   assert.equal(await page.locator("#native-rag-results p").textContent(),"Sirius is bright. Station 11 has 28 sensors.");
   const method=page.locator("#native-rag-mode");
   assert.equal(await method.inputValue(),"keyword");
+  await method.selectOption("mcp");
+  await page.locator("#native-rag-search").click();
+  await page.locator("#native-rag-results .rag-match").filter({hasText:"MCP · strato_search_knowledge"}).waitFor();
+  assert.equal(await page.locator("#native-rag-results p").textContent(),"Sirius is bright. Station 11 has 28 sensors.");
   await method.selectOption("semantic");
   assert.equal(await page.locator("#native-rag-results input").count(),0);
   await page.locator("#native-rag-query").fill("luminosa");
@@ -496,6 +518,7 @@ try{
   assert.equal(await page.locator("#server-settings").isVisible(),false);
   assert.equal(await page.locator("#network-settings").isVisible(),false);
   assert.equal(await page.isVisible("#chat-server-settings"),false);
+  assert.equal(await page.isVisible("#gpu-server-settings"),false);
   await nav("library");
   await page.locator("#library-usage").filter({hasText:"1 GB"}).waitFor();
   await page.locator("#library-upload").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("Rigel is blue.")});
@@ -511,10 +534,12 @@ try{
   await page.locator("#memory-mode").selectOption("adaptive");
   await page.locator("#memory-status").filter({hasText:"Adaptive"}).waitFor();
   await page.click('#chat-options [data-go="chat"]');
+  await page.selectOption("#chat-engine","Qwen4-35B-A3B-Q4_K_M");
   await page.locator("#native-prompt").fill("Managed test");
   await page.locator("#native-send").click();
   await page.locator("#native-history button").filter({hasText:"Save to Library"}).click();
   await page.locator("#native-history small").filter({hasText:"Saved"}).waitFor();
+  assert.equal(turns.at(-1).profile.model,"Qwen4-35B-A3B-Q4_K_M");
   assert.equal(turns.at(-1).max_new_tokens,640);
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Rigel is blue."));
   assert.ok(turns.at(-1).messages.at(-1).content.includes("Private Polaris preference"));

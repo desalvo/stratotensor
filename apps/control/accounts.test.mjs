@@ -134,6 +134,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const {token:guest}=await request("account/sso-redeem",{grant});
  await request("account/sso-redeem",{grant},"",400);
  await request("account/directory",{},guest,403);
+ await request("server/models",{action:"set-gpu-limit",limitMiB:32768},guest,403);
  await request("account/audit",{},guest,403);
  const log=await request("account/audit",{action:"inference-health",outcome:"authorized"},token);
  assert.equal(log.events[0].actor,"admin");
@@ -200,8 +201,14 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
   ...(sid?{"Mcp-Session-Id":sid,"Mcp-Protocol-Version":"2025-11-25"}:{})},body:JSON.stringify({jsonrpc:"2.0",...msg})});
  const init={method:"initialize",id:1,params:{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{}}};
  assert.equal((await mcp(init)).status,404);
+ const chatMcp=(data={},status=200)=>request("knowledge/mcp-search",{query:"turquoise",...data},token,status);
+ await chatMcp({},403);
  await request("sandbox/plugin-set",{name:"mcp",enabled:true},token);
  await request("knowledge/activate",{ids:["info"]},token);
+ const viaTool=await chatMcp({source_id:"info"});
+ assert.equal(viaTool.hits[0].source_id,"info");
+ await chatMcp({tool:"other"},400);
+ await chatMcp({query:""},400);
  const session=(await mcp(init)).headers.get("mcp-session-id");assert.ok(session);
  const ready={method:"notifications/initialized"};
  assert.equal((await mcp(ready,session,guest)).status,404);
@@ -226,6 +233,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  await request("knowledge/activate",{ids:["info","B","copy"]},token);
  assert.deepEqual((await count()).structuredContent.results,[{status:"ambiguous"}]);
  await request("knowledge/activate",{ids:[]},token);
+ assert.deepEqual((await chatMcp()).hits,[]);
  assert.equal(JSON.parse((await batch()).content[0].text).results[0].status,"missing");
  assert.deepEqual((await count()).structuredContent.results,[{status:"missing"}]);
  await request("sandbox/plugin-set",{name:"mcp",enabled:false},token);

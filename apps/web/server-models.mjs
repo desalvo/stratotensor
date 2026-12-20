@@ -110,6 +110,18 @@ export function serverModels(show,reset,active){
  function defaultLabel(limit){
   $("reply-length").options[0].textContent="Server · "+limit;
  }
+ $("gpu-limit-form").onsubmit=async event=>{
+  event.preventDefault();
+  const input=$("gpu-limit"),status=$("gpu-limit-status"),session=token;
+  if(!admin||pending||!input.reportValidity())return;
+  input.disabled=true;
+  try{
+   const r=await call({action:"set-gpu-limit",limitMiB:input.valueAsNumber});
+   if(session!==token)return;
+   status.textContent="Saved · "+(r.capMiB?r.capMiB+" MiB":"automatic")+" effective ceiling for new loads. Restart Studio to resize the startup worker.";
+   await refresh();
+  }catch(e){status.textContent=e.message;}finally{input.disabled=false;}
+ };
  $("chat-default-form").onsubmit=async event=>{
   event.preventDefault();
   if(!admin||pending)return;
@@ -225,6 +237,13 @@ export function serverModels(show,reset,active){
  }
  function render(data){
   catalog=data;
+  $("gpu-server-settings").hidden=!admin||!data.memory;
+  if(admin&&data.memory){
+   const m=data.memory;
+   if(document.activeElement!==$("gpu-limit"))$("gpu-limit").value=m.requestedMiB??0;
+   $("gpu-pools").textContent=[...(m.pools||[]).map(p=>p.device+(p.unified?" · unified memory":" · dedicated VRAM")),
+    "Reserve "+m.reserveMiB+" MiB",...(m.operatorMiB?["Operator ceiling "+m.operatorMiB+" MiB"]:[])].join(" | ");
+  }
   if(data.outputTokens){
    defaultLabel(data.outputTokens);
    $("chat-server-settings").hidden=!admin;
@@ -286,8 +305,7 @@ export function serverModels(show,reset,active){
   if(data.memory?.cards?.length||data.memory?.loads?.length){
    const fmt=v=>v==null?"?":(v/2**30).toFixed(2)+" GiB";
    const m=data.memory,line=document.createElement("p");
-   line.textContent=["GPU reserve "+m.reserveMiB+" MiB · cap "+m.capMiB+" MiB per worker · Qwen cap "+(m.qwenCapMiB??m.capMiB)+" MiB",
-    ...(m.qwenCapMiB<2500?["Partial Qwen offload likely. Review STRATO_GPU_MAX_MIB."]:[]),
+   line.textContent=["GPU reserve "+m.reserveMiB+" MiB · per worker "+(m.capMiB?m.capMiB+" MiB ceiling":"automatic"),
     ...m.cards.map(c=>c.node+" · VRAM "+fmt(c.vramUsed)+" / "+fmt(c.vramTotal)+" · outside native workers ≈ "+fmt(c.vramOutsideWorkers)+" · GTT "+fmt(c.gttUsed)+" · busy "+(c.busy??"?")+"%"),
     ...m.loads.map(v=>[v.model,v.device,v.bufferMiB!=null?v.bufferMiB.toFixed(1)+" MiB model buffer":
       (v.weights!=null?"weights "+fmt(v.weights)+" · workspace "+fmt(v.workspace)+" · ":"")+
@@ -301,6 +319,8 @@ export function serverModels(show,reset,active){
    name.textContent=model.id;name.style.overflowWrap="anywhere";
    status.textContent=model.installed?(model.provider?"Provider · ":"Installed · ")+model.devices.join(", "):admin?"Available from Hugging Face":"Ask an administrator to install";
    if(model.ggmlDevices?.length)status.textContent+=" · "+model.ggmlDevices.join(" · ");
+   if(model.architecture==="MoE")status.textContent+=" · MoE · "+model.parts+" GGUF files · "+gb(model.downloadBytes)+" total"+
+    (model.capMiB&&model.downloadBytes>model.capMiB*1048576?" · GPU limit below model size (Settings)":"");
    if(model.llamaDevices?.length)status.textContent+=" · "+model.llamaDevices.map(llamaName).join(" · ");
    if(model.runtime)status.textContent+=" · "+model.runtime+" (included)";
    info.append(name,status);row.append(info);

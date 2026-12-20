@@ -17,9 +17,37 @@ def setting(key, default, low, high):
     return int(raw)
 
 
-def policy():
-    return dict(reserveMiB=setting("STRATO_GPU_RESERVE_MIB", 256, 0, 1048576),
-                capMiB=setting("STRATO_GPU_MAX_MIB", 1024, 1, 4096))
+MAX_MIB = 1048576
+
+
+def unified(arch):
+    # Supported APUs and GB10 share system memory. Unknown devices retain
+    # the conservative host check, including older probe binaries.
+    return arch not in ("sm_86", "sm_89", "sm_120")
+
+
+def policy(state=None):
+    operator = setting("STRATO_GPU_MAX_MIB", 0, 0, MAX_MIB)
+    requested = 0
+    if state is not None:
+        try:
+            raw = (state/"gpu-limit-mib").read_text(encoding="ascii").strip()
+        except FileNotFoundError:
+            pass
+        else:
+            if not re.fullmatch(r"[0-9]{1,7}", raw) or int(raw) > MAX_MIB:
+                raise ValueError("invalid stored GPU limit")
+            requested = int(raw)
+    cap = min(operator,requested) if operator and requested else operator or requested
+    return dict(reserveMiB=setting("STRATO_GPU_RESERVE_MIB", 256, 0, MAX_MIB),
+                capMiB=cap, requestedMiB=requested, operatorMiB=operator)
+
+
+def worker_policy(state=None, moe=False):
+    config = policy(state)
+    if moe:
+        config["reserveMiB"] += 4096  # extra workspace allowance, not a KV estimate
+    return config
 
 
 def number(path):
@@ -57,30 +85,29 @@ def available(proc=Path("/proc"), root=Path("/sys/fs/cgroup")):
     return min(bounds) if bounds else None
 
 
-def budget(free, total, host, config):
+def budget(free, total, host, config, *, shared=True):
     if type(free) is not int or type(total) is not int or not 0 <= free <= total or total <= 0:
         raise ValueError("invalid GPU memory report")
     # UMA and device availability can cover the same bytes. Never add them.
-    room = min(free, host) if host is not None else free
-    cap = min(config["capMiB"], room//MIB - config["reserveMiB"])
+    room = min(free, host) if shared and host is not None else free
+    cap = min(config["capMiB"] or MAX_MIB, room//MIB - config["reserveMiB"])
     if cap < 1:
         raise ValueError(f"GPU reserve exhausted ({room//MIB} MiB available)")
     return cap
 
 
-def probe(binary, ordinal, *, large=False):
+def probe(binary, ordinal, *, state=None, arch=None, moe=False):
     raw = subprocess.check_output([binary, str(ordinal), "--memory"], timeout=12, text=True)
     data = json.loads(raw)
     if not isinstance(data, dict) or type(data.get("device")) is not int or data["device"] != ordinal:
         raise ValueError("GPU memory probe mismatch")
-    config = policy()
-    if large and "STRATO_GPU_MAX_MIB" not in os.environ:
-        config["capMiB"] = 3072
+    config = worker_policy(state, moe)
     host = available()
     free, total = data.get("free"), data.get("total")
-    limit = budget(free, total, host, config)
+    shared = unified(arch)
+    limit = budget(free, total, host, config, shared=shared)
     return dict(**config, freeBytes=free, totalBytes=total, usedBeforeLoadBytes=total-free,
-                hostAvailableBytes=host, budgetMiB=limit)
+                hostAvailableBytes=host, budgetMiB=limit, unified=shared)
 
 
 def clients(pids, proc):

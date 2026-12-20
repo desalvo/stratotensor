@@ -45,7 +45,7 @@ int main(int argc,char** argv){
             return 0;
         }
         const auto mib=parse(argv[2]);
-        if(device>255||!mib||mib>4096)throw std::invalid_argument("device/budget outside preview limits");
+        if(device>255||!mib||mib>1048576)throw std::invalid_argument("device/budget outside preview limits");
         constexpr std::size_t rows=97,cols=768;
         auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,3*rows);
         const auto& d=context->device();

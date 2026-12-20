@@ -25,6 +25,8 @@ curl http://127.0.0.1:8765/api/v1/devices
 For Studio, install its matching package, create a root-owned /etc/stratotensor/server.env with STRATO_STUDIO=1 and restart the service. Use loopback access or SSH port forwarding. Do not publish the unauthenticated endpoint. A detected GPU/NPU is not proof of an executable backend.
 
 ## 4. Models and numerical reference
+In Settings → Server · GPU memory set the maximum MiB per new worker. Zero uses free dedicated VRAM or available unified memory after host and container limits. The reserve and any positive STRATO_GPU_MAX_MIB still apply. Restart to resize the startup worker. See chapter 19 of the architecture handbook for Qwen4 memory, MoE training and retrieval.
+
 Studio keeps SmolLM2 and one extra worker on demand. The RPM includes llama.cpp for Qwen on CPU. In /etc/sysconfig/stratotensor-studio set STRATO_BACKEND=auto for HIP and CUDA on native models. For separate providers set STRATO_LEMONADE_BASE, STRATO_OLLAMA_BASE, STRATO_LLAMACPP_BASE or STRATO_VLLM_BASE to a base such as http://127.0.0.1:8000/v1 and restart stratotensor-studio. Local threads respect affinity and cgroup v2 quotas. Ollama-compatible chat uses the default model. For HIP in LXC run --detect as stratostudio. Check the GID of /dev/kfd and the AMD render node. Qwen3 4B Q4_K_M offers experimental native CPU and hybrid GPU decoding. The RPM checks render membership. STRATO_GPU_RESERVE_MIB leaves room for other loads. STRATO_GPU_MAX_MIB caps each new GPU worker. In Auto the default chat can switch from HIP to CPU under pressure. In Settings → Server · Chat replies save a default of 1 to 1,024 tokens. This survives restarts and applies at the next send in Server mode.
 
 Inspect a locally acquired, immutable GGUF file:
@@ -267,3 +269,9 @@ Send POST /api/chat to Studio with Authorization: Bearer followed by your sessio
 Omit stream for one JSON line per increment. Append message.content until done=true. Resend the history with alternating user and assistant turns. An error or disconnection before the final confirmation indicates an incomplete answer.
 
 Keep the service on loopback. For a remote server use ssh -N -L 8765:127.0.0.1:8765 user@server. Check GET /api/tags with the same token. A 429 response means the worker is busy. Generation is limited to 256 tokens. Managed replies follow Studio storage rules.
+
+## Checking an MoE model
+
+In Models select Qwen4-35B-A3B and check space for all three GGUF parts. Compare the same files on CPU and the llama.cpp HIP or CUDA plugin. GPU loading requires room for all experts, runtime overhead and context. Reducing the output token limit leaves the size of the weights unchanged. In a container also check the memory available to the cgroup.
+
+To test retrieval, create a document containing a unique fact. Enable RAG or MCP, activate that document and select an excerpt in Chat options. Verify the answer and its reference. Revoke access and confirm that a fresh search omits the document. Use a new chat for each comparison because earlier turns may contain text already sent to the model.

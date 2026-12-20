@@ -65,6 +65,59 @@ class Training(unittest.TestCase):
             self.assertLess(model.evaluate(child, valid), before/2)
             self.assertEqual(base, original)
 
+    def test_moe_routing_gradients(self):
+        w = model.initialize("scratch", "char", DATA, 11, experts=4)["weights"]
+        grad, routes = model.blank(w), [0]*4
+        x, y = [1, 2, 1, 3], [2, 1, 3, 1]
+        model.forward(w, x, y, grad, routes)
+        self.assertEqual(sum(routes), 2*len(x))
+        for key in w:
+            _, i, j = max((abs(g), i, j) for i, row in enumerate(grad[key]) for j, g in enumerate(row))
+            value = w[key][i][j]
+            w[key][i][j] = value+1e-6
+            plus = model.forward(w, x, y)
+            w[key][i][j] = value-1e-6
+            minus = model.forward(w, x, y)
+            w[key][i][j] = value
+            self.assertAlmostEqual(grad[key][i][j], (plus-minus)/2e-6, 6, key)
+        self.assertGreater(max(map(abs,sum(grad["router"],[]))),0)
+        w["router"] = model.zeros(4,model.WIDTH)
+        del w["expert.2.up"], w["expert.3.down"]  # unselected experts must never execute
+        routes = [0]*4
+        model.forward(w, x, routes=routes)
+        self.assertEqual(routes,[1,1,0,0])
+
+    def test_moe_transfer_replay_and_layout(self):
+        for e in (4,8):
+            base = model.initialize("scratch","char",DATA,42,experts=e)
+            train, valid = model.corpus(base,DATA)
+            before = model.evaluate(base,valid)
+            router = copy.deepcopy(base["weights"]["router"])
+            for _ in range(80):
+                model.step(base,train)
+            self.assertNotEqual(router,base["weights"]["router"])
+            self.assertLess(model.evaluate(base,valid),before/5)
+            self.assertEqual(len(model.generate(base,"ab",8)),8)
+            model.validate_layout(base)
+            for mode in ("continue","lora","qlora"):
+                child = model.initialize(mode,"char",DATA,42,base)
+                self.assertEqual(child["routes"],[0]*e)
+                model.step(child,train)
+                copy2 = json.loads(model.encode_json(child))
+                for state in (copy2,child):
+                    model.step(state,train)
+                    model.validate_layout(state)
+                self.assertEqual(child,copy2)
+            with self.assertRaises(ValueError):
+                model.initialize("continue","char",DATA,42,base,experts=4)
+            base["routes"][0] += 1
+            with self.assertRaises(ValueError):
+                model.validate_layout(base)
+            base["routes"][0] -= 1
+            base["first"]["router"].pop()
+            with self.assertRaises(ValueError):
+                model.validate_layout(base)
+
     def test_boundaries_and_tokenizers(self):
         data = "abcd "*80+"Ω"*100
         s = model.initialize("scratch", "char", data, 42)

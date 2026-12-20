@@ -287,7 +287,7 @@ class ResidentModel:
     """Snapshot and verify a single operator-selected model; export/load once."""
     def __init__(self, model, expected_sha, rust_bin, decoder, context=128,
                  packed=True, kernel="scalar", timeout=120, hip_device=None, hip_budget_mib=None,
-                 *, plan=None, threads=1, gpu_target=None):
+                 *, plan=None, threads=1, gpu_target=None, gpu_state=None):
         if not 2 <= context <= 4096:
             raise ValueError("invalid resident model options")
         if gpu_target is not None:
@@ -345,7 +345,7 @@ class ResidentModel:
                 raise ValueError("invalid reference size")
             if gpu_target is not None:
                 from device_memory import probe
-                self.memory = probe(Path(decoder).with_name("bench"), ordinal, large=self.qwen)
+                self.memory = probe(Path(decoder).with_name("bench"), ordinal, state=gpu_state, arch=arch)
                 limit_mib = self.memory["budgetMiB"]
                 backend_args.append(f"--{kernel}-budget-mib={limit_mib}")
             command = [decoder, str(reference), "--worker"]

@@ -54,7 +54,7 @@ class WebTests(unittest.TestCase):
     def test_uma_cap(self):
         report=json.dumps(dict(device=0,free=8192*memory.MIB,total=8192*memory.MIB))
         with patch.dict(memory.os.environ,{},clear=True),patch.object(memory.subprocess,"check_output",return_value=report),patch.object(memory,"available",return_value=8192*memory.MIB):
-            self.assertEqual(memory.probe("bench",0)["budgetMiB"],1024)
-            self.assertEqual(memory.probe("bench",0,large=True)["budgetMiB"],3072)
+            self.assertEqual(memory.probe("bench",0)["budgetMiB"],7936)
+            self.assertEqual(memory.probe("bench",0,arch="gfx1151")["budgetMiB"],7936)
             memory.os.environ["STRATO_GPU_MAX_MIB"]="768"
-            self.assertEqual(memory.probe("bench",0,large=True)["budgetMiB"],768)
+            self.assertEqual(memory.probe("bench",0,arch="gfx1151")["budgetMiB"],768)

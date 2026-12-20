@@ -131,7 +131,7 @@ class MemoryPolicy(unittest.TestCase):
         for free in (-1, 200*m.MIB, 2**33, None, True):
             with self.assertRaises(ValueError):
                 m.budget(free, 2**32, None, cfg)
-        with patch.dict(m.os.environ, STRATO_GPU_MAX_MIB="4097"):
+        with patch.dict(m.os.environ, STRATO_GPU_MAX_MIB="1048577"):
             with self.assertRaises(ValueError):
                 m.policy()
         with patch.object(m.subprocess, "check_output", return_value='{"device":1,"free":1048576000,"total":2097152000}'), patch.object(m, "available", return_value=None), patch.object(m, "policy", return_value=cfg):
@@ -252,6 +252,59 @@ class PrivateProvider(unittest.TestCase):
             self.assertEqual(captured[-1]["max_tokens"], 1024)
             self.assertEqual(captured[-1]["messages"][-1]["content"][1]["type"], expected)
 
+    def test_moe_shards_and_budget(self):
+        import os
+        name = "Qwen4-35B-A3B-Q4_K_M"
+        self.assertEqual(len(studio_models.QWEN_MOE), 3)
+        size = studio_models.size(name)
+        self.assertGreater(size, 24*1024**3)
+        gpu = "hip:gfx1151:2"
+        self.runtime.devices[gpu] = ("hip", "gfx1151", 2)
+        binary = studio_bundled.BINARY
+        profile = dict(self.profile, model=name, device="llama:"+gpu)
+        def entry():
+            return next(m for m in self.runtime.catalog()["models"] if m["id"] == name)
+        plugins = {(k,"hip","gfx1151"):binary.parent for k in ("native","ggml","llamacpp")}
+        with patch("gpu_plugins.discover",return_value=plugins), patch.object(studio_bundled,"HIP_BINARY",binary), \
+                patch.dict(os.environ, STRATO_GPU_MAX_MIB="1024"):
+            self.assertEqual(entry()["architecture"],"MoE")
+            self.assertEqual(entry()["llamaDevices"],[])
+            os.environ.pop("STRATO_GPU_MAX_MIB")
+            self.assertEqual(entry()["llamaDevices"],[profile["device"]])
+            self.assertEqual(entry()["ggmlDevices"],[])
+            with self.assertRaises(BadRequest):
+                self.runtime.select(dict(profile,device="ggml:"+gpu),[{}])
+            # The fixture driver reports only 800 MiB free. Test the payload
+            # limit independently of the 4 GiB workspace reserve.
+            with patch.object(studio_models.memory,"worker_policy",return_value={"capMiB":65536,"reserveMiB":0}), \
+                    self.assertRaisesRegex(studio_models.HipBenchmarkError,"budget"):
+                self.runtime.select(profile,[{}])
+            root = studio_models.location(self.root,name)
+            root.mkdir()
+            parts = [(f"fixture-{i}.gguf",hashlib.sha256(b"test").hexdigest(),4) for i in range(3)]
+            os.environ["STRATO_GPU_RESERVE_MIB"]="0"
+            with patch.dict(studio_models.LARGE,{name:("fixture",parts)}), \
+                    patch.object(studio_models.memory,"worker_policy",return_value={"capMiB":1,"reserveMiB":0}):
+                for f,_,_ in parts:
+                    (root/f).write_bytes(b"test")
+                (root/parts[2][0]).write_bytes(b"bad")
+                with self.assertRaisesRegex(studio_models.HipBenchmarkError,"weights"):
+                    self.runtime.select(profile,[{}])
+                (root/parts[2][0]).write_bytes(b"test")
+                from unittest.mock import Mock
+                process = Mock()
+                process.poll.return_value = None
+                import io
+                process.stdout = io.BytesIO(b"load_tensors: offloaded 37/37 layers to GPU\n"
+                                       b"load_tensors: ROCm0 model buffer size = 2375.20 MiB\n")
+                with patch("studio_bundled.hip_device",return_value="ROCm0") as probe, \
+                        patch("studio_bundled.subprocess.Popen",return_value=process) as launch, \
+                        patch.object(studio_bundled.Bundled,"request",return_value={"status":"ok"}):
+                    self.runtime.select(profile,[dict(role="user",content="Excerpts: [S1] example")])
+                    self.assertEqual(probe.call_args.kwargs["payload"],12)
+                    self.assertIn(str(root/parts[0][0]),launch.call_args.args[0])
+                    process.poll.return_value = 0
+
     def test_qwen_qualified_accelerator(self):
         from unittest.mock import Mock
         gpu = ("hip", "gfx1151", 0, "test")
@@ -278,6 +331,30 @@ class PrivateProvider(unittest.TestCase):
         self.assertIsNone(runtime.resident_id(None))
         with self.assertRaises(BadRequest):
             runtime.select(dict(model=name, device="hip:gfx1151:9", threads=0))
+
+    def test_gpu_settings_and_hardware_limits(self):
+        import device_memory as m
+        with patch.dict(m.os.environ,{},clear=True):
+            def save(n):
+                return self.runtime.run(dict(action="set-gpu-limit",limitMiB=n))
+            for invalid in (-1,True,"64",None,1048577):
+                with self.assertRaises(BadRequest):
+                    save(invalid)
+            self.assertEqual(save(65536)["capMiB"],65536)
+            other = studio_models.StudioModels(self.root,object(),None,1)
+            config = other.catalog()["memory"]
+            self.assertEqual(config["requestedMiB"],65536)
+            def limit(arch):
+                return m.budget(80000*m.MIB,96000*m.MIB,16000*m.MIB,config,shared=m.unified(arch))
+            for arch in ("gfx1151","gfx1103","sm_121",None):
+                self.assertEqual(limit(arch),15744)
+            self.assertEqual(limit("sm_89"),65536)
+            self.assertEqual(save(0)["capMiB"],0)
+            config = m.policy(self.root)
+            self.assertEqual(limit("sm_89"),79744)
+            m.os.environ["STRATO_GPU_MAX_MIB"]="32768"
+            self.assertEqual(save(65536)["capMiB"],32768)
+            self.assertEqual(save(1024)["capMiB"],1024)
 
     def test_options(self):
         self.assertEqual(self.runtime.options()["outputTokens"], 512)
