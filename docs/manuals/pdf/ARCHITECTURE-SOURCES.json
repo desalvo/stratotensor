@@ -1,5 +1,5 @@
 {
-  "commit": "e8edceb5911014a04a81ff5480a674f921415259",
+  "commit": "6aee257e7e2c097ec8c6235f8d4ff3e6e15680da",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -107,11 +107,11 @@
     "docs/cluster.md": "396c274405f4a5b51798ac2c71b80471c1be209f56e29ea152affdbc73cd7ae0",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
     "docs/decoder.md": "781536ba2d9a39780100dd9aeed2755d6b09f3edcaad8c70cda818d19ce73e75",
-    "docs/distribution.md": "bd137ad4d9a32f9b18e5a176339971ba27ead0943f60467f41236874fa2a8e5e",
+    "docs/distribution.md": "2111e3353ba0db9c6946aa180b63fc2ea67b0e535e5ea10e9f937a59fcd89972",
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "aae7cea8e44438d2f655a98571e5eb02967cbfb7095d17cdebbe9aed07c7131b",
+    "docs/manuals/architecture/chapters.json": "c9b958da6a315d600c14e5644295b3c119f0eba76bd40f87ad89f73001bd898f",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -155,13 +155,16 @@
     "include/strato/verified_draft.hpp": "49963d889de12e81472bd198681d2e10a420fdd586cded29d926cb2434c19b79",
     "packaging/backup": "a4f74aa5cec81591c6cba182cfda6fd749efe915b32f6f1ae3341c4224f47d16",
     "packaging/build-preview.sh": "056370c9b4e21f334aa23ab1ac7ccf0e4c52518437b778056c8e82fcaf37c7fb",
+    "packaging/evidence.py": "2bc20fc6087c8084208076583c9c9a06ded551a922f714830a1f79bece2d63c4",
     "packaging/lemonade/SHA256SUMS": "f54ec1fe776cdf09ea12a757786da959a05dab4551d4a21899bcb229f31151fc",
     "packaging/lemonade/build.sh": "84edcaa9d78f7bebe74a51b3caa5b52d4ec05023256992bec432a014e343a6fb",
     "packaging/lemonade/lemonade.spec": "b78619d8485e0b0ece66b0ecc6b1d848bf3c06018c5e5fb2e9caec99e12eca85",
     "packaging/lemonade/lemond.service": "044a4cf050007daa74f1ab8bef9ef36de7793b8922e660e1281f5807844e8058",
     "packaging/lemonade/test.sh": "415d6f199e473af4626cbf3aa0c8b75a67d6bd6b305c519309d46fe8e295ab07",
-    "packaging/oci/Dockerfile": "2025b81d23b7c664b78d7fe85c6e4f6eaaf495a83a02cc867f272569981aede9",
-    "packaging/preview.cmake": "b08629c62510df2081c00bd4da2c204a5d5c8dde7e81ef95f4387336a1323152",
+    "packaging/oci/Dockerfile": "67c2cbcb2021045ba6ef885c71377587e20ad5671b9d39dfea777c9c68c650cc",
+    "packaging/oci/Dockerfile.dockerignore": "7065da59185789a4587b99711ce659548d589560efbc1b534ebcc9f42e60ff14",
+    "packaging/oci/verify.sh": "773ac830d85f39ea60357ddffd668398dde332c5e7f27f6f125955c97e17c45d",
+    "packaging/preview.cmake": "2b6d7280f9855658943d2c2286c2c99925e5d649788b84366a345e71522ef6ff",
     "packaging/proxmox/README.md": "50bdc1c76ab6c71ec49ad10f487543e56c801b551e98299e223a8ca3c2a29676",
     "packaging/repositories/stage.sh": "6f484abacc0e05c26066ee9674ae7e06611e99744b3ed6249f62fb3b6d153c3c",
     "packaging/strato": "e304ff701d06b52150bc800b5a0695df42626fb1ed778c60cc37c6630e600908",
@@ -170,6 +173,7 @@
     "packaging/systemd/stratotensor-plugin-update.service": "f9f8e6fa1642645d1d53319309326f64e2563abd8e5dfd1dcda679db237b6715",
     "packaging/systemd/stratotensor-plugin-update.timer": "beaaacc4136d730796363aa6fe7dae3fa0fc5a92bdd9cc231055dd5cf44c4e0a",
     "packaging/systemd/stratotensor.service": "2941a6f271dc623880525dfe14aee40c3ca0d9f222287c1b5e2f54bce226d68c",
+    "packaging/test_evidence.py": "f071c7049b979362a2b75e4c8c01e32efc952e211cde05df75f209b7976f46fe",
     "packaging/trial/LEGGIMI.md": "c8923fd12022e4d8317c2a0110f2f54c60fe8940840f8480952ee2ce9dd8d183",
     "packaging/trial/README.md": "4d2b72fdaf08e27bccf2081758fe5f9567b4e34d339b3556af4a61539927ff7d",
     "packaging/trial/Start.command": "b475a7cf26bf629c5c6622ebe2597939381f10e29022d8940510b7c3d7218f41",
@@ -179,6 +183,7 @@
     "packaging/trial/trial.py": "01c0f1af8b2ff5e2b09a8112674f7e5957dca0a81d6e6fc6334bb0db9ac55a26",
     "packaging/trial/universal.py": "c1cbacdac9a64bbaace6e9491e97650ce910a77cd5c8f0c30f2055f7c015b876",
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
+    "packaging/verify-preview.sh": "1b7b65c62a4b29d1f3d7ddaf0664dc2d646e6173bb5af5d48f1de5d2f72ea2f0",
     "rpm/lemonade.conf": "17f20548d6614347710af163d49732cbcd3c398155939321517fd4359dd81259",
     "rpm/npu-lemonade.spec": "00abe8aef91b03d18eef1db4b2758865d4bee98d33fe88bc7d6291a9e15b7fa3",
     "rust/strato-model/Cargo.lock": "ba5af3918faaba759c993cc9caf845c6f873a9cc05fbf84dde278c701b29ca63",
@@ -260,15 +265,15 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/cluster/coordinator.mjs",
-    "apps/cluster/coordinator.test.mjs",
-    "apps/cluster/fixture.py",
-    "apps/cluster/quorum.mjs",
-    "benchmarks/studio_moe.py",
-    "benchmarks/test_studio_moe.py",
-    "docs/cluster.md",
+    "docs/distribution.md",
     "docs/manuals/architecture/chapters.json",
-    "tools/render-architecture.py"
+    "packaging/evidence.py",
+    "packaging/oci/Dockerfile",
+    "packaging/oci/Dockerfile.dockerignore",
+    "packaging/oci/verify.sh",
+    "packaging/preview.cmake",
+    "packaging/test_evidence.py",
+    "packaging/verify-preview.sh"
   ],
   "chapter_review": {
     "foundations": [],
@@ -283,17 +288,17 @@
     "mcp": [],
     "memory": [],
     "multimodal": [],
-    "cluster": [
-      "apps/cluster/coordinator.mjs",
-      "docs/cluster.md"
-    ],
+    "cluster": [],
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [],
+    "deployment": [
+      "packaging/preview.cmake",
+      "packaging/oci/Dockerfile",
+      "packaging/evidence.py",
+      "docs/distribution.md"
+    ],
     "engineering": [],
-    "moe": [
-      "benchmarks/studio_moe.py"
-    ]
+    "moe": []
   }
 }
