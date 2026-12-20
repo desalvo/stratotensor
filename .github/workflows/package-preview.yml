@@ -34,17 +34,28 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev cpio libssl-dev
       # Reuse the native build on each architecture. Each format still runs
       # its own extraction, service, document and recovery checks.
-      - run: bash packaging/build-preview.sh DEB && mv packages deb-dist
+      - run: python3 -B packaging/test_evidence.py
+      - run: bash packaging/build-preview.sh DEB && bash packaging/verify-preview.sh deb && mv packages deb-dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: preview-${{ matrix.os }}-DEB
-          path: deb-dist/
+          path: |
+            deb-dist/*.deb
+            deb-dist/SHA256SUMS
+            deb-dist/preview.spdx.json
+            deb-dist/provenance.intoto.json
+          if-no-files-found: error
           retention-days: 10
-      - run: bash packaging/build-preview.sh RPM
+      - run: bash packaging/build-preview.sh RPM && bash packaging/verify-preview.sh rpm
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: preview-${{ matrix.os }}-RPM
-          path: packages/
+          path: |
+            packages/*.rpm
+            packages/SHA256SUMS
+            packages/preview.spdx.json
+            packages/provenance.intoto.json
+          if-no-files-found: error
           retention-days: 10
       - name: Measure personal context on a pinned language model
         if: matrix.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[memory-panel]')
@@ -59,11 +70,15 @@ jobs:
           path: memory-panel.json
           retention-days: 10
   oci:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: docker build -f packaging/oci/Dockerfile -t strato-preview .
-      - run: docker run --rm --network none strato-preview info
+      - run: docker build --iidfile "$RUNNER_TEMP/strato-image" -f packaging/oci/Dockerfile -t strato-preview .
+      - run: bash packaging/oci/verify.sh "$(cat "$RUNNER_TEMP/strato-image")"

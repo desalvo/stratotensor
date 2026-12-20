@@ -1,2 +1,6 @@
 # Secure development
 AgID secure software development guidance is a design requirement, not a certification claim. Maintain threat model, requirements traceability, code review, least privilege, security tests, SAST/SCA, fuzzing, SBOM, signed artifacts, vulnerability response and privacy controls. Baseline threats: untrusted models/documents, prompt injection, memory exhaustion, cross-tenant leakage, malicious tools, dependency compromise, unsafe GPU access. Fail closed on invalid input. No telemetry by default. Release gates must include security, licensing, accuracy and hardware benchmarks. Current bootstrap has bounds checks and sanitizer CI configuration; broader controls pending. Reference https://www.agid.gov.it/
+
+## Preview evidence
+
+The native preview workflow validates eight packages per architecture and format with [packaging/evidence.py](../packaging/evidence.py). Review scope and verification limits in [distribution](../docs/distribution.md). The [cluster lab](../apps/cluster/quorum.mjs) exercises stale completion, isolation and quorum loss. OCI tests drop capabilities and run the native HTTP and managed document suites with synthetic local data. Release signing, independent provenance verification, dependency vulnerability review and real-device gates remain separate requirements.

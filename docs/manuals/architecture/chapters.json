@@ -620,7 +620,7 @@
     "en": [
       "XVII · Deployment",
       "17. Platforms and resource budgets",
-      "Native Linux DEB and RPM packages separate core, inference, server, Studio and optional RAG, MCP, document and training components. Preview OCI packages the runtime. Portable archives use architecture-specific binaries and shared application code; administrator starts the service with local weights validated against SHA-256. The trial binds loopback and uses a private data directory. Upgrade into a separate directory and back up state first. Rebuild and test the image when native inputs change.",
+      "Native Linux DEB and RPM packages separate core, inference, server, Studio and optional RAG, MCP, document and training components. OCI tests CPU inference as UID 10001. Preview CI inventories eight packages per format in SPDX. Portable archives use architecture-specific binaries and shared application code; administrator starts the service with local weights validated against SHA-256. The trial binds loopback and uses a private data directory. Upgrade into a separate directory and back up state first. Rebuild and test the image when native inputs change.",
       "17.1 · Memory accounting",
       "For N parameters at nominal q bits, weight payload lower estimate is Nq/8 bytes. Actual allocations include group metadata, padding, unquantized tensors, compiled panels, KV, temporary projections, model importer, worker stacks and allocator overhead. The current packed persistent budget is 1 GiB including specified resident payloads, not entire system memory. GPU/NPU candidates may need device scratch buffers even on UMA. Limit admission according to actual available memory, not nominal parameter weight alone.",
       "17.2 · Packaging and lifecycle",
@@ -629,7 +629,7 @@
     "it": [
       "XVII · Deployment",
       "17. Piattaforme e budget risorse",
-      "I pacchetti nativi Linux DEB e RPM separano core, inference, server, Studio e componenti facoltativi RAG, MCP, documenti e training. L'anteprima OCI impacchetta il runtime. Gli archivi portatili usano binari specifici dell'architettura e applicazione condivisa; l'amministratore avvia con pesi locali verificati SHA-256. Il trial usa loopback e directory dati privata. Aggiornare in directory distinta facendo prima il backup. Ricostruire e provare l'immagine quando cambiano ingressi nativi.",
+      "I pacchetti nativi Linux DEB e RPM separano core, inference, server, Studio e componenti facoltativi RAG, MCP, documenti e training. OCI prova inferenza CPU con UID 10001. La CI elenca in SPDX otto pacchetti per formato. Gli archivi portatili usano binari specifici dell'architettura e applicazione condivisa; l'amministratore avvia con pesi locali verificati SHA-256. Il trial usa loopback e directory dati privata. Aggiornare in directory distinta facendo prima il backup. Ricostruire e provare l'immagine quando cambiano ingressi nativi.",
       "17.1 · Contabilità della memoria",
       "Per N parametri a q bit nominali una stima inferiore del payload pesi è Nq/8 byte. Le allocazioni reali includono metadati dei gruppi, padding, tensori non quantizzati, pannelli compilati, KV, proiezioni temporanee, importatore, stack e overhead. Il budget packed persistente corrente è 1 GiB per payload residenti specificati, non per l'intera memoria di sistema. Candidati GPU/NPU possono richiedere scratch del dispositivo anche su UMA. Limitare ammissione in base alla memoria effettivamente disponibile, oltre ai pesi nominali.",
       "17.2 · Pacchetti e ciclo di vita",
@@ -642,6 +642,8 @@
     "fig": "deployment",
     "refs": [
       "packaging/preview.cmake",
+      "packaging/oci/Dockerfile",
+      "packaging/evidence.py",
       "packaging/trial/trial.py",
       "docs/distribution.md",
       "docs/plugins-and-updates.md"

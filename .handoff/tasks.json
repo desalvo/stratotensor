@@ -1279,7 +1279,7 @@
   {
     "id": "ST-83",
     "title": "Verify a disposable three-member job coordinator with lease fencing, CPU fixtures and isolated recovery.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/cluster.yml",
       "apps/cluster/coordinator.mjs",
@@ -1291,7 +1291,39 @@
       "docs/manuals/architecture/chapters.json",
       "tools/render-architecture.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50691400890",
-      "https://github.com/desalvo/stratotensor/actions/runs/50691400742"
+      "https://github.com/desalvo/stratotensor/actions/runs/50691400742",
+      ".github/workflows/package-preview.yml",
+      "compliance/ssdlc.md",
+      "docs/distribution.md",
+      "packaging/evidence.py",
+      "packaging/oci/Dockerfile",
+      "packaging/oci/Dockerfile.dockerignore",
+      "packaging/oci/verify.sh",
+      "packaging/preview.cmake",
+      "packaging/test_evidence.py",
+      "packaging/verify-preview.sh",
+      "https://github.com/desalvo/stratotensor/actions/runs/50691894895/job/156420868529",
+      "https://github.com/desalvo/stratotensor/actions/runs/50691895021"
+    ]
+  },
+  {
+    "id": "ST-84",
+    "title": "Exercise packaged CPU inference, seven exports and package identity evidence for Linux x86_64 and ARM64.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/package-preview.yml",
+      "compliance/ssdlc.md",
+      "docs/distribution.md",
+      "docs/manuals/architecture/chapters.json",
+      "packaging/evidence.py",
+      "packaging/oci/Dockerfile",
+      "packaging/oci/Dockerfile.dockerignore",
+      "packaging/oci/verify.sh",
+      "packaging/preview.cmake",
+      "packaging/test_evidence.py",
+      "packaging/verify-preview.sh",
+      "https://github.com/desalvo/stratotensor/actions/runs/50691894895/job/156420868529",
+      "https://github.com/desalvo/stratotensor/actions/runs/50691895021"
     ]
   }
 ]

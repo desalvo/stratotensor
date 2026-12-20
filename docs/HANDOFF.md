@@ -747,3 +747,10 @@ Add an opt-in etcd job ledger with leased placement, cancellation, fenced commit
 
 
 Italiano · Coordinatore sperimentale, recupero cifrato e prove di perdita del quorum. Resta aperto il collaudo su host fisici.
+
+## ST-83 / ST-84 · Quorum evidence and native previews
+
+Three local etcd members survived leader loss, refused minority operations and recovered seven job records with one paused. Add two-architecture OCI inference tests, SPDX package inventories and build provenance. Verified cluster fault run 50691894895, Bootstrap 50691895021, three package tests, eight local fixture DEBs and bilingual layout. CI must verify actual DEB, RPM and OCI artifacts. No production cluster, final signature or RC.
+
+
+Italiano · Prova di quorum superata. Verifiche aggiunte alle anteprime DEB, RPM e OCI sulle due architetture.

@@ -2,7 +2,7 @@
 # Native preview components, not a production inference server.
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/control" "${CMAKE_SOURCE_DIR}/apps/cluster"
   DESTINATION share/stratotensor/apps COMPONENT server
-  FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE)
+  FILES_MATCHING PATTERN "*.mjs" PATTERN "*.test.mjs" EXCLUDE PATTERN "quorum.mjs" EXCLUDE)
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/apps/shared"
   DESTINATION share/stratotensor/apps COMPONENT server
   FILES_MATCHING PATTERN "*.mjs")
