@@ -42,3 +42,30 @@ test("reject partial snapshot and never retry an uncertain transaction",async()=
   await assert.rejects(api.submit(task),/timeout/);
   assert.equal(calls,1);
 });
+
+import {publish,main} from "./ledger-cli.mjs";
+import {chmod,mkdtemp,readFile,readdir,rm,stat,symlink} from "node:fs/promises";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+
+test("private archive publication never overwrites and rejects unsafe destinations",
+  {skip:process.platform==="win32"},async t=>{
+  const root=await mkdtemp(join(tmpdir(),"ledger-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const key=randomBytes(32);
+  const data=encryptSnapshot({scopeId:"alpha",mode:"cluster",revision:2,
+    configuration:{format:"strato-job-ledger-v1"},jobs:[{task,state:"pending"}]},key);
+  const a=await publish(root,data,key,"alpha");
+  const b=await publish(root,data,key,"alpha");
+  assert.notEqual(a.name,b.name);
+  assert.equal((await stat(join(root,a.name))).mode&0o777,0o600);
+  assert.deepEqual(JSON.parse(await readFile(join(root,b.name),"utf8")),data);
+  await assert.rejects(publish(root,data,key,"beta"));
+  await assert.rejects(publish(root,data,randomBytes(32),"alpha"));
+  assert.equal((await readdir(root)).length,2);
+  await symlink(root,join(root,"link"));
+  await assert.rejects(publish(join(root,"link"),data,key,"alpha"));
+  await chmod(root,0o755);
+  await assert.rejects(publish(root,data,key,"alpha"),/Private/);
+  await assert.rejects(main(["restore","bad","bad","alpha","--force"]),/arguments/);
+});

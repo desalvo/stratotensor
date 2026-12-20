@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: EUPL-1.2
+[Unit]
+Description=Export StratoTensor job metadata to a private archive
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=/usr/bin/node /usr/share/stratotensor/apps/cluster/ledger-cli.mjs backup %h/.config/stratotensor/ledger.json %h/.local/state/stratotensor/ledger

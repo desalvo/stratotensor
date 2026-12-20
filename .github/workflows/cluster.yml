@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'apps/cluster/**'
+      - 'docs/examples/stratotensor-ledger.*'
       - '.github/workflows/cluster.yml'
       - 'benchmarks/mcp_counts.mjs'
       - 'tools/tiny_transformer.py'
@@ -30,4 +31,22 @@ jobs:
           dpkg-deb -x etcd-server_*.deb etcd-root
           "$RUNNER_TEMP/etcd-root/usr/bin/etcd" --version
       - name: Three-member leader failure, quorum loss and encrypted recovery
-        run: node apps/cluster/quorum.mjs "$RUNNER_TEMP/etcd-root/usr/bin/etcd"
+        run: |
+          set -euo pipefail
+          account=stratoledger
+          sudo useradd --create-home --shell /bin/bash "$account"
+          home=$(getent passwd "$account" | cut -d: -f6)
+          uid=$(id -u "$account")
+          sudo systemctl start "user@$uid.service"
+          trap 'sudo systemctl stop "user@$uid.service"' EXIT
+          sudo mkdir -p "$home/lab/benchmarks" "$home/lab/docs/examples"
+          sudo cp -R apps tools "$home/lab/"
+          sudo cp benchmarks/mcp_counts.mjs "$home/lab/benchmarks/"
+          sudo cp docs/examples/stratotensor-ledger.* "$home/lab/docs/examples/"
+          sudo cp "$RUNNER_TEMP/etcd-root/usr/bin/etcd" "$home/lab/"
+          node_dir=$(dirname "$(command -v node)")
+          sudo -Hu "$account" env XDG_RUNTIME_DIR="/run/user/$uid" STRATO_LAB_TIMER=1 \
+            PATH="$node_dir:/usr/local/bin:/usr/bin:/bin" bash -ec '
+              cd "$HOME/lab"
+              systemctl --user import-environment PATH
+              node apps/cluster/quorum.mjs "$HOME/lab/etcd"'

@@ -768,3 +768,10 @@ Verify OCI generation, streaming and seven export/restore paths plus eight DEB a
 
 
 Italiano · Test dei container e dei pacchetti superati su entrambe le architetture. Aggiunti rollback e rimozione dei worker firmati, con blocco del ripristino automatico.
+
+## ST-87 · Scheduled job metadata export
+
+Add a POSIX archive CLI, mutual TLS client qualification and opt-in user timer. Require a separate scope and explicit apply to restore. Keep running jobs paused. Ten local cluster tests and bilingual layouts passed. CI must verify authenticated access and the timer in a disposable user session. Plugin Bootstrap and both architecture package matrices passed at e4542de.
+
+
+Italiano · Archivio dei metadati dei job con TLS reciproco e timer facoltativo. La prova in CI usa un account temporaneo.

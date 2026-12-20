@@ -169,3 +169,9 @@ Corretto il test OCI e aggiunte cinque prove di qualità sul modello Qwen3 nativ
 Verify OCI generation, streaming and seven export/restore paths plus eight DEB and RPM components on x86-64 and ARM64. Add signed worker status, disable, removal and one-step rollback with sequence retention and explicit resumption. Exclude fault fixtures from portable kits.
 
 Test dei container e dei pacchetti superati su entrambe le architetture. Aggiunti rollback e rimozione dei worker firmati, con blocco del ripristino automatico.
+
+### ST-87 · Scheduled job metadata export
+
+Add a POSIX archive CLI, mutual TLS client qualification and opt-in user timer. Require a separate scope and explicit apply to restore. Keep running jobs paused.
+
+Archivio dei metadati dei job con TLS reciproco e timer facoltativo. La prova in CI usa un account temporaneo.

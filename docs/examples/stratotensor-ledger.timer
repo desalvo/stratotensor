@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: EUPL-1.2
+[Unit]
+Description=Daily StratoTensor job metadata export
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=15min
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -1368,5 +1368,22 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50692592738",
       "https://github.com/desalvo/stratotensor/actions/runs/50692592751"
     ]
+  },
+  {
+    "id": "ST-87",
+    "title": "Exercise mutual TLS client authentication, on-demand backups and scheduled job-ledger recovery.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/cluster.yml",
+      "apps/cluster/coordinator.test.mjs",
+      "apps/cluster/ledger-cli.mjs",
+      "apps/cluster/quorum.mjs",
+      "docs/cluster.md",
+      "docs/examples/stratotensor-ledger.service",
+      "docs/examples/stratotensor-ledger.timer",
+      "docs/manuals/architecture/chapters.json",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692902220",
+      "https://github.com/desalvo/stratotensor/actions/runs/50692902450"
+    ]
   }
 ]

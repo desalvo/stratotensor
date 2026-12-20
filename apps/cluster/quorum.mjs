@@ -2,23 +2,34 @@
 // Disposable integration lab only. Three local processes with separate Raft logs.
 import assert from "node:assert/strict";
 import {spawn,execFileSync} from "node:child_process";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,rm,writeFile,readFile,mkdir,readdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {once} from "node:events";
 import {createHash,randomBytes} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
+import https from "node:https";
 import {coordinator,gateway} from "./coordinator.mjs";
 
 const dir=await mkdtemp(join(tmpdir(),"strato-quorum-"));
-const members=[0,1,2],url=i=>"http://127.0.0.1:"+(19379+10*i);
+// Ephemeral lab certificates. No shared or long-lived private keys.
+const path=file=>join(dir,file);
+const openssl=(...args)=>execFileSync("openssl",args,{cwd:dir,stdio:"ignore"});
+async function issue(name,purpose){
+  openssl("req","-new","-newkey","rsa:2048","-nodes","-subj","/CN="+name,
+    "-keyout",name+".key","-out",name+".csr");
+  await writeFile(path(name+".ext"),"basicConstraints=CA:FALSE\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage="+purpose+"\n");
+  openssl("x509","-req","-in",name+".csr","-CA","ca.crt","-CAkey","ca.key","-CAcreateserial",
+    "-days","1","-extfile",name+".ext","-out",name+".crt");
+}
+const members=[0,1,2],url=i=>"https://127.0.0.1:"+(19379+10*i);
 const peer=i=>"http://127.0.0.1:"+(19380+10*i);
-const endpoints=members.map(i=>gateway(url(i),{localTest:true,timeout:2500}));
-const view=members.map(i=>coordinator(endpoints[i],"alpha"));
+const tls=["--cert-file",path("server.crt"),"--key-file",path("server.key"),
+  "--trusted-ca-file",path("ca.crt"),"--client-cert-auth=true"];
 const token=randomBytes(16).toString("hex");
 const children=[];
 function start(i){
-  const child=spawn(process.argv[2]||"etcd",["--name","n"+i,"--data-dir",join(dir,"n"+i),
+  const child=spawn(process.argv[2]||"etcd",[...tls,"--name","n"+i,"--data-dir",join(dir,"n"+i),
     "--listen-client-urls",url(i),"--advertise-client-urls",url(i),
     "--listen-peer-urls",peer(i),"--initial-advertise-peer-urls",peer(i),
     "--initial-cluster",members.map(j=>"n"+j+"="+peer(j)).join(","),
@@ -48,6 +59,14 @@ const edge={id:"edge",ready:true,capabilities:["inference","training","rag","mcp
 const remote={...edge,id:"fast",computeMs:5,mbps:8,rttMs:70,cachedModels:[]};
 const hash=x=>createHash("sha256").update(x).digest("hex");
 try{
+  openssl("req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=labCA",
+    "-addext","basicConstraints=critical,CA:TRUE","-keyout","ca.key","-out","ca.crt");
+  await issue("server","serverAuth,clientAuth");
+  await issue("scheduler","clientAuth");
+  const ca=await readFile(path("ca.crt"));
+  const credentials={ca,cert:await readFile(path("scheduler.crt")),key:await readFile(path("scheduler.key"))};
+  const endpoints=members.map(i=>gateway(url(i),{...credentials,timeout:2500}));
+  const view=members.map(i=>coordinator(endpoints[i],"alpha"));
   members.forEach(start);
   const statuses=await eventually(async()=>{
     const rows=await Promise.all(endpoints.map(r=>r("maintenance/status",{})));
@@ -56,6 +75,14 @@ try{
     await Promise.all(view.map(v=>v.read("race")));
     return rows;
   });
+  const anonymous=await new Promise(resolve=>{
+    const req=https.get(url(0)+"/health",{ca,agent:false,signal:AbortSignal.timeout(3000)},res=>{
+      res.resume();resolve("http-"+res.statusCode);
+    });
+    req.on("error",err=>resolve(err.code));
+  });
+  assert.match(anonymous,/CERTIFICATE_REQUIRED|HANDSHAKE_FAILURE|ECONNRESET|ALERT_BAD_CERTIFICATE/);
+  console.log("Verified scheduler client certificate and rejected anonymous TLS",anonymous);
   const leader=statuses.findIndex(r=>r.header.member_id===r.leader);
   assert.ok(leader>=0);
   const [a,b]=members.filter(i=>i!==leader);
@@ -124,6 +151,52 @@ try{
   await assert.rejects(restored.claim("active",[edge]),/unavailable/);
   await assert.rejects(restored.finish(active,hash("old")),/scope/);
   await assert.rejects(restored.restore(archive,key,"alpha",{apply:true}),/Conflict/);
+  await writeFile(path("archive.key"),key,{mode:0o600});
+  const config={endpoint:url(b),ca:path("ca.crt"),cert:path("scheduler.crt"),
+    clientKey:path("scheduler.key"),archiveKey:path("archive.key")};
+  for(const scope of ["alpha","fresh"]){
+    await writeFile(path(scope+".json"),JSON.stringify({...config,scope}),{mode:0o600});
+  }
+  const cli=(...args)=>JSON.parse(execFileSync(process.execPath,["apps/cluster/ledger-cli.mjs",...args],
+    {timeout:15000}));
+  const saved=cli("backup",path("alpha.json"),dir);
+  const args=["restore",path("fresh.json"),path(saved.name),"alpha"];
+  assert.equal(cli(...args).applied,false);
+  const fresh=coordinator(endpoints[a],"fresh");
+  assert.equal(await fresh.read("race"),null);
+  assert.equal(cli(...args,"--apply").applied,true);
+  assert.equal((await fresh.read("active")).state,"paused");
+  console.log("Authenticated CLI archive, dry run and explicit restore OK");
+  if(process.env.STRATO_LAB_TIMER==="1"){
+    assert.equal(process.env.HOME,"/home/stratoledger");
+    const units=join(process.env.HOME,".config/systemd/user");
+    const service="stratotensor-ledger.service",timer="stratotensor-ledger.timer";
+    const store=path("scheduled");
+    await mkdir(store,{mode:0o700});
+    await mkdir(units,{recursive:true});
+    const template=async name=>readFile("docs/examples/"+name,"utf8");
+    const unit=(await template(service)).replace("/usr/bin/node",process.execPath)
+      .replace("/usr/share/stratotensor",process.cwd())
+      .replace("%h/.config/stratotensor/ledger.json",path("alpha.json"))
+      .replace("%h/.local/state/stratotensor/ledger",store);
+    await writeFile(join(units,service),unit,{flag:"wx"});
+    await writeFile(join(units,timer),(await template(timer))
+      .replace("OnCalendar=daily","OnActiveSec=1s")
+      .replace("RandomizedDelaySec=15min","AccuracySec=1s"),{flag:"wx"});
+    const ctl=(...args)=>execFileSync("systemctl",["--user",...args],{timeout:10000});
+    ctl("daemon-reload");
+    ctl("start",timer);
+    try{
+      await eventually(async()=>{
+        const files=(await readdir(store)).filter(f=>f.endsWith(".json"));
+        assert.equal(files.length,1);
+        assert.equal(cli("restore",path("fresh.json"),join(store,files[0]),"alpha").jobs,plan.jobs);
+      });
+      console.log("Scheduled encrypted archive authenticated with systemd user timer");
+    }finally{
+      ctl("stop",timer,service);
+    }
+  }
   console.log("Quorum recovery, cancellation, encrypted export and isolated restore OK",plan);
 }finally{
   await Promise.all(members.map(kill));
