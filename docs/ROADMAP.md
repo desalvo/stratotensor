@@ -199,3 +199,9 @@ Corretto il controllo MSVC. La pubblicazione richiede la CI verde sulla stessa r
 Replay the Studio long sequence through Qwen3 layer zero from verified weights, comparing scalar, one-thread and four-thread host attention byte for byte. Preserve the separate 512-position quality suite.
 
 La prova del primo strato usa il prompt lungo e la continuazione generata dalla CPU. Il recupero RAG e MCP coincide. Restano da qualificare la qualità del testo e il percorso HIP fisico.
+
+### ST-88 / ST-89 · Signed Early.53 and layer-zero evidence
+
+Publish signed Early.53 from a91960f after Bootstrap and Rocky verification. Refresh the public feed and check all three HIP payloads against the installed server and pinned key. Implementation estimate 95/100 includes one point for tested quorum and scheduled recovery.
+
+La prima installazione pubblica ha ottenuto la .51, poi il canale aggiornato ha fornito la .53. Il test aggiuntivo verifica i tre RPM HIP. Stima di implementazione al 95% grazie al recupero pianificato e al controllo del quorum. Resta aperta la qualifica RC.

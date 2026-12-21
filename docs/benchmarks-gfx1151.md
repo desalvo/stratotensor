@@ -228,3 +228,13 @@ Italiano · Il percorso HIP nativo usa fino a otto thread per l’attenzione CPU
 The Native Qwen3 job also builds tests/qwen_attention.cpp. After the 512-position suite it exports a separate 1,536-position packed snapshot of the same verified Q4_K_M weights. The full digit16 CPU model generates 192 decisions for the Studio long prompt. The SHA-256 covers both ID arrays in the Studio sequence format. Reconstruct layer-zero queries, keys and values from embeddings, packed projections, learned normalization and RoPE. Feed the 1,016 prompt tokens in blocks of 16, then feed the first 191 decisions individually. Compare every float byte with the scalar host reference for both one and four AVX2 threads. Timers exclude cache appends, projections and model loading. This tests the host reduction on realistic inputs. It cannot certify GPU projections or final HIP token parity.
 
 Italiano · Il modello CPU genera la continuazione per la prova lunga di Studio. Il test ricostruisce Q, K e V del primo strato dai pesi reali e confronta ogni byte dell’attenzione su 1.207 posizioni. Le misure escludono proiezioni, scritture KV e caricamento del modello. La parità dei token HIP richiede ancora la prova fisica.
+
+[Native Qwen3 run 50696704515](https://github.com/desalvo/stratotensor/actions/runs/50696704515/job/156436048006) passed on 63c439c. The CPU digit16 sequence digest was 4fa6eb618c31a5b960439b82d18f00980360aa9eb5c6ad08726da4e7ac2ae0f9. Both tiled runs matched every scalar byte over 1,207 positions. One observation per configuration on the same hosted CPU in fixed order.
+
+| Layer zero | Prefill s | Decode s | Sum s |
+|---|---:|---:|---:|
+| Scalar | 2.640360 | 1.094230 | 3.734590 |
+| AVX2, 1 thread | 0.749371 | 0.314476 | 1.063847 |
+| AVX2, 4 threads | 0.327754 | 0.147032 | 0.474786 |
+
+Italiano · Una misura per configurazione, in ordine fisso. Il rapporto 7,87× riguarda solo l’attenzione CPU del primo strato. La sequenza completa sulla GPU e il tempo dell’intera chiamata restano da verificare.

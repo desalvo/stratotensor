@@ -83,6 +83,28 @@ jobs:
             rpm -V stratotensor-studio-server
             echo "Verified automatic Lemonade dependency from signed public DNF"
           fi
+          # Bootstrap metadata can lag the signed feed. Resolve the server
+          # again, then inspect the three public HIP payloads without ROCm.
+          dnf -qy --refresh --best upgrade stratotensor-studio-server
+          rpm -V stratotensor-studio-server
+          server=$(rpm -q stratotensor-studio-server)
+          version=${server#stratotensor-studio-server-}
+          [[ "$version" =~ ^[0-9.]+-0[.]early[.][0-9]+[.]el10[.]x86_64$ ]]
+          echo "Public server after refresh $server"
+          mkdir -p /tmp/early-keys
+          rpm --dbpath /tmp/early-keys --import RPM-GPG-KEY-stratotensor-early
+          for engine in native ggml llamacpp; do
+            package="stratotensor-plugin-$engine-hip-$version"
+            dnf -q --disablerepo='*' --enablerepo=stratotensor-early list --available "$package"
+            curl -fsS --retry 4 --retry-all-errors --retry-delay 4 -o plugin.rpm "$base/dnf/$package.rpm"
+            rpmkeys --dbpath /tmp/early-keys --checksig --verbose plugin.rpm >plugin.log
+            grep -Ei 'Signature.*: OK' plugin.log
+            grep -Ei 'Payload SHA256 digest: OK' plugin.log
+            test "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' plugin.rpm)" = "$package"
+            rpm -qp --requires plugin.rpm >requires.log
+            grep -Fx "stratotensor-studio-server(x86-64) = ${version%.x86_64}" requires.log
+            echo "Verified public HIP payload $package"
+          done
           SH
   handoff:
     runs-on: ubuntu-24.04

@@ -23,8 +23,19 @@ No RC tag is permitted until the required functionality and evidence exist. The 
 
 Verify isolation across accounts and shared links, consent changes, deletion during inference, backup recovery, prompt budgets and response quality on a trained model. [Personal memory](personal-memory.md) documents the local rules and their limits.
 
-## Current implementation
-The [current handoff](../HANDOFF.md) tracks the portable CPU model, authenticated Studio, personal workspaces and outstanding evidence. [Portable checks](../.handoff/portable.md) include CPU timings and separate numerical failures. Physical GPU execution and a stable accelerator ABI remain open. No RC is designated.
+## Current evidence · 21 December 2026
+
+All requirements above remain in force. The [handoff](../HANDOFF.md) uses a historical 100-point implementation estimate. A green run applies only to its own workload, environment and source revision.
+
+| Area | Verified scope | Still required |
+|---|---|---|
+| Inference | [Qwen3 4B](https://github.com/desalvo/stratotensor/actions/runs/50696704515/job/156436048006) matched exact answers, EOS and tokens on both native CPU plans for five cases. Layer-zero host attention matched the scalar reference at 1,207 positions. | Compare full HIP sequences and latency on physical gfx1151. Qualify memory limits, fallback, Vulkan, CUDA, Metal, ARM devices and the NPU where claimed. |
+| Grounded generation | [Packaged Studio](https://github.com/desalvo/stratotensor/actions/runs/50694254476/job/156435643747) retrieved identical ordered evidence for RAG and MCP. SmolLM2 passed 3/4 literal checks and Qwen3 passed 2/4 on both paths. | Avoid distractor identifiers, preserve citations, test independent corpora, access boundaries, personalization and remote tool interoperability. |
+| Coordination | [Three local voters](https://github.com/desalvo/stratotensor/actions/runs/50693221233/job/156425018035) exercised mutual TLS, failover, loss of quorum, stale writers, timer and isolated encrypted recovery. | Three separate hosts, enrollment, distributed execution, constrained networking and complete cluster restore. |
+| Distribution | [CPU OCI, DEB and RPM jobs](https://github.com/desalvo/stratotensor/actions/runs/50692592738) passed on Linux x86-64 and ARM64. The signed worker lifecycle includes explicit rollback. | Production isolation, stable feeds, signed OCI, complete transitive SBOM and provenance, reproducibility, security and license review. |
+| Applications | [Portable Studio](https://github.com/desalvo/stratotensor/actions/runs/50692902219) and restricted container export/restore cover selected CPU workflows. | Real multimedia devices and models, desktop and mobile end-to-end trials, accessibility and remaining headless workflows. |
+
+The [gfx1151 benchmark procedure](benchmarks-gfx1151.md) distinguishes board-wide samples from device events, overlapping host waits and wall time. Performance claims still require replicated matched comparisons.
 
 ## Training evidence
 

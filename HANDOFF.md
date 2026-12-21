@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`a91960fcae079060f8f91d4a4978b993f4010453`](https://github.com/desalvo/stratotensor/commit/a91960fcae079060f8f91d4a4978b993f4010453).
+Baseline source commit: [`0bd12ae14247435f5e1008bccc53ebce083c9099`](https://github.com/desalvo/stratotensor/commit/0bd12ae14247435f5e1008bccc53ebce083c9099).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -12,9 +12,13 @@ Baseline source commit: [`a91960fcae079060f8f91d4a4978b993f4010453`](https://git
 
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
-Estimated implementation progress is 94%. Since 93% we confirmed gfx1151 execution and measured isolated prefix reuse on a synthetic CPU model. Documentation adds no points. Qualification of hardware and large models remains open. See [criteria](docs/rc-criteria.md).
+Estimated implementation progress is 95/100. The previous 94 gains one point for implementing and testing lease fencing, quorum loss and scheduled encrypted recovery on three local voters. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-88 / ST-89 · Signed Early.53 and layer-zero evidence
+
+Publish signed Early.53 from a91960f after Bootstrap and Rocky verification. Refresh the public feed and check all three HIP payloads against the installed server and pinned key. Implementation estimate 95/100 includes one point for tested quorum and scheduled recovery. Run 50701004006 installed early.51 from bootstrap and upgraded to early.53 through Lemonade. Run 50700148107 passed signed rollback and database preservation with ten releases. Run 50696704515 matched all 1,207 positions on CPU. Physical HIP and free-form source quality remain open.
 
 ## ST-81 / ST-88 · Qwen3 host replay
 
