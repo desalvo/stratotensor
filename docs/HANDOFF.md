@@ -854,3 +854,10 @@ On an idle Strix Halo with installed Qwen3-4B-Q4_K_M and matching packages, run 
 The last confirmed Library archive is version 69 at b28444b. The execution workspace went offline before this evidence checkpoint. Refresh the backup from main at the next connected session.
 
 Italiano · Verificati aggiornamento, rollback e conservazione del database. Il canale pubblico fornisce la Early.55 e i tre plugin HIP corrispondenti. Eseguire --hip-check long su gfx1151 e conservare il JSON anche con esito parziale. Nessuna misura fisica aggiuntiva o promozione RC.
+
+## ST-72 / ST-88 / ST-90 · Physical Qwen3 results and precision trials
+
+The Early.55 gfx1151 run matched CPU token and output digests on all three HIP paths. Threaded attention with tiled KV reduced total time from 149.18 to 71.31 s. Fused prefill saved 2,304 waits but took 74.49 s, so require explicit opt-in. Add guarded FP32 prefill with accurate single-position execution and an offline precision comparison. One physical long run passed all counters and kernel checks. CPU digit16 remains 2.73 times as fast as the best native HIP profile. Nine local diagnostic tests, shared C++ quantization and policy tests, HIP bench host compilation and both layouts passed. New precision paths still require ROCm builds and physical comparison.
+
+The private field report was rechecked with the original Early.55 comparator. Publish only aggregate observations in docs/benchmarks-gfx1151.md. ST-90 covers kernel tolerances and exact generation against the unfused prefill control. ST-92 tracks repeats. ST-72 requires the new precision command and independent workloads. No qualification for other devices, workloads or precision modes.
+Italiano · La prova fisica conferma la parità e una velocità 2,09 volte superiore al percorso HIP seriale. Il prefill fuso è opzionale. Verificare FP32 e selezione automatica confrontando ogni token.

@@ -191,7 +191,7 @@ int main(int argc,char** argv){
             }
             const auto checked=context->counters();
             const auto* prefill=std::getenv("STRATO_HIP_PREFILL_FFN");
-            const bool active=after.fused>before.fused&&(!prefill||std::string_view(prefill)=="1");
+            const bool active=after.fused>before.fused&&(prefill&&std::string_view(prefill)=="1");
             require(checked.prefill_fused-after.prefill_fused==(active?cases:0));
             require(checked.prefill_positions-after.prefill_positions==(active?positions:0));
             require(checked.syncs-after.syncs==cases*(active?3u:4u));

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <stdexcept>
 #if defined(__HIPCC__)
 #define STRATO_PREC __device__ __host__ inline
@@ -83,6 +84,20 @@ STRATO_PREC float dot_lane(const std::uint8_t* b,const Activation& x,unsigned la
 }
 
 enum Path : unsigned { accurate,fast,turbo,automatic };
+// The output head and any single-position tail stay on the decode path.
+// Resolve to a three-way Race input before indexing its fixed arrays.
+struct Policy {
+    Path single=accurate, batch=accurate;
+    Path for_positions(std::size_t n)const noexcept{return n>1?batch:single;}
+    bool fuse_prefill(bool opt_in)const noexcept{return opt_in && batch==accurate;}
+};
+inline Policy policy(std::string_view value){
+    if(value=="prefill")return {accurate,fast};
+    if(value=="fast")return {fast,fast};
+    if(value=="turbo")return {turbo,turbo};
+    if(value=="auto")return {automatic,automatic};
+    return {};
+}
 struct Race {
     unsigned used=0,choice=0;
     bool valid[3]{true,true,true};

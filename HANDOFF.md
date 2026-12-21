@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`c31168cc619ec1027aed5b010640ecc65c3490a3`](https://github.com/desalvo/stratotensor/commit/c31168cc619ec1027aed5b010640ecc65c3490a3).
+Baseline source commit: [`5ceee4f8966a0b9480e2add389f4e8d755aab587`](https://github.com/desalvo/stratotensor/commit/5ceee4f8966a0b9480e2add389f4e8d755aab587).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -12,9 +12,13 @@ Baseline source commit: [`c31168cc619ec1027aed5b010640ecc65c3490a3`](https://git
 
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
-Estimated implementation progress is 95/100. The previous 94 gains one point for implementing and testing lease fencing, quorum loss and scheduled encrypted recovery on three local voters. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
+Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-72 / ST-88 / ST-90 · Physical Qwen3 results and precision trials
+
+The Early.55 gfx1151 run matched CPU token and output digests on all three HIP paths. Threaded attention with tiled KV reduced total time from 149.18 to 71.31 s. Fused prefill saved 2,304 waits but took 74.49 s, so require explicit opt-in. Add guarded FP32 prefill with accurate single-position execution and an offline precision comparison. One physical long run passed all counters and kernel checks. CPU digit16 remains 2.73 times as fast as the best native HIP profile. Nine local diagnostic tests, shared C++ quantization and policy tests, HIP bench host compilation and both layouts passed. New precision paths still require ROCm builds and physical comparison.
 
 ## ST-88 / ST-90 / ST-91 · Verified signed Early.55
 

@@ -1094,7 +1094,14 @@
       "docs/benchmarks-gfx1151.md",
       "src/hip_matrix.hip",
       "include/strato/hip_precision.hpp",
-      "tests/hip_quant.cpp"
+      "tests/hip_quant.cpp",
+      "docs/manuals/architecture/chapters.json",
+      "docs/rc-criteria.md",
+      "packaging/trial/trial.py",
+      "rpm/studio.conf",
+      "src/hip_bench.cpp",
+      "tests/test_hip_field.py",
+      "tools/hip_field.py"
     ]
   },
   {
@@ -1416,7 +1423,7 @@
   {
     "id": "ST-88",
     "title": "Reduce serial attention cost on the native GPU path, verify exact output and collect real-device evidence.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "benchmarks/studio_moe.py",
       "benchmarks/test_studio_moe.py",
@@ -1478,7 +1485,8 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50870907649/job/157017177606",
       "https://github.com/desalvo/stratotensor/actions/runs/50872189090/job/157023039341",
       "https://github.com/desalvo/stratotensor/actions/runs/50872747042/job/157023600248",
-      "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216"
+      "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216",
+      "include/strato/hip_precision.hpp"
     ]
   },
   {
@@ -1528,7 +1536,7 @@
   {
     "id": "ST-90",
     "title": "Qualify tiled SwiGLU and graph reuse on gfx1151 against the unfused physical reference, including layer counts and exact generation.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/hip-qualification.yml",
       "apps/web/server-models.mjs",
@@ -1562,7 +1570,8 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50870907649/job/157017177606",
       "https://github.com/desalvo/stratotensor/actions/runs/50872189090/job/157023039341",
       "https://github.com/desalvo/stratotensor/actions/runs/50872747042/job/157023600248",
-      "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216"
+      "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216",
+      "include/strato/hip_precision.hpp"
     ]
   },
   {
@@ -1582,6 +1591,24 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50872189090/job/157023039341",
       "https://github.com/desalvo/stratotensor/actions/runs/50872747042/job/157023600248",
       "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216"
+    ]
+  },
+  {
+    "id": "ST-92",
+    "title": "Repeat native gfx1151 timing and verify stable ranking across independent prompts, with short, partial and long tiles.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "docs/rc-criteria.md",
+      "include/strato/hip_precision.hpp",
+      "packaging/trial/trial.py",
+      "rpm/studio.conf",
+      "src/hip_bench.cpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "tests/test_hip_field.py",
+      "tools/hip_field.py"
     ]
   }
 ]

@@ -235,3 +235,9 @@ Il job di pubblicazione attende la sincronizzazione e controlla che l’indice p
 Early.55 from 1e11236 passed Rocky packaging and the offline diagnostic without a plugin. Signed upgrade, rollback and database preservation passed across a window of ten releases. The published index matched the staged digest and public DNF resolved Early.55 with all three HIP payloads verified.
 
 Verificati aggiornamento, rollback e conservazione del database. Il canale pubblico fornisce la Early.55 e i tre plugin HIP corrispondenti. Eseguire --hip-check long su gfx1151 e conservare il JSON anche con esito parziale. Nessuna misura fisica aggiuntiva o promozione RC.
+
+### ST-72 / ST-88 / ST-90 · Physical Qwen3 results and precision trials
+
+The Early.55 gfx1151 run matched CPU token and output digests on all three HIP paths. Threaded attention with tiled KV reduced total time from 149.18 to 71.31 s. Fused prefill saved 2,304 waits but took 74.49 s, so require explicit opt-in. Add guarded FP32 prefill with accurate single-position execution and an offline precision comparison.
+
+La prova fisica conferma la parità e una velocità 2,09 volte superiore al percorso HIP seriale. Il prefill fuso è opzionale. Verificare FP32 e selezione automatica confrontando ogni token.

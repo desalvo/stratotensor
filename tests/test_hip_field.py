@@ -81,7 +81,9 @@ class Field(unittest.TestCase):
         model.mkdir()
         (model/h.LARGE[h.NATIVE_QWEN][1][0][0]).touch()
         seen=[]
-        def record(engine,name,frame,devices):
+        def record(engine,name,frame,devices,reference=None):
+            if reference is not None:
+                self.assertEqual(os.environ["STRATO_HIP_PRECISION"],name if name in h.PRECISION_TRIALS else "accurate")
             self.assertTrue(frame.startswith(b"STRCHAT1"))
             seen.append((name,os.getenv("STRATO_HIP_ATTENTION_THREADS"),os.getenv("STRATO_HIP_PREFILL_FFN")))
             return dict(profile=name,sequence=name,outputDigest="digest",finishReason="length")
@@ -99,6 +101,49 @@ class Field(unittest.TestCase):
             self.assertEqual(factory.call_args_list[0].kwargs["plan"],"qwen16")
             self.assertEqual(factory.call_args.kwargs["gpu_target"],h.TARGET)
             self.assertEqual(seen,[("cpu","8","0"),("serial","0","0"),("control","8","0"),("tiled","8","1")])
+
+            seen.clear()
+            with patch.object(h,"precision_comparison",return_value=("partial",{})):
+                report=h.run("precision",self.base,self.base,self.base)
+            self.assertEqual(report["status"],"partial")
+            self.assertEqual(seen,[(name,"8","0") for name in h.PRECISION_ORDER])
+
+    def test_first_difference(self):
+        for a,b,pos in (([5],[5],None),([1,2],[4,2],1),([1],[1,2],2),([2,4,5],[2,4],3)):
+            self.assertEqual(h.first_difference(a,b),pos)
+
+    def test_precision_controls(self):
+        def row(name):
+            graphs=6876 if name in ("control","prefill") else 0
+            return dict(profile=name,sequence="x",outputDigest="y",promptDigest="z",
+                        finishReason="length",firstDifferentToken=None,tokens=192,
+                        gpuBytes=2490539520,gpuProjections=304356,runtime=1,driver=1,
+                        gpuAttentionThreads=8,gpuAttentionTiled=True,gpuIntervals=30036,
+                        gpuSyncs=30036,gpuGraphFailures=0,gpuEventMs=2000,gpuPrefillFused=0,
+                        gpuFused=graphs,gpuGraphRuns=graphs,gpuChecks=0 if name=="control" else 3,
+                        gpuINT8=0,gpuWMMA=0,gpuFP32=0 if name=="control" else 9000,
+                        callSeconds=70 if name=="control" else 35,firstMs=34000)
+        rows=[row(name) for name in h.PRECISION_ORDER]
+        status,report=h.precision_comparison(rows,8)
+        self.assertEqual(status,"matched")
+        self.assertEqual(report["candidates"]["prefill"]["callTimeRatio"],2)
+        for key,value in (("gpuGraphRuns",0),("gpuFP32",3),("gpuBytes",1),("gpuINT8",1),
+                          ("sequence","b"),("firstDifferentToken",15),("gpuPrefillFused",1)):
+            changed=[*rows[:2],{**rows[2],key:value},*rows[3:]]
+            status,report=h.precision_comparison(changed,8)
+            self.assertEqual(status,"partial")
+            self.assertNotIn("callTimeRatio",report["candidates"]["prefill"])
+            self.assertEqual(report["candidates"]["auto"]["status"],"matched")
+        rows[-1]["outputDigest"]="changed"
+        self.assertEqual(h.precision_comparison(rows,8),("invalid-control",{}))
+        self.assertEqual(h.precision_comparison(rows[:-1],8),("missing-profile",{}))
+
+    def test_precision_settings(self):
+        for mode in h.PRECISION_TRIALS:
+            with h.options(False,8,self.config,mode):
+                self.assertEqual(os.environ["STRATO_HIP_PRECISION"],mode)
+                self.assertEqual(os.environ["STRATO_HIP_PREFILL_FFN"],"0")
+            self.assertNotIn("STRATO_HIP_PRECISION",os.environ)
 
     def test_capture_is_text_free(self):
         engine=Mock(eos=151645)

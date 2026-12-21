@@ -131,7 +131,7 @@ In /etc/sysconfig/stratotensor-studio change one setting at a time and restart s
 
 Le misure singole della tabella precedono le modifiche. I tempi GPU e di attesa CPU si sovrappongono. Ripetere i test sullo stesso hardware e sullo stesso testo, controllando anche l’esito e il contenuto. Tenere separati avvio, calibrazione, prima chiamata e mediana di cinque chiamate a caldo. Modificare una variabile per volta in /etc/sysconfig/stratotensor-studio e riavviare il servizio. Usare anche richieste indipendenti.
 
-Il tokenizer BPE nativo rimane in memoria. STRATO_RESIDENT_BPE=0 ripristina i processi separati. STRATO_HIP_PRECISION accetta accurate, fast, turbo e auto. Auto confronta FP64 con FP32 e Turbo per forma su gfx1151. Turbo usa INT8 in decode, FP32 per 2–7 posizioni e WMMA per 8–16. Durante queste prove il grafo FFN è escluso. Disattivare STRATO_HIP_PROFILE quando si misura la velocità. Le soglie locali di errore non garantiscono la qualità finale.
+Il tokenizer BPE nativo rimane in memoria. STRATO_RESIDENT_BPE=0 ripristina i processi separati. STRATO_HIP_PRECISION accetta accurate, prefill, fast, turbo e auto. Auto confronta FP64 con FP32 e Turbo per forma su gfx1151. Turbo usa INT8 in decode, FP32 per 2–7 posizioni e WMMA per 8–16. Durante queste prove il grafo FFN è escluso. Disattivare STRATO_HIP_PROFILE quando si misura la velocità. Le soglie locali di errore non garantiscono la qualità finale.
 
 Il preriscaldamento di ggml usa dati sintetici e si esclude con STRATO_GGML_WARMUP=0. STRATO_GGML_KV=auto sceglie Q8 da 1024 token di ingresso se disponibile e ricrea il contesto al cambio. STRATO_GGML_LOOKAHEAD=1 aggiunge proposte da transizioni ripetute e da una rete locale di 32 unità e fino a 64 classi. Impara dai soli token confermati nella risposta. Verificare quante proposte vengono accettate e il costo per decisione a parità di cache.
 
@@ -241,11 +241,11 @@ Italiano · Una misura per configurazione, in ordine fisso. Il rapporto 7,87× r
 
 ### Tiled native HIP feed-forward · gfx1151
 
-With the experimental STRATO_HIP_FFN=1 in accurate mode, supported Q4_K and Q6_K layers use one wait for each eligible multi-position feed-forward tile. The first kernel reuses each unpacked weight over up to eight inputs and computes the gated activation. The second kernel reads it from a disjoint suffix of the mapped output workspace. Both use the same stream. The graph cache distinguishes the exact position count as well as the three weight addresses. No additional device memory is reserved. A small workspace, host-only weight, different device or unsupported quantization retains the original batch path. Set STRATO_HIP_PREFILL_FFN=0 to keep only single-token fusion. Restart the service after changing settings.
+With STRATO_HIP_FFN=1 and explicit STRATO_HIP_PREFILL_FFN=1 in accurate mode, supported Q4_K and Q6_K layers use one wait for each eligible multi-position feed-forward tile. The first kernel reuses each unpacked weight over up to eight inputs and computes the gated activation. The second kernel reads it from a disjoint suffix of the mapped output workspace. Both use the same stream. The graph cache distinguishes the exact position count as well as the three weight addresses. No additional device memory is reserved. A small workspace, host-only weight, different device or unsupported quantization retains the original batch path. Set STRATO_HIP_PREFILL_FFN=0 to keep only single-token fusion. Restart the service after changing settings.
 
 For a 1,016-token prompt with 16-position batches and 36 eligible layers there are 64 × 36 = 2,304 opportunities to avoid an intermediate host wait. The maximum predicted reduction from 30,036 is 7.67% at unchanged placement and dispatch settings. This is a count, not a time estimate. gpuPrefillFused counts tiles across layers and gpuPrefillPositions sums their lengths. Compare output digests and native token IDs before interpreting timing. Physical tests compare mixed Q4_K and Q6_K with the unfused result, including partial tiles and repeated lengths. An inactive test must not be counted as evidence.
 
-Italiano · Con STRATO_HIP_FFN=1 e precisione accurata, i blocchi idonei da 2 a 16 posizioni usano un’unica attesa CPU. I due kernel condividono la memoria già allocata. STRATO_HIP_PREFILL_FFN=0 mantiene la sola fusione in generazione. I contatori sommano blocchi e posizioni su tutti gli strati. In assenza di misure sul dispositivo non si può dedurre un guadagno di velocità dal conteggio delle attese.
+Italiano · Con STRATO_HIP_FFN=1, STRATO_HIP_PREFILL_FFN=1 e precisione accurata, i blocchi idonei da 2 a 16 posizioni usano un’unica attesa CPU. I due kernel condividono la memoria già allocata. STRATO_HIP_PREFILL_FFN=0 mantiene la sola fusione in generazione. I contatori sommano blocchi e posizioni su tutti gli strati. In assenza di misure sul dispositivo non si può dedurre un guadagno di velocità dal conteggio delle attese.
 
 ### Offline Qwen3 comparison on EL10
 
@@ -260,3 +260,27 @@ The quick mode runs only the mixed-quantization checks. Long adds CPU digit16 an
 Compare call times only when status is matched. The report checks token and text digests, device placement, graph counts, timings and 2,304 eliminated waits. Ratios above one favor the newer path. Loading and hashing are outside each call. Board counters are sampled every 250 ms when visible and grouped using the estimated first token boundary. They can include other processes. Missing counters yield an empty array. Event, wait and host times overlap. Exit 2 preserves partial results, including the failing stage for setup errors. Only return the JSON, which omits model text, tokens, file paths and credentials.
 
 Italiano · Eseguire il comando su Strix Halo libero da altri carichi con server e plugin HIP nativo della stessa versione, Qwen3-4B-Q4_K_M già installato, almeno 6 GiB temporanei e 6 GiB di RAM libera oltre alla riserva. La modalità quick verifica solo i kernel. La modalità long confronta CPU, HIP con attenzione seriale, HIP con attenzione parallela e infine la fusione nel prefill. La modalità repeat ripete le ultime due prove in ordine inverso. Il confronto richiede token e testo identici. Le misure della scheda sono facoltative e comprendono eventuali altri processi. Conservare il JSON anche con uscita 2.
+
+
+### Early.55 physical field result · 21 December 2026
+
+One operator run on gfx1151 device 0 at source 1e11236788250a1cf796c3f9a3285b750441aff7 used pinned Qwen3-4B-Q4_K_M, 1,016 prompt tokens, 192 generated tokens and an eight-thread limit. The CPU and all three HIP profiles produced identical token and text digests. The ten mixed kernel comparisons covered 86 layer positions. Each HIP run had 304,356 projections, 36,912 launches and no graph failures. No reduced precision paths ran.
+
+| Profile | Full call (s) | First token (s) | Call tok/s | Decode tok/s | Host attention (s) | Event time (s) | Mean board busy to first token / decode |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CPU digit16 | 26.118 | 13.258 | 7.351 | 14.873 | — | — | 0% / 0% |
+| Serial HIP | 149.182 | 100.194 | 1.287 | 3.900 | 77.440 | 66.015 | 46.22% / 41.64% |
+| Threaded HIP | 71.315 | 53.646 | 2.692 | 10.823 | 6.745 | 59.273 | 84.11% / 80.30% |
+| Threaded HIP with tiled FFN | 74.488 | 56.854 | 2.578 | 10.845 | 6.695 | 65.284 | 89.64% / 80.77% |
+
+The threaded path with tiled KV achieved 2.09 times the serial rate. Adding tiled FFN raised the sampled peak to 96% and reduced waits from 30,036 to 27,732. Time to first token rose by 3.208 s and total time by 4.45%. One ordered run cannot establish a typical regression. Keep decode fusion and prefill fusion independent. As of the next build after Early.55, setting FFN alone enables only decode fusion. On Early.55 explicitly set STRATO_HIP_PREFILL_FFN=0 for that behavior.
+
+### Precision comparison
+
+Run `sudo -u stratostudio /usr/bin/stratotensor-studio --hip-check precision > hip-precision.json` under the same conditions. The order is CPU, threaded accurate control, prefill, fast, auto, and another threaded accurate control. STRATO_HIP_PRECISION=prefill checks FP32 on eligible multi-position projections against the accurate path. The first call per shape returns the reference. Single positions, including any prompt tail and output head, keep accurate math with optional decode graphs. This setting takes priority over tiled FFN. The full fast and auto trials disable FFN graphs. Graph workspace and calibration launch counts can therefore differ.
+
+Only compare matched candidates against the mean of both controls. Review controlDriftPercent, rejected checks and kernel counts. A partial report can include valid individual comparisons. firstDifferentToken counts from one. The report retains no token values or answer text. Calibration is included and one prompt does not establish general model quality.
+
+Italiano · Nella singola prova Early.55 su gfx1151 le quattro sequenze coincidono. Con otto thread e cache KV a blocchi la velocità è salita da 1,287 a 2,692 token/s. Aggiungendo la fusione nel prefill si risparmiano 2.304 attese ma il primo token arriva 3,208 s dopo. Sulla .55 usare STRATO_HIP_PREFILL_FFN=0 per limitare la fusione alla generazione. Dalla build successiva la fusione nel prefill richiede un consenso esplicito tramite STRATO_HIP_PREFILL_FFN=1.
+
+La modalità precision confronta CPU, controllo HIP, prefill, fast, auto e un secondo controllo. Con STRATO_HIP_PRECISION=prefill le proiezioni a più posizioni provano FP32 mentre le singole posizioni mantengono il calcolo accurato. Un risultato parziale può includere confronti validi. Verificare lo scostamento tra i controlli e il primo token divergente prima di interpretare i tempi.

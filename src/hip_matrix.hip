@@ -396,7 +396,7 @@ struct HipProjectionContext::Impl {
     bool pipeline=false;
     HipCounters counters{};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
-    precision::Path mode=precision::accurate;
+    precision::Policy policy{};
     std::map<ShapeKey,precision::Race> races;
     float* intermediate=nullptr;
     hipStream_t stream=nullptr;
@@ -524,18 +524,15 @@ struct HipProjectionContext::Impl {
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
             if(precision_trial && tune && grouped && host_input && host_output){
                 const auto* raw=std::getenv("STRATO_HIP_PRECISION");
-                if(raw && std::strcmp(raw,"fast")==0)mode=precision::fast;
-                if(raw && std::strcmp(raw,"turbo")==0)mode=precision::turbo;
-                if(raw && std::strcmp(raw,"auto")==0)mode=precision::automatic;
+                if(raw)policy=precision::policy(raw);
             }
             pipeline=tune && grouped && enabled("STRATO_HIP_PIPELINE");
-            if(mode==precision::accurate && tune && grouped && host_input && host_output && enabled("STRATO_HIP_FFN") && ib<=budget-workspace){
+            if(policy.single==precision::accurate && tune && grouped && host_input && host_output && enabled("STRATO_HIP_FFN") && ib<=budget-workspace){
                 check(hipMalloc(reinterpret_cast<void**>(&intermediate),ib),"GPU FFN intermediate");
                 workspace+=ib;
                 check(hipStreamCreateWithFlags(&stream,hipStreamNonBlocking),"GPU FFN stream");
                 graphs=enabled("STRATO_HIP_GRAPHS");
-                const auto* setting=std::getenv("STRATO_HIP_PREFILL_FFN");
-                prefill_ffn=!setting || std::strcmp(setting,"1")==0;
+                prefill_ffn=policy.fuse_prefill(enabled("STRATO_HIP_PREFILL_FFN"));
             }
             if(enabled("STRATO_HIP_PROFILE")){
                 check(hipEventCreate(&start_event),"GPU start event");
@@ -758,13 +755,14 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
     }
     ProjectionTrial* trial=nullptr;
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    const auto mode=p.policy.for_positions(n);
     precision::Race* race=nullptr;
 #endif
     if(p.tune&&std::all_of(batch.part,batch.part+count,[](const Projection& m){return m.type==12||m.type==14;})){
         const ShapeKey shape{cols(),n,batch.part[0].rows,batch.part[0].type,
                              batch.part[1].rows,batch.part[1].type,batch.part[2].rows,batch.part[2].type};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
-        if(p.mode!=precision::accurate){
+        if(mode!=precision::accurate){
             if(auto it=p.races.find(shape);it!=p.races.end())race=&it->second;
             else if(p.races.size()<256)race=&p.races[shape];
         }
@@ -870,9 +868,9 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
             race->measure(0,seconds,y,y,0);
             auto ref=y;
             for(unsigned code=1;code<=2;++code){
-                if(p.mode!=precision::automatic && code!=p.mode)continue;
+                if(mode!=precision::automatic && code!=mode)continue;
                 if(code==precision::turbo && (!matrix_safe || (n>1&&n<8))){
-                    if(!matrix_safe || p.mode==precision::automatic){
+                    if(!matrix_safe || mode==precision::automatic){
                         race->valid[code]=false;
                         continue;
                     }
@@ -884,7 +882,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
                 ++p.counters.checks;
                 if(!race->valid[code])++p.counters.rejected;
             }
-            race->finish(p.mode);
+            race->finish(mode);
             y.swap(ref);
         }else if(race&&race->choice && (matrix_safe || race->choice!=precision::turbo)){
             execute(race->choice);

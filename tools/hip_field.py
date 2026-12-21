@@ -28,13 +28,17 @@ ORDER = {"long": ("cpu", "serial", "control", "tiled"),
          "repeat": ("cpu", "serial", "control", "tiled", "tiled", "control")}
 
 
+PRECISION_TRIALS = ("prefill", "fast", "auto")
+PRECISION_ORDER = ("cpu", "control", *PRECISION_TRIALS, "control")
+
+
 @contextmanager
-def options(tiled, threads, config):
+def options(tiled, threads, config, precision="accurate"):
     # This CLI owns the process. Do not source shell content or import secrets.
     changes = {"STRATO_HIP_"+k:"1" for k in ("FFN", "GRAPHS", "PROFILE", "LANE8",
                "MAPPED_INPUT", "MAPPED_OUTPUT", "PIPELINE")}
     changes.update(STRATO_GPU_WAVE32="1", STRATO_RESIDENT_BPE="1",
-                   STRATO_HIP_PRECISION="accurate", STRATO_HIP_ATTENTION_THREADS=str(threads),
+                   STRATO_HIP_PRECISION=precision, STRATO_HIP_ATTENTION_THREADS=str(threads),
                    STRATO_HIP_PREFILL_FFN=str(int(tiled)))
     limits = device_memory.policy()
     reserve,cap = limits["reserveMiB"],limits["operatorMiB"] or 4096
@@ -107,7 +111,7 @@ def phases(rows, start, first, end):
             for (i,field,phase),values in grouped.items()]
 
 
-def capture(engine, name, frame, devices):
+def capture(engine, name, frame, devices, reference=None):
     events=[]
     stop=threading.Event()
     sampler=threading.Thread(target=sample,args=(stop,devices,events),daemon=True)
@@ -136,6 +140,11 @@ def capture(engine, name, frame, devices):
                 sequence=hashlib.sha256(str([ids,tokens]).encode()).hexdigest(),
                 outputDigest=hashlib.sha256(row["text"].encode()).hexdigest(),
                 boardSamples=phases(events,start,start+first,end))
+    if reference is not None:
+        if name=="cpu":
+            reference.extend(tokens)
+        record["firstDifferentToken"]=first_difference(reference,tokens)
+        record["promptDigest"]=hashlib.sha256(str(ids).encode()).hexdigest()
     if name!="cpu":
         if any(type(row.get(key)) not in (int,float) or not math.isfinite(row[key]) or row[key]<0
                for key in ("gpu_wait_seconds","gpu_submit_seconds")):
@@ -147,6 +156,59 @@ def capture(engine, name, frame, devices):
                       gpuLaunches=row["gpu_launches"],waitMs=row["gpu_wait_seconds"]*1000,
                       submitMs=row["gpu_submit_seconds"]*1000)
     return record
+
+
+def first_difference(reference, actual):
+    """One-based position, including the first missing token after an early stop."""
+    for position,(expected,observed) in enumerate(zip(reference,actual),1):
+        if expected!=observed:
+            return position
+    if len(reference)!=len(actual):
+        return min(len(reference),len(actual))+1
+    return None
+
+
+def precision_comparison(rows,threads):
+    if tuple(r["profile"] for r in rows)!=PRECISION_ORDER:
+        return "missing-profile",{}
+    cpu,before,*trials,after=rows
+    controls=(before,after)
+    def identical(row):
+        return (row["tokens"]==cpu["tokens"]==192 and row["firstDifferentToken"] is None and
+                all(row[k]==cpu[k] for k in ("sequence","promptDigest","outputDigest","finishReason")))
+    def execution(row):
+        # Shape calibration adds launches. Reduced modes without graphs omit
+        # the small intermediate workspace. Require identical resident weights.
+        return (all(row[k]==before[k] for k in ("gpuBytes","runtime","driver","gpuProjections"))
+                and row["gpuBytes"]>0 and row["gpuProjections"]==304356
+                and row["gpuAttentionThreads"]==threads and row["gpuAttentionTiled"]
+                and row["gpuIntervals"]==row["gpuSyncs"] and row["gpuEventMs"]>0
+                and not row["gpuGraphFailures"] and not row["gpuPrefillFused"]
+                and row["gpuFused"]==row["gpuGraphRuns"]==
+                (6876 if row["profile"] in ("control","prefill") else 0))
+    def reduced(row):
+        return row["gpuFP32"]+row["gpuINT8"]+row["gpuWMMA"]
+    if not all(identical(r) and execution(r) and not reduced(r) for r in controls):
+        return "invalid-control",{}
+    baseline=statistics.mean(r["callSeconds"] for r in controls)
+    details=dict(controlSeconds=baseline,controlDriftPercent=100*(after["callSeconds"]/before["callSeconds"]-1),
+                 candidates={})
+    for row in trials:
+        profile=row["profile"]
+        result={}
+        if not identical(row):
+            result["status"]="different-output"
+        elif not execution(row) or (profile!="auto" and (row["gpuINT8"] or row["gpuWMMA"])):
+            result["status"]="unexpected-execution"
+        elif not row["gpuChecks"] or reduced(row)<=row["gpuChecks"]:
+            # Calibration alone always returns the accurate result.
+            result["status"]="no-sustained-reduced-path"
+        else:
+            result.update(status="matched",callTimeRatio=baseline/row["callSeconds"],
+                          firstTokenMsSaved=statistics.mean(r["firstMs"] for r in controls)-row["firstMs"])
+        details["candidates"][profile]=result
+    ok=all(r["status"]=="matched" for r in details["candidates"].values())
+    return ("matched" if ok else "partial"),details
 
 
 def compare(rows,order,threads=None):
@@ -219,9 +281,11 @@ def run(mode,root,binaries,state):
         frame=pack_messages(benchmark_cases.task("long",None)[0])
         devices=[p for p in sorted(Path("/sys/class/drm").glob("card[0-9]*/device"))
                  if re.fullmatch(r"card[0-9]+",p.parent.name) and (p/"gpu_busy_percent").is_file()][:16]
-        for name in ORDER[mode]:
+        reference=[]
+        for name in PRECISION_ORDER if mode=="precision" else ORDER[mode]:
             stage="capacity"
-            with options(name=="tiled",0 if name=="serial" else threads,config):
+            precision=name if name in PRECISION_TRIALS else "accurate"
+            with options(name=="tiled",0 if name=="serial" else threads,config,precision):
                 check_panel_memory()
                 if shutil.disk_usage(tempfile.gettempdir()).free<6*1024**3:
                     raise ValueError("temporary storage")
@@ -232,8 +296,13 @@ def run(mode,root,binaries,state):
                 opts=dict(gpu_target=TARGET,gpu_state=state) if gpu else dict(
                     plan="qwen16",kernel="avx2",threads=threads)
                 with ResidentModel(path,digest,binaries,binary,context=2048,timeout=600,**opts) as engine:
-                    report["rows"].append(capture(engine,name,frame,devices))
+                    args=(engine,name,frame,devices)
+                    row=capture(*args,reference) if mode=="precision" else capture(*args)
+                    report["rows"].append(row)
         stage="comparison"
+        if mode=="precision":
+            report["status"],report["observed"]=precision_comparison(report["rows"],threads)
+            return report
         report["status"]=compare(report["rows"],ORDER[mode],threads)
         if report["status"]=="matched":
             report["observed"]=summary(report["rows"])

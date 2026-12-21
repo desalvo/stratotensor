@@ -144,6 +144,22 @@ int main(){
         std::array<float,32> zeros{};
         require(strato::precision::pack(zeros.data()).scale==0);
         std::array<float,2> ref{2.f,-5.f},bad{2.f,8.f};
+        using namespace strato::precision;
+        for(auto raw:{"", "accurate","unknown"}){
+            auto p=policy(raw);
+            require(p.for_positions(1)==accurate && p.for_positions(16)==accurate);
+            require(!p.fuse_prefill(false) && p.fuse_prefill(true));
+        }
+        auto hybrid=policy("prefill");
+        require(!hybrid.fuse_prefill(true) && hybrid.for_positions(1)==accurate);
+        for(unsigned n=2;n<=16;++n)require(hybrid.for_positions(n)==fast);
+        require(policy("fast").for_positions(1)==fast && policy("fast").for_positions(16)==fast);
+        require(policy("turbo").for_positions(1)==turbo && policy("turbo").for_positions(16)==turbo);
+        require(policy("auto").for_positions(1)==automatic && policy("auto").for_positions(16)==automatic);
+        strato::precision::Race reject;
+        reject.measure(fast,.2,bad,ref,.0001);
+        reject.finish(hybrid.batch);
+        require(!reject.testing() && reject.choice==accurate);
         strato::precision::Race race;
         for(int i=0;i<4;++i){
             race.measure(0,1.,ref,ref,0);
