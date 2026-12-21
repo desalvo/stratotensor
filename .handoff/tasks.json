@@ -1490,7 +1490,17 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50700697768",
       "https://github.com/desalvo/stratotensor/actions/runs/50701004006",
       "https://github.com/desalvo/stratotensor/actions/runs/50696704515",
-      "https://github.com/desalvo/stratotensor/actions/runs/50693221233"
+      "https://github.com/desalvo/stratotensor/actions/runs/50693221233",
+      "apps/web/app.mjs",
+      "apps/web/knowledge-session.mjs",
+      "apps/web/knowledge-session.test.mjs",
+      "docs/rag.md",
+      "tests/grounded_prompt.mjs",
+      "tests/grounded_qwen.py",
+      "tests/studio-browser-smoke.mjs",
+      "tests/test_grounded_qwen.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50852276694",
+      "https://github.com/desalvo/stratotensor/actions/runs/50852276398"
     ]
   },
   {

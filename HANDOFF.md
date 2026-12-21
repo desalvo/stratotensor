@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`0b516077b9495b303dd8fea9614bc10da552e50e`](https://github.com/desalvo/stratotensor/commit/0b516077b9495b303dd8fea9614bc10da552e50e).
+Baseline source commit: [`e0cf1a5c58149a077c98ee5e21b2fb086ecb3aaa`](https://github.com/desalvo/stratotensor/commit/e0cf1a5c58149a077c98ee5e21b2fb086ecb3aaa).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`0b516077b9495b303dd8fea9614bc10da552e50e`](https://git
 Estimated implementation progress is 95/100. The previous 94 gains one point for implementing and testing lease fencing, quorum loss and scheduled encrypted recovery on three local voters. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-89 · Managed source instructions
+
+Use fixed citation instructions for managed knowledge and MCP selections. Keep web excerpts quoted ahead of the question to preserve local reference counts. Compare unchanged public handover checks and independent Italian and English requests on native Qwen3. 33 local web tests, two paired fixture tests and both handbook layouts passed. Bootstrap including the private providers passed at 7324a48. Await native generation evidence. The original Studio v1 workload, scoring and scope remain unchanged.
 
 ## ST-88 / ST-90 · GPU-resident prefill activation
 

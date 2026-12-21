@@ -207,6 +207,8 @@ try{
  await page.locator("#native-prompt").fill("Use my notes");
  await page.locator("#native-send").click();
  await turnsReady(8);
+ assert.match(turns[4].messages[0].content,/exact bracketed label/);
+ assert.ok(!turns[4].messages[0].content.includes("Galactica"));
  assert.ok(turns[4].messages.at(-1).content.includes("[S1]"));
  assert.ok(turns[4].messages.at(-1).content.includes("Galactica"));
  assert.ok(!JSON.stringify(turns[4]).includes("Revised"));

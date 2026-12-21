@@ -49,6 +49,7 @@ def replay_attention(tools, model, ref, tokenizer, binary):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--grounding", action="store_true")
     args = parser.parse_args()
     name = "Qwen3-4B-Q4_K_M"
     tools = Path("rust/strato-model/target/release")
@@ -100,6 +101,9 @@ def main():
         assert outputs[0] == outputs[1]
         from qwen_quality import measure
         measure(name, ref, tokenizer)
+        if args.grounding:
+            from grounded_qwen import measure as measure_grounding
+            measure_grounding(name,ref,tokenizer)
         if args.replay is not None:
             replay_attention(tools, model, ref, tokenizer, args.replay)
 

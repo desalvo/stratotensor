@@ -211,3 +211,9 @@ La prima installazione pubblica ha ottenuto la .51, poi il canale aggiornato ha 
 Keep tiled SwiGLU on gfx1151 with the experimental accurate FFN path. Reuse disjoint mapped output space and key graphs by tile length. Report fused prefill tiles and layer positions. Preserve separate paths for unsupported matrices.
 
 La fusione del prefill evita il ritorno intermedio sulla CPU. La prova fisica controlla dieci blocchi di lunghezze diverse. La stima del 95% resta invariata.
+
+### ST-89 · Managed source instructions
+
+Use fixed citation instructions for managed knowledge and MCP selections. Keep web excerpts quoted ahead of the question to preserve local reference counts. Compare unchanged public handover checks and independent Italian and English requests on native Qwen3.
+
+Le fonti locali e web restano nel turno utente. Si confrontano le risposte sugli stessi estratti cambiando solo le istruzioni di sistema. Le prove sul dispositivo e il controllo della risposta libera restano aperti.

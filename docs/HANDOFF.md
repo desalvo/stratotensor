@@ -819,3 +819,10 @@ Keep tiled SwiGLU on gfx1151 with the experimental accurate FFN path. Reuse disj
 
 
 Italiano · La fusione del prefill evita il ritorno intermedio sulla CPU. La prova fisica controlla dieci blocchi di lunghezze diverse. La stima del 95% resta invariata.
+
+## ST-89 · Managed source instructions
+
+Use fixed citation instructions for managed knowledge and MCP selections. Keep web excerpts quoted ahead of the question to preserve local reference counts. Compare unchanged public handover checks and independent Italian and English requests on native Qwen3. 33 local web tests, two paired fixture tests and both handbook layouts passed. Bootstrap including the private providers passed at 7324a48. Await native generation evidence. The original Studio v1 workload, scoring and scope remain unchanged.
+
+
+Italiano · Le fonti locali e web restano nel turno utente. Si confrontano le risposte sugli stessi estratti cambiando solo le istruzioni di sistema. Le prove sul dispositivo e il controllo della risposta libera restano aperti.

@@ -129,3 +129,11 @@ The server checks source integrity and scans authorized active text. A unique hi
 ### Multiple exact numeric fields
 
 The same authenticated managed endpoint accepts `{"templates":["Station 11 has {value} sensors","Station 12 has {value} sensors"]}` (1–16 templates, mutually exclusive with template and queries). Results are in request order. Each field independently reports unique, missing or ambiguous. One reconstruction and digest-checking scan serves every template; this removes repeated source reads without guaranteeing a wall-clock speedup. The complete authorized snapshot is checked even when an individual field becomes ambiguous. CLI: pipe the JSON to `strato knowledge rag-quotes` with STRATO_SESSION set.
+
+## Answers with sources
+
+When a user selects knowledge or MCP excerpts, Studio asks for the applicable facts and immediate bracketed citations. Web excerpts appear as JSON strings in a separate section before the question. Local [S1] to [S3] entries remain last so the server can review references even in a mixed turn. Only fixed instructions enter the system role. The model still receives the quoted text and could follow an embedded instruction. Readers should inspect the excerpts. The numeric citation review covers local [S…] references only.
+
+Native Qwen3 CI compares the default and evidence-specific system instructions with identical user bytes, weights, plan and token budget within each pair. The two independent English and Italian cases use the Studio request builder. The third uses the original public handover and all four unchanged checks. The benchmark RAG and MCP inputs must match here and count once. This test exercises answer generation and local retrieval. Remote tool transport, completeness, semantic accuracy and unsupported hardware remain separate checks. Case reports preserve token counts, hashes, end conditions and literal checks without generated prose.
+
+Italiano · Con fonti locali, MCP o web Studio chiede di indicare subito la fonte accanto ai fatti. Gli estratti rimangono nel messaggio utente. I riferimenti locali sono controllati anche se si aggiungono pagine web. Il controllo numerico riguarda soltanto le etichette locali. Per valutare la risposta occorre leggere il brano. Il test Qwen3 confronta due istruzioni di sistema mantenendo identica la domanda con gli stessi estratti.
