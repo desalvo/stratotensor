@@ -1,5 +1,5 @@
 {
-  "commit": "b28444bfe1a86430f00eb1cdb385420f76b08f49",
+  "commit": "4ffc47e3db5e245e82004b9fa2e449a8b03ba398",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -112,7 +112,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "9057cd1312e85b4a7e519ffdce0ecbe984777b711ed25b2643e5d6c2bfa7f262",
+    "docs/manuals/architecture/chapters.json": "9e9f86e7147d7eefb34ebf5da573e37cd00e8dfddf960818e73bae3d64acbbd9",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -120,7 +120,7 @@
     "docs/personal-memory.md": "33cad766d947df5a44d87a12846f6f0a1455746674ab5561ef7fa2442a642b5b",
     "docs/plugins-and-updates.md": "eddf6e6da87ef3dc3ca971161e6ca1ce318b256bbad4224ddae2b435e1f583c9",
     "docs/rag.md": "65e87a9229d0fac7a6fa632d6517dde06324305bbefe6a0e08d2ca168f553b0a",
-    "docs/rc-criteria.md": "623efca145d8327e25275ce68d5ba8660bcbeeff0bdfd8b900bea478ed24e97d",
+    "docs/rc-criteria.md": "f51729df2a797dcbbc2c209760d07f7b61d3ecc3e422c819677e2f15fa0ae676",
     "docs/recovery.md": "b1a18cad1d81846ee09c3ce00c1251e7d05a89414265f87f2d335f8dbf006245",
     "docs/verified-decoding.md": "61203d7b73bc26873b0c4ba0ba92b446882421df80dea57bfd4ff30da4a4e73b",
     "include/strato/abi.h": "431c751c2a0b38eae0f4fdf0c4256ab1c58cd22b239dc88eaa7e1a4de7978afd",
@@ -137,7 +137,7 @@
     "include/strato/gpu_target.hpp": "77d1c643424ef329a43f9ef83c8437ad4ca9a65167ffefbded93b470dbd17b78",
     "include/strato/hip_matrix.hpp": "dd98e8a8c9f52330a8a7ec682acb83240a324d3c6353ca8736bb47b039869d9c",
     "include/strato/hip_pipeline.hpp": "a215973eb109879c8cdd74c4347dc1bceb639ef914d326b4a56dc9f66dd88e50",
-    "include/strato/hip_precision.hpp": "87969290015b68269c0086bbd355d7f33a493e5f9c09625f5fe00069ca008aa2",
+    "include/strato/hip_precision.hpp": "fdfc829b6e447f5b181de376516b65f9b21932a252fbfedc904447c11e4326c1",
     "include/strato/hip_quant.hpp": "93abad627d228e215172ded1e096918e9c362a9d3632dbfd084325070379e55a",
     "include/strato/hybrid_attention.hpp": "4572a60ab53b2471eb25942c8a67cbdd7422fcb2f8bedb2afb7a8e9cec1e94b2",
     "include/strato/kv_cache.hpp": "e6fa5fc98330d156f3501134ec1b0575c6df4812cab76874c6260977c636ded6",
@@ -182,7 +182,7 @@
     "packaging/trial/build.py": "152d907a8ec5d02b5e3ebe4191f198fbe89808eeebcda2a0ee97f939eee2775b",
     "packaging/trial/server.sh": "307bf7fc116c2800bf82655794d7602a444d698b170b7c9f22ab2451da1bc71c",
     "packaging/trial/stratotensor-trial.service.in": "df2e90c8061abbb1fd6ea4234f9832ca1f870b2fa3a6166b821ae6e27bdcea66",
-    "packaging/trial/trial.py": "8bb5e66f448ac71f834b66b7c5a728626bd48e2f23f66dea730897203dafadae",
+    "packaging/trial/trial.py": "763e5a31ee2cd693bd0b95dfa6733e84db6b15df1d877cb8ef45cf8c1ccb8018",
     "packaging/trial/universal.py": "c1cbacdac9a64bbaace6e9491e97650ce910a77cd5c8f0c30f2055f7c015b876",
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
     "packaging/verify-preview.sh": "1b7b65c62a4b29d1f3d7ddaf0664dc2d646e6173bb5af5d48f1de5d2f72ea2f0",
@@ -208,8 +208,8 @@
     "src/devices.cpp": "4a00c0c85fac9b8a1d08886d04204a23cef1df96912f877aeb385dc5c02c9611",
     "src/ggml_greedy.cu": "4938089e57cde44845bc5a1275e2233b96e81caddf83af853d46d8561eebc164",
     "src/ggml_worker.cpp": "3869cf65956f5e7cfd0f9fa3b0626aabddd97992d15685c2ad1594bf4f58029b",
-    "src/hip_bench.cpp": "b5ec3cf029a905ce223972f506e1f15fbee486346b02e7b64811184a11901aa9",
-    "src/hip_matrix.hip": "ac1c5db0d71337eb5e60c164ca213f423e1fa2b0b6fa7ccfcec73caf70e80867",
+    "src/hip_bench.cpp": "4481d948863c8ec74fc3a7cc8f9bc43247629ff1d66461f915afd4994d5f68ac",
+    "src/hip_matrix.hip": "a8b477be326fbc891285b19e1b8bfaca47744c7d51c176460c39a3e237dd03ec",
     "src/kernel_bench.cpp": "282930fa25d0f9d201bd591d20d8dc5a08923a16f3e6a9184329e314f9de659c",
     "src/main.cpp": "8a0dda3e2b4059a920c1c1a6767e675e3e92c59e7e21f66bb37df6e3f18326bc",
     "src/native_server.cpp": "c2aef0a77e5f14ffaa6c64e7517ca7816d62fe93f995f36b213398ee39434122",
@@ -232,7 +232,7 @@
     "tools/field_plan.py": "7611e4f8a68f70e87229374dc074d1b53f17150002dba188eb961aa817533ae0",
     "tools/generate-tokenizer-unicode.py": "4d74e678638608e725563fdbf855ca9d99efa695a693ca50a1bd6e32bb8d16d3",
     "tools/gpu_plugins.py": "b8a514ff417fb1e95d2c505ae91d94e8e4b91d8abfeb519ce4ccf61e3146366d",
-    "tools/hip_field.py": "22a6237d870b224c2d764f86d88ea9e0caf691d23f5ef85cf33077a0fa587ab5",
+    "tools/hip_field.py": "51a5adafbf6bad0c1769067b44128a6ec77d594105f17eec7c3b288904c6e642",
     "tools/hip_trace.py": "f91ae4faa667c087ea24e9e9aee0a51314cc52e450d365a58be153f73f15c564",
     "tools/identity_ldap.py": "8d1ca0cd93e627f31f5aae08def5f4437ec3a94fc2b0eeb672d844bdc28fa761",
     "tools/knowledge_import.py": "260d73a052e9a22f0aeef7d83c8f262ae35b8633ea733985d58d979f3ea48899",
@@ -267,13 +267,24 @@
     "tools/training_jobs.py": "0382e8044c95834796dc313840a1c0efab1b70edbe71047b12ea9983f8a7fca9",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
-  "changed_since_previous_publication": [],
+  "changed_since_previous_publication": [
+    "docs/manuals/architecture/chapters.json",
+    "docs/rc-criteria.md",
+    "include/strato/hip_precision.hpp",
+    "packaging/trial/trial.py",
+    "src/hip_bench.cpp",
+    "src/hip_matrix.hip",
+    "tools/hip_field.py"
+  ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [],
+    "hardware": [
+      "src/hip_matrix.hip",
+      "include/strato/hip_precision.hpp"
+    ],
     "inference": [],
     "quant": [],
     "training": [],
@@ -285,8 +296,12 @@
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [],
-    "engineering": [],
+    "deployment": [
+      "packaging/trial/trial.py"
+    ],
+    "engineering": [
+      "docs/rc-criteria.md"
+    ],
     "moe": []
   }
 }
