@@ -229,3 +229,9 @@ La diagnosi offline confronta quattro profili senza credenziali Studio. Qwen3 na
 Give the Pages action its ten-minute sync interval plus bounded propagation time. Verify the public repomd.xml digest against the exact signed snapshot before the independent Rocky installation. Preserve ten DNF releases per channel.
 
 Il job di pubblicazione attende la sincronizzazione e controlla che l’indice pubblico coincida con quello verificato prima del trasferimento. La finestra DNF rimane di dieci versioni.
+
+### ST-88 / ST-90 / ST-91 · Verified signed Early.55
+
+Early.55 from 1e11236 passed Rocky packaging and the offline diagnostic without a plugin. Signed upgrade, rollback and database preservation passed across a window of ten releases. The published index matched the staged digest and public DNF resolved Early.55 with all three HIP payloads verified.
+
+Verificati aggiornamento, rollback e conservazione del database. Il canale pubblico fornisce la Early.55 e i tre plugin HIP corrispondenti. Eseguire --hip-check long su gfx1151 e conservare il JSON anche con esito parziale. Nessuna misura fisica aggiuntiva o promozione RC.

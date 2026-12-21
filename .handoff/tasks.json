@@ -1472,7 +1472,13 @@
       "tests/test_hip_field.py",
       "tools/hip_field.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392",
-      "https://github.com/desalvo/stratotensor/actions/runs/50853746836"
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746836",
+      "https://github.com/desalvo/stratotensor/actions/runs/50856742404/job/156983180275",
+      "https://github.com/desalvo/stratotensor/actions/runs/50856742477",
+      "https://github.com/desalvo/stratotensor/actions/runs/50870907649/job/157017177606",
+      "https://github.com/desalvo/stratotensor/actions/runs/50872189090/job/157023039341",
+      "https://github.com/desalvo/stratotensor/actions/runs/50872747042/job/157023600248",
+      "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216"
     ]
   },
   {
@@ -1549,19 +1555,33 @@
       "tests/test_hip_field.py",
       "tools/hip_field.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392",
-      "https://github.com/desalvo/stratotensor/actions/runs/50853746836"
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746836",
+      "docs/rc-criteria.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50856742404/job/156983180275",
+      "https://github.com/desalvo/stratotensor/actions/runs/50856742477",
+      "https://github.com/desalvo/stratotensor/actions/runs/50870907649/job/157017177606",
+      "https://github.com/desalvo/stratotensor/actions/runs/50872189090/job/157023039341",
+      "https://github.com/desalvo/stratotensor/actions/runs/50872747042/job/157023600248",
+      "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216"
     ]
   },
   {
     "id": "ST-91",
     "title": "Verify exact public DNF metadata after synchronization and test the matching Early server and HIP payloads from Pages.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/documentation.yml",
       "https://github.com/desalvo/stratotensor/actions/runs/50856742477",
       "https://github.com/desalvo/stratotensor/actions/runs/50856742388",
       "https://github.com/desalvo/stratotensor/actions/runs/50856742355",
-      "https://github.com/desalvo/stratotensor/actions/runs/50856742408/job/156968886345"
+      "https://github.com/desalvo/stratotensor/actions/runs/50856742408/job/156968886345",
+      "docs/rc-criteria.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/50856742404/job/156983180275",
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392",
+      "https://github.com/desalvo/stratotensor/actions/runs/50870907649/job/157017177606",
+      "https://github.com/desalvo/stratotensor/actions/runs/50872189090/job/157023039341",
+      "https://github.com/desalvo/stratotensor/actions/runs/50872747042/job/157023600248",
+      "https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216"
     ]
   }
 ]

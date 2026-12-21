@@ -840,3 +840,17 @@ Give the Pages action its ten-minute sync interval plus bounded propagation time
 
 
 Italiano · Il job di pubblicazione attende la sincronizzazione e controlla che l’indice pubblico coincida con quello verificato prima del trasferimento. La finestra DNF rimane di dieci versioni.
+
+## ST-88 / ST-90 / ST-91 · Verified signed Early.55
+
+Early.55 from 1e11236 passed Rocky packaging and the offline diagnostic without a plugin. Signed upgrade, rollback and database preservation passed across a window of ten releases. The published index matched the staged digest and public DNF resolved Early.55 with all three HIP payloads verified. Bootstrap, portable Studio and package previews passed. Native Qwen3 CPU passed 5/5 exact pairs and 3/3 grounding cases with source instructions. The packaged v1 benchmark still scores Qwen3 at 2/4. Run the offline long comparison on physical gfx1151 before interpreting throughput. Implementation estimate remains 95/100.
+
+[Rocky native plugin and offline check](https://github.com/desalvo/stratotensor/actions/runs/50856742404/job/156983180275) · [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/50856742477) · [Native source checks](https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392) · [Signed install and rollback](https://github.com/desalvo/stratotensor/actions/runs/50870907649/job/157017177606) · [Pages digest](https://github.com/desalvo/stratotensor/actions/runs/50872189090/job/157023039341) · [Public install](https://github.com/desalvo/stratotensor/actions/runs/50872747042/job/157023600248) · [Previous Early.54](https://github.com/desalvo/stratotensor/actions/runs/50866866523/job/157003155216).
+
+The signed release window includes builds 42, 44, 45, 48, 49, 50, 51, 53, 54 and 55. The 1,718,452,629-byte Pages artifact still triggered a size warning. Investigate hosting for long-term capacity without reducing retention. Stable remains unpromoted.
+
+On an idle Strix Halo with installed Qwen3-4B-Q4_K_M and matching packages, run `sudo -u stratostudio /usr/bin/stratotensor-studio --hip-check long > hip-field.json`. Check the status, digests, wait counts and call times. The expected 2,304 eliminated waits are a prediction. A result from physical hardware remains necessary.
+
+The last confirmed Library archive is version 69 at b28444b. The execution workspace went offline before this evidence checkpoint. Refresh the backup from main at the next connected session.
+
+Italiano · Verificati aggiornamento, rollback e conservazione del database. Il canale pubblico fornisce la Early.55 e i tre plugin HIP corrispondenti. Eseguire --hip-check long su gfx1151 e conservare il JSON anche con esito parziale. Nessuna misura fisica aggiuntiva o promozione RC.
