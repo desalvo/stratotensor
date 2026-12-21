@@ -1,5 +1,5 @@
 {
-  "commit": "63c439cba631d01087b2cb56f2881645ec64c1f8",
+  "commit": "7324a487c24861f109fa5803df456db3bb622e2a",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -67,8 +67,8 @@
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
-    "apps/web/server-models.mjs": "10830126a0b5b8fff2fd7eb774a9e69f01bfac0b889619aa40a0e13fc306b301",
-    "apps/web/server-models.test.mjs": "40e0829442c6df4e6231a7ac7fbb42ee9324b2d7e56dc4ea8ad970bf0c93dc8e",
+    "apps/web/server-models.mjs": "7adafdbca24e93164076b97d24e082c968af463d0be357cc5522904d7234ba26",
+    "apps/web/server-models.test.mjs": "3242f8514ed3b1ec98421dcfd465c190e9a152644ec9ca2b1fb72fea87c0b624",
     "apps/web/style.css": "5f72991f22f5ba50a7e52b7c76d90b622e25c8c7c163b5b40b183a444b17a3dd",
     "apps/web/training.mjs": "83b74953a6fbde97e57d8c37fc4fed86329def23842d16afe9daff1553b3d082",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
@@ -92,7 +92,7 @@
     "benchmarks/qwen/compare.py": "e2235a89910a50d735417cd12821d96380b6a14005a00a536f246854891251c2",
     "benchmarks/qwen/test_downloads.py": "4418f64df83dffe8bc6c528a271e42fa0aa7d42e6e14827848331c72065fbf12",
     "benchmarks/resident_smoke.py": "92b926e7e8de9f77e029a32ef247a97770a0afa40fb540147738e783ccd400f8",
-    "benchmarks/studio_moe.py": "d3af0c1df0f1f5ef550d8c4727342ad6abeda3d4cac6724428b62984929e2556",
+    "benchmarks/studio_moe.py": "4cf9413c03a0470f35e5fe25bc4567ff9832d2d8b73fbea8d575509f863ceb9e",
     "benchmarks/test_compare.py": "b5aa4c9a5fdaad0915f61c3ca2586fa07ae9960a78dde577e61ebf0892c7eff6",
     "benchmarks/test_field_plan.py": "cacddf92a010711803a71dfb9e532cf3c764555b154f24b6f56ab8b4f9baae83",
     "benchmarks/test_long_decode.py": "8af76d9dbf874e67443ffae02188bb9d2452757e0bca9007d9125262d9973c37",
@@ -112,7 +112,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "f55920e53c0620cb0627e0c6c3c91000d384dfb6f4e571b7f38781a936a3eaca",
+    "docs/manuals/architecture/chapters.json": "11ff46cb518c1040ef5f763054bb94068206cb73be8e7feeeb3bfacfcbfb40d3",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -120,14 +120,14 @@
     "docs/personal-memory.md": "33cad766d947df5a44d87a12846f6f0a1455746674ab5561ef7fa2442a642b5b",
     "docs/plugins-and-updates.md": "eddf6e6da87ef3dc3ca971161e6ca1ce318b256bbad4224ddae2b435e1f583c9",
     "docs/rag.md": "bbc54b1baa326877502824697986097ffc5ec351015f741ba5b5db6667847c7f",
-    "docs/rc-criteria.md": "39905383a34d0df45f05675b160ad303b0f1b7e313bf60fe9657e58cf096b077",
+    "docs/rc-criteria.md": "623efca145d8327e25275ce68d5ba8660bcbeeff0bdfd8b900bea478ed24e97d",
     "docs/recovery.md": "b1a18cad1d81846ee09c3ce00c1251e7d05a89414265f87f2d335f8dbf006245",
     "docs/verified-decoding.md": "61203d7b73bc26873b0c4ba0ba92b446882421df80dea57bfd4ff30da4a4e73b",
     "include/strato/abi.h": "431c751c2a0b38eae0f4fdf0c4256ab1c58cd22b239dc88eaa7e1a4de7978afd",
     "include/strato/activation_draft.hpp": "3f9877e1eb7eec523be9b589a7995b189da80c485e9333246d6c132faba10ded",
     "include/strato/attention.hpp": "051f5b22b4ab5e6b39096ad73ba358b2e1c7d26571e9861d13e868e4ccf0ad36",
     "include/strato/core.hpp": "633e08ab2d75cb8c242910327aec5420029055a741fa6d95a01630d2d2c0b367",
-    "include/strato/decoder.hpp": "a6c86c12af9c32c47e83736f7c9935792126cbe79da1f418a6b3619902342804",
+    "include/strato/decoder.hpp": "d5c40e548f1550cc35aa01a1c6b985efb85b8ceff941b9291920037fd296c798",
     "include/strato/digit_panel.hpp": "903df4ed13ffb71c8ff0c08718cccb57275c03997e10951aed10c41f9bca4a8a",
     "include/strato/ggml_draft.hpp": "001f9c875455e35137e2b321572ddec381bbdad8b1d47dac277d7afdc9e8e489",
     "include/strato/ggml_greedy.hpp": "cf4e7cdf3bdb45128fbbeffe7d539e742a6d977871b0b55a98b0cbdc76fefa63",
@@ -135,8 +135,8 @@
     "include/strato/ggml_monte_carlo.hpp": "39c54695da870f6c14f47c1302b25c93dc33a5bb4a98eb5b7991e41685aec818",
     "include/strato/ggml_numeric.hpp": "a1637cf14e08c4818203c0fd8e115f8f3c75690dd340a86db887696b3e7db41a",
     "include/strato/gpu_target.hpp": "77d1c643424ef329a43f9ef83c8437ad4ca9a65167ffefbded93b470dbd17b78",
-    "include/strato/hip_matrix.hpp": "7090d57f872399cfaffb7fd0b80ebba8de8d229885710f03c4b73e31e69cc5bb",
-    "include/strato/hip_pipeline.hpp": "e1c49d488ba4e9f284a13557738d7ea4b10b39d814373dfe18761c9c65b7476c",
+    "include/strato/hip_matrix.hpp": "dd98e8a8c9f52330a8a7ec682acb83240a324d3c6353ca8736bb47b039869d9c",
+    "include/strato/hip_pipeline.hpp": "a215973eb109879c8cdd74c4347dc1bceb639ef914d326b4a56dc9f66dd88e50",
     "include/strato/hip_precision.hpp": "87969290015b68269c0086bbd355d7f33a493e5f9c09625f5fe00069ca008aa2",
     "include/strato/hip_quant.hpp": "93abad627d228e215172ded1e096918e9c362a9d3632dbfd084325070379e55a",
     "include/strato/hybrid_attention.hpp": "4572a60ab53b2471eb25942c8a67cbdd7422fcb2f8bedb2afb7a8e9cec1e94b2",
@@ -204,12 +204,12 @@
     "rust/strato-native/build.rs": "5a3c76a83fdf3a350777b4cb24bdd2d86d8a3cd8919ee57b0fb88098bf35b8d7",
     "rust/strato-native/src/lib.rs": "970904e4dfab797ff2e6241f5d4a64aae0f08056c8e070e941ee4cbb12eb4977",
     "src/abi.cpp": "062a8772ebaa0e7fa377b88e96bca0472d860db06f7d6246e73e650c32c082cf",
-    "src/decode_model.cpp": "cad3aa066724640bce85b749b45d5387a9a58a9128cd3f89513e0604ba678005",
+    "src/decode_model.cpp": "7f43477da9bd739336c57f4dc42b435f38689f8b4289d9991f97874f229d3b0b",
     "src/devices.cpp": "4a00c0c85fac9b8a1d08886d04204a23cef1df96912f877aeb385dc5c02c9611",
     "src/ggml_greedy.cu": "4938089e57cde44845bc5a1275e2233b96e81caddf83af853d46d8561eebc164",
     "src/ggml_worker.cpp": "3869cf65956f5e7cfd0f9fa3b0626aabddd97992d15685c2ad1594bf4f58029b",
-    "src/hip_bench.cpp": "13c40cacda9481be9c73e4e0bceb05b358925ae646c275a414b0d2697e3a910b",
-    "src/hip_matrix.hip": "d2eb7de480e82439d8748a0200ca5c9b81d980aecc5349102aa75391957f48c1",
+    "src/hip_bench.cpp": "b5ec3cf029a905ce223972f506e1f15fbee486346b02e7b64811184a11901aa9",
+    "src/hip_matrix.hip": "ac1c5db0d71337eb5e60c164ca213f423e1fa2b0b6fa7ccfcec73caf70e80867",
     "src/kernel_bench.cpp": "282930fa25d0f9d201bd591d20d8dc5a08923a16f3e6a9184329e314f9de659c",
     "src/main.cpp": "8a0dda3e2b4059a920c1c1a6767e675e3e92c59e7e21f66bb37df6e3f18326bc",
     "src/native_server.cpp": "c2aef0a77e5f14ffaa6c64e7517ca7816d62fe93f995f36b213398ee39434122",
@@ -260,22 +260,37 @@
     "tools/studio_bundled.py": "fd45cbca816966bf0e8690665a1eb5f7e48d5e880396611a9cc61c07c989dca2",
     "tools/studio_ggml.py": "50e73338b760bc2a670297089f822a32693a6b1ef5f7b988c40579c12bd068d0",
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
-    "tools/studio_models.py": "8ac720ba724fb296c0e037d3d149523a57d1442229abc7ac2157b2c11b235cc8",
+    "tools/studio_models.py": "1cb94a4dee26b92721ef1c917ec484b6a2a2001197954dec525f48ea30dc3ef2",
     "tools/studio_providers.py": "dcb0e66220a253598d3603aa3ed2a3d7cafc50a44eff715d753e76cc8d58fb10",
     "tools/tiny_transformer.py": "c4ef746aa1d4a977d8071a0b995edf5dba77101d9a6d8d325ffdc092ac1ba7b7",
     "tools/training_jobs.py": "0382e8044c95834796dc313840a1c0efab1b70edbe71047b12ea9983f8a7fca9",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
+    "apps/web/server-models.mjs",
+    "apps/web/server-models.test.mjs",
+    "benchmarks/studio_moe.py",
     "docs/manuals/architecture/chapters.json",
-    "src/decode_model.cpp"
+    "docs/rc-criteria.md",
+    "include/strato/decoder.hpp",
+    "include/strato/hip_matrix.hpp",
+    "include/strato/hip_pipeline.hpp",
+    "src/decode_model.cpp",
+    "src/hip_bench.cpp",
+    "src/hip_matrix.hip",
+    "tools/studio_models.py"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
-    "transformer": [],
+    "transformer": [
+      "include/strato/decoder.hpp"
+    ],
     "architecture": [],
-    "hardware": [],
+    "hardware": [
+      "src/hip_matrix.hip",
+      "include/strato/hip_pipeline.hpp"
+    ],
     "inference": [],
     "quant": [],
     "training": [],
@@ -288,7 +303,12 @@
     "benchmark": [],
     "security": [],
     "deployment": [],
-    "engineering": [],
-    "moe": []
+    "engineering": [
+      "docs/rc-criteria.md"
+    ],
+    "moe": [
+      "tools/studio_models.py",
+      "benchmarks/studio_moe.py"
+    ]
   }
 }
