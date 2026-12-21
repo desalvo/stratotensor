@@ -241,3 +241,9 @@ Verificati aggiornamento, rollback e conservazione del database. Il canale pubbl
 The Early.55 gfx1151 run matched CPU token and output digests on all three HIP paths. Threaded attention with tiled KV reduced total time from 149.18 to 71.31 s. Fused prefill saved 2,304 waits but took 74.49 s, so require explicit opt-in. Add guarded FP32 prefill with accurate single-position execution and an offline precision comparison.
 
 La prova fisica conferma la parità e una velocità 2,09 volte superiore al percorso HIP seriale. Il prefill fuso è opzionale. Verificare FP32 e selezione automatica confrontando ogni token.
+
+### ST-72 / ST-92 · Signed Early.56 precision comparison
+
+Published Early.56 from 4ffc47e after Bootstrap, native package previews, portable Studio and Rocky installation passed. The signed ten-build repository supports upgrade, rollback and database preservation. The public install resolved Early.56 and verified the three matching HIP payloads.
+
+Il repository pubblico installa la Early.56. I tre plugin HIP corrispondono al server. Il nuovo confronto della precisione è ancora da eseguire su Strix Halo. La stima del 96% non certifica la RC.

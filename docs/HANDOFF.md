@@ -861,3 +861,10 @@ The Early.55 gfx1151 run matched CPU token and output digests on all three HIP p
 
 The private field report was rechecked with the original Early.55 comparator. Publish only aggregate observations in docs/benchmarks-gfx1151.md. ST-90 covers kernel tolerances and exact generation against the unfused prefill control. ST-92 tracks repeats. ST-72 requires the new precision command and independent workloads. No qualification for other devices, workloads or precision modes.
 Italiano · La prova fisica conferma la parità e una velocità 2,09 volte superiore al percorso HIP seriale. Il prefill fuso è opzionale. Verificare FP32 e selezione automatica confrontando ogni token.
+
+## ST-72 / ST-92 · Signed Early.56 precision comparison
+
+Published Early.56 from 4ffc47e after Bootstrap, native package previews, portable Studio and Rocky installation passed. The signed ten-build repository supports upgrade, rollback and database preservation. The public install resolved Early.56 and verified the three matching HIP payloads. The precision experiment awaits a physical run. Run --hip-check precision with local Qwen3 and preserve partial JSON. Check exact equality, control drift and reduced execution before comparing latency. The 96/100 historical estimate includes the Early.55 physical evidence only.
+
+[Build](https://github.com/desalvo/stratotensor/actions/runs/50908764472/job/157159923027) · [Signed rollback](https://github.com/desalvo/stratotensor/actions/runs/50917774355/job/157178468134) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/50919055783/job/157182868111). The signed index matched the staged digest. Pages still warned about the 1.72 GB site size. The stable channel remains unpromoted. The field command is described in docs/benchmarks-gfx1151.md. Local validation also passed 32 benchmark tests and the host quantization suite under ASan and UBSan with leak detection disabled.
+Italiano · Il repository pubblico installa la Early.56. I tre plugin HIP corrispondono al server. Il nuovo confronto della precisione è ancora da eseguire su Strix Halo. La stima del 96% non certifica la RC.
