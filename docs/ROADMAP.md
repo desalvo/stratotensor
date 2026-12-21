@@ -223,3 +223,9 @@ Le fonti locali e web restano nel turno utente. Si confrontano le risposte sugli
 Add an offline packaged gfx1151 check for mixed kernels and matched Qwen3 CPU, serial HIP, threaded HIP and fused prefill. Keep tokens and text out of the report. Require complete outputs, stable placement, graph evidence and the expected wait delta for ratios.
 
 La diagnosi offline confronta quattro profili senza credenziali Studio. Qwen3 nativo supera tre prove con fonti su tre. Restano aperti il confronto fisico e gli altri criteri RC.
+
+### ST-91 · Public DNF index verification
+
+Give the Pages action its ten-minute sync interval plus bounded propagation time. Verify the public repomd.xml digest against the exact signed snapshot before the independent Rocky installation. Preserve ten DNF releases per channel.
+
+Il job di pubblicazione attende la sincronizzazione e controlla che l’indice pubblico coincida con quello verificato prima del trasferimento. La finestra DNF rimane di dieci versioni.

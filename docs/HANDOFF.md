@@ -833,3 +833,10 @@ Add an offline packaged gfx1151 check for mixed kernels and matched Qwen3 CPU, s
 
 
 Italiano · La diagnosi offline confronta quattro profili senza credenziali Studio. Qwen3 nativo supera tre prove con fonti su tre. Restano aperti il confronto fisico e gli altri criteri RC.
+
+## ST-91 · Public DNF index verification
+
+Give the Pages action its ten-minute sync interval plus bounded propagation time. Verify the public repomd.xml digest against the exact signed snapshot before the independent Rocky installation. Preserve ten DNF releases per channel. Bootstrap, portable Studio and native packages passed at 1e11236. The PDF merge succeeded but Pages was canceled during file synchronization at the five-minute job limit. All eleven DNF tests passed locally. Shell checks accepted the expected digest and rejected stale or malformed values. Await publication and public RPM verification.
+
+
+Italiano · Il job di pubblicazione attende la sincronizzazione e controlla che l’indice pubblico coincida con quello verificato prima del trasferimento. La finestra DNF rimane di dieci versioni.
