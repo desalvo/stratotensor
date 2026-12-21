@@ -41,6 +41,38 @@ STRATO_PIPE_FN double partial(const std::uint8_t* src,const float* x,unsigned co
     }
     return (sums[0]+sums[2])+(sums[1]+sums[3]);
 }
+// One wave per FFN row. Reuse an unpacked K block for up to eight
+// prompt positions. Four accumulators retain the 128-lane reduction tree.
+constexpr unsigned tile_width=8;
+template<unsigned Type>
+STRATO_PIPE_FN void tile_partial(const std::uint8_t* src,const float* x,unsigned cols,
+                                unsigned lane,unsigned count,double (&out)[tile_width]){
+    static_assert(Type==12||Type==14);
+    constexpr unsigned bytes=Type==12?144:210;
+    double sums[4][tile_width]{};
+    for(unsigned base=0;base<cols;base+=256,src+=bytes){
+        float weights[8];
+        hip_quant::lane8<Type>(src,lane,weights);
+#ifdef __HIPCC__
+#pragma unroll
+#endif
+        for(unsigned g=0;g<8;++g){
+#ifdef __HIPCC__
+#pragma unroll
+#endif
+            for(unsigned t=0;t<tile_width;++t)if(t<count)
+                sums[g%4][t]=::fma(double(weights[g]),double(x[t*cols+base+32*g+lane]),sums[g%4][t]);
+        }
+    }
+    for(unsigned t=0;t<tile_width;++t)
+        out[t]=(sums[0][t]+sums[2][t])+(sums[1][t]+sums[3][t]);
+}
+// Use disjoint regions of the existing mapped output buffer. Avoid new
+// allocations that would reduce the capacity for resident model weights.
+inline bool tile_fits(std::size_t n,std::size_t width,std::size_t capacity,
+                      std::size_t hidden,std::size_t rows)noexcept{
+    return n>=2 && n<=width && hidden<=capacity && rows<=capacity-hidden;
+}
 STRATO_PIPE_FN float activation(float gate,float up) {
     const double g=gate;
     const double z=::exp(-::fabs(g));

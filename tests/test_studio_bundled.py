@@ -248,6 +248,11 @@ class MemoryPolicy(unittest.TestCase):
                  gpu_graph_failures=0,gpu_intervals=7,gpu_event_seconds=.003)
         self.assertEqual(studio_models.projection_metrics({}),{})
         self.assertEqual(studio_models.projection_metrics(r)["gpuEventMs"],3)
+        tiles = dict(r,gpu_prefill_fused=2,gpu_prefill_positions=17)
+        self.assertEqual(studio_models.projection_metrics(tiles)["gpuPrefillPositions"],17)
+        for t,n in ((0,1),(3,20),(True,8),(2,33),(2,3),(1,None),(1,3.0)):
+            with self.assertRaises(studio_models.Unavailable):
+                studio_models.projection_metrics(dict(r,gpu_prefill_fused=t,gpu_prefill_positions=n))
         trial=dict(r,gpu_fp32=2,gpu_int8_dot=1,gpu_wmma=2,gpu_checks=3,gpu_rejected=1)
         self.assertEqual(studio_models.projection_metrics(trial)["gpuINT8"],1)
         host = dict(trial,gpu_attention_threads=4,gpu_attention_tiled=True,

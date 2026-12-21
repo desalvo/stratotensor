@@ -1457,7 +1457,14 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50700697768",
       "https://github.com/desalvo/stratotensor/actions/runs/50701004006",
       "https://github.com/desalvo/stratotensor/actions/runs/50696704515",
-      "https://github.com/desalvo/stratotensor/actions/runs/50693221233"
+      "https://github.com/desalvo/stratotensor/actions/runs/50693221233",
+      ".github/workflows/hip-qualification.yml",
+      "include/strato/hip_matrix.hpp",
+      "include/strato/hip_pipeline.hpp",
+      "src/hip_bench.cpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "https://github.com/desalvo/stratotensor/actions/runs/50701191777/job/156450233055"
     ]
   },
   {
@@ -1484,6 +1491,30 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50701004006",
       "https://github.com/desalvo/stratotensor/actions/runs/50696704515",
       "https://github.com/desalvo/stratotensor/actions/runs/50693221233"
+    ]
+  },
+  {
+    "id": "ST-90",
+    "title": "Qualify tiled SwiGLU and graph reuse on gfx1151 against the unfused physical reference, including layer counts and exact generation.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/hip-qualification.yml",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "benchmarks/studio_moe.py",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "include/strato/decoder.hpp",
+      "include/strato/hip_matrix.hpp",
+      "include/strato/hip_pipeline.hpp",
+      "rpm/studio.conf",
+      "src/decode_model.cpp",
+      "src/hip_bench.cpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "tests/test_studio_bundled.py",
+      "tools/studio_models.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50701191777/job/156450233055"
     ]
   }
 ]

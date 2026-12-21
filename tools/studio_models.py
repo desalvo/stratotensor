@@ -35,6 +35,13 @@ def projection_metrics(report):
             or not math.isfinite(elapsed) or (not intervals and elapsed)):
         raise Unavailable("invalid projection evidence")
     precision = {}
+    if "gpu_prefill_fused" in report or "gpu_prefill_positions" in report:
+        tiles = report.get("gpu_prefill_fused")
+        positions = report.get("gpu_prefill_positions")
+        if (type(tiles) is not int or type(positions) is not int or not 0 <= tiles <= fused
+                or not 2*tiles <= positions <= 16*tiles):
+            raise Unavailable("invalid fused prefill evidence")
+        precision.update(gpuPrefillFused=tiles,gpuPrefillPositions=positions)
     if "gpu_attention_threads" in report:
         threads = report["gpu_attention_threads"]
         tiled = report.get("gpu_attention_tiled")

@@ -812,3 +812,10 @@ Release record · early.52 failed the mandatory exact-source gate. For early.53 
 
 On the Linux Studio host, run the pinned benchmarks/studio_moe.py at a91960f with --user admin --hip-long before and after the signed upgrade. Compare generated IDs by sequence, TTFT, decode and complete call, then inspect the two host attention timers, synchronization count and HIP events. The 7.87× CPU layer-zero result is one observation with real weights and a fixed sequence. It excludes GPU execution. Reproduce the free-form RAG and MCP deficiencies separately from numeric or JSON tests. Keep the four literal checks unchanged.
 Italiano · La prima installazione pubblica ha ottenuto la .51, poi il canale aggiornato ha fornito la .53. Il test aggiuntivo verifica i tre RPM HIP. Stima di implementazione al 95% grazie al recupero pianificato e al controllo del quorum. Resta aperta la qualifica RC.
+
+## ST-88 / ST-90 · GPU-resident prefill activation
+
+Keep tiled SwiGLU on gfx1151 with the experimental accurate FFN path. Reuse disjoint mapped output space and key graphs by tile length. Report fused prefill tiles and layer positions. Preserve separate paths for unsupported matrices. Host quantization and tile arithmetic, ASan/UBSan with leak detection disabled, HIP host compilation, 32 benchmark tests, nine Studio UI tests and bilingual layouts passed. Three local private provider tests require blocked sockets. CI must verify the server and GPU builds. Physical equivalence and timings still require the device.
+
+
+Italiano · La fusione del prefill evita il ritorno intermedio sulla CPU. La prova fisica controlla dieci blocchi di lunghezze diverse. La stima del 95% resta invariata.

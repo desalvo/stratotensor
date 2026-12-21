@@ -72,6 +72,24 @@ int main(){
                         packed.at(offset+17)^=static_cast<std::uint8_t>(i);
                     }
                     for(auto& x:input)x=static_cast<float>(static_cast<int>(rng()%401)-200)/31;
+                    // Reconstruct each lane from an independent per-position
+                    // scalar dot. Every partial tail uses an exact-size buffer.
+                    const auto n=1u+rep%strato::hip_pipeline::tile_width;
+                    std::vector<float> tile(n*input.size());
+                    for(std::size_t i=0;i<tile.size();++i)tile[i]=input[i%input.size()]+float(i/input.size());
+                    for(unsigned lane=0;lane<32;++lane){
+                        double sums[strato::hip_pipeline::tile_width];
+                        const auto cols=blocks*256u;
+                        if(type==12)strato::hip_pipeline::tile_partial<12>(packed.data(),tile.data(),cols,lane,n,sums);
+                        else strato::hip_pipeline::tile_partial<14>(packed.data(),tile.data(),cols,lane,n,sums);
+                        for(unsigned t=0;t<strato::hip_pipeline::tile_width;++t){
+                            double r[4]{};
+                            if(t<n)for(unsigned j=lane;j<cols;j+=32)
+                                r[(j/32)%4]+=double(tile[t*cols+j])*strato::hip_quant::value(
+                                    type,packed.data()+(j/256)*stride,j%256);
+                            require(sums[t]==(r[0]+r[2])+(r[1]+r[3]));
+                        }
+                    }
                     for(unsigned g=0;g<8;++g){
                         auto a=strato::precision::pack(input.data()+32*g);
                         double oracle_dot=0,actual=0,magnitude=0;
@@ -113,6 +131,12 @@ int main(){
                 }
             }
         }
+        using strato::hip_pipeline::tile_fits;
+        require(tile_fits(16,16,12288,9728,2560));
+        require(!tile_fits(16,16,12287,9728,2560));
+        require(!tile_fits(16,15,151936,9728,2560));
+        require(!tile_fits(1,16,151936,9728,2560));
+        require(!tile_fits(2,16,128,std::numeric_limits<std::size_t>::max(),2560));
         for(float g:{-120.f,-15.f,-1.f,0.f,.3f,1.f,45.f,100.f}){
             std::array<float,1> gate{g},up{.3125f};
             require(strato::hip_pipeline::activation(g,up[0])==strato::swiglu(gate,up)[0]);

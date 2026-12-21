@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import {benchmarkAdmission} from "../shared/inference-stream.mjs";
 import {admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
+test("fused prefill distinguishes layer positions from prompt tokens",()=>{
+ const metrics={gpuSyncs:5,gpuFused:2,gpuPipeline:4,gpuGraphRuns:1};
+ assert.doesNotMatch(phaseTiming(metrics),/prefill FFN tiles/);
+ assert.match(phaseTiming({...metrics,gpuPrefillFused:2,gpuPrefillPositions:25}),/2 prefill FFN tiles .25 layer positions/);
+});
 test("compare one local GGUF, exclude provider and auto",()=>{
  const m={installed:true,devices:["cpu","auto",device],llamaDevices:["llama:"+device],
   fitDevices:["llama:fit:"+device],ggmlDevices:["ggml:"+device]};

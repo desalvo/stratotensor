@@ -123,6 +123,7 @@ export function phaseTiming(r){
  if(Number.isSafeInteger(r.gpuSyncs)){
   fields.push(r.gpuSyncs+" syncs",r.gpuFused+" fused FFNs",r.gpuPipeline+" pipelined kernels",
               r.gpuGraphRuns+" graph runs");
+  if(r.gpuPrefillFused)fields.push(r.gpuPrefillFused+" prefill FFN tiles ("+r.gpuPrefillPositions+" layer positions)");
   if(r.gpuFP32||r.gpuINT8||r.gpuWMMA)fields.push("FP32 "+r.gpuFP32,"INT8 "+r.gpuINT8,"WMMA "+r.gpuWMMA,
     r.gpuChecks+" calibration checks",r.gpuRejected+" rejections");
   if(Number.isSafeInteger(r.gpuAttentionThreads)&&Number.isFinite(r.gpuAttentionPrefillMs)&&Number.isFinite(r.gpuAttentionDecodeMs))

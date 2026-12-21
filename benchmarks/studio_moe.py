@@ -371,7 +371,7 @@ def long_probe(client, target, threads, report, root=None):
                 or (not direct and not re.fullmatch("[a-f0-9]{64}",str(row.get("sequence"))))):
             rows[device]={"issue":"invalid execution evidence"}
             continue
-        keys=(*METRICS,*positive,"gpuSyncs","gpuFused","gpuPipeline","gpuGraphRuns","gpuGraphFailures",
+        keys=(*METRICS,*positive,"gpuSyncs","gpuFused","gpuPrefillFused","gpuPrefillPositions","gpuPipeline","gpuGraphRuns","gpuGraphFailures",
               "gpuIntervals","gpuEventMs","waveLaunches","lane8Launches","gpuFP32","gpuINT8","gpuWMMA",
               "gpuChecks","gpuRejected","uploadMs","submitMs","waitMs","computeReturnMs","encodeMs",
               "detokenizeMs","prefillCallMs","firstDecisionMs","gpuAttentionMs","gpuAttentionThreads",

@@ -297,6 +297,34 @@ __global__ void fused_swiglu(Projection gate,Projection up,const float* x,float*
         if(!(threadIdx.x&31u))hidden[row]=hip_pipeline::activation(g,u);
     }
 }
+constexpr unsigned ffn_width=hip_pipeline::tile_width;
+__device__ inline void tile_dot(Projection m,unsigned row,const float* x,unsigned cols,
+                                unsigned count,float (&result)[ffn_width]){
+    const auto* data=m.weights+row*m.row_bytes;
+    const unsigned lane=threadIdx.x&31u;
+    double sums[ffn_width];
+    if(m.type==12)hip_pipeline::tile_partial<12>(data,x,cols,lane,count,sums);
+    else hip_pipeline::tile_partial<14>(data,x,cols,lane,count,sums);
+#pragma unroll
+    for(unsigned t=0;t<ffn_width;++t)if(t<count){
+        double v=sums[t];
+        for(unsigned stride=16;stride;stride/=2)v+=__shfl_down(v,stride,32);
+        result[t]=static_cast<float>(v);
+    }
+}
+__global__ void tiled_swiglu(Projection gate,Projection up,const float* x,float* hidden,
+                             unsigned cols,unsigned positions){
+    const unsigned row=4*blockIdx.x+(threadIdx.x>>5);
+    if(row>=gate.rows)return;
+    const unsigned first=blockIdx.y*ffn_width;
+    const unsigned count=positions-first<ffn_width?positions-first:ffn_width;
+    float g[ffn_width],u[ffn_width];
+    tile_dot(gate,row,x+first*cols,cols,count,g);
+    tile_dot(up,row,x+first*cols,cols,count,u);
+    if(!(threadIdx.x&31u))
+        for(unsigned t=0;t<count;++t)
+            hidden[(first+t)*gate.rows+row]=hip_pipeline::activation(g[t],u[t]);
+}
 unsigned blocks_for(unsigned rows){return std::min((rows+3)/4,320u);}
 bool enabled(const char* setting){
     const char* raw=std::getenv(setting);
@@ -373,9 +401,9 @@ struct HipProjectionContext::Impl {
     float* intermediate=nullptr;
     hipStream_t stream=nullptr;
     hipEvent_t start_event=nullptr,stop_event=nullptr;
-    bool graphs=false;
+    bool graphs=false,prefill_ffn=false;
     // Invalidate captured addresses on every weight release, before hipFree.
-    using Addresses=std::array<std::uintptr_t,3>;
+    using Addresses=std::array<std::uintptr_t,4>;
     std::map<Addresses,hipGraphExec_t> captured;
     void clear_graphs()noexcept{
         for(auto& entry:captured)if(entry.second)(void)hipGraphExecDestroy(entry.second);
@@ -394,8 +422,19 @@ struct HipProjectionContext::Impl {
         counters.event_seconds+=ms*.001;
         ++counters.intervals;
     }
-    void dispatch(Group pair,Group down,unsigned cols,unsigned hidden,unsigned rows) {
+    void dispatch(Group pair,Group down,unsigned cols,unsigned hidden,unsigned rows,unsigned positions=1) {
         const auto enqueue=[&](){
+            if(positions>1){
+                // The result prefix and the hidden suffix never overlap.
+                // No host read occurs between the two launches on this stream.
+                float* scratch=output+std::size_t(positions)*rows;
+                const auto tiles=(positions+ffn_width-1)/ffn_width;
+                hipLaunchKernelGGL(tiled_swiglu,dim3((hidden+3)/4,tiles),dim3(block_threads),0,stream,
+                                   pair.part[0],pair.part[1],input,scratch,cols,positions);
+                hipLaunchKernelGGL(HIP_KERNEL_NAME(wave_gemv<ffn_width,true>),dim3((rows+3)/4,tiles),dim3(block_threads),0,stream,
+                                   down,scratch,output,hidden,positions);
+                return;
+            }
             hipLaunchKernelGGL(fused_swiglu,dim3(blocks_for(hidden)),dim3(block_threads),0,stream,
                                pair.part[0],pair.part[1],input,intermediate,cols);
             hipLaunchKernelGGL(pipelined_rows,dim3(blocks_for(rows)),dim3(block_threads),0,stream,
@@ -403,7 +442,7 @@ struct HipProjectionContext::Impl {
         };
         const Addresses key{reinterpret_cast<std::uintptr_t>(pair.part[0].weights),
                             reinterpret_cast<std::uintptr_t>(pair.part[1].weights),
-                            reinterpret_cast<std::uintptr_t>(down.part[0].weights)};
+                            reinterpret_cast<std::uintptr_t>(down.part[0].weights),positions};
         hipGraphExec_t executable=nullptr;
         if(graphs){
             auto it=captured.find(key);
@@ -495,6 +534,8 @@ struct HipProjectionContext::Impl {
                 workspace+=ib;
                 check(hipStreamCreateWithFlags(&stream,hipStreamNonBlocking),"GPU FFN stream");
                 graphs=enabled("STRATO_HIP_GRAPHS");
+                const auto* setting=std::getenv("STRATO_HIP_PREFILL_FFN");
+                prefill_ffn=!setting || std::strcmp(setting,"1")==0;
             }
             if(enabled("STRATO_HIP_PROFILE")){
                 check(hipEventCreate(&start_event),"GPU start event");
@@ -588,50 +629,82 @@ HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjection
 HipPackedMatrix::~HipPackedMatrix()=default;
 HipPackedMatrix::HipPackedMatrix(HipPackedMatrix&&)noexcept=default;
 HipPackedMatrix& HipPackedMatrix::operator=(HipPackedMatrix&&)noexcept=default;
-std::vector<float> HipPackedMatrix::feed_forward(std::span<const float> x,
-        const HipPackedMatrix& up,const HipPackedMatrix& down)const {
-    if(x.size()!=cols()||up.cols()!=cols()||up.rows()!=rows()||down.cols()!=rows()||!down.rows())
+bool HipPackedMatrix::fused_batch(std::span<const std::span<const float>> inputs,
+        const HipPackedMatrix& up,const HipPackedMatrix& down,[[maybe_unused]] Columns& y)const {
+    const auto n=inputs.size();
+    if(!n||n>tile||up.cols()!=cols()||up.rows()!=rows()||down.cols()!=rows()||!down.rows())
         throw std::invalid_argument("GPU feed-forward shape");
+    for(const auto& x:inputs)if(x.size()!=cols())throw std::invalid_argument("GPU feed-forward width");
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     const auto supported=[](const HipPackedMatrix& m){
         return m.device_ && (m.host_.ggml_type()==12||m.host_.ggml_type()==14)
                && m.cols() && m.cols()%256==0;
     };
     if(context_ && up.context_==context_ && down.context_==context_ &&
-       context_->p_->intermediate && supported(*this) && supported(up) && supported(down)){
+       context_->p_->intermediate && (n==1 || (context_->p_->prefill_ffn &&
+       hip_pipeline::tile_fits(n,context_->p_->width,context_->p_->max_output,rows(),down.rows()))) &&
+       supported(*this) && supported(up) && supported(down)){
         auto& p=*context_->p_;
-        for(float a:x)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
+        for(const auto& x:inputs)for(float a:x)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
         const auto descriptor=[](const HipPackedMatrix& m) {
             const auto bytes=static_cast<unsigned>(ggml_layout(m.host_.ggml_type()).bytes);
             return Projection{static_cast<const std::uint8_t*>(m.device_->data),m.rows(),
                               (m.cols()/256)*bytes,8u,bytes,m.host_.ggml_type()};
         };
         const Group pair{{descriptor(*this),descriptor(up),{}}},last{{descriptor(down),{},{}}};
-        std::vector<float> y(down.rows());
+        y.resize(n);
+        for(auto& row:y)row.resize(down.rows());
         p.activate();
         try{
             using Timer=std::chrono::steady_clock;
             const auto begin=Timer::now();
-            std::memcpy(p.host_input,x.data(),x.size_bytes());
+            auto* dst=p.host_input;
+            for(const auto& x:inputs)dst=std::copy(x.begin(),x.end(),dst);
             const auto submitted=Timer::now();
-            p.dispatch(pair,last,static_cast<unsigned>(cols()),static_cast<unsigned>(rows()),static_cast<unsigned>(down.rows()));
+            p.dispatch(pair,last,static_cast<unsigned>(cols()),static_cast<unsigned>(rows()),static_cast<unsigned>(down.rows()),static_cast<unsigned>(n));
             const auto queued=Timer::now();
             check(hipStreamSynchronize(p.stream),"GPU FFN synchronization");
             const auto synced=Timer::now();
-            std::memcpy(y.data(),p.host_output,y.size()*sizeof(float));
+            for(std::size_t t=0;t<n;++t)
+                std::copy_n(p.host_output+t*down.rows(),down.rows(),y[t].data());
             const auto returned=Timer::now();
             p.collect_profile();
             p.upload_seconds+=std::chrono::duration<double>(submitted-begin).count();
             p.submit_seconds+=std::chrono::duration<double>(queued-submitted).count();
             p.wait_seconds+=std::chrono::duration<double>(synced-submitted).count();
             p.compute_return_seconds+=std::chrono::duration<double>(returned-submitted).count();
-            for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU FFN overflow");
-            p.completed+=3;p.launches+=2;p.wave_launches+=2;p.grouped_launches+=2;
+            for(const auto& row:y)for(float a:row)if(!std::isfinite(a))throw std::overflow_error("GPU FFN overflow");
+            if(n>1){++p.counters.prefill_fused;p.counters.prefill_positions+=n;}
+            p.completed+=3*n;p.launches+=2;p.wave_launches+=2;p.grouped_launches+=2;
             ++p.counters.fused;p.counters.pipelined+=2;++p.counters.syncs;
         }catch(...){p.poisoned=true;throw;}
-        return y;
+        return true;
     }
 #endif
+    return false;
+}
+HipPackedMatrix::Columns HipPackedMatrix::feed_forward_batch(const Columns& inputs,
+        const HipPackedMatrix& up,const HipPackedMatrix& down)const {
+    const auto n=inputs.size();
+    if(!n||n>tile)throw std::invalid_argument("GPU feed-forward tile size");
+    if(n>1){
+        std::array<std::span<const float>,tile> views;
+        for(std::size_t t=0;t<n;++t)views[t]=inputs[t];
+        Columns y;
+        if(fused_batch({views.data(),n},up,down,y))return y;
+    }
+    auto pair=batch(inputs,&up);
+    Columns hidden(n);
+    for(std::size_t t=0;t<n;++t)hidden[t]=swiglu(pair[t][0],pair[t][1]);
+    auto result=down.batch(hidden);
+    Columns out(n);
+    for(std::size_t t=0;t<n;++t)out[t]=std::move(result[t][0]);
+    return out;
+}
+std::vector<float> HipPackedMatrix::feed_forward(std::span<const float> x,
+        const HipPackedMatrix& up,const HipPackedMatrix& down)const {
+    Columns y;
+    if(fused_batch({&x,1},up,down,y))return std::move(y.front());
     auto pair=group(x,&up);
     return down.matvec(swiglu(pair[0],pair[1]));
 }

@@ -238,3 +238,11 @@ Italiano · Il modello CPU genera la continuazione per la prova lunga di Studio.
 | AVX2, 4 threads | 0.327754 | 0.147032 | 0.474786 |
 
 Italiano · Una misura per configurazione, in ordine fisso. Il rapporto 7,87× riguarda solo l’attenzione CPU del primo strato. La sequenza completa sulla GPU e il tempo dell’intera chiamata restano da verificare.
+
+### Tiled native HIP feed-forward · gfx1151
+
+With the experimental STRATO_HIP_FFN=1 in accurate mode, supported Q4_K and Q6_K layers use one wait for each eligible multi-position feed-forward tile. The first kernel reuses each unpacked weight over up to eight inputs and computes the gated activation. The second kernel reads it from a disjoint suffix of the mapped output workspace. Both use the same stream. The graph cache distinguishes the exact position count as well as the three weight addresses. No additional device memory is reserved. A small workspace, host-only weight, different device or unsupported quantization retains the original batch path. Set STRATO_HIP_PREFILL_FFN=0 to keep only single-token fusion. Restart the service after changing settings.
+
+For a 1,016-token prompt with 16-position batches and 36 eligible layers there are 64 × 36 = 2,304 opportunities to avoid an intermediate host wait. The maximum predicted reduction from 30,036 is 7.67% at unchanged placement and dispatch settings. This is a count, not a time estimate. gpuPrefillFused counts tiles across layers and gpuPrefillPositions sums their lengths. Compare output digests and native token IDs before interpreting timing. Physical tests compare mixed Q4_K and Q6_K with the unfused result, including partial tiles and repeated lengths. An inactive test must not be counted as evidence.
+
+Italiano · Con STRATO_HIP_FFN=1 e precisione accurata, i blocchi idonei da 2 a 16 posizioni usano un’unica attesa CPU. I due kernel condividono la memoria già allocata. STRATO_HIP_PREFILL_FFN=0 mantiene la sola fusione in generazione. I contatori sommano blocchi e posizioni su tutti gli strati. In assenza di misure sul dispositivo non si può dedurre un guadagno di velocità dal conteggio delle attese.

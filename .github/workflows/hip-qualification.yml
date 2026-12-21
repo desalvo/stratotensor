@@ -34,6 +34,10 @@ jobs:
           : "${MODEL_SHA:?Configure the expected GGUF SHA256}"
           mkdir -p benchmark-results
           build-hip/strato-hip-bench "$DEVICE" "$BUDGET" > benchmark-results/hip-projections.jsonl
+          STRATO_HIP_FFN=1 STRATO_HIP_PREFILL_FFN=1 STRATO_HIP_GRAPHS=1 \
+            build-hip/strato-hip-bench "$DEVICE" "$BUDGET" > benchmark-results/hip-tiled.jsonl 2>benchmark-results/hip-ffn.log
+          cat benchmark-results/hip-ffn.log
+          grep -F '"prefill_tests":10,"prefill_fused":10,"prefill_positions":86' benchmark-results/hip-ffn.log
           python3 benchmarks/qualify_hip.py --model "$MODEL" --sha256 "$MODEL_SHA" --rust-bin rust/strato-model/target/release --cpu-decoder build-hip/strato-decode --hip-decoder build-hip/strato-decode-hip --device "$DEVICE" --budget-mib "$BUDGET" > benchmark-results/hip-real-model.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

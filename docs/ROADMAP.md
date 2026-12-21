@@ -205,3 +205,9 @@ La prova del primo strato usa il prompt lungo e la continuazione generata dalla 
 Publish signed Early.53 from a91960f after Bootstrap and Rocky verification. Refresh the public feed and check all three HIP payloads against the installed server and pinned key. Implementation estimate 95/100 includes one point for tested quorum and scheduled recovery.
 
 La prima installazione pubblica ha ottenuto la .51, poi il canale aggiornato ha fornito la .53. Il test aggiuntivo verifica i tre RPM HIP. Stima di implementazione al 95% grazie al recupero pianificato e al controllo del quorum. Resta aperta la qualifica RC.
+
+### ST-88 / ST-90 · GPU-resident prefill activation
+
+Keep tiled SwiGLU on gfx1151 with the experimental accurate FFN path. Reuse disjoint mapped output space and key graphs by tile length. Report fused prefill tiles and layer positions. Preserve separate paths for unsupported matrices.
+
+La fusione del prefill evita il ritorno intermedio sulla CPU. La prova fisica controlla dieci blocchi di lunghezze diverse. La stima del 95% resta invariata.

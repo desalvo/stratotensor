@@ -15,7 +15,7 @@ struct HipDeviceInfo {
 };
 HipDeviceInfo hip_device_info(int ordinal);
 struct HipCounters {
-    std::uint64_t fused=0,pipelined=0,syncs=0,graph_runs=0,graph_failures=0,intervals=0;
+    std::uint64_t fused=0,prefill_fused=0,prefill_positions=0,pipelined=0,syncs=0,graph_runs=0,graph_failures=0,intervals=0;
     std::uint64_t fp32=0,int8_dot=0,wmma=0,checks=0,rejected=0;
     double event_seconds=0;
 };
@@ -70,6 +70,10 @@ public:
     std::size_t cols()const noexcept{return host_.cols();}
     std::size_t storage_bytes()const noexcept{return host_.storage_bytes();}
     std::vector<float> row(std::size_t r)const{return host_.row(r);}
+private:
+    bool fused_batch(std::span<const std::span<const float>>,const HipPackedMatrix&,const HipPackedMatrix&,Columns&)const;
+public:
+    Columns feed_forward_batch(const Columns&,const HipPackedMatrix&,const HipPackedMatrix&)const;
     std::vector<float> feed_forward(std::span<const float>,const HipPackedMatrix&,const HipPackedMatrix&)const;
     std::vector<float> matvec(std::span<const float> x)const;
 };

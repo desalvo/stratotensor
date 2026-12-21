@@ -48,7 +48,7 @@ int main(int argc,char** argv){
         const auto mib=parse(argv[2]);
         if(device>255||!mib||mib>1048576)throw std::invalid_argument("device/budget outside preview limits");
         constexpr std::size_t rows=97,cols=768;
-        auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,3*rows);
+        auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,768);
         const auto& d=context->device();
         const auto disabled=[](const char* setting){
             const auto* raw=std::getenv(setting);
@@ -171,6 +171,32 @@ int main(int argc,char** argv){
             const auto* flag=std::getenv("STRATO_HIP_FFN");
             if(flag&&std::string_view(flag)=="1"&&!disabled("STRATO_HIP_LANE8")&&!disabled("STRATO_GPU_WAVE32"))
                 require(after.fused-before.fused==5);
+            unsigned cases=0,positions=0;
+            for(unsigned n:{2,3,7,8,9,15,16,8,16,2}){
+                strato::HipPackedMatrix::Columns input(n,std::vector<float>(256));
+                for(auto& column:input)for(auto& v:column)v=static_cast<float>(int(rng()%101)-50)*1.e-6f;
+                const auto pair=gate.batch(input,&up);
+                auto hidden=input;
+                for(unsigned t=0;t<n;++t)hidden[t]=strato::swiglu(pair[t][0],pair[t][1]);
+                const auto expected=down.batch(hidden);
+                const auto actual=gate.feed_forward_batch(input,up,down);
+                require(actual.size()==n);
+                for(unsigned t=0;t<n;++t){
+                    require(actual[t].size()==256);
+                    for(unsigned i=0;i<256;++i)
+                        require(std::abs(expected[t][0][i]-actual[t][i])<=1.e-5f*(1.f+std::abs(expected[t][0][i])));
+                }
+                positions+=n;
+                ++cases;
+            }
+            const auto checked=context->counters();
+            const auto* prefill=std::getenv("STRATO_HIP_PREFILL_FFN");
+            const bool active=after.fused>before.fused&&(!prefill||std::string_view(prefill)=="1");
+            require(checked.prefill_fused-after.prefill_fused==(active?cases:0));
+            require(checked.prefill_positions-after.prefill_positions==(active?positions:0));
+            require(checked.syncs-after.syncs==cases*(active?3u:4u));
+            std::cerr<<"{\"prefill_tests\":"<<cases<<",\"prefill_fused\":"<<checked.prefill_fused
+                     <<",\"prefill_positions\":"<<checked.prefill_positions<<"}\n";
             std::cerr<<"{\"ffn_tests\":5,\"fused\":"<<after.fused-before.fused
                      <<",\"graphs\":"<<after.graph_runs-before.graph_runs<<",\"equal_within_tolerance\":true}\n";
         }

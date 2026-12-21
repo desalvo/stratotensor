@@ -179,10 +179,15 @@ private:
                 residual(x[t],o[t][0]);
                 n[t]=rmsnorm(x[t],l.ff_norm,s.epsilon);
             }
-            auto pair=l.gate.batch(n,&l.up);
-            for(std::size_t t=0;t<x.size();++t)n[t]=swiglu(pair[t][0],pair[t][1]);
-            auto down=l.down.batch(n);
-            for(std::size_t t=0;t<x.size();++t)residual(x[t],down[t][0]);
+            if constexpr(requires { l.gate.feed_forward_batch(n,l.up,l.down); }){
+                auto down=l.gate.feed_forward_batch(n,l.up,l.down);
+                for(std::size_t t=0;t<x.size();++t)residual(x[t],down[t]);
+            }else{
+                auto pair=l.gate.batch(n,&l.up);
+                for(std::size_t t=0;t<x.size();++t)n[t]=swiglu(pair[t][0],pair[t][1]);
+                auto down=l.down.batch(n);
+                for(std::size_t t=0;t<x.size();++t)residual(x[t],down[t][0]);
+            }
         }
         position_+=ids.size();
         if(!last)return {};
