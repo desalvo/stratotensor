@@ -83,6 +83,15 @@ echo "Verified automatic initialization, reinstall and credential removal"
 dnf -qy --noautoremove remove stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip
 rpm -V stratotensor-studio-server
 test -z "$(ls -A "$root/plugins")"
+report=$(mktemp)
+status=0
+runuser -u stratostudio -- /usr/bin/stratotensor-studio --hip-check quick > "$report" || status=$?
+test "$status" = 2
+python3 -I -c 'import json,sys
+report=json.load(sys.stdin)
+assert report["status"]=="incomplete" and report["stage"]=="plugin" and not report["rows"]' < "$report"
+rm "$report"
+echo "Verified offline HIP diagnostic after plugin removal"
 cp "$pkg" /result/
 cd /result
 sha256sum *.rpm > SHA256SUMS

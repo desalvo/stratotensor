@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: EUPL-1.2
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+import hip_field as h
+
+
+class Field(unittest.TestCase):
+    def setUp(self):
+        self.base=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.config=self.base/"studio.conf"
+        self.config.write_text("STRATO_GPU_RESERVE_MIB=780\nSTRATO_GPU_MAX_MIB=3500\n")
+        self.enterContext(patch.dict(os.environ,{},clear=True))
+        self.output=Mock(stdout=json.dumps(dict(device=0,architecture="gfx1151",
+            mapped_input=1,mapped_output=1,private="redacted")),
+            stderr='{"prefill_tests":10,"prefill_fused":10,"prefill_positions":86}\n'
+                   '{"ffn_tests":5,"fused":5,"graphs":5,"equal_within_tolerance":true}\n')
+        self.enterContext(patch.object(h.device_memory,"probe",return_value={"budgetMiB":1024}))
+        self.enterContext(patch.object(h.subprocess,"run",return_value=self.output))
+
+    def test_quick(self):
+        self.assertEqual(h.run("quick",self.base,self.base,self.base)["stage"],"plugin")
+        (self.base/"COMMIT").write_text("1"*40)
+        with patch.object(h.gpu_plugins,"discover",return_value={("native","hip","gfx1151"):self.base}):
+            report=h.run("quick",self.base,self.base,self.base)
+            self.assertEqual(report["status"],"kernels-checked")
+            self.assertNotIn("redacted",str(report))
+            self.output.stderr=self.output.stderr.replace('"graphs":5','"graphs":0')
+            report=h.run("quick",self.base,self.base,self.base)
+            self.assertEqual(report["stage"],"kernel-check")
+            self.assertEqual(report["status"],"incomplete")
+
+    def test_limits_and_scope(self):
+        os.environ["STRATO_GPU_MAX_MIB"]="3100"
+        with self.assertRaises(RuntimeError),h.options(True,4,self.config):
+            self.assertEqual(os.environ["STRATO_GPU_MAX_MIB"],"3100")
+            self.assertEqual(os.environ["STRATO_GPU_RESERVE_MIB"],"780")
+            self.assertEqual(os.environ["STRATO_HIP_PREFILL_FFN"],"1")
+            raise RuntimeError()
+        self.assertEqual(dict(os.environ),{"STRATO_GPU_MAX_MIB":"3100"})
+        self.config.write_text("STRATO_GPU_MAX_MIB=$(fail)\n")
+        with self.assertRaises(ValueError),h.options(False,1,self.config):
+            self.fail()
+
+    def test_phases(self):
+        rows=h.phases([(i,0,"gpu_busy_percent",10*i) for i in range(6)],1,2,4)
+        self.assertEqual([x["mean"] for x in rows],[15,35])
+        self.assertEqual(h.phases([],1,2,4),[])
+
+    def test_compare(self):
+        base=dict(sequence="a"*64,outputDigest="b"*64,tokens=192,finishReason="length",
+                  gpuBytes=50,gpuWorkspace=2,runtime=3,driver=4,gpuProjections=304356,
+                  gpuLaunches=36912,gpuGraphFailures=0,gpuEventMs=34)
+        def row(name):
+            tiled=name=="tiled"
+            n=2304 if tiled else 0
+            return dict(base,profile=name,gpuAttentionThreads=0 if name=="serial" else 8,
+                        gpuAttentionTiled=name!="serial",gpuPrefillFused=n,gpuPrefillPositions=36576 if tiled else 0,
+                        gpuFused=6876+n,gpuSyncs=30036-n,gpuGraphRuns=6876+n,gpuIntervals=30036-n,
+                        callSeconds=3 if tiled else 4,firstMs=50 if tiled else 80)
+        for order in h.ORDER.values():
+            rows=list(map(row,order))
+            self.assertEqual(h.compare(rows,order),"matched")
+            self.assertEqual(h.summary(rows)["waitsSaved"],2304)
+            self.assertEqual(h.summary(rows)["firstTokenMsSaved"],30)
+            self.assertEqual(h.compare(rows[1:],order),"missing-profile")
+            for key,bad in (("sequence","c"*64),("gpuGraphFailures",1),("gpuPrefillFused",1),
+                            ("gpuWorkspace",1),("tokens",90),("gpuSyncs",10),("gpuAttentionTiled",False)):
+                changed=[*rows[:-1],{**rows[-1],key:bad}]
+                self.assertNotEqual(h.compare(changed,order),"matched")
+
+    def test_profile_order(self):
+        (self.base/"COMMIT").write_text("a"*40)
+        model=h.location(self.base,h.NATIVE_QWEN)
+        model.mkdir()
+        (model/h.LARGE[h.NATIVE_QWEN][1][0][0]).touch()
+        seen=[]
+        def record(engine,name,frame,devices):
+            self.assertTrue(frame.startswith(b"STRCHAT1"))
+            seen.append((name,os.getenv("STRATO_HIP_ATTENTION_THREADS"),os.getenv("STRATO_HIP_PREFILL_FFN")))
+            return dict(profile=name,sequence=name,outputDigest="digest",finishReason="length")
+        binary=self.base/"plugins/native-hip/gfx1151"
+        binary.mkdir(parents=True)
+        (binary.parent/"plugin.json").write_text(json.dumps(dict(id="native-hip",protocol=1,architectures=["gfx1151"])))
+        for file in ("decoder","bench"):
+            (binary/file).touch(mode=0o755)
+        with (patch.object(h,"ResidentModel") as factory,patch.object(h,"cpu_limit",return_value=9),
+              patch.object(h,"capture",side_effect=record),patch.object(h,"check_panel_memory"),
+              patch.object(h.shutil,"disk_usage",return_value=Mock(free=8*1024**3))):
+            report=h.run("long",self.base,self.base,self.base)
+            self.assertEqual(report["status"],"different-output")
+            self.assertNotIn("observed",report)
+            self.assertEqual(factory.call_args_list[0].kwargs["plan"],"qwen16")
+            self.assertEqual(factory.call_args.kwargs["gpu_target"],h.TARGET)
+            self.assertEqual(seen,[("cpu","8","0"),("serial","0","0"),("control","8","0"),("tiled","8","1")])
+
+    def test_capture_is_text_free(self):
+        engine=Mock(eos=151645)
+        engine.generate.return_value=dict(prompt_token_ids=list(range(1016)),tokens=[17]*192,
+            text="private fixture",finish_reason="length",first_token_seconds=.125,
+            encode_seconds=.01,decode_seconds=.1)
+        with patch.object(h.time,"perf_counter",side_effect=[2,2.4]):
+            r=h.capture(engine,"cpu",b"fixture",[])
+        self.assertNotIn("private",str(r))
+        self.assertEqual(r["firstMs"],135)
+        self.assertEqual(r["promptTokens"],1016)
+
+
+if __name__=="__main__":
+    unittest.main()

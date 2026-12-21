@@ -1464,13 +1464,21 @@
       "src/hip_bench.cpp",
       "src/hip_matrix.hip",
       "tests/hip_quant.cpp",
-      "https://github.com/desalvo/stratotensor/actions/runs/50701191777/job/156450233055"
+      "https://github.com/desalvo/stratotensor/actions/runs/50701191777/job/156450233055",
+      ".github/workflows/ci.yml",
+      "docs/rag.md",
+      "packaging/trial/trial.py",
+      "rpm/README.md",
+      "tests/test_hip_field.py",
+      "tools/hip_field.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392",
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746836"
     ]
   },
   {
     "id": "ST-89",
     "title": "Improve generative Studio source adherence on independent prompts, keeping the original benchmark and distractor checks intact.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/native-qwen.yml",
       "docs/benchmarks-gfx1151.md",
@@ -1500,7 +1508,15 @@
       "tests/studio-browser-smoke.mjs",
       "tests/test_grounded_qwen.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50852276694",
-      "https://github.com/desalvo/stratotensor/actions/runs/50852276398"
+      "https://github.com/desalvo/stratotensor/actions/runs/50852276398",
+      ".github/workflows/ci.yml",
+      "packaging/trial/trial.py",
+      "rpm/README.md",
+      "rpm/build.sh",
+      "tests/test_hip_field.py",
+      "tools/hip_field.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392",
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746836"
     ]
   },
   {
@@ -1524,7 +1540,16 @@
       "tests/hip_quant.cpp",
       "tests/test_studio_bundled.py",
       "tools/studio_models.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/50701191777/job/156450233055"
+      "https://github.com/desalvo/stratotensor/actions/runs/50701191777/job/156450233055",
+      ".github/workflows/ci.yml",
+      "docs/rag.md",
+      "packaging/trial/trial.py",
+      "rpm/README.md",
+      "rpm/build.sh",
+      "tests/test_hip_field.py",
+      "tools/hip_field.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392",
+      "https://github.com/desalvo/stratotensor/actions/runs/50853746836"
     ]
   }
 ]

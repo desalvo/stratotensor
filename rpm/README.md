@@ -460,3 +460,13 @@ The direct strato-ggml worker uses one GPU, 512-token prompt tiles and a 4096-to
 Il processo strato-ggml usa una GPU, blocchi di 512 token e un contesto di 4096 token. I kernel HIP e CUDA selezionano il massimo in due fasi e restituiscono un solo ID. A parità prevale il primo indice. STRATO_GGML_GREEDY=verify confronta ogni scelta con la CPU. Con 0 seleziona la CPU. Un prompt più lungo può riutilizzare la cache KV per cinque minuti nella stessa sessione autenticata e nella stessa chat. I benchmark escludono il riuso. Compare installed engines confronta la mediana di tre chiamate a caldo solo se testo, motivo di arresto e conteggi coincidono. Il server llama.cpp di riferimento resta invariato.
 
 [Direct ggml tests and settings · Misure e configurazione](../docs/benchmarks-gfx1151.md)
+
+### Strix Halo · native HIP
+
+With matching server and native HIP packages and Qwen3-4B-Q4_K_M installed locally, run the [offline comparison](../docs/benchmarks-gfx1151.md#offline-qwen3-comparison-on-el10) on an idle host. The diagnostics run as the service account and never require a Studio password.
+
+Con server e plugin HIP nativo della stessa versione e Qwen3-4B-Q4_K_M già installato, avviare il confronto a macchina libera. Non servono password di Studio o una VM. Conservare il JSON anche in caso di esito parziale.
+
+```bash
+sudo -u stratostudio /usr/bin/stratotensor-studio --hip-check long > hip-field.json
+```

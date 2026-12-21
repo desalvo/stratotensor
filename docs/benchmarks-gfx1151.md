@@ -246,3 +246,17 @@ With the experimental STRATO_HIP_FFN=1 in accurate mode, supported Q4_K and Q6_K
 For a 1,016-token prompt with 16-position batches and 36 eligible layers there are 64 × 36 = 2,304 opportunities to avoid an intermediate host wait. The maximum predicted reduction from 30,036 is 7.67% at unchanged placement and dispatch settings. This is a count, not a time estimate. gpuPrefillFused counts tiles across layers and gpuPrefillPositions sums their lengths. Compare output digests and native token IDs before interpreting timing. Physical tests compare mixed Q4_K and Q6_K with the unfused result, including partial tiles and repeated lengths. An inactive test must not be counted as evidence.
 
 Italiano · Con STRATO_HIP_FFN=1 e precisione accurata, i blocchi idonei da 2 a 16 posizioni usano un’unica attesa CPU. I due kernel condividono la memoria già allocata. STRATO_HIP_PREFILL_FFN=0 mantiene la sola fusione in generazione. I contatori sommano blocchi e posizioni su tutti gli strati. In assenza di misure sul dispositivo non si può dedurre un guadagno di velocità dal conteggio delle attese.
+
+### Offline Qwen3 comparison on EL10
+
+Install matching server and native HIP RPMs. Use an idle Strix Halo with gfx1151 at HIP index 0 and the pinned Qwen3-4B-Q4_K_M already installed in Studio. Allow at least 6 GiB free temporary storage and 6 GiB memory plus the reserve. Avoid concurrent inference. The command starts its own workers without changing service settings, using a GPU cap of 4 GiB or a lower configured limit.
+
+```bash
+sudo -u stratostudio /usr/bin/stratotensor-studio --hip-check long > hip-field.json
+```
+
+The quick mode runs only the mixed-quantization checks. Long adds CPU digit16 and three HIP runs on this same build. Serial uses scalar host attention. Control enables up to eight attention threads and the tiled KV layout. Both fuse only decode. Tiled adds FFN prefill fusion. Repeat runs CPU, serial, control, tiled, tiled, control. Use repeat to check order effects. No login, model download or prompt entry is required.
+
+Compare call times only when status is matched. The report checks token and text digests, device placement, graph counts, timings and 2,304 eliminated waits. Ratios above one favor the newer path. Loading and hashing are outside each call. Board counters are sampled every 250 ms when visible and grouped using the estimated first token boundary. They can include other processes. Missing counters yield an empty array. Event, wait and host times overlap. Exit 2 preserves partial results, including the failing stage for setup errors. Only return the JSON, which omits model text, tokens, file paths and credentials.
+
+Italiano · Eseguire il comando su Strix Halo libero da altri carichi con server e plugin HIP nativo della stessa versione, Qwen3-4B-Q4_K_M già installato, almeno 6 GiB temporanei e 6 GiB di RAM libera oltre alla riserva. La modalità quick verifica solo i kernel. La modalità long confronta CPU, HIP con attenzione seriale, HIP con attenzione parallela e infine la fusione nel prefill. La modalità repeat ripete le ultime due prove in ordine inverso. Il confronto richiede token e testo identici. Le misure della scheda sono facoltative e comprendono eventuali altri processi. Conservare il JSON anche con uscita 2.

@@ -217,3 +217,9 @@ La fusione del prefill evita il ritorno intermedio sulla CPU. La prova fisica co
 Use fixed citation instructions for managed knowledge and MCP selections. Keep web excerpts quoted ahead of the question to preserve local reference counts. Compare unchanged public handover checks and independent Italian and English requests on native Qwen3.
 
 Le fonti locali e web restano nel turno utente. Si confrontano le risposte sugli stessi estratti cambiando solo le istruzioni di sistema. Le prove sul dispositivo e il controllo della risposta libera restano aperti.
+
+### ST-88 / ST-89 / ST-90 · Offline comparison and native source evidence
+
+Add an offline packaged gfx1151 check for mixed kernels and matched Qwen3 CPU, serial HIP, threaded HIP and fused prefill. Keep tokens and text out of the report. Require complete outputs, stable placement, graph evidence and the expected wait delta for ratios.
+
+La diagnosi offline confronta quattro profili senza credenziali Studio. Qwen3 nativo supera tre prove con fonti su tre. Restano aperti il confronto fisico e gli altri criteri RC.

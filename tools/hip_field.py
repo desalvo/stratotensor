@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Read-only, offline gfx1151 check for the packaged native worker."""
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+import benchmark_cases
+import device_memory
+import gpu_plugins
+from qwen_download import LARGE, location
+from reference_service import ResidentModel, cpu_limit, pack_messages
+from studio_models import NATIVE_QWEN, check_panel_memory, projection_metrics
+
+TARGET = ("hip", "gfx1151", 0)
+ORDER = {"long": ("cpu", "serial", "control", "tiled"),
+         "repeat": ("cpu", "serial", "control", "tiled", "tiled", "control")}
+
+
+@contextmanager
+def options(tiled, threads, config):
+    # This CLI owns the process. Do not source shell content or import secrets.
+    changes = {"STRATO_HIP_"+k:"1" for k in ("FFN", "GRAPHS", "PROFILE", "LANE8",
+               "MAPPED_INPUT", "MAPPED_OUTPUT", "PIPELINE")}
+    changes.update(STRATO_GPU_WAVE32="1", STRATO_RESIDENT_BPE="1",
+                   STRATO_HIP_PRECISION="accurate", STRATO_HIP_ATTENTION_THREADS=str(threads),
+                   STRATO_HIP_PREFILL_FFN=str(int(tiled)))
+    limits = device_memory.policy()
+    reserve,cap = limits["reserveMiB"],limits["operatorMiB"] or 4096
+    if config.is_file():
+        for line in config.read_text().splitlines():
+            match = re.match(r"^\s*STRATO_GPU_(MAX|RESERVE)_MIB\s*=(.*)$",line)
+            if not match:
+                continue
+            raw=match[2].strip()
+            if not re.fullmatch(r"[0-9]{1,7}",raw) or int(raw)>device_memory.MAX_MIB:
+                raise ValueError("invalid memory policy")
+            if match[1]=="MAX":
+                cap=min(cap,int(raw) or 4096)
+            else:
+                reserve=max(reserve,int(raw))
+    changes.update(STRATO_GPU_MAX_MIB=str(min(4096,cap)),STRATO_GPU_RESERVE_MIB=str(reserve))
+    old={key:os.environ.get(key) for key in changes}
+    try:
+        os.environ.update(changes)
+        yield
+    finally:
+        for key,value in old.items():
+            if value is None:
+                os.environ.pop(key,None)
+            else:
+                os.environ[key]=value
+
+
+def check_kernels(binary,state):
+    memory=device_memory.probe(binary,0,state=state,arch="gfx1151")
+    if memory["budgetMiB"]<16:
+        raise ValueError("insufficient test budget")
+    test=subprocess.run([binary,"0","16"],text=True,capture_output=True,timeout=180,check=True)
+    identity=json.loads(test.stdout.splitlines()[0])
+    if not isinstance(identity,dict):
+        raise ValueError("invalid bench identity")
+    rows=[json.loads(line) for line in test.stderr.splitlines() if line.startswith("{")]
+    if not all(isinstance(item,dict) for item in rows):
+        raise ValueError("invalid bench data")
+    tiles=next((x for x in rows if "prefill_tests" in x),{})
+    steps=next((x for x in rows if "ffn_tests" in x),{})
+    if (identity.get("architecture")!="gfx1151" or identity.get("device")!=0 or
+            identity.get("mapped_input") != 1 or identity.get("mapped_output") != 1 or
+            tiles.get("prefill_tests")!=10 or tiles.get("prefill_fused")!=10 or
+            tiles.get("prefill_positions")!=86 or steps.get("ffn_tests")!=5 or
+            steps.get("fused")!=5 or steps.get("graphs")!=5 or steps.get("equal_within_tolerance") is not True):
+        raise ValueError("incomplete handoff from bench")
+    return dict(prefillTiles=10,layerPositions=86,decodeSteps=5,
+                graphs=steps["graphs"],withinTolerance=True)
+
+
+def sample(stop, devices, rows):
+    while not stop.is_set():
+        for index,path in enumerate(devices):
+            for field in ("gpu_busy_percent","mem_busy_percent"):
+                value=device_memory.number(path/field)
+                if value is not None and 0<=value<=100:
+                    rows.append((time.perf_counter(),index,field,value))
+        stop.wait(.25)
+
+
+def phases(rows, start, first, end):
+    grouped={}
+    for stamp,card,field,value in rows:
+        if start<=stamp<=end:
+            phase="throughFirstToken" if stamp<=first else "decode"
+            grouped.setdefault((card,field,phase),[]).append(value)
+    return [dict(board=i,counter=field,phase=phase,samples=len(values),
+                 mean=round(statistics.mean(values),2),peak=max(values))
+            for (i,field,phase),values in grouped.items()]
+
+
+def capture(engine, name, frame, devices):
+    events=[]
+    stop=threading.Event()
+    sampler=threading.Thread(target=sample,args=(stop,devices,events),daemon=True)
+    sampler.start()
+    try:
+        start=time.perf_counter()
+        row=engine.generate("chatml",frame,192)
+        end=time.perf_counter()
+    finally:
+        stop.set()
+        sampler.join(2)
+    if sampler.is_alive():
+        raise TimeoutError("board counters")
+    ids,tokens=row["prompt_token_ids"],row["tokens"]
+    duration=end-start
+    first=row["encode_seconds"]+row["first_token_seconds"]
+    decode=row["decode_seconds"]
+    if (len(ids)!=1016 or not 1<=len(tokens)<=192 or
+            row["finish_reason"]!=("eos" if tokens[-1]==engine.eos else "length") or
+            (tokens[-1]!=engine.eos and len(tokens)!=192) or engine.eos in tokens[:-1] or
+            not 0<first<=duration+.001 or not 0<=decode<=duration+.001):
+        raise ValueError("unexpected workload")
+    record=dict(profile=name,callSeconds=duration,firstMs=1000*first,
+                tokens=len(tokens),promptTokens=len(ids),finishReason=row["finish_reason"],
+                callTPS=len(tokens)/duration,decodeTPS=(len(tokens)-1)/decode if decode else None,
+                sequence=hashlib.sha256(str([ids,tokens]).encode()).hexdigest(),
+                outputDigest=hashlib.sha256(row["text"].encode()).hexdigest(),
+                boardSamples=phases(events,start,start+first,end))
+    if name!="cpu":
+        if any(type(row.get(key)) not in (int,float) or not math.isfinite(row[key]) or row[key]<0
+               for key in ("gpu_wait_seconds","gpu_submit_seconds")):
+            raise ValueError("unexpected worker timing")
+        info=engine.worker.ready_info
+        record.update(projection_metrics(row),gpuBytes=info["device_weight_payload_bytes"],
+                      gpuWorkspace=info["device_workspace_bytes"],runtime=info["hip_runtime_version"],
+                      driver=info["hip_driver_version"],gpuProjections=row["gpu_projections"],
+                      gpuLaunches=row["gpu_launches"],waitMs=row["gpu_wait_seconds"]*1000,
+                      submitMs=row["gpu_submit_seconds"]*1000)
+    return record
+
+
+def compare(rows,order,threads=None):
+    if tuple(r["profile"] for r in rows)!=order or not rows:
+        return "missing-profile"
+    if len({(r["sequence"],r["outputDigest"],r["finishReason"]) for r in rows})!=1:
+        return "different-output"
+    if any(r["tokens"]!=192 for r in rows):
+        return "short-generation"
+    gpu=rows[1:]
+    placement=("gpuBytes","gpuWorkspace","runtime","driver","gpuProjections","gpuLaunches")
+    if len({tuple(r[k] for k in placement) for r in gpu})!=1:
+        return "placement-changed"
+    if (gpu[0]["gpuAttentionTiled"] or gpu[0]["gpuAttentionThreads"] or
+            len({r["gpuAttentionThreads"] for r in gpu[1:]})!=1 or
+            (threads is not None and gpu[1]["gpuAttentionThreads"]!=threads) or
+            any(not r["gpuAttentionTiled"] or not r["gpuAttentionThreads"] for r in gpu[1:])):
+        return "unexpected-attention"
+    for r in gpu:
+        tiled=r["profile"]=="tiled"
+        if (r["gpuPrefillFused"]!=(2304 if tiled else 0)
+                or r["gpuPrefillPositions"]!=(36576 if tiled else 0)
+                or r["gpuFused"]-r["gpuPrefillFused"]!=6876):
+            return "partial-fusion"
+        if (r["gpuGraphRuns"]!=r["gpuFused"] or r["gpuGraphFailures"] or
+                r["gpuIntervals"]!=r["gpuSyncs"] or not r["gpuEventMs"]>0):
+            return "incomplete-events-or-graphs"
+    if len({r["gpuSyncs"]+r["gpuPrefillFused"] for r in gpu})!=1:
+        return "unexpected-waits"
+    return "matched"
+
+
+def summary(rows):
+    def median(profile,key):
+        return statistics.median(r[key] for r in rows if r["profile"]==profile)
+    return dict(serialSeconds=median("serial","callSeconds"),
+                serialToThreadedRatio=median("serial","callSeconds")/median("control","callSeconds"),
+                controlSeconds=median("control","callSeconds"),tiledSeconds=median("tiled","callSeconds"),
+                firstTokenMsSaved=median("control","firstMs")-median("tiled","firstMs"),
+                waitsSaved=median("control","gpuSyncs")-median("tiled","gpuSyncs"),
+                callTimeRatio=median("control","callSeconds")/median("tiled","callSeconds"))
+
+
+def run(mode,root,binaries,state):
+    threads=min(cpu_limit(),8)
+    report=dict(schema="studio-gfx1151-1",target="hip:gfx1151:0",mode=mode,threads=threads,
+                utc=datetime.now(timezone.utc).isoformat(),rows=[],status="incomplete")
+    config=Path("/etc/sysconfig/stratotensor-studio")
+    stage="plugin"
+    try:
+        folder=gpu_plugins.discover(root).get(("native","hip","gfx1151"))
+        if not folder:
+            raise ValueError("missing plugin")
+        report["source"]=(root/"COMMIT").read_text().strip()
+        if not re.fullmatch("[a-f0-9]{40}",report["source"]):
+            raise ValueError("invalid build ID")
+        stage="kernel-check"
+        with options(True,threads,config):
+            report["memoryPolicy"]=device_memory.policy(state)
+            report["kernels"]=check_kernels(folder/"bench",state)
+        if mode=="quick":
+            report["status"]="kernels-checked"
+            return report
+        stage="model"
+        filename,digest,_=LARGE[NATIVE_QWEN][1][0]
+        path=location(state,NATIVE_QWEN)/filename
+        if not path.is_file() or path.is_symlink() or path.parent.is_symlink():
+            raise ValueError("missing Qwen3")
+        report.update(model=NATIVE_QWEN,sha256=digest)
+        frame=pack_messages(benchmark_cases.task("long",None)[0])
+        devices=[p for p in sorted(Path("/sys/class/drm").glob("card[0-9]*/device"))
+                 if re.fullmatch(r"card[0-9]+",p.parent.name) and (p/"gpu_busy_percent").is_file()][:16]
+        for name in ORDER[mode]:
+            stage="capacity"
+            with options(name=="tiled",0 if name=="serial" else threads,config):
+                check_panel_memory()
+                if shutil.disk_usage(tempfile.gettempdir()).free<6*1024**3:
+                    raise ValueError("temporary storage")
+                stage=name
+                print("Qwen3",name,file=sys.stderr,flush=True)
+                gpu=name!="cpu"
+                binary=folder/"decoder" if gpu else binaries/"strato-decode"
+                opts=dict(gpu_target=TARGET,gpu_state=state) if gpu else dict(
+                    plan="qwen16",kernel="avx2",threads=threads)
+                with ResidentModel(path,digest,binaries,binary,context=2048,timeout=600,**opts) as engine:
+                    report["rows"].append(capture(engine,name,frame,devices))
+        stage="comparison"
+        report["status"]=compare(report["rows"],ORDER[mode],threads)
+        if report["status"]=="matched":
+            report["observed"]=summary(report["rows"])
+    except (OSError,ValueError,TypeError,KeyError,IndexError,RuntimeError,subprocess.SubprocessError) as exc:
+        report.update(stage=stage,error=type(exc).__name__)
+    return report

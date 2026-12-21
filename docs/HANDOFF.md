@@ -826,3 +826,10 @@ Use fixed citation instructions for managed knowledge and MCP selections. Keep w
 
 
 Italiano · Le fonti locali e web restano nel turno utente. Si confrontano le risposte sugli stessi estratti cambiando solo le istruzioni di sistema. Le prove sul dispositivo e il controllo della risposta libera restano aperti.
+
+## ST-88 / ST-89 / ST-90 · Offline comparison and native source evidence
+
+Add an offline packaged gfx1151 check for mixed kernels and matched Qwen3 CPU, serial HIP, threaded HIP and fused prefill. Keep tokens and text out of the report. Require complete outputs, stable placement, graph evidence and the expected wait delta for ratios. At cd0f335 native Qwen3 passed 5/5 exact CPU pairs. The Studio source policy passed 3/3 against 2/3 generic, including 4/4 handover checks against 2/4. Both independent requests already passed. Six field tests, the isolated CLI without plugins, shell syntax and both handbook layouts passed locally. Verify installed RPM and physical hardware separately.
+
+
+Italiano · La diagnosi offline confronta quattro profili senza credenziali Studio. Qwen3 nativo supera tre prove con fonti su tre. Restano aperti il confronto fisico e gli altri criteri RC.

@@ -239,6 +239,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true", help="Test Studio in an isolated store")
     mode.add_argument("--initialize", action="store_true", help="Prepare the admin account")
+    mode.add_argument("--hip-check", choices=("quick","long","repeat"), help="Offline check on packaged gfx1151 device 0")
     mode.add_argument("--detect", action="store_true", help="Inspect hardware without downloading weights")
     parser.add_argument("--backend", choices=("auto", "cpu", "hip", "cuda"), default="auto")
     mode.add_argument("--ask", help="Generate one answer in the terminal without Studio")
@@ -247,6 +248,14 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--threads", type=int, choices=range(1, cpu_limit() + 1))
     args = parser.parse_args()
+    if args.hip_check:
+        if args.model or args.download or args.observe_pid is not None or args.threads or args.backend!="auto":
+            parser.error("--hip-check requires the local catalog and automatic thread limits")
+        from hip_field import run
+        os.umask(0o077)
+        report=run(args.hip_check,ROOT,BIN,Path.home()/".stratotensor-trial")
+        print(json.dumps(report,indent=2,allow_nan=False))
+        raise SystemExit(0 if report["status"] in ("matched","kernels-checked") else 2)
     if args.detect:
         print(json.dumps(detect(), indent=2))
         return
