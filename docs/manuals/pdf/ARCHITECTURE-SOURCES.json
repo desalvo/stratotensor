@@ -1,5 +1,5 @@
 {
-  "commit": "1e11236788250a1cf796c3f9a3285b750441aff7",
+  "commit": "b28444bfe1a86430f00eb1cdb385420f76b08f49",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -267,16 +267,9 @@
     "tools/training_jobs.py": "0382e8044c95834796dc313840a1c0efab1b70edbe71047b12ea9983f8a7fca9",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
-  "changed_since_previous_publication": [
-    "docs/manuals/architecture/chapters.json",
-    "docs/rag.md",
-    "packaging/trial/trial.py",
-    "tools/hip_field.py"
-  ],
+  "changed_since_previous_publication": [],
   "chapter_review": {
-    "foundations": [
-      "docs/rag.md"
-    ],
+    "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
@@ -284,9 +277,7 @@
     "inference": [],
     "quant": [],
     "training": [],
-    "rag": [
-      "docs/rag.md"
-    ],
+    "rag": [],
     "mcp": [],
     "memory": [],
     "multimodal": [],
@@ -294,9 +285,7 @@
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/trial/trial.py"
-    ],
+    "deployment": [],
     "engineering": [],
     "moe": []
   }
