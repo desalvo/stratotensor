@@ -33,6 +33,9 @@ PRECISION_ORDER = ("cpu", "control", *PRECISION_TRIALS, "control")
 TILE_ORDER = ("cpu","fast","wide","shared","auto","fast")
 INPUT_TRIALS = ("reuse","quad","stage")
 INPUT_ORDER = ("cpu","shared",*INPUT_TRIALS,"shared")
+HYBRID_TRIALS = ("hybrid","oct","stagewide","stagequad")
+HYBRID_ORDER = ("cpu","quad","stage",*HYBRID_TRIALS,"stage","quad")
+TILE_PROFILES = {"tiles":("wide","shared"),"inputs":INPUT_TRIALS,"hybrid":HYBRID_TRIALS}
 TILE_CASES = ("long","count","analysis")
 
 
@@ -220,18 +223,18 @@ def check_tiles(binary,mode):
     test=subprocess.run([binary,"0","16","--tiles"],text=True,capture_output=True,timeout=180,
                         check=True,env=dict(os.environ,STRATO_HIP_PRECISION=mode))
     row=json.loads(test.stdout.splitlines()[-1])
-    cases=16 if mode in INPUT_TRIALS else 12
-    checks=32 if mode=="stage" else 29 if mode in INPUT_TRIALS else 24
+    cases=16 if mode in (*INPUT_TRIALS,*HYBRID_TRIALS) else 12
+    checks=32 if mode in ("stage",*HYBRID_TRIALS) else 29 if mode in INPUT_TRIALS else 24
     if row!=dict(tile_mode=mode,cases=cases,checks=checks,retained=cases):
         raise ValueError("incomplete tile tests")
     return row
 
 
-def input_path(row,used):
+def input_path(row,used,control):
     # Qwen3 4B, 36 layers, four groups per layer, one output head per token.
     # The long request calibrates seven single-position shapes. The next
     # requests reuse those decisions, including the output head.
-    fast,wide,shared,reuse,quad,staged=used
+    fast,wide,shared,reuse,quad,staged=used[:6]
     single=145*row["tokens"]-144-(7 if row["workload"]=="long" else 0)
     remainder=row["promptTokens"]%16
     if remainder==1:
@@ -239,6 +242,18 @@ def input_path(row,used):
     tail=2<=remainder<=4
     name=row["profile"]
     if wide or single<=0 or row["gpuLaunches"]!=row["gpuSyncs"]:
+        return False
+    if name in HYBRID_TRIALS:
+        octet,stage_quad,stage_wide=used[6:]
+        if fast or shared or reuse or row["gpuStageSingle"]:
+            return False
+        # The quad control uses fast on short tails and shared on full tiles.
+        large=control["gpuSharedUsed"]
+        small=control["gpuFastUsed"]
+        return (quad==single*(name in ("hybrid","stagewide")) and
+                octet==single*(name=="oct") and stage_quad==single*(name=="stagequad") and
+                stage_wide==large*(name=="stagewide") and staged==small+large-stage_wide)
+    if any(used[6:]):
         return False
     if name=="stage":
         return (staged==sum(used) and row["gpuStageSingle"]==single and staged>single)
@@ -251,18 +266,48 @@ def input_path(row,used):
     return 0<fast<=144 if tail else fast==0
 
 
-def tile_case(rows,threads,inputs=False):
+def hybrid_result(cpu,controls,trials,check):
+    # Both control pairs must agree with CPU and execute the intended paths.
+    if any(check(r)!="matched" for pair in controls for r in pair):
+        return dict(status="invalid-control")
+    result=dict(status="matched",controls={},candidates={})
+    for a,b in controls:
+        result["controls"][a["profile"]]=dict(
+            seconds=(a["callSeconds"]+b["callSeconds"])/2,
+            driftPercent=100*(b["callSeconds"]/a["callSeconds"]-1),
+            firstMs=(a["firstMs"]+b["firstMs"])/2,
+            decodeTPS=statistics.harmonic_mean([a["decodeTPS"],b["decodeTPS"]]))
+    best=min(result["controls"].values(),key=lambda c:c["seconds"])
+    for row in trials:
+        status=check(row)
+        entry=dict(status=status)
+        if status=="matched":
+            entry.update(callRatioVsBestControl=best["seconds"]/row["callSeconds"],
+                         callRatioVsCPU=cpu["callSeconds"]/row["callSeconds"],
+                         firstMsSavedVsStage=result["controls"]["stage"]["firstMs"]-row["firstMs"],
+                         decodeRatioVsQuad=row["decodeTPS"]/result["controls"]["quad"]["decodeTPS"])
+        else:
+            result["status"]="partial"
+        result["candidates"][row["profile"]]=entry
+    return result
+
+
+def tile_case(rows,threads,inputs=False,hybrid=False):
     cpu,before,*trials,after=rows
     counts=("gpuFastUsed","gpuWideUsed","gpuSharedUsed")
     if inputs:
         counts+=("gpuReuseUsed","gpuQuadUsed","gpuStageUsed")
+    if hybrid:
+        counts+=("gpuOctUsed","gpuStageQuadUsed","gpuStageWideUsed")
     def check(row):
         if (row["firstDifferentToken"] is not None or any(row[k]!=cpu[k] for k in
                 ("sequence","promptDigest","outputDigest","finishReason","tokens","promptTokens"))):
             return "different-output"
         used=[row[k] for k in counts]
-        # Only stage allocates a second FP32 input buffer (16 x 9728).
-        extra=16*9728*4 if row["profile"]=="stage" else 0
+        # Staged profiles allocate a second FP32 input buffer (16 x 9728).
+        extra=16*9728*4 if row["profile"] in ("stage",*HYBRID_TRIALS) else 0
+        if hybrid and (not row["decodeTPS"] or not math.isfinite(row["decodeTPS"]) or row["decodeTPS"]<0):
+            return "missing-decode"
         if (any(row[k]!=before[k] for k in ("gpuBytes","runtime","driver"))
                 or row["gpuWorkspace"]!=before["gpuWorkspace"]+extra
                 or row["gpuBytes"]<=0 or row["gpuAttentionThreads"]!=threads or not row["gpuAttentionTiled"]
@@ -276,13 +321,15 @@ def tile_case(rows,threads,inputs=False):
                     row["gpuLaunches"]-row["gpuChecks"]!=before["gpuLaunches"]-before["gpuChecks"] or
                     sum(used)!=sum(before[k] for k in counts) or row["gpuChecks"]<=0):
                 return "unexpected-execution"
-            return "matched" if input_path(row,used) else "missing-kernel"
+            return "matched" if input_path(row,used,before) else "missing-kernel"
         if row["profile"]=="auto":
             return "matched" if sum(used) else "reference-only"
         expected={"fast":0,"wide":1,"shared":2}[row["profile"]]
         if not used[expected] or any(value and i not in (0,expected) for i,value in enumerate(used)):
             return "missing-kernel"
         return "matched"
+    if hybrid:
+        return hybrid_result(cpu,((before,after),(trials[0],trials[-1])),trials[1:-1],check)
     if check(before)!="matched" or check(after)!="matched":
         return dict(status="invalid-control")
     baseline=(before["callSeconds"]+after["callSeconds"])/2
@@ -307,7 +354,8 @@ def tile_case(rows,threads,inputs=False):
 def tile_comparison(rows,threads,order=TILE_ORDER):
     if [(r["profile"],r["workload"]) for r in rows]!=[(n,w) for n in order for w in TILE_CASES]:
         return "missing-profile",{}
-    cases={w:tile_case([r for r in rows if r["workload"]==w],threads,order==INPUT_ORDER) for w in TILE_CASES}
+    cases={w:tile_case([r for r in rows if r["workload"]==w],threads,order in (INPUT_ORDER,HYBRID_ORDER),
+                       order==HYBRID_ORDER) for w in TILE_CASES}
     return ("matched" if all(c["status"]=="matched" for c in cases.values()) else "partial"),cases
 
 
@@ -369,9 +417,9 @@ def run(mode,root,binaries,state):
         with options(True,threads,config):
             report["memoryPolicy"]=device_memory.policy(state)
             report["kernels"]=check_kernels(folder/"bench",state)
-            if mode in ("tiles","inputs"):
+            if mode in TILE_PROFILES:
                 report["tileChecks"]=[]
-                for name in (INPUT_TRIALS if mode=="inputs" else ("wide","shared")):
+                for name in TILE_PROFILES[mode]:
                     stage="kernel-"+name
                     report["tileChecks"].append(check_tiles(folder/"bench",name))
         if mode=="quick":
@@ -388,10 +436,10 @@ def run(mode,root,binaries,state):
                  if re.fullmatch(r"card[0-9]+",p.parent.name) and (p/"gpu_busy_percent").is_file()][:16]
         reference=[]
         references={w:[] for w in TILE_CASES}
-        order={**ORDER,"tiles":TILE_ORDER,"inputs":INPUT_ORDER,"precision":PRECISION_ORDER}[mode]
+        order={**ORDER,"tiles":TILE_ORDER,"inputs":INPUT_ORDER,"hybrid":HYBRID_ORDER,"precision":PRECISION_ORDER}[mode]
         for name in order:
             stage="capacity"
-            precision=name if name in (*PRECISION_TRIALS,*INPUT_TRIALS,"wide","shared") else "accurate"
+            precision=name if name in (*PRECISION_TRIALS,*INPUT_TRIALS,*HYBRID_TRIALS,"wide","shared") else "accurate"
             with options(name=="tiled",0 if name=="serial" else threads,config,precision):
                 check_panel_memory()
                 if shutil.disk_usage(tempfile.gettempdir()).free<6*1024**3:
@@ -403,7 +451,7 @@ def run(mode,root,binaries,state):
                 opts=dict(gpu_target=TARGET,gpu_state=state) if gpu else dict(
                     plan="qwen16",kernel="avx2",threads=threads)
                 with ResidentModel(path,digest,binaries,binary,context=2048,timeout=600,**opts) as engine:
-                    if mode in ("tiles","inputs"):
+                    if mode in TILE_PROFILES:
                         for w in TILE_CASES:
                             stage=name+"-"+w
                             request=pack_messages(benchmark_cases.task(w,None)[0])
@@ -414,7 +462,7 @@ def run(mode,root,binaries,state):
                     row=capture(*args,reference) if mode=="precision" else capture(*args)
                     report["rows"].append(row)
         stage="comparison"
-        if mode in ("tiles","inputs"):
+        if mode in TILE_PROFILES:
             report["status"],report["observed"]=tile_comparison(report["rows"],threads,order)
             return report
         if mode=="precision":

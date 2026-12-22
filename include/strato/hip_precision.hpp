@@ -83,12 +83,16 @@ STRATO_PREC float dot_lane(const std::uint8_t* b,const Activation& x,unsigned la
     }
 }
 
-enum Path : unsigned { accurate,fast,turbo,wide,shared_tile,reuse,quad,stage,automatic };
+enum Path : unsigned { accurate,fast,turbo,wide,shared_tile,reuse,quad,stage,oct_rows,stage_quad,stage_wide,automatic };
+inline bool stages_input(unsigned path) noexcept {
+    return path==stage || path==stage_quad || path==stage_wide;
+}
 // Turbo is explicitly requested only. Local projection tolerance failed
 // to detect a token divergence in the Early.56 mixed selection.
 inline bool candidate(Path mode,unsigned code,std::size_t n){
     if(code==accurate||code>=automatic)return false;
     // Keep input placement experiments out of automatic selection.
+    if(code==stage_wide)return mode==stage_wide && n>4;
     if(code>=reuse)return code==mode && (code==stage || n==1);
     if(code==turbo)return mode==turbo;
     if(code==fast)return mode!=accurate && mode!=turbo;
@@ -100,6 +104,7 @@ struct Policy {
     Path single=accurate, batch=accurate;
     Path for_positions(std::size_t n)const noexcept{
         if(n==1)return single;
+        if(n<=4 && batch==stage_wide)return stage;
         if(n<=4 && (batch==wide || batch==shared_tile))return fast;
         return batch;
     }
@@ -113,6 +118,10 @@ inline Policy policy(std::string_view value){
     if(value=="reuse")return {reuse,shared_tile};
     if(value=="quad")return {quad,shared_tile};
     if(value=="stage")return {stage,stage};
+    if(value=="hybrid")return {quad,stage};
+    if(value=="oct")return {oct_rows,stage};
+    if(value=="stagequad")return {stage_quad,stage};
+    if(value=="stagewide")return {quad,stage_wide};
     if(value=="turbo")return {turbo,turbo};
     if(value=="auto")return {automatic,automatic};
     return {};

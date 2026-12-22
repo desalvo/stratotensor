@@ -66,10 +66,11 @@ int main(int argc,char** argv){
         if(tiles){
             const auto* raw=std::getenv("STRATO_HIP_PRECISION");
             const std::string_view mode=raw?raw:"";
-            const bool inputs=mode=="reuse" || mode=="quad" || mode=="stage";
+            const bool hybrid=mode=="hybrid" || mode=="oct" || mode=="stagequad" || mode=="stagewide";
+            const bool inputs=hybrid || mode=="reuse" || mode=="quad" || mode=="stage";
             require(d.architecture=="gfx1151" && (inputs || mode=="wide" || mode=="shared"));
             const unsigned cases=inputs?16:12;
-            const unsigned checks=mode=="stage"?32:inputs?29:24;
+            const unsigned checks=hybrid || mode=="stage"?32:inputs?29:24;
             const auto matrix=[&](unsigned type,std::size_t height){
                 return strato::HipPackedMatrix(strato::PackedMatrix(height,cols,type,
                     weights(height,cols,type,rng)),context);
@@ -97,10 +98,13 @@ int main(int argc,char** argv){
             const auto stats=context->counters();
             require(stats.checks==checks && !stats.rejected && !stats.int8_dot && !stats.wmma);
             require(stats.wide_used==(mode=="wide"?12u:0u));
-            require(stats.shared_used==(mode=="wide" || mode=="stage"?0u:12u));
+            require(stats.shared_used==(hybrid || mode=="wide" || mode=="stage"?0u:12u));
             require(stats.fast_used==(mode=="quad" || mode=="reuse"?3u:0u));
-            require(stats.reuse_used==(mode=="reuse"?1u:0u) && stats.quad_used==(mode=="quad"?1u:0u));
-            require(stats.stage_used==(mode=="stage"?16u:0u) && stats.stage_single==(mode=="stage"?1u:0u));
+            require(stats.reuse_used==(mode=="reuse"?1u:0u) && stats.quad_used==(mode=="quad" || mode=="hybrid" || mode=="stagewide"?1u:0u));
+            require(stats.oct_used==(mode=="oct"?1u:0u) && stats.stage_quad_used==(mode=="stagequad"?1u:0u));
+            require(stats.stage_wide_used==(mode=="stagewide"?12u:0u));
+            const unsigned staged=mode=="stage"?16u:mode=="stagewide"?3u:hybrid?15u:0u;
+            require(stats.stage_used==staged && stats.stage_single==(mode=="stage"?1u:0u));
             std::cout<<"{\"tile_mode\":\""<<mode<<"\",\"cases\":"<<cases<<",\"checks\":"<<checks<<",\"retained\":"<<cases<<"}\n";
             return 0;
         }

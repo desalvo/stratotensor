@@ -186,6 +186,27 @@ int main(){
                 require(failed.choice==accurate);
             }
         }
+        require(policy("hybrid").single==quad && policy("oct").single==oct_rows);
+        require(policy("stagequad").single==stage_quad && policy("stagewide").single==quad);
+        for(auto raw:{"hybrid","oct","stagequad","stagewide"}){
+            auto p=policy(raw);
+            require(!p.fuse_prefill(true));
+            for(unsigned n=1;n<=16;++n){
+                auto path=p.for_positions(n);
+                require(path==(n==1?p.single:n>4 && p.batch==stage_wide?stage_wide:stage));
+                require(stages_input(path)==(n>1 || p.single==stage_quad));
+                for(unsigned code=0;code<automatic;++code){
+                    require(candidate(path,code,n)==(code==fast||code==path));
+                    if(code>=reuse)require(!candidate(automatic,code,n));
+                }
+                Race ok,fail;
+                ok.measure(path,.1,ref,ref,.0001);
+                ok.finish(path);
+                fail.measure(path,.1,bad,ref,.0001);
+                fail.finish(path);
+                require(ok.choice==path && fail.choice==accurate);
+            }
+        }
         Race selection;
         for(int i=0;i<4;++i){
             selection.measure(accurate,1.,ref,ref,0);

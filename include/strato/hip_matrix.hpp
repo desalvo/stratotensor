@@ -20,6 +20,7 @@ struct HipCounters {
     // Non-calibration FP32 calls whose results were retained.
     std::uint64_t fast_used=0,wide_used=0,shared_used=0;
     std::uint64_t reuse_used=0,quad_used=0,stage_used=0,stage_single=0;
+    std::uint64_t oct_used=0,stage_quad_used=0,stage_wide_used=0;
     double event_seconds=0;
 };
 class HipProjectionContext {

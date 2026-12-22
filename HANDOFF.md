@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`80dcfa59d36bfdeda4baa2b957ec1cd46a6ec390`](https://github.com/desalvo/stratotensor/commit/80dcfa59d36bfdeda4baa2b957ec1cd46a6ec390).
+Baseline source commit: [`ff5023bed51e4c417e5e0d5ec74a2e157e71c134`](https://github.com/desalvo/stratotensor/commit/ff5023bed51e4c417e5e0d5ec74a2e157e71c134).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`80dcfa59d36bfdeda4baa2b957ec1cd46a6ec390`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-92 / ST-94 / ST-95 · Staged prompt tiles and register decode
+
+Early.59 on physical gfx1151 matched CPU for all 15 HIP calls. Stage led on long at 26.34 s versus 27.40 s for CPU. Quad led decode on all three requests, reaching 22.21 tokens/s on long. Add opt-in hybrid, oct, stagewide and stagequad and compare each against two quad and two stage controls with exact output and retained kernel counts. Local checks reproduced both Early.57 and Early.59 summaries. Passed 15 field tests, 32 benchmark tests, nine web tests, C++ policy and quantization with ASan and UBSan, 303,104 host pre-shuffle lane comparisons, HIP and CUDA decoder host builds, bench host build and both handbook layouts. Verify the ROCm build and run --hip-check hybrid on physical gfx1151. Single ordered results do not qualify the RC. Estimate remains 96/100.
 
 ## ST-92 / ST-94 · Signed Early.59 on the public feed
 

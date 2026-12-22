@@ -152,7 +152,7 @@
       "5.3 · Illustrative bandwidth calculation",
       "Assume 2 GiB of resident weights and effective weight streaming bandwidth of 100 GiB/s. A single complete pass costs at least 20 ms of data movement if weights are read once and cache reuse is negligible. This gives a rough upper limit of 50 passes/s, before KV, synchronization and arithmetic. Actual machines require observed bandwidth, thermal state, power and kernel timing. Multiple concurrent requests may improve reuse while harming per-user latency.",
       "Resident decoder",
-      "On gfx1151 the default uses FP64 sums. In Early.57, shared reused inputs across eight rows. It matched CPU on three requests. Trials for single positions use shared memory (reuse), four rows per wave (quad) or a device copy (stage). Auto excludes these trials, INT8 and WMMA."
+      "On gfx1151 FP64 remains the default. In one Early.59 run, staging the input saved 4.09 s to first token on long. Quad reused registers for four rows and led decode on all three requests. The opt-in hybrid combines staged prompt tiles with quad on single positions. Check complete answers."
     ],
     "it": [
       "V · Hardware",
@@ -165,7 +165,7 @@
       "5.3 · Esempio teorico di banda",
       "Supponiamo 2 GiB di pesi residenti e banda effettiva di lettura 100 GiB/s. Una passata completa costa almeno 20 ms di movimento dati se si leggono i pesi una volta e il riuso è trascurabile. Ne deriva un limite indicativo di 50 passate/s, prima di KV, sincronizzazione e aritmetica. Sulle macchine reali occorrono banda osservata, temperatura, potenza e tempi kernel. Richieste concorrenti possono migliorare il riuso aggravando la latenza individuale.",
       "Decoder residente",
-      "Su gfx1151 le somme usano FP64 di default. In Early.57 shared riusa gli ingressi fra otto righe e replica la CPU su tre richieste. Si provano memoria condivisa (reuse), quattro righe per wave (quad) o copia su GPU (stage). Auto esclude queste prove, INT8 e WMMA."
+      "Su gfx1151 resta predefinito FP64. In una prova Early.59 la copia degli ingressi sulla GPU ha risparmiato 4,09 s al primo token sul lungo. Quad riusa i registri su quattro righe e ha vinto in generazione sulle tre richieste. Hybrid combina copia sui blocchi e quad sulle singole posizioni. Verificare le risposte intere."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",

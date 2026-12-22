@@ -70,6 +70,12 @@ def projection_metrics(report):
         precision.update(gpuStageSingle=single)
         used_keys+=("gpu_reuse_used","gpu_quad_used","gpu_stage_used")
         labels+=("gpuReuseUsed","gpuQuadUsed","gpuStageUsed")
+    hybrid=("gpu_oct_used","gpu_stage_quad_used","gpu_stage_wide_used")
+    if any(k in report for k in hybrid):
+        if "gpuStageSingle" not in precision:
+            raise Unavailable("missing staged activation evidence")
+        used_keys+=hybrid
+        labels+=("gpuOctUsed","gpuStageQuadUsed","gpuStageWideUsed")
     if any(key in report for key in used_keys):
         used=[report.get(key) for key in used_keys]
         if (any(type(x) is not int or x<0 for x in used) or "gpuFP32" not in precision

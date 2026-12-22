@@ -277,3 +277,9 @@ La build Early.58 si è fermata al limite dei 30 minuti durante il collegamento 
 Early.59 from 80dcfa5 passed Bootstrap after macOS retries and built the server, Lemonade, HIP and CUDA packages. Signed Rocky upgrade, rollback and database preservation passed. Public DNF resolved Early.59 and verified the three matching HIP payloads, the Lemonade dependency and rejection of altered metadata and packages.
 
 Early.59 è disponibile nel repository DNF firmato con i tre plugin HIP corrispondenti. Verificati aggiornamento, rollback, database e dipendenza Lemonade. Eseguire --hip-check inputs su gfx1151 per misurare le tre nuove varianti.
+
+### ST-92 / ST-94 / ST-95 · Staged prompt tiles and register decode
+
+Early.59 on physical gfx1151 matched CPU for all 15 HIP calls. Stage led on long at 26.34 s versus 27.40 s for CPU. Quad led decode on all three requests, reaching 22.21 tokens/s on long. Add opt-in hybrid, oct, stagewide and stagequad and compare each against two quad and two stage controls with exact output and retained kernel counts.
+
+La prova Early.59 conferma la parità con la CPU su tre richieste. Stage è il più rapido sul lungo e quad è il migliore in generazione. Verificare insieme le due ottimizzazioni con il test hybrid, confrontando i due controlli ripetuti e la CPU.

@@ -342,3 +342,35 @@ Run `/usr/bin/stratotensor-studio --hip-check inputs > hip-inputs.json` as strat
 * The mixed-matrix check covers lengths 1 through 16 with a partial final workgroup and reverses the input sign after calibration. Each new path must pass the FP64 tolerance and bitwise FP32 comparison on calibration. The field comparison checks retained single-position calls, including seven initial shape probes on the long request, and compares decode rates separately. The three experiments require explicit selection and are excluded from auto.
 
 Italiano · Nella prova Early.57 tutti i profili HIP hanno riprodotto i token della CPU su tre richieste. Sul prompt lungo shared ha ridotto il tempo da 46,58 a 31,55 s, quasi interamente prima del primo token. La CPU resta più veloce. Il test inputs confronta due controlli shared con il riuso della memoria condivisa in generazione, il riuso nei registri su quattro righe e una copia nella memoria della GPU. Il tempo della copia e i 608 KiB aggiuntivi rientrano nella misura e nel limite di memoria. Le tre varianti sono sperimentali.
+
+### Early.59 physical input results
+
+One ordered run on 22 December 2026 used 80dcfa5 on gfx1151, eight threads, local Qwen3 4B Q4_K_M and a 4 GiB device cap. Each input path passed 16 mixed-matrix cases, including all short tails. The 15 GPU responses matched their CPU references in prompt, token sequence, finish reason and output digest. No rejected probes, INT8 or WMMA launches were reported. The retained single-position count on long was 27,689 for quad. Stage retained 36,893 calls including 27,689 single positions. The additional 608 KiB stayed within budget with identical weight placement.
+
+| Profile | Long 1016 + 192 (s) | Count 31 + 32 (s) | Analysis 276 + 192 (s) | Long first token (s) | Long decode (tokens/s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CPU digit16 | 27.397 | 1.894 | 12.657 | 14.596 | 14.94 |
+| Shared before | 31.374 | 1.986 | 14.562 | 19.247 | 15.78 |
+| Reuse | 31.958 | 1.975 | 14.954 | 19.213 | 15.01 |
+| Quad | 27.875 | 1.410 | 10.846 | 19.250 | 22.21 |
+| Stage | 26.335 | 1.694 | 12.503 | 15.164 | 17.14 |
+| Shared after | 31.546 | 1.991 | 14.582 | 19.268 | 15.59 |
+
+Shared control drift stayed below 0.55% on each request. Against the mean shared control time, stage saved 4.09 s to first token and delivered 19.46% more tokens/s on long. Quad delivered 41.61%, 64.20% and 57.12% more decode tokens/s on long, count and analysis respectively, using the harmonic mean of the two shared decode rates. Quad took the lead in full-call throughput on count and analysis. Stage led on long by 4.03% over CPU. Ranking different paths on each prompt gives no measurement of a combined path.
+
+On long the board averaged 47.79% through first token with stage and 58.82% during quad decode. CPU alone coincided with a board peak of 75%. These board counters include other activity. The results describe native HIP on this model and exclude ggml, llama.cpp and MoE. Individual candidates need replication.
+
+### Hybrid input comparison
+
+Run `/usr/bin/stratotensor-studio --hip-check hybrid > hip-hybrid.json` as stratostudio with matching server and native HIP plugin packages on an idle device. Keep the report on exit 2. CPU precedes quad and stage controls. Four experimental workers follow. Stage and quad run again in reverse order. Each worker processes long, count and analysis with a fresh KV state per request.
+
+| Explicit precision mode | Two or more positions | Single position, including the output head |
+| --- | --- | --- |
+| hybrid | Staged shared tiles | Four rows per wave |
+| oct | Staged shared tiles | Eight rows per wave |
+| stagewide | Staged wide tiles | Four rows per wave |
+| stagequad | Staged shared tiles | Staged four rows per wave |
+
+Two to four positions use staged fast. All four modes reserve the same input buffer as stage. The first call per shape returns the FP64 reference. Each new kernel must match fast bitwise and pass the independent relative tolerance during calibration. Automatic selection excludes these modes. The comparison requires both control pairs, CPU parity, expected retained calls and unchanged device placement except for the explicit input buffer. It reports full time against the faster mean control, first token against stage and decode against quad. Check control drift before interpreting speed. No setting changes persist after the diagnostic.
+
+Italiano · Nella prova Early.59 le 15 chiamate HIP hanno riprodotto i token della CPU. Stage ha vinto sul lungo con 26,34 s, quad sulle altre due richieste e nella generazione su tutte e tre. Il test hybrid misura direttamente la combinazione fra prefill con copia su GPU e generazione su quattro righe. Le varianti confrontano otto righe, blocchi più ampi e copia anche durante la generazione. Entrambi i controlli si ripetono in ordine inverso. Le nuove opzioni richiedono una scelta esplicita.

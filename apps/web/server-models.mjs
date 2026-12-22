@@ -126,6 +126,8 @@ export function phaseTiming(r){
   if(r.gpuPrefillFused)fields.push(r.gpuPrefillFused+" prefill FFN tiles ("+r.gpuPrefillPositions+" layer positions)");
   if(r.gpuFP32||r.gpuINT8||r.gpuWMMA)fields.push("FP32 "+r.gpuFP32,"INT8 "+r.gpuINT8,"WMMA "+r.gpuWMMA,
     r.gpuChecks+" calibration checks",r.gpuRejected+" rejections");
+  if(r.gpuOctUsed||r.gpuStageQuadUsed||r.gpuStageWideUsed)
+    fields.push("FP32 hybrid "+r.gpuOctUsed+" oct / "+r.gpuStageQuadUsed+" staged quad / "+r.gpuStageWideUsed+" staged wide");
   if(r.gpuReuseUsed||r.gpuQuadUsed||r.gpuStageUsed)
     fields.push("FP32 inputs "+r.gpuReuseUsed+" reuse / "+r.gpuQuadUsed+" quad / "+r.gpuStageUsed+" staged ("+r.gpuStageSingle+" single)");
   if(r.gpuFastUsed||r.gpuWideUsed||r.gpuSharedUsed)
