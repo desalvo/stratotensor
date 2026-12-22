@@ -1838,7 +1838,10 @@
       "benchmarks/ggml_moe_probe.py",
       "benchmarks/test_ggml_moe_probe.py",
       "tools/qwen_download.py",
-      "https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578"
+      "https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578",
+      "https://github.com/desalvo/stratotensor/actions/runs/51187560288",
+      "https://github.com/desalvo/stratotensor/actions/runs/51187560255/job/158097944689",
+      "https://github.com/desalvo/stratotensor/actions/runs/51187560174"
     ]
   },
   {
@@ -1852,7 +1855,10 @@
       "docs/manuals/architecture/chapters.json",
       "tools/qwen_download.py",
       "https://github.com/desalvo/stratotensor/actions/runs/51135140707/job/157915913219",
-      "https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578"
+      "https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578",
+      "https://github.com/desalvo/stratotensor/actions/runs/51187560288",
+      "https://github.com/desalvo/stratotensor/actions/runs/51187560255/job/158097944689",
+      "https://github.com/desalvo/stratotensor/actions/runs/51187560174"
     ]
   }
 ]

@@ -951,3 +951,10 @@ Recomputed both Early.62 reports from f6e0e75 on gfx1151. All 144 Qwen3 outputs 
 
 
 Italiano · Early.62 conferma il vantaggio di ggml sui due prompt Qwen3 più lunghi. Sul breve cambia il vincitore. Sul MoE i token coincidono fra motori solo nel conteggio. Il test aggiuntivo isola i checkpoint e misura la prima divergenza senza registrare i token. La verifica parallela dei file GGUF è nel sorgente, da misurare su Strix Halo.
+
+## ST-96 / ST-97 · Paired report replay and verification
+
+Verified source 07e4ee8a5da75afc474bf6ad7e6440942a068190 on main. Bootstrap CI passed on Linux x86_64 and ARM64, macOS and Windows. All 37 hosted benchmark tests passed. Documentation and Pages passed. The following 5bdcdcb merge only refreshed PDF publications. No new RPM was built. Keep Early.62 for the physical probe. Run benchmarks/ggml_moe_probe.py with tile 512 as stratostudio. Compare default, direct and noCheckpoints across all tasks and both orders. A matched noCheckpoints pair alone does not qualify an engine. The parallel loader is on main only. Physical HIP and paired jobs were skipped on hosted CI.
+
+Early.62 standalone probe SHA-256 `63a33655d593c392aab47de84f5ae8ab95ba9594513c6aee42ed5735f192999f`. The timing ratios exclude divergent pairs. Preserve both stock controls.
+Italiano · La CI è verde. La prova dei checkpoint usa Early.62 e non richiede un aggiornamento. La validazione del caricamento parallelo sullo Strix Halo resta aperta.

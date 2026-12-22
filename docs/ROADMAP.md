@@ -313,3 +313,9 @@ Il repository DNF pubblico fornisce Early.62 e i tre plugin HIP verificati con G
 Recomputed both Early.62 reports from f6e0e75 on gfx1151. All 144 Qwen3 outputs matched. Vector1024 beat both stock configurations in both orders on long and analysis (1.91% and 2.02% over the fastest stock medians). Count reversed in the first round. Qwen4 count matched and scalar512 gained 6.52%. Exclude long and analysis due to output drift. Equal-size direct scalar and vector selections always agreed. Keep defaults unchanged.
 
 Early.62 conferma il vantaggio di ggml sui due prompt Qwen3 più lunghi. Sul breve cambia il vincitore. Sul MoE i token coincidono fra motori solo nel conteggio. Il test aggiuntivo isola i checkpoint e misura la prima divergenza senza registrare i token. La verifica parallela dei file GGUF è nel sorgente, da misurare su Strix Halo.
+
+### ST-96 / ST-97 · Paired report replay and verification
+
+Verified source 07e4ee8a5da75afc474bf6ad7e6440942a068190 on main. Bootstrap CI passed on Linux x86_64 and ARM64, macOS and Windows. All 37 hosted benchmark tests passed. Documentation and Pages passed. The following 5bdcdcb merge only refreshed PDF publications. No new RPM was built.
+
+La CI è verde. La prova dei checkpoint usa Early.62 e non richiede un aggiornamento. La validazione del caricamento parallelo sullo Strix Halo resta aperta.

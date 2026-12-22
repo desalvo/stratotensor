@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`c754f872ce2155567cb06bf157cda19f497f1430`](https://github.com/desalvo/stratotensor/commit/c754f872ce2155567cb06bf157cda19f497f1430).
+Baseline source commit: [`07e4ee8a5da75afc474bf6ad7e6440942a068190`](https://github.com/desalvo/stratotensor/commit/07e4ee8a5da75afc474bf6ad7e6440942a068190).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`c754f872ce2155567cb06bf157cda19f497f1430`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-96 / ST-97 · Paired report replay and verification
+
+Verified source 07e4ee8a5da75afc474bf6ad7e6440942a068190 on main. Bootstrap CI passed on Linux x86_64 and ARM64, macOS and Windows. All 37 hosted benchmark tests passed. Documentation and Pages passed. The following 5bdcdcb merge only refreshed PDF publications. No new RPM was built. Keep Early.62 for the physical probe. Run benchmarks/ggml_moe_probe.py with tile 512 as stratostudio. Compare default, direct and noCheckpoints across all tasks and both orders. A matched noCheckpoints pair alone does not qualify an engine. The parallel loader is on main only. Physical HIP and paired jobs were skipped on hosted CI.
 
 ## ST-96 / ST-97 · Physical ggml results and MoE checkpoints
 

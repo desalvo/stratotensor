@@ -2,15 +2,18 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "c754f872ce2155567cb06bf157cda19f497f1430",
+  "baseline_source_commit": "07e4ee8a5da75afc474bf6ad7e6440942a068190",
   "status": "active",
   "updated_at": "2026-12-22",
   "last_agent": "ChatGPT",
-  "summary": "Recomputed both Early.62 reports from f6e0e75 on gfx1151. All 144 Qwen3 outputs matched. Vector1024 beat both stock configurations in both orders on long and analysis (1.91% and 2.02% over the fastest stock medians). Count reversed in the first round. Qwen4 count matched and scalar512 gained 6.52%. Exclude long and analysis due to output drift. Equal-size direct scalar and vector selections always agreed. Keep defaults unchanged.",
+  "summary": "Verified source 07e4ee8a5da75afc474bf6ad7e6440942a068190 on main. Bootstrap CI passed on Linux x86_64 and ARM64, macOS and Windows. All 37 hosted benchmark tests passed. Documentation and Pages passed. The following 5bdcdcb merge only refreshed PDF publications. No new RPM was built.",
   "progress_percent": 96,
   "progress_basis": "Historical 100-point implementation estimate. Add one point to 95 for full physical Qwen3 prefill and generation on gfx1151 with exact CPU parity, kernel checks and matched placement across three HIP paths. No credit for the new untested precision modes. All RC requirements remain in force.",
-  "ci_status": "Early.62 remains installed for the standalone checkpoint experiment. Compare both stock policies with verified direct output using benchmarks/ggml_moe_probe.py. New source parallelizes GGUF shard verification within CPU limits. Six synthetic three-shard calls per method measured 498.29 and 215.93 ms median verification locally. 37 benchmark tests, 20 field tests, three direct and MoE regressions and two handbook layouts passed locally. Physical verification timing and checkpoint causality remain open. No RC change.",
+  "ci_status": "Keep Early.62 for the physical probe. Run benchmarks/ggml_moe_probe.py with tile 512 as stratostudio. Compare default, direct and noCheckpoints across all tasks and both orders. A matched noCheckpoints pair alone does not qualify an engine. The parallel loader is on main only. Physical HIP and paired jobs were skipped on hosted CI.",
   "evidence": [
+    "https://github.com/desalvo/stratotensor/actions/runs/51187560288",
+    "https://github.com/desalvo/stratotensor/actions/runs/51187560255/job/158097944689",
+    "https://github.com/desalvo/stratotensor/actions/runs/51187560174",
     "benchmarks/ggml_moe_probe.py",
     "benchmarks/test_ggml_moe_probe.py",
     "docs/benchmarks-gfx1151.md",
@@ -67,10 +70,7 @@
     "src/hip_matrix.hip",
     "tests/hip_quant.cpp",
     "tests/test_hip_field.py",
-    "tools/studio_models.py",
-    "https://github.com/desalvo/stratotensor/actions/runs/51062614065/job/157662540773",
-    "https://github.com/desalvo/stratotensor/actions/runs/51049615345",
-    "https://github.com/desalvo/stratotensor/actions/runs/51049615438/job/157628655315"
+    "tools/studio_models.py"
   ],
   "detail_paths": [
     "docs/HANDOFF.md",
