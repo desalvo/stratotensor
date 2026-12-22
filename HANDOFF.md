@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`07e4ee8a5da75afc474bf6ad7e6440942a068190`](https://github.com/desalvo/stratotensor/commit/07e4ee8a5da75afc474bf6ad7e6440942a068190).
+Baseline source commit: [`39526a968589344c7e5f3781f2b0aba66e9dbba1`](https://github.com/desalvo/stratotensor/commit/39526a968589344c7e5f3781f2b0aba66e9dbba1).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`07e4ee8a5da75afc474bf6ad7e6440942a068190`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-96 / ST-97 / ST-98 · Matched MoE and Studio chat selection
+
+Early.62 on gfx1151 confirmed 24/24 calls per engine against host-verified direct output with checkpoint-free stock at 512. Stock defaults diverged at decisions 7 and 39. Direct won both orders on all three tasks by 1.16 to 1.44 percent overall. Studio auto now prefers scalar ggml for fresh chats on the measured Qwen4 Q4_K_M device and thread profile with memory checks. Other models and explicit choices retain their existing defaults. Local replay of 72 calls, 37 benchmark tests, 20 field tests, four Studio provider cases, ten web model tests, C++ worker compilation, two missing-plugin CLI checks and both handbook layouts passed. The new package includes parallel shard verification and exposes separate timing. Check CI, signed distribution and physical 1024 parity before generalising. No RC change.
 
 ## ST-96 / ST-97 · Paired report replay and verification
 

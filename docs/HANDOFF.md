@@ -958,3 +958,10 @@ Verified source 07e4ee8a5da75afc474bf6ad7e6440942a068190 on main. Bootstrap CI p
 
 Early.62 standalone probe SHA-256 `63a33655d593c392aab47de84f5ae8ab95ba9594513c6aee42ed5735f192999f`. The timing ratios exclude divergent pairs. Preserve both stock controls.
 Italiano · La CI è verde. La prova dei checkpoint usa Early.62 e non richiede un aggiornamento. La validazione del caricamento parallelo sullo Strix Halo resta aperta.
+
+## ST-96 / ST-97 / ST-98 · Matched MoE and Studio chat selection
+
+Early.62 on gfx1151 confirmed 24/24 calls per engine against host-verified direct output with checkpoint-free stock at 512. Stock defaults diverged at decisions 7 and 39. Direct won both orders on all three tasks by 1.16 to 1.44 percent overall. Studio auto now prefers scalar ggml for fresh chats on the measured Qwen4 Q4_K_M device and thread profile with memory checks. Other models and explicit choices retain their existing defaults. Local replay of 72 calls, 37 benchmark tests, 20 field tests, four Studio provider cases, ten web model tests, C++ worker compilation, two missing-plugin CLI checks and both handbook layouts passed. The new package includes parallel shard verification and exposes separate timing. Check CI, signed distribution and physical 1024 parity before generalising. No RC change.
+
+
+Italiano · Con blocchi da 512 e checkpoint disattivati sul controllo, Qwen4 riproduce i token in tutti i casi. La nuova preferenza di Studio riguarda solo le nuove chat in modalità auto con modello, profilo e GPU verificati. Restano da misurare la verifica parallela dei file e il confronto da 1024.

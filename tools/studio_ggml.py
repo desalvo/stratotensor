@@ -6,11 +6,25 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 
 from chat_messages import pack_messages
 from reference_service import BadRequest, HipBenchmarkError, Worker, snapshot_model
 from studio_bundled import WEIGHTS, hip_device, hip_environment
 from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes
+
+
+# Only this shape has replicated, matched direct and checkpoint-free stock
+# timings on the full Qwen4 workload. Never generalise to another quantization.
+PAIRED_MOE = "Qwen4-35B-A3B-Q4_K_M"
+PAIRED_TARGET = ("hip", "gfx1151", 0)
+
+
+def paired_profile(name, target, threads):
+    return (name == PAIRED_MOE and tuple(target[:3]) == PAIRED_TARGET and threads == 8
+            and os.environ.get("STRATO_GGML_TILE", "512") == "512"
+            and os.environ.get("STRATO_GGML_VECTOR", "0") == "0"
+            and os.environ.get("STRATO_GGML_GREEDY", "1") == "1")
 
 
 class Direct(Worker):
@@ -48,6 +62,9 @@ class Direct(Worker):
             env["STRATO_GGML_WARMUP"] = "0" if os.environ.get("STRATO_GGML_WARMUP")=="0" else "1"
             tile = 1024 if os.environ.get("STRATO_GGML_TILE")=="1024" else 512
             vector = os.environ.get("STRATO_GGML_VECTOR")=="1"
+            if audit is None and sampling is None and paired_profile(name, target, threads):
+                # Match the measured math without exposing diagnostic token IDs.
+                env["STRATO_GGML_F16_FLASH"] = "1"
             if audit is not None:
                 # The diagnostic process uses public tasks only, with no KV reuse.
                 tile,vector = audit
@@ -59,7 +76,9 @@ class Direct(Worker):
             self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
             device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], moe=self.moe, binary=binary)
             if name in LARGE:
+                before_hash = time.perf_counter()
                 model = verified_path(state, name)
+                self.verify_ms = (time.perf_counter()-before_hash)*1000
                 if self.moe and installed_bytes(state,name) != payload:
                     raise HipBenchmarkError("weights")
             else:

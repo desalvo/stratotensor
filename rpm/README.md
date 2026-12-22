@@ -470,3 +470,9 @@ Con server e plugin HIP nativo della stessa versione e Qwen3-4B-Q4_K_M già inst
 ```bash
 sudo -u stratostudio /usr/bin/stratotensor-studio --hip-check long > hip-field.json
 ```
+
+### Qwen4 chat on Strix Halo
+
+With `STRATO_BACKEND=auto`, new Studio chats can preselect ggml HIP on gfx1151:0 for Qwen4-35B-A3B-Q4_K_M with eight CPU threads and 512-token scalar greedy selection. The full model must fit within the available memory and configured limits. Manual choices and the packaged CPU startup default are preserved. See the [paired measurements and offline commands](../docs/benchmarks-gfx1151.md#early62-physical-checkpoint-control).
+
+Con `STRATO_BACKEND=auto`, nelle nuove chat Studio può preselezionare ggml HIP su gfx1151:0 per Qwen4-35B-A3B-Q4_K_M con otto thread e blocchi da 512 token. Il modello deve rientrare nella memoria disponibile e nei limiti configurati. La scelta manuale e l’avvio iniziale su CPU restano invariati.

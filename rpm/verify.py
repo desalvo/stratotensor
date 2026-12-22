@@ -30,6 +30,8 @@ assert.match(placement({gpuLayers:31,gpuModelMiB:98.92}), /98[.]9 MiB model buff
 """], cwd=root,check=True,timeout=20)
 sys.path.insert(0, str(root / "tools"))
 from autodetect import host_command
+from ggml_moe_probe import divergence
+assert divergence([1, 2], [1, 3]) == 2
 with tempfile.TemporaryDirectory() as work:
     for unit in ("hip_bench", "decode_model"):
         cmd = host_command(root / "native", unit, ["-DSTRATO_HAS_HIP"])

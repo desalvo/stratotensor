@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import ggml_moe_probe as probe
 import qwen_download as weights
+import studio_bundled as bundled
 
 
 class Shards(unittest.TestCase):
@@ -63,14 +64,16 @@ class Probe(unittest.TestCase):
             self.assertEqual(probe.divergence(a,b),n)
 
     def test_only_checkpoint_flag_changes(self):
-        original = probe.bundled.server_command
         def argv(*args, **kwargs):
-            return probe.bundled.server_command("bin", "sock", "model", "name", 8, [])
+            options = bundled.audit_options(kwargs["audit_tile"], kwargs["audit_no_checkpoints"])
+            return bundled.server_command("bin", "sock", "model", "name", 8, options)
         with patch.object(probe, "Stock", side_effect=argv):
-            control = probe.launch("default",None,None,8,1,512)
-            treatment = probe.launch("noCheckpoints",None,None,8,1,512)
-        self.assertEqual(treatment,control + ["--ctx-checkpoints","0"])
-        self.assertIs(probe.bundled.server_command,original)
+            for tile in (512,1024):
+                control = probe.launch("default",None,None,8,1,tile)
+                treatment = probe.launch("noCheckpoints",None,None,8,1,tile)
+                self.assertNotIn("--ctx-checkpoints",control)
+                self.assertEqual(treatment,control + ["--ctx-checkpoints","0"])
+                self.assertEqual(control[control.index("--ubatch-size")+1],str(tile))
 
     def test_comparison(self):
         report = dict(threads=8,tile=512,rows=[],proof={},startup=[])
@@ -78,7 +81,7 @@ class Probe(unittest.TestCase):
         def launch(profile,*args):
             if workers:
                 workers[-1].close.assert_called_once()
-            worker = Mock(profile=profile,layers=41,buffer_mib=19861.46)
+            worker = Mock(profile=profile,verify_ms=0,layers=41,buffer_mib=19861.46)
             workers.append(worker)
             return worker
         ids = [184422]*1046
@@ -102,6 +105,7 @@ class Probe(unittest.TestCase):
              patch.object(probe.g,"reference",stock), patch.object(probe.g.benchmark_cases,"task",workload), \
              redirect_stderr(io.StringIO()):
             probe.compare(report,None,None,1)
+        self.assertTrue(report["alignedMatch"] and report["alignedWinsBothOrders"])
         self.assertEqual(len(workers),7)
         workers[-1].close.assert_called_once()
         self.assertEqual(len(report["rows"]),72)

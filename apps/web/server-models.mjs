@@ -3,6 +3,13 @@ import {benchmarkAdmission,inferenceDeadline} from "../shared/inference-stream.m
 const $=id=>document.getElementById(id);
 const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":d.startsWith("llama:experts:")?" · MoE expert cache (experimental)":"");
 const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[]),...(m?.expertDevices||[])];
+export function chatPreference(area,model,preferred,choices,maxThreads){
+ const p=model?.chatPreference;
+ if(area!=="chat"||preferred||!model?.installed||model.provider||!p||
+    !model.ggmlDevices?.includes(p.device)||!choices.includes(p.device)||
+    !Number.isSafeInteger(p.threads)||p.threads<1||!(p.threads<=maxThreads))return null;
+ return p;
+}
 export function localProfiles(model){
  if(!model||model.provider||!model.installed||!model.devices?.includes("cpu"))return [];
  const all=[...model.devices,...(model.ggmlDevices||[]),...llamaChoices(model)];
@@ -383,7 +390,9 @@ export function serverModels(show,reset,active){
   }
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
   node.replaceChildren(...choices.map(d=>new Option(d.startsWith("ggml:")?"StratoTensor · ggml "+(model?.architecture==="MoE"?"MoE · ":"")+d.split(":")[1].toUpperCase()+" · "+d.slice(5):d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
-  node.value=[preferred,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
+  const suggested=chatPreference(area,model,preferred,choices,catalog.maxThreads);
+  if(suggested)$("chat-threads").value=String(suggested.threads);
+  node.value=[preferred,suggested?.device,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
   if(area==="bench"){describeTask();$("ggml-race").hidden=model?.architecture==="MoE"||!node.value.startsWith("ggml:");}
   $(area+"-threads").parentElement.hidden=!threaded(node.value);
  }

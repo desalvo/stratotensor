@@ -11,7 +11,7 @@ import benchmark_cases as cases
 import device_memory as memory
 import gpu_plugins
 import npu_plugins
-from studio_ggml import Direct
+from studio_ggml import Direct, PAIRED_TARGET, paired_profile
 import shutil
 import subprocess
 import tempfile
@@ -267,6 +267,24 @@ class StudioModels:
                               "auto", self.factory, qualified=qualified)
             self.devices.update({label(t): t for t in qualified})
 
+    def chat_preference(self, item):
+        # A visible default for a fresh Studio chat, never an override of a
+        # manual device or a benchmark. Worker launch still probes the GPU.
+        device = "ggml:" + label(PAIRED_TARGET)
+        if (not self.auto or not item["installed"] or device not in item.get("ggmlDevices", ())
+                or not paired_profile(item["id"], PAIRED_TARGET, 8) or cpu_limit() < 8):
+            return None
+        payload = item["installedBytes"]
+        config = memory.worker_policy(self.state, True)
+        if config["capMiB"] and payload > config["capMiB"] * memory.MIB:
+            return None
+        # Do not charge a live matching worker its weights again.
+        if self.key != (item["id"], 8, device) or not self.extra.alive:
+            room = memory.available()
+            if room is None or room < payload + config["reserveMiB"] * memory.MIB:
+                return None
+        return dict(device=device, threads=8)
+
     def catalog(self):
         self.refresh_plugins()
         # Transfer publishes the directory before setting "done". Capture
@@ -312,6 +330,9 @@ class StudioModels:
                 if name in QWEN_MOE:
                     item["expertDevices"] = [d.replace("llama:","llama:experts:",1) for d in item["llamaDevices"]]
                     item["ggmlDevices"] = [] if over_limit else sparse
+                    preference = self.chat_preference(item)
+                    if preference:
+                        item["chatPreference"] = preference
                 else:
                     item["ggmlDevices"] = [] if over_limit or (name in LARGE and name != NATIVE_QWEN) else direct
             item["removable"] = name != DEFAULT and item["installed"]

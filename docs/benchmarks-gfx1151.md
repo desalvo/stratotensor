@@ -411,7 +411,7 @@ Qwen4 long yielded four stable outputs, one per engine and tile size. Analysis y
 
 ### Checkpoint experiment
 
-The [pinned server](https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578) can split the last four prompt tokens into a separate evaluation for recurrent state, even with no prompt cache hits. This is a hypothesis for the MoE mismatch. Run the standalone `benchmarks/ggml_moe_probe.py` from this checkout against **installed Early.62**, on an idle device, as root in the LXC guest.
+The [pinned server](https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578) can split the last four prompt tokens into a separate evaluation for recurrent state, even with no prompt cache hits. This is a hypothesis for the MoE mismatch. Run the [pinned probe from 07e4ee8](https://github.com/desalvo/stratotensor/blob/07e4ee8a5da75afc474bf6ad7e6440942a068190/benchmarks/ggml_moe_probe.py) from that revision against **installed Early.62**, on an idle device, as root in the LXC guest.
 
 ```sh
 runuser -u stratostudio -- /usr/bin/python3 -IB - 512 < benchmarks/ggml_moe_probe.py > ggml-checkpoints.json
@@ -428,3 +428,34 @@ The follow-up loader checks independent shards concurrently on up to three CPUs 
 Con Qwen3 le 144 chiamate producono gli stessi token. Il profilo vettoriale da 1024 migliora la velocità della chiamata completa dell’1,91% sul lungo e del 2,02% sull’analisi rispetto alla migliore mediana di llama.cpp. Sul conteggio il vantaggio si inverte nel primo turno. Sul lungo il guadagno rispetto a ggml scalare da 512 è soltanto dello 0,16%.
 
 Con Qwen4 il conteggio migliora del 6,52% con ggml scalare da 512. Escludiamo dal confronto di velocità il lungo e l’analisi perché le sequenze divergono. A parità di blocco ggml scalare e vettoriale concordano sempre. La prova sopra confronta il server standard con un secondo processo che disabilita i checkpoint e riporta la prima posizione diversa a partire da uno. Si esegue su Early.62, senza riavviare Studio. Il nuovo controllo parallelo dei tre file GGUF riguarda l’avvio del modello. La misura con file sintetici va confermata sulla macchina reale.
+
+## Early.62 physical checkpoint control
+
+On gfx1151:0 Qwen4-35B-A3B-Q4_K_M ran with eight threads, 41 GPU layers, 19861.46 MiB of model buffers, F16 KV, Flash Attention requested, 4096 context positions and scalar greedy selection. Replaying all 72 calls against the host-checked proof at 512 tokens confirmed a stable first difference with stock defaults at decision 7 on long and 39 on analysis. The direct and checkpoint-free stock outputs matched on all 24 calls per engine, including six warm calls per engine. No prompt reuse was allowed. The only stock control change was `--ctx-checkpoints 0`.
+
+| Task | Input / decisions | Stock without checkpoints, ms | Direct, ms | Rate gain | Direct wins by order |
+| --- | --- | ---: | ---: | ---: | --- |
+| Long | 1046 / 192 | 5530.19 | 5466.61 | 1.16% | Both |
+| Analysis | 288 / 192 | 4829.97 | 4761.53 | 1.44% | Both |
+| Count | 42 / 32 | 837.96 | 827.68 | 1.24% | Both |
+
+Each result uses six timed full local calls. The peak direct time was below the minimum comparable stock time in every task. The earlier roughly 6.5% count advantage included the cost of default checkpoints. These tests establish equality of generated IDs for the compared settings. They do not rank the semantic quality of other outputs or establish a universal speedup.
+
+### Packaged follow-up
+
+With the server in auto mode, Studio preselects the above direct profile for a new chat when that model, device, memory headroom, MoE plugin and eight CPU threads are available. An explicit device selection, benchmark, other quantization, manual backend or incompatible greedy, vector or tile setting keeps its existing behavior. The GPU admission check still runs at worker launch. The verification pass runs only for diagnostics. Normal matched chats request F16 Flash Attention without exporting token arrays.
+
+Run one command at a time on an idle GPU. Each report shows load time including verification and its separate verification component. Compare the latter across releases only with comparable storage and cache conditions.
+
+```sh
+runuser -u stratostudio -- /usr/bin/stratotensor-studio --hip-check ggml-moe-512 > ggml-512.json
+runuser -u stratostudio -- /usr/bin/stratotensor-studio --hip-check ggml-moe-1024 > ggml-1024.json
+```
+
+A different default output still yields `status: partial`. The two packaged modes exit successfully when `alignedMatch` confirms complete direct and checkpoint-free parity. Inspect `alignedWinsBothOrders` separately. Every tile has its own verified baseline. Compare the output digests between tile sizes before interpreting a cross-tile speed difference. The stock server remains unchanged outside this experiment.
+
+### Italiano
+
+Con blocchi da 512, llama.cpp standard diverge alla settima decisione sul lungo e alla trentanovesima sull’analisi. Disabilitando i checkpoint nel solo processo di confronto, le 24 risposte coincidono con quelle di ggml. Il vantaggio sulla chiamata completa va dall’1,16% all’1,44% nei tre casi. Il precedente 6,5% sul conteggio comprendeva il costo dei checkpoint.
+
+In modalità auto, aprendo una nuova chat con questo modello Studio propone ggml scalare su gfx1151:0 con otto thread se il plugin e la memoria lo consentono. Restano valide le scelte manuali. Nei comandi sopra, `alignedMatch` segnala la parità fra ggml e il controllo senza checkpoint anche se il profilo standard produce risultati diversi. Per confrontare blocchi diversi controllare anche le impronte delle risposte dei due file.

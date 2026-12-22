@@ -220,7 +220,7 @@ int run(int argc, char** argv) {
     const bool audit = flag("STRATO_GGML_AUDIT");
     const bool vector = flag("STRATO_GGML_VECTOR");
     cp.n_batch = cp.n_ubatch = tile;
-    if (audit) {
+    if (audit || (qwen4 && flag("STRATO_GGML_F16_FLASH"))) {
         cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
         cp.type_k = cp.type_v = GGML_TYPE_F16;
     }

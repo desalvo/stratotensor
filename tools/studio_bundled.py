@@ -163,11 +163,19 @@ class UnixConnection(http.client.HTTPConnection):
         self.sock.connect(self.path)
 
 
+def audit_options(tile, no_checkpoints=False):
+    if tile not in (512,1024) or type(no_checkpoints) is not bool:
+        raise ValueError("invalid reference profile")
+    return ["--batch-size",str(tile),"--ubatch-size",str(tile),
+            "--flash-attn","on","--cache-type-k","f16","--cache-type-v","f16",
+            *(["--ctx-checkpoints","0"] if no_checkpoints else [])]
+
+
 class Bundled(LocalProvider):
     kind = "bundled"
     path = "/v1"
 
-    def __init__(self, state, name, threads, *, target=None, digest=None, payload=None, fit=None, audit_tile=None):
+    def __init__(self, state, name, threads, *, target=None, digest=None, payload=None, fit=None, audit_tile=None, audit_no_checkpoints=False):
         cuda = target and target[0] == "cuda"
         self.backend = CUDA_BACKEND if cuda else HIP_BACKEND if target else BACKEND
         self.failure = None
@@ -198,17 +206,20 @@ class Bundled(LocalProvider):
                 options = hip_options(self.device) if fit is None else fit_options(self.device, fit)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
+                before_hash = time.perf_counter()
                 model = verified_path(state, name)
+                self.verify_ms = (time.perf_counter()-before_hash)*1000
                 if target and installed_bytes(state,name)!=payload:
                     raise Unavailable("GGUF size changed during admission")
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
             if audit_tile is not None:
-                if not target or fit is not None or audit_tile not in (512,1024):
+                if not target or fit is not None:
                     raise ValueError("invalid reference profile")
-                options.extend(["--batch-size",str(audit_tile),"--ubatch-size",str(audit_tile),
-                                "--flash-attn","on","--cache-type-k","f16","--cache-type-v","f16"])
+                options.extend(audit_options(audit_tile,audit_no_checkpoints))
+            elif audit_no_checkpoints:
+                raise ValueError("checkpoint switch requires an audit profile")
             cmd = server_command(CUDA_BINARY if cuda else HIP_BINARY if target else BINARY, self.socket, model, name, threads, options)
             self.process = subprocess.Popen(cmd,
                 cwd=folder, env=env,

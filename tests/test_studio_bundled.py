@@ -913,6 +913,33 @@ class PrivateProvider(unittest.TestCase):
                 self.assertNotIn("JX7429",str(result))
 
     @patch.dict("os.environ", STRATO_GGML_LOOKAHEAD="1", STRATO_GGML_KV="q8_0")
+    @patch.dict("os.environ", STRATO_GGML_GREEDY="1", STRATO_GGML_VECTOR="0", STRATO_GGML_TILE="512")
+    @patch("studio_models.cpu_limit", return_value=8)
+    @patch("device_memory.available",return_value=48*1024**3)
+    def test_paired_moe_preference(self, available, cpu):
+        name = "Qwen4-35B-A3B-Q4_K_M"
+        device = "ggml:hip:gfx1151:0"
+        item = dict(id=name, installed=True, installedBytes=31*1024**3, ggmlDevices=[device])
+        choose = self.runtime.chat_preference
+        self.assertIsNone(choose(item))
+        self.runtime.auto = True
+        self.assertEqual(choose(item), dict(device=device,threads=8))
+        for diff in (dict(id="Qwen4-35B-A3B-Q8_0"),dict(installed=False),dict(ggmlDevices=[]),
+                     dict(ggmlDevices=["ggml:hip:gfx1103:0"]),dict(ggmlDevices=["ggml:hip:gfx1151:1"])):
+            self.assertIsNone(choose(dict(item,**diff)))
+        for key,val in (("TILE","1024"),("VECTOR","1"),("GREEDY","0")):
+            with patch.dict("os.environ", {"STRATO_GGML_"+key:val}):
+                self.assertIsNone(choose(item))
+        cpu.return_value=4
+        self.assertIsNone(choose(item))
+        cpu.return_value=8
+        self.runtime.set_gpu_limit(16384)
+        self.assertIsNone(choose(item))
+        self.runtime.set_gpu_limit(0)
+        for room in (None,32*1024**3):
+            available.return_value=room
+            self.assertIsNone(choose(item))
+
     def test_direct_qwen4(self):
         import benchmark_cases as cases
         name = "Qwen4-35B-A3B-Q4_K_M"
@@ -928,6 +955,8 @@ if sys.argv[1]=="--list-devices":
     print("ROCm0: ggml (65536 MiB, 38702 MiB free)")
     sys.exit(0)
 assert sys.argv[2].endswith("fixture-0.gguf")
+assert ("STRATO_GGML_F16_FLASH" in os.environ) == (sys.argv[3]=="8")
+assert "STRATO_GGML_AUDIT" not in os.environ
 assert os.environ["STRATO_GGML_LOOKAHEAD"]=="0" and os.environ["STRATO_GGML_KV"]=="default"
 print(json.dumps(dict(protocol="STGGML1",device="ROCm0",prefix=False,layers=41,modelMiB=19861.5,
                       qwen4MoE=True,expertCount=64,activeExperts=4)),flush=True)
@@ -961,6 +990,15 @@ for line in sys.stdin.buffer:
             client.prefix_scope = "b"*64
             self.assertEqual(client.complete(messages,8)["text"],"Hi")
             self.runtime.close()
+            with patch("studio_models.cpu_limit", return_value=8), patch.dict("os.environ",
+                    STRATO_GGML_GREEDY="1", STRATO_GGML_VECTOR="0", STRATO_GGML_TILE="512"):
+                self.runtime.auto=True
+                entry=next(m for m in self.runtime.catalog()["models"] if m["id"]==name)
+                self.assertEqual(entry["chatPreference"],dict(device=profile["device"],threads=8))
+                client=self.runtime.select(dict(model=name,**entry["chatPreference"]),messages)
+                self.assertEqual(client.complete(messages,8)["text"],"Hi")
+                self.runtime.close()
+                self.runtime.auto=False
             (self.root/"plugin.json").write_text('{}')
             with self.assertRaisesRegex(studio_models.HipBenchmarkError,"moeplugin"):
                 self.runtime.select(profile,messages)

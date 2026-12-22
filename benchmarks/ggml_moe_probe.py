@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Compare the Early.62 MoE worker with both stock checkpoint policies offline."""
+"""Compare the packaged MoE worker with both stock checkpoint policies offline."""
 from contextlib import closing
 from datetime import datetime, timezone
 import json
@@ -10,11 +10,10 @@ from statistics import median
 import subprocess
 import sys
 import time
-from unittest.mock import patch
+import re
 
 ROOT = Path("/usr/libexec/stratotensor-studio")
 STATE = Path("/var/lib/stratotensor-studio/.stratotensor-trial")
-SOURCE = "f6e0e75773cb313db7e191cc2dd02c7c8c5f8a2d"
 if __name__ == "__main__":
     import pwd
     if not sys.flags.isolated or pwd.getpwuid(os.geteuid()).pw_name != "stratostudio":
@@ -23,7 +22,6 @@ if __name__ == "__main__":
 
 import ggml_field as g
 import hip_field
-import studio_bundled as bundled
 
 ORDER = ("default", "direct", "noCheckpoints")
 ROUNDS = (ORDER, ORDER[::-1])
@@ -45,16 +43,8 @@ def launch(name, state, binary, threads, payload, tile):
                         sampling="verify" if name == "verify" else "graph", audit=(tile, False))
     if name not in ("default", "noCheckpoints"):
         raise ValueError("unknown control")
-    # Early.62 exposes no checkpoint switch. Scope the extra argv to this
-    # private process launch. No changes to the service, server or environment.
-    command = bundled.server_command
-    def configured(*args):
-        argv = command(*args)
-        if name == "noCheckpoints":
-            argv.extend(["--ctx-checkpoints", "0"])
-        return argv
-    with patch.object(bundled, "server_command", configured):
-        return Stock(*args, target=g.TARGET, payload=payload, audit_tile=tile)
+    return Stock(*args, target=g.TARGET, payload=payload, audit_tile=tile,
+                 audit_no_checkpoints=name == "noCheckpoints")
 
 
 def divergence(expected, actual):
@@ -114,8 +104,11 @@ def compare(report, state, binary, payload):
             with closing(launch(profile, state, binary, report["threads"], payload, tile)) as worker:
                 if worker.layers != 41 or not math.isfinite(worker.buffer_mib) or worker.buffer_mib <= 0:
                     raise g.HipBenchmarkError("placement")
-                report["startup"].append(dict(round=i, profile=profile,
-                                              loadAndVerifyMs=(time.perf_counter()-start)*1000))
+                elapsed = (time.perf_counter()-start)*1000
+                if not 0 <= worker.verify_ms <= elapsed:
+                    raise ValueError("invalid model verification time")
+                report["startup"].append(dict(round=i, profile=profile, loadAndVerifyMs=elapsed,
+                                              verifyMs=worker.verify_ms))
                 for task in g.WORK:
                     report["stage"] = profile + "-" + task
                     budget = g.benchmark_cases.task(task, None)[1]
@@ -140,37 +133,44 @@ def compare(report, state, binary, payload):
     metrics = summarize(report["rows"], report["proof"])
     report["observed"] = metrics
     report["matchedOnEveryTask"] = [p for p in ORDER if all(m[p]["matches"] for m in metrics.values())]
+    # Preserve the default control even when checkpoint-free generation agrees.
+    report["alignedMatch"] = all(p in report["matchedOnEveryTask"] for p in ("direct","noCheckpoints"))
+    report["alignedWinsBothOrders"] = report["alignedMatch"] and all(
+        m["noCheckpoints"]["directWinsBothOrders"] for m in metrics.values())
     report["status"] = "matched" if len(report["matchedOnEveryTask"]) == len(ORDER) else "partial"
     report.pop("stage")
 
 
-def run(tile):
+def run(tile, root=ROOT, state=STATE):
     threads = min(8, hip_field.cpu_limit())
     report = dict(schema="studio-moe-checkpoints-1", utc=datetime.now(timezone.utc).isoformat(),
                   stage="installation", status="incomplete", model=g.MOE, tile=tile, threads=threads,
                   device="hip:gfx1151:0", kv="f16", context=4096, flashRequested=True,
                   rows=[], startup=[], proof={})
     try:
-        report["source"] = (ROOT / "COMMIT").read_text().strip()
-        if report["source"] != SOURCE or tile not in (512, 1024):
-            raise ValueError("expected Early.62")
-        folders = g.gpu_plugins.discover(ROOT)
+        report["source"] = (root / "COMMIT").read_text().strip()
+        if not re.fullmatch("[0-9a-f]{40}", report["source"]) or tile not in (512, 1024):
+            raise ValueError("invalid build or tile")
+        folders = g.gpu_plugins.discover(root)
         direct = folders[("ggml", *g.TARGET[:2])]
         if (not g.gpu_plugins.qwen4_capable(direct)
                 or folders[("llamacpp", *g.TARGET[:2])] != g.HIP_BINARY.parent):
             raise g.HipBenchmarkError("binary")
         report["stage"] = "weights"
-        payload = g.installed_bytes(STATE, g.MOE)
+        payload = g.installed_bytes(state, g.MOE)
         report["parts"] = [sha for _, sha, _ in g.LARGE[g.MOE][1]]
         with hip_field.options(False, threads, Path("/etc/sysconfig/stratotensor-studio"), ceiling=40960):
-            report["memoryPolicy"] = g.device_memory.worker_policy(STATE, True)
-            compare(report, STATE, direct / "strato-ggml", payload)
+            report["memoryPolicy"] = g.device_memory.worker_policy(state, True)
+            compare(report, state, direct / "strato-ggml", payload)
     except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError, subprocess.SubprocessError) as exc:
         report["error"] = str(exc) if isinstance(exc, g.HipBenchmarkError) else type(exc).__name__
     return report
 
 
 if __name__ == "__main__":
+    import studio_bundled
+    if not hasattr(studio_bundled, "audit_options"):
+        raise SystemExit("Use the pinned 07e4ee8 script for Early.62")
     if sys.argv[1:] not in ([], ["512"], ["1024"]):
         raise SystemExit("Optional tile: 512 or 1024")
     os.umask(0o077)

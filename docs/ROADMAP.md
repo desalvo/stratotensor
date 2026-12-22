@@ -319,3 +319,9 @@ Early.62 conferma il vantaggio di ggml sui due prompt Qwen3 più lunghi. Sul bre
 Verified source 07e4ee8a5da75afc474bf6ad7e6440942a068190 on main. Bootstrap CI passed on Linux x86_64 and ARM64, macOS and Windows. All 37 hosted benchmark tests passed. Documentation and Pages passed. The following 5bdcdcb merge only refreshed PDF publications. No new RPM was built.
 
 La CI è verde. La prova dei checkpoint usa Early.62 e non richiede un aggiornamento. La validazione del caricamento parallelo sullo Strix Halo resta aperta.
+
+### ST-96 / ST-97 / ST-98 · Matched MoE and Studio chat selection
+
+Early.62 on gfx1151 confirmed 24/24 calls per engine against host-verified direct output with checkpoint-free stock at 512. Stock defaults diverged at decisions 7 and 39. Direct won both orders on all three tasks by 1.16 to 1.44 percent overall. Studio auto now prefers scalar ggml for fresh chats on the measured Qwen4 Q4_K_M device and thread profile with memory checks. Other models and explicit choices retain their existing defaults.
+
+Con blocchi da 512 e checkpoint disattivati sul controllo, Qwen4 riproduce i token in tutti i casi. La nuova preferenza di Studio riguarda solo le nuove chat in modalità auto con modello, profilo e GPU verificati. Restano da misurare la verifica parallela dei file e il confronto da 1024.
