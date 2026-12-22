@@ -1,5 +1,5 @@
 {
-  "commit": "4461ecba5ded9a8a1a00382b301ab8bfc16f0f9b",
+  "commit": "e435b9eb66effdd71859fbb758748280f61c4a8c",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -67,8 +67,8 @@
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
-    "apps/web/server-models.mjs": "930b487c96142f5fb8b4bd8f47d5307009098a4061d4ccc12c54ae9396f90a19",
-    "apps/web/server-models.test.mjs": "b239982b22900fa753e3db96968ebd60a91bd75cd5248797d8242182de2e2be0",
+    "apps/web/server-models.mjs": "da00e3094062ae0b748f820f4e7be52810cdbc8dcadde2f1a791505430dc48f8",
+    "apps/web/server-models.test.mjs": "db92ccb4ef1f778aa90912c1339ef51622c07adc8609f1a2186d8ce44c283079",
     "apps/web/style.css": "5f72991f22f5ba50a7e52b7c76d90b622e25c8c7c163b5b40b183a444b17a3dd",
     "apps/web/training.mjs": "83b74953a6fbde97e57d8c37fc4fed86329def23842d16afe9daff1553b3d082",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
@@ -103,12 +103,12 @@
     "benchmarks/test_precision.py": "86978fc467b38e47e28e6a6c09ab57d8260f8dd544f57f6d1ec2f69112623035",
     "benchmarks/test_prefix_groups.py": "8b8aadc7a76a047ffb8e17314315b29358ebb2c5bc190abec48bec0f7c114744",
     "benchmarks/test_studio_moe.py": "2a7599de4cebcbe85be6669f907945c3eef6732e48d6c81df46fd3b8ed70ef7b",
-    "benchmarks/test_xdna_pair.py": "f6fcb7b03f00fce17a3d183c6b39a64943ff3450c6c0593bf1f181d83723dca4",
+    "benchmarks/test_xdna_pair.py": "b827d6b20cf28e2f6bb41bdf6929a689610428871cd64c61c55a50d0d3826877",
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
-    "benchmarks/xdna_pair.py": "a7756dddf5a89e99d07b8fb9c30bb64e5ede20a0e3cd78bf3a2b4e5f1f1469df",
+    "benchmarks/xdna_pair.py": "5ddccbc62f0533255e804496da40bc6be0ac02baba2b3c72b195fd2ecdf42b74",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
-    "docs/accelerators.md": "a4276e212e6104e0ef8b78aed578482725ba6a407032e01a3db99ac5bfc99edc",
+    "docs/accelerators.md": "6f944fde45a007c34a1c4db63982bd52f5aedf4199598e0138d476213287ce76",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
     "docs/cluster.md": "b839f796cae660c56c2d3ac1557f2eabf123521b4b9db19ba0c309bfa11c3713",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
@@ -117,7 +117,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "40c406dc1e3536b3c5bc082dc355fe92c8e009c427a04c5cc3386479ab52cc35",
+    "docs/manuals/architecture/chapters.json": "3520a2c52e9ca00d1eb8fe903bedcb4d894d337fcee98156f818cca896955bea",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -167,7 +167,7 @@
     "packaging/lemonade/SHA256SUMS": "f54ec1fe776cdf09ea12a757786da959a05dab4551d4a21899bcb229f31151fc",
     "packaging/lemonade/build.sh": "84edcaa9d78f7bebe74a51b3caa5b52d4ec05023256992bec432a014e343a6fb",
     "packaging/lemonade/lemonade.spec": "b78619d8485e0b0ece66b0ecc6b1d848bf3c06018c5e5fb2e9caec99e12eca85",
-    "packaging/lemonade/lemond.service": "044a4cf050007daa74f1ab8bef9ef36de7793b8922e660e1281f5807844e8058",
+    "packaging/lemonade/lemond.service": "25803cbc17e4e0d3a44b14e8fec9806eb17a35520c012a54b124eb7fb7cb3370",
     "packaging/lemonade/test.sh": "415d6f199e473af4626cbf3aa0c8b75a67d6bd6b305c519309d46fe8e295ab07",
     "packaging/oci/Dockerfile": "67c2cbcb2021045ba6ef885c71377587e20ad5671b9d39dfea777c9c68c650cc",
     "packaging/oci/Dockerfile.dockerignore": "7065da59185789a4587b99711ce659548d589560efbc1b534ebcc9f42e60ff14",
@@ -193,7 +193,7 @@
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
     "packaging/verify-preview.sh": "1b7b65c62a4b29d1f3d7ddaf0664dc2d646e6173bb5af5d48f1de5d2f72ea2f0",
     "rpm/lemonade.conf": "17f20548d6614347710af163d49732cbcd3c398155939321517fd4359dd81259",
-    "rpm/npu-lemonade.spec": "00abe8aef91b03d18eef1db4b2758865d4bee98d33fe88bc7d6291a9e15b7fa3",
+    "rpm/npu-lemonade.spec": "497444669598064026d26234ddd983d920e73dd5bd76559036b16b91a9b66c7a",
     "rust/strato-model/Cargo.lock": "ba5af3918faaba759c993cc9caf845c6f873a9cc05fbf84dde278c701b29ca63",
     "rust/strato-model/Cargo.toml": "15d11824615326e45a88561c9ce2dad8336817d52d714b8977f6d3662722223e",
     "rust/strato-model/src/bin/strato-export-decoder.rs": "4bc30b3c8cab80e714623a924772e670c8aa75cb272732d21193b52c708c1961",
@@ -249,10 +249,10 @@
     "tools/knowledge_rpc.py": "36bd4dcf683a06fbf5a44b2970b605256e96176fb902cb0f330c7b282b974f4c",
     "tools/knowledge_sheets.py": "06fb483908cbb1389424b0c6636471358230a684bf0c4350a38c5d764a1f1511",
     "tools/knowledge_web.py": "4856fc352ca340cb9f754cef2d706b8dfdb0d978c1bcd5725e9364af4f6edd28",
-    "tools/lemonade_worker.py": "c680f931ff904be2ab7acf4980f59a893be346bbb22f2de4f67514f58414b4be",
+    "tools/lemonade_worker.py": "b263280fb8c32b689a78e56561370e7c599062d8e6033f11087bff67d93dc0bf",
     "tools/moe_factor_probe.py": "ebfb63c780d453f6a4990fcb69b9978f621fdd935bb6d4fc942a4668318a2d51",
     "tools/moe_pretrain.py": "a79eafa84dc35920b22e466a45f21aa869700e833c2354b6a809d061c57bd836",
-    "tools/npu_plugins.py": "1426f744bd74ba024fabb72f200968635ba43c7cf3bc5e057ce21fdf21f44f29",
+    "tools/npu_plugins.py": "c2df1039fb322311472ae33486c2853a904d417f8691d91b94cbd544b9c19a39",
     "tools/packed_options.py": "85d7e574329dba4d7063dfdc977cf1bfd4c1185cb430ff004c3e1fc08ab1aecf",
     "tools/personal_library.py": "09bf7dc3cbdc85c4db301619c7e0f90256b0677797f3e1ccc2f12af895275c0b",
     "tools/personal_memory.py": "2323c10656b388a457ddab50a3cb8627bfff134013103098cf3875f8d896dba3",
@@ -270,22 +270,23 @@
     "tools/studio_ggml.py": "72dbf633d3d309e838d8eb6362a7366757aff1d3fd124d68ef0b81ad1adbea93",
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
     "tools/studio_models.py": "c192839c552f0ce603e842d88ac37048a37ed0332e7534890668b6bda7643e5d",
-    "tools/studio_providers.py": "dcb0e66220a253598d3603aa3ed2a3d7cafc50a44eff715d753e76cc8d58fb10",
+    "tools/studio_providers.py": "554c95ad9e85789e01309bd47b75f7cbac56b7f55ccabddb84a44b3822c98971",
     "tools/tiny_transformer.py": "c4ef746aa1d4a977d8071a0b995edf5dba77101d9a6d8d325ffdc092ac1ba7b7",
     "tools/training_jobs.py": "0382e8044c95834796dc313840a1c0efab1b70edbe71047b12ea9983f8a7fca9",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "benchmarks/test_ggml_followup.py",
+    "apps/web/server-models.mjs",
+    "apps/web/server-models.test.mjs",
     "benchmarks/test_xdna_pair.py",
     "benchmarks/xdna_pair.py",
+    "docs/accelerators.md",
     "docs/manuals/architecture/chapters.json",
-    "include/strato/ggml_protocol.hpp",
-    "packaging/trial/build.py",
-    "packaging/trial/trial.py",
-    "src/ggml_worker.cpp",
-    "tools/ggml_followup.py",
-    "tools/studio_ggml.py"
+    "packaging/lemonade/lemond.service",
+    "rpm/npu-lemonade.spec",
+    "tools/lemonade_worker.py",
+    "tools/npu_plugins.py",
+    "tools/studio_providers.py"
   ],
   "chapter_review": {
     "foundations": [],
@@ -293,11 +294,13 @@
     "transformer": [],
     "architecture": [],
     "hardware": [
-      "src/ggml_worker.cpp",
-      "include/strato/ggml_protocol.hpp",
-      "tools/studio_ggml.py"
+      "tools/lemonade_worker.py",
+      "docs/accelerators.md"
     ],
-    "inference": [],
+    "inference": [
+      "rpm/npu-lemonade.spec",
+      "packaging/lemonade/lemond.service"
+    ],
     "quant": [],
     "training": [],
     "rag": [],
@@ -308,13 +311,10 @@
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/trial/trial.py"
-    ],
+    "deployment": [],
     "engineering": [],
     "moe": [
-      "benchmarks/xdna_pair.py",
-      "tools/ggml_followup.py"
+      "benchmarks/xdna_pair.py"
     ]
   }
 }
