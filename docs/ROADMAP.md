@@ -271,3 +271,9 @@ Early.57 ha mantenuto la parità con la CPU sui tre prompt. Shared risparmia 15,
 The 2957d17 Bootstrap, portable Studio after a macOS retry, Linux packages, documentation, hosted comparison and native CPU tests passed. Qwen3 passed 5/5 exact pairs and 3/3 grounding cases. CUDA built successfully. The Early.58 Lemonade job timed out linking lemond and no packages were published. Raise the integrated and standalone Lemonade limits from 30 to 60 minutes.
 
 La build Early.58 si è fermata al limite dei 30 minuti durante il collegamento di lemond. Nessuna pubblicazione. Portare il limite a 60 minuti per le due build Lemonade e ripetere le verifiche di distribuzione.
+
+### ST-92 / ST-94 · Signed Early.59 on the public feed
+
+Early.59 from 80dcfa5 passed Bootstrap after macOS retries and built the server, Lemonade, HIP and CUDA packages. Signed Rocky upgrade, rollback and database preservation passed. Public DNF resolved Early.59 and verified the three matching HIP payloads, the Lemonade dependency and rejection of altered metadata and packages.
+
+Early.59 è disponibile nel repository DNF firmato con i tre plugin HIP corrispondenti. Verificati aggiornamento, rollback, database e dipendenza Lemonade. Eseguire --hip-check inputs su gfx1151 per misurare le tre nuove varianti.
