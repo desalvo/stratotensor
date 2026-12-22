@@ -60,6 +60,13 @@ def projection_metrics(report):
                 or max(extra[3:]) > sum(extra[:3])):
             raise Unavailable("invalid precision evidence")
         precision.update(zip(("gpuFP32","gpuINT8","gpuWMMA","gpuChecks","gpuRejected"),extra))
+    used_keys=("gpu_fast_used","gpu_wide_used","gpu_shared_used")
+    if any(key in report for key in used_keys):
+        used=[report.get(key) for key in used_keys]
+        if (any(type(x) is not int or x<0 for x in used) or "gpuFP32" not in precision
+                or sum(used)>precision["gpuFP32"]):
+            raise Unavailable("invalid retained FP32 calls")
+        precision.update(zip(("gpuFastUsed","gpuWideUsed","gpuSharedUsed"),used))
     return dict(**precision,gpuSyncs=syncs,gpuFused=fused,gpuPipeline=pipeline,gpuGraphRuns=runs,
                 gpuGraphFailures=failures,gpuIntervals=intervals,gpuEventMs=1000*elapsed)
 

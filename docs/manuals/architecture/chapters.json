@@ -152,7 +152,7 @@
       "5.3 · Illustrative bandwidth calculation",
       "Assume 2 GiB of resident weights and effective weight streaming bandwidth of 100 GiB/s. A single complete pass costs at least 20 ms of data movement if weights are read once and cache reuse is negligible. This gives a rough upper limit of 50 passes/s, before KV, synchronization and arithmetic. Actual machines require observed bandwidth, thermal state, power and kernel timing. Multiple concurrent requests may improve reuse while harming per-user latency.",
       "Resident decoder",
-      "On gfx1151 the native decoder defaults to FP64 accumulation. Optional HIP graphs replay a fused gate and SwiGLU followed by the down projection. In a separate trial, auto times FP32 and Turbo against FP64 by shape. Turbo uses INT8 dot products for decode and FP16 matrix instructions for large tiles. Local error checks cannot guarantee identical text."
+      "The default on gfx1151 uses FP64 sums. In the Early.56 field test, fast matched 192 tokens while auto diverged at 31. Auto now compares FP64 with FP32 only. Wide reuses weights across up to 16 inputs. Shared also reuses inputs across eight rows. INT8 and WMMA require explicit turbo. Check complete answers."
     ],
     "it": [
       "V · Hardware",
@@ -165,7 +165,7 @@
       "5.3 · Esempio teorico di banda",
       "Supponiamo 2 GiB di pesi residenti e banda effettiva di lettura 100 GiB/s. Una passata completa costa almeno 20 ms di movimento dati se si leggono i pesi una volta e il riuso è trascurabile. Ne deriva un limite indicativo di 50 passate/s, prima di KV, sincronizzazione e aritmetica. Sulle macchine reali occorrono banda osservata, temperatura, potenza e tempi kernel. Richieste concorrenti possono migliorare il riuso aggravando la latenza individuale.",
       "Decoder residente",
-      "Su gfx1151 il decoder nativo accumula in FP64. I grafi HIP opzionali ripetono gate e SwiGLU fusi seguiti dalla proiezione finale. In una prova separata auto confronta FP32 e Turbo con FP64 per forma. Turbo usa prodotti INT8 in decode e matrici FP16 per blocchi ampi. I controlli locali di errore non garantiscono testo identico."
+      "Su gfx1151 le somme usano FP64. Nella prova Early.56 fast ha riprodotto i 192 token, auto è cambiato al token 31. Ora auto confronta FP64 e FP32. Wide riusa i pesi su 16 ingressi al massimo, shared condivide gli ingressi fra otto righe. INT8 e WMMA richiedono turbo. Verificare le risposte intere."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",

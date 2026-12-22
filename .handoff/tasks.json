@@ -1109,7 +1109,13 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50908764472/job/157159923027",
       "https://github.com/desalvo/stratotensor/actions/runs/50917774355/job/157178468134",
       "https://github.com/desalvo/stratotensor/actions/runs/50918502526/job/157182345309",
-      "https://github.com/desalvo/stratotensor/actions/runs/50919055783/job/157182868111"
+      "https://github.com/desalvo/stratotensor/actions/runs/50919055783/job/157182868111",
+      ".github/workflows/hip-qualification.yml",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "include/strato/hip_matrix.hpp",
+      "src/decode_model.cpp",
+      "tools/studio_models.py"
     ]
   },
   {
@@ -1624,6 +1630,37 @@
       "https://github.com/desalvo/stratotensor/actions/runs/50908764472/job/157159923027",
       "https://github.com/desalvo/stratotensor/actions/runs/50917774355/job/157178468134",
       "https://github.com/desalvo/stratotensor/actions/runs/50918502526/job/157182345309",
+      "https://github.com/desalvo/stratotensor/actions/runs/50919055783/job/157182868111",
+      ".github/workflows/hip-qualification.yml",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "include/strato/hip_matrix.hpp",
+      "src/decode_model.cpp",
+      "tools/studio_models.py"
+    ]
+  },
+  {
+    "id": "ST-93",
+    "title": "Compare retained wide and shared FP32 kernels and revised automatic selection with fast and CPU on three physical gfx1151 prompts.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/hip-qualification.yml",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "docs/rc-criteria.md",
+      "include/strato/hip_matrix.hpp",
+      "include/strato/hip_precision.hpp",
+      "packaging/trial/trial.py",
+      "rpm/studio.conf",
+      "src/decode_model.cpp",
+      "src/hip_bench.cpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "tests/test_hip_field.py",
+      "tools/hip_field.py",
+      "tools/studio_models.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50919055783/job/157182868111"
     ]
   }

@@ -30,6 +30,8 @@ ORDER = {"long": ("cpu", "serial", "control", "tiled"),
 
 PRECISION_TRIALS = ("prefill", "fast", "auto")
 PRECISION_ORDER = ("cpu", "control", *PRECISION_TRIALS, "control")
+TILE_ORDER = ("cpu","fast","wide","shared","auto","fast")
+TILE_CASES = ("long","count","analysis")
 
 
 @contextmanager
@@ -111,14 +113,15 @@ def phases(rows, start, first, end):
             for (i,field,phase),values in grouped.items()]
 
 
-def capture(engine, name, frame, devices, reference=None):
+def capture(engine, name, frame, devices, reference=None, workload="long"):
+    budget=benchmark_cases.CASES[workload][1]
     events=[]
     stop=threading.Event()
     sampler=threading.Thread(target=sample,args=(stop,devices,events),daemon=True)
     sampler.start()
     try:
         start=time.perf_counter()
-        row=engine.generate("chatml",frame,192)
+        row=engine.generate("chatml",frame,budget)
         end=time.perf_counter()
     finally:
         stop.set()
@@ -129,9 +132,9 @@ def capture(engine, name, frame, devices, reference=None):
     duration=end-start
     first=row["encode_seconds"]+row["first_token_seconds"]
     decode=row["decode_seconds"]
-    if (len(ids)!=1016 or not 1<=len(tokens)<=192 or
+    if ((workload=="long" and len(ids)!=1016) or not 1<=len(ids)<=2048-budget or not 1<=len(tokens)<=budget or
             row["finish_reason"]!=("eos" if tokens[-1]==engine.eos else "length") or
-            (tokens[-1]!=engine.eos and len(tokens)!=192) or engine.eos in tokens[:-1] or
+            (tokens[-1]!=engine.eos and len(tokens)!=budget) or engine.eos in tokens[:-1] or
             not 0<first<=duration+.001 or not 0<=decode<=duration+.001):
         raise ValueError("unexpected workload")
     record=dict(profile=name,callSeconds=duration,firstMs=1000*first,
@@ -211,6 +214,60 @@ def precision_comparison(rows,threads):
     return ("matched" if ok else "partial"),details
 
 
+def check_tiles(binary,mode):
+    test=subprocess.run([binary,"0","16","--tiles"],text=True,capture_output=True,timeout=180,
+                        check=True,env=dict(os.environ,STRATO_HIP_PRECISION=mode))
+    row=json.loads(test.stdout.splitlines()[-1])
+    if row!=dict(tile_mode=mode,cases=12,checks=24,retained=12):
+        raise ValueError("incomplete tile tests")
+    return row
+
+
+def tile_case(rows,threads):
+    cpu,before,*trials,after=rows
+    counts=("gpuFastUsed","gpuWideUsed","gpuSharedUsed")
+    def check(row):
+        if (row["firstDifferentToken"] is not None or any(row[k]!=cpu[k] for k in
+                ("sequence","promptDigest","outputDigest","finishReason","tokens","promptTokens"))):
+            return "different-output"
+        used=[row[k] for k in counts]
+        if (any(row[k]!=before[k] for k in ("gpuBytes","gpuWorkspace","runtime","driver"))
+                or row["gpuBytes"]<=0 or row["gpuAttentionThreads"]!=threads or not row["gpuAttentionTiled"]
+                or row["gpuProjections"]!=252*(row["promptTokens"]+row["tokens"]-1)+row["tokens"]
+                or row["gpuIntervals"]!=row["gpuSyncs"] or row["gpuEventMs"]<=0
+                or row["gpuFused"] or row["gpuINT8"] or row["gpuWMMA"]
+                or row["gpuFP32"]!=sum(used)+row["gpuChecks"] or row["gpuRejected"]):
+            return "unexpected-execution"
+        if row["profile"]=="auto":
+            return "matched" if sum(used) else "reference-only"
+        expected={"fast":0,"wide":1,"shared":2}[row["profile"]]
+        if not used[expected] or any(value and i not in (0,expected) for i,value in enumerate(used)):
+            return "missing-kernel"
+        return "matched"
+    if check(before)!="matched" or check(after)!="matched":
+        return dict(status="invalid-control")
+    baseline=(before["callSeconds"]+after["callSeconds"])/2
+    first=(before["firstMs"]+after["firstMs"])/2
+    result=dict(status="matched",fastSeconds=baseline,candidates={},
+                controlDriftPercent=100*(after["callSeconds"]/before["callSeconds"]-1))
+    for row in trials:
+        status=check(row)
+        entry=dict(status=status)
+        if status=="matched":
+            entry.update(callTimeRatio=baseline/row["callSeconds"],firstTokenMsSaved=first-row["firstMs"])
+        else:
+            result["status"]="partial"
+        result["candidates"][row["profile"]]=entry
+    return result
+
+
+def tile_comparison(rows,threads):
+    if [(r["profile"],r["workload"]) for r in rows]!=[(n,w) for n in TILE_ORDER for w in TILE_CASES]:
+        return "missing-profile",{}
+    cases={w:tile_case([r for r in rows if r["workload"]==w],threads) for w in TILE_CASES}
+    return ("matched" if all(c["status"]=="matched" for c in cases.values()) else "partial"),cases
+
+
 def compare(rows,order,threads=None):
     if tuple(r["profile"] for r in rows)!=order or not rows:
         return "missing-profile"
@@ -269,6 +326,11 @@ def run(mode,root,binaries,state):
         with options(True,threads,config):
             report["memoryPolicy"]=device_memory.policy(state)
             report["kernels"]=check_kernels(folder/"bench",state)
+            if mode=="tiles":
+                report["tileChecks"]=[]
+                for name in ("wide","shared"):
+                    stage="kernel-"+name
+                    report["tileChecks"].append(check_tiles(folder/"bench",name))
         if mode=="quick":
             report["status"]="kernels-checked"
             return report
@@ -282,9 +344,11 @@ def run(mode,root,binaries,state):
         devices=[p for p in sorted(Path("/sys/class/drm").glob("card[0-9]*/device"))
                  if re.fullmatch(r"card[0-9]+",p.parent.name) and (p/"gpu_busy_percent").is_file()][:16]
         reference=[]
-        for name in PRECISION_ORDER if mode=="precision" else ORDER[mode]:
+        references={w:[] for w in TILE_CASES}
+        order=TILE_ORDER if mode=="tiles" else PRECISION_ORDER if mode=="precision" else ORDER[mode]
+        for name in order:
             stage="capacity"
-            precision=name if name in PRECISION_TRIALS else "accurate"
+            precision=name if name in (*PRECISION_TRIALS,"wide","shared") else "accurate"
             with options(name=="tiled",0 if name=="serial" else threads,config,precision):
                 check_panel_memory()
                 if shutil.disk_usage(tempfile.gettempdir()).free<6*1024**3:
@@ -296,10 +360,20 @@ def run(mode,root,binaries,state):
                 opts=dict(gpu_target=TARGET,gpu_state=state) if gpu else dict(
                     plan="qwen16",kernel="avx2",threads=threads)
                 with ResidentModel(path,digest,binaries,binary,context=2048,timeout=600,**opts) as engine:
+                    if mode=="tiles":
+                        for w in TILE_CASES:
+                            stage=name+"-"+w
+                            request=pack_messages(benchmark_cases.task(w,None)[0])
+                            row=capture(engine,name,request,devices,references[w],w)
+                            report["rows"].append(dict(row,workload=w))
+                        continue
                     args=(engine,name,frame,devices)
                     row=capture(*args,reference) if mode=="precision" else capture(*args)
                     report["rows"].append(row)
         stage="comparison"
+        if mode=="tiles":
+            report["status"],report["observed"]=tile_comparison(report["rows"],threads)
+            return report
         if mode=="precision":
             report["status"],report["observed"]=precision_comparison(report["rows"],threads)
             return report

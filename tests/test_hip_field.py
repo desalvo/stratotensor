@@ -81,9 +81,9 @@ class Field(unittest.TestCase):
         model.mkdir()
         (model/h.LARGE[h.NATIVE_QWEN][1][0][0]).touch()
         seen=[]
-        def record(engine,name,frame,devices,reference=None):
+        def record(engine,name,frame,devices,reference=None,workload="long"):
             if reference is not None:
-                self.assertEqual(os.environ["STRATO_HIP_PRECISION"],name if name in h.PRECISION_TRIALS else "accurate")
+                self.assertEqual(os.environ["STRATO_HIP_PRECISION"],name if name in (*h.PRECISION_TRIALS,"shared","wide") else "accurate")
             self.assertTrue(frame.startswith(b"STRCHAT1"))
             seen.append((name,os.getenv("STRATO_HIP_ATTENTION_THREADS"),os.getenv("STRATO_HIP_PREFILL_FFN")))
             return dict(profile=name,sequence=name,outputDigest="digest",finishReason="length")
@@ -107,6 +107,58 @@ class Field(unittest.TestCase):
                 report=h.run("precision",self.base,self.base,self.base)
             self.assertEqual(report["status"],"partial")
             self.assertEqual(seen,[(name,"8","0") for name in h.PRECISION_ORDER])
+
+            seen.clear()
+            with patch.object(h,"check_tiles",return_value={}),patch.object(h,"tile_comparison",return_value=("matched",{})):
+                report=h.run("tiles",self.base,self.base,self.base)
+            self.assertEqual(report["status"],"matched")
+            self.assertEqual([(r["profile"],r["workload"]) for r in report["rows"]],
+                             [(name,w) for name in h.TILE_ORDER for w in h.TILE_CASES])
+
+    def test_tile_gate(self):
+        for mode in ("wide","shared"):
+            self.output.stdout=json.dumps(dict(tile_mode=mode,cases=12,checks=24,retained=12))
+            self.assertEqual(h.check_tiles("bench",mode)["retained"],12)
+            self.output.stdout=self.output.stdout.replace("12","11")
+            with self.assertRaises(ValueError):
+                h.check_tiles("bench",mode)
+
+    def test_retained_counters(self):
+        row=dict(gpu_launches=10,gpu_syncs=10,gpu_fused=0,gpu_pipelined=0,gpu_graph_runs=0,
+                 gpu_graph_failures=0,gpu_intervals=10,gpu_event_seconds=.001,gpu_fp32=9,
+                 gpu_int8_dot=0,gpu_wmma=0,gpu_checks=3,gpu_rejected=0,gpu_fast_used=3,
+                 gpu_wide_used=2,gpu_shared_used=1)
+        self.assertEqual(h.projection_metrics(row)["gpuSharedUsed"],1)
+        for value in (8,False,None,-1):
+            with self.assertRaises(RuntimeError):
+                h.projection_metrics(dict(row,gpu_shared_used=value))
+
+    def test_tile_comparison(self):
+        def row(name,w):
+            n,output=(1016,192) if w=="long" else (31,11)
+            return dict(profile=name,workload=w,promptTokens=n,tokens=output,finishReason="length" if w=="long" else "eos",
+                        sequence="x",outputDigest="y",promptDigest="z",firstDifferentToken=None,
+                        gpuBytes=2490539520,gpuProjections=252*(n+output-1)+output,runtime=1,driver=1,
+                        gpuAttentionThreads=8,gpuAttentionTiled=True,gpuIntervals=30036,
+                        gpuSyncs=30036,gpuWorkspace=10346496,gpuEventMs=2000,gpuFused=0,
+                        gpuChecks=2,gpuRejected=0,gpuINT8=0,gpuWMMA=0,gpuFP32=12,
+                        gpuFastUsed=10 if name=="fast" else 4,gpuWideUsed=6 if name=="wide" else 0,
+                        gpuSharedUsed=6 if name in ("shared","auto") else 0,
+                        callSeconds=40 if name=="fast" else 32,firstMs=1000)
+        rows=[row(name,w) for name in h.TILE_ORDER for w in h.TILE_CASES]
+        status,report=h.tile_comparison(rows,8)
+        self.assertEqual(status,"matched")
+        self.assertEqual(report["long"]["candidates"]["shared"]["callTimeRatio"],1.25)
+        self.assertEqual(h.tile_comparison(rows[1:],8),("missing-profile",{}))
+        for key,bad in (("outputDigest","changed"),("gpuINT8",1),("gpuWMMA",1),("gpuAttentionThreads",0),
+                        ("gpuSharedUsed",0),("gpuRejected",1),("gpuChecks",3),("gpuWorkspace",2)):
+            changed=[{**r,key:bad} if r["profile"]=="shared" and r["workload"]=="long" else r for r in rows]
+            status,report=h.tile_comparison(changed,8)
+            self.assertEqual(status,"partial")
+            self.assertNotIn("callTimeRatio",report["long"]["candidates"]["shared"])
+            self.assertEqual(report["count"]["status"],"matched")
+        rows[-1]["firstDifferentToken"]=1
+        self.assertEqual(h.tile_comparison(rows,8)[1]["analysis"],{"status":"invalid-control"})
 
     def test_first_difference(self):
         for a,b,pos in (([5],[5],None),([1,2],[4,2],1),([1],[1,2],2),([2,4,5],[2,4],3)):

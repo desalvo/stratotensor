@@ -126,6 +126,8 @@ export function phaseTiming(r){
   if(r.gpuPrefillFused)fields.push(r.gpuPrefillFused+" prefill FFN tiles ("+r.gpuPrefillPositions+" layer positions)");
   if(r.gpuFP32||r.gpuINT8||r.gpuWMMA)fields.push("FP32 "+r.gpuFP32,"INT8 "+r.gpuINT8,"WMMA "+r.gpuWMMA,
     r.gpuChecks+" calibration checks",r.gpuRejected+" rejections");
+  if(r.gpuFastUsed||r.gpuWideUsed||r.gpuSharedUsed)
+    fields.push("FP32 retained "+r.gpuFastUsed+" fast / "+r.gpuWideUsed+" wide / "+r.gpuSharedUsed+" shared");
   if(Number.isSafeInteger(r.gpuAttentionThreads)&&Number.isFinite(r.gpuAttentionPrefillMs)&&Number.isFinite(r.gpuAttentionDecodeMs))
    fields.push("CPU attention "+(r.gpuAttentionThreads?r.gpuAttentionThreads+" threads":"serial")+
     (r.gpuAttentionTiled?" AVX2":"")+" · prefill "+r.gpuAttentionPrefillMs.toFixed(1)+" ms · decode "+r.gpuAttentionDecodeMs.toFixed(1)+" ms");

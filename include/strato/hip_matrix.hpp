@@ -17,6 +17,8 @@ HipDeviceInfo hip_device_info(int ordinal);
 struct HipCounters {
     std::uint64_t fused=0,prefill_fused=0,prefill_positions=0,pipelined=0,syncs=0,graph_runs=0,graph_failures=0,intervals=0;
     std::uint64_t fp32=0,int8_dot=0,wmma=0,checks=0,rejected=0;
+    // Non-calibration FP32 calls whose results were retained.
+    std::uint64_t fast_used=0,wide_used=0,shared_used=0;
     double event_seconds=0;
 };
 class HipProjectionContext {

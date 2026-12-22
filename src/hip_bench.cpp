@@ -37,9 +37,10 @@ std::vector<std::uint8_t> weights(std::size_t rows,std::size_t cols,std::uint32_
 }
 int main(int argc,char** argv){
     try{
-        if(argc!=3)throw std::invalid_argument("usage: strato-hip-bench DEVICE BUDGET_MIB");
+        const bool tiles=argc==4 && std::string_view(argv[3])=="--tiles";
+        if(argc!=3 && !tiles)throw std::invalid_argument("usage: strato-hip-bench DEVICE BUDGET_MIB [--tiles]");
         const auto device=parse(argv[1]);
-        if(device<=255&&std::string_view(argv[2])=="--memory"){
+        if(!tiles&&device<=255&&std::string_view(argv[2])=="--memory"){
             const auto info=strato::hip_device_info(static_cast<int>(device));
             std::cout<<"{\"device\":"<<info.ordinal<<",\"free\":"<<info.free_bytes
                      <<",\"total\":"<<info.total_bytes<<"}\n";
@@ -48,7 +49,7 @@ int main(int argc,char** argv){
         const auto mib=parse(argv[2]);
         if(device>255||!mib||mib>1048576)throw std::invalid_argument("device/budget outside preview limits");
         constexpr std::size_t rows=97,cols=768;
-        auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,768);
+        auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),mib*1024*1024,cols,768,tiles);
         const auto& d=context->device();
         const auto disabled=[](const char* setting){
             const auto* raw=std::getenv(setting);
@@ -62,6 +63,38 @@ int main(int argc,char** argv){
                  <<",\"runtime_version\":"<<d.runtime_version<<",\"driver_version\":"<<d.driver_version
                  <<",\"device_free_bytes_at_start\":"<<d.free_bytes<<",\"device_total_bytes\":"<<d.total_bytes
                  <<",\"device_budget_bytes\":"<<context->budget_bytes()<<",\"workspace_bytes\":"<<context->workspace_bytes()<<"}\n";
+        if(tiles){
+            const auto* raw=std::getenv("STRATO_HIP_PRECISION");
+            const std::string_view mode=raw?raw:"";
+            require(d.architecture=="gfx1151" && (mode=="wide" || mode=="shared"));
+            const auto matrix=[&](unsigned type,std::size_t height){
+                return strato::HipPackedMatrix(strato::PackedMatrix(height,cols,type,
+                    weights(height,cols,type,rng)),context);
+            };
+            // 201 rows leave a single active wave in the last shared group.
+            auto a=matrix(12,rows),b=matrix(14,7),c=matrix(14,rows);
+            for(unsigned n=5;n<=16;++n){
+                strato::HipPackedMatrix::Columns x(n,std::vector<float>(cols));
+                for(auto& column:x)for(float& v:column)v=float(int(rng()%101)-50)*.001f;
+                const auto ref=a.batch(x,&b,&c); // calibration, returns FP64 reference
+                const auto result=a.batch(x,&b,&c);
+                double norm=0,error=0;
+                for(unsigned t=0;t<n;++t)for(unsigned j=0;j<3;++j){
+                    require(ref[t][j].size()==(j==1?7:rows) && result[t][j].size()==ref[t][j].size());
+                    for(std::size_t i=0;i<ref[t][j].size();++i){
+                        const double value=ref[t][j][i],delta=value-result[t][j][i];
+                        norm+=value*value;
+                        error+=delta*delta;
+                    }
+                }
+                require(norm>0 && error<=1.e-8*norm);
+            }
+            const auto stats=context->counters();
+            require(stats.checks==24 && !stats.rejected && !stats.int8_dot && !stats.wmma);
+            require(stats.wide_used==(mode=="wide"?12u:0u) && stats.shared_used==(mode=="shared"?12u:0u));
+            std::cout<<"{\"tile_mode\":\""<<mode<<"\",\"cases\":12,\"checks\":24,\"retained\":12}\n";
+            return 0;
+        }
         // Allocation rejection occurs before upload, not after silently using CPU.
         try{
             auto tiny=std::make_shared<strato::HipProjectionContext>(static_cast<int>(device),

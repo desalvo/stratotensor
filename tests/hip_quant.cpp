@@ -156,6 +156,27 @@ int main(){
         require(policy("fast").for_positions(1)==fast && policy("fast").for_positions(16)==fast);
         require(policy("turbo").for_positions(1)==turbo && policy("turbo").for_positions(16)==turbo);
         require(policy("auto").for_positions(1)==automatic && policy("auto").for_positions(16)==automatic);
+        for(auto raw:{"wide","shared"}){
+            auto p=policy(raw);
+            for(unsigned n=1;n<=16;++n){
+                auto path=p.for_positions(n);
+                require(path==(n<=4?fast:p.batch));
+                require(candidate(path,fast,n) && !candidate(path,turbo,n));
+                require(candidate(automatic,p.batch,n)==(n>4));
+                require(!candidate(automatic,turbo,n));
+                require(candidate(turbo,turbo,n));
+            }
+        }
+        Race selection;
+        for(int i=0;i<4;++i){
+            selection.measure(accurate,1.,ref,ref,0);
+            selection.measure(fast,.9,ref,ref,.0001);
+            selection.measure(wide,.8,ref,ref,.0001);
+            selection.measure(shared_tile,.7,ref,ref,.0001);
+            selection.measure(turbo,.3,ref,ref,.02);
+            selection.finish(automatic);
+        }
+        require(selection.choice==shared_tile);
         strato::precision::Race reject;
         reject.measure(fast,.2,bad,ref,.0001);
         reject.finish(hybrid.batch);

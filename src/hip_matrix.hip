@@ -214,6 +214,41 @@ __global__ void fast_rows(Group batch,const float* x,float* y,unsigned rows,unsi
         if(!lane&&first+t<n)y[(first+t)*rows+row]=sum[t];
     }
 }
+// One 256-thread group loads each activation once per eight output rows.
+// All waves, even inactive tail rows, participate in both barriers.
+template<unsigned N>
+__global__ void shared_rows(Group batch,const float* x,float* y,unsigned rows,unsigned cols,unsigned n){
+    __shared__ float tile[N][256];
+    const unsigned tid=threadIdx.x,lane=tid&31u;
+    const unsigned row=blockIdx.x*8+(tid>>5);
+    unsigned local=row<rows?row:0;
+    const auto m=projection_for(batch,local);
+    auto* data=m.weights+local*m.row_bytes;
+    float sum[N]{};
+    for(unsigned col=0;col<cols;col+=256,data+=m.bytes){
+        if(col)__syncthreads();
+#pragma unroll
+        for(unsigned t=0;t<N;++t)
+            if(t<n)tile[t][tid]=x[t*cols+col+tid];
+        __syncthreads();
+        if(row<rows){
+            float w[8];
+            if(m.type==12)hip_quant::lane8<12>(data,lane,w);
+            else hip_quant::lane8<14>(data,lane,w);
+#pragma unroll
+            for(unsigned j=0;j<8;++j)
+#pragma unroll
+                for(unsigned t=0;t<N;++t)
+                    if(t<n)sum[t]=::fmaf(w[j],tile[t][j*32+lane],sum[t]);
+        }
+    }
+    if(row>=rows)return;
+#pragma unroll
+    for(unsigned t=0;t<N;++t){
+        for(unsigned stride=16;stride;stride/=2)sum[t]+=__shfl_down(sum[t],stride,32);
+        if(!lane&&t<n)y[t*rows+row]=sum[t];
+    }
+}
 __global__ void int8_rows(Group batch,const precision::Activation* x,float* y,unsigned rows,unsigned cols){
     const unsigned row=blockIdx.x*4+(threadIdx.x>>5),lane=threadIdx.x&31;
     if(row>=rows)return;
@@ -260,7 +295,13 @@ __global__ void matrix_rows(Group batch,const float* x,float* y,unsigned rows,un
 #endif
 }
 void reduced_launch(unsigned path,Group batch,const float* in,float* out,unsigned rows,unsigned cols,unsigned n){
-    if(path==precision::turbo&&n==1)
+    if(path==precision::shared_tile && n>4){
+        if(n<=8)hipLaunchKernelGGL(shared_rows<8>,dim3((rows+7)/8),dim3(256),0,0,batch,in,out,rows,cols,n);
+        else hipLaunchKernelGGL(shared_rows<16>,dim3((rows+7)/8),dim3(256),0,0,batch,in,out,rows,cols,n);
+    }else if(path==precision::wide && n>4){
+        if(n<=8)hipLaunchKernelGGL(fast_rows<8>,dim3((rows+3)/4),dim3(block_threads),0,0,batch,in,out,rows,cols,n);
+        else hipLaunchKernelGGL(fast_rows<16>,dim3((rows+3)/4),dim3(block_threads),0,0,batch,in,out,rows,cols,n);
+    }else if(path==precision::turbo&&n==1)
         hipLaunchKernelGGL(int8_rows,dim3((rows+3)/4),dim3(block_threads),0,0,batch,
                            reinterpret_cast<const precision::Activation*>(in),out,rows,cols);
     else if(path==precision::turbo&&n>=8)
@@ -786,7 +827,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
     std::vector<float> y(rows_total*n);
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     // WMMA converts to half. Preserve the reference for out-of-range activations.
-    const bool matrix_safe=!race || n<8 || std::all_of(inputs.begin(),inputs.end(),[](const auto& v){
+    const bool matrix_safe=mode!=precision::turbo || !race || n<8 || std::all_of(inputs.begin(),inputs.end(),[](const auto& v){
         return std::all_of(v.begin(),v.end(),[](float a){return std::abs(a)<=65504.f;});
     });
 #endif
@@ -867,17 +908,22 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
             const double seconds=execute(0);
             race->measure(0,seconds,y,y,0);
             auto ref=y;
-            for(unsigned code=1;code<=2;++code){
-                if(mode!=precision::automatic && code!=mode)continue;
-                if(code==precision::turbo && (!matrix_safe || (n>1&&n<8))){
-                    if(!matrix_safe || mode==precision::automatic){
-                        race->valid[code]=false;
-                        continue;
-                    }
+            std::vector<float> fp32;
+            for(unsigned code=1;code<precision::automatic;++code){
+                if(!precision::candidate(mode,code,n))continue;
+                if(code==precision::turbo && !matrix_safe){
+                    race->valid[code]=false;
+                    continue;
                 }
                 if(!race->valid[code])continue;
                 const double elapsed=execute(code);
-                const double tolerance=code==1|| (n>1&&n<8)?1.e-4:n==1?.02:.005;
+                const double tolerance=code!=precision::turbo || (n>1&&n<8)?1.e-4:n==1?.02:.005;
+                // Preserve both the independent FP64 test and bitwise parity
+                // with the original FP32 accumulation order on each probe.
+                if(code==precision::fast && n>4 && mode!=precision::fast)fp32=y;
+                if(code==precision::wide || code==precision::shared_tile)
+                    race->valid[code]=fp32.size()==y.size() &&
+                        std::memcmp(fp32.data(),y.data(),y.size()*sizeof(float))==0;
                 race->measure(code,elapsed,y,ref,tolerance);
                 ++p.counters.checks;
                 if(!race->valid[code])++p.counters.rejected;
@@ -890,7 +936,9 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
                 ++p.counters.rejected;
                 race->choice=0;
                 execute(0);
-            }
+            }else if(race->choice==precision::wide)++p.counters.wide_used;
+            else if(race->choice==precision::shared_tile)++p.counters.shared_used;
+            else if(race->choice==precision::fast)++p.counters.fast_used;
         }else
 #endif
         execute(0);

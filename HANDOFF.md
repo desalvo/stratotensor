@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2026-12-21**
+**UAHP v1.0 • 2026-12-22**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`649f26f53bda2cfe8474c55b9c0346c58ec44142`](https://github.com/desalvo/stratotensor/commit/649f26f53bda2cfe8474c55b9c0346c58ec44142).
+Baseline source commit: [`2a4a439635e82bca33667085baf0566e9840ddb9`](https://github.com/desalvo/stratotensor/commit/2a4a439635e82bca33667085baf0566e9840ddb9).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`649f26f53bda2cfe8474c55b9c0346c58ec44142`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-72 / ST-92 / ST-93 · FP32 tiling and conservative automatic selection
+
+In the Early.56 physical long test, FP32 fast matched CPU output in 46.75 s against a 71.38 s mean HIP control. Auto diverged at token 31 despite passing 152 checks. Exclude Turbo from auto. Add wide and shared FP32 kernels with bitwise calibration against fast, independent FP64 tolerance and retained-call counters. The two controls differed by 0.077%. The report is partial and covers one prompt. Twelve field tests, 32 benchmark tests, nine web tests, C++ policy and quantization with ASan and UBSan (leak detection disabled), host compilation of the bench and HIP/CUDA decoders and both handbook layouts passed. Verify the compiled ROCm kernels and run --hip-check tiles on physical hardware. Estimate remains 96/100.
 
 ## ST-72 / ST-92 · Signed Early.56 precision comparison
 

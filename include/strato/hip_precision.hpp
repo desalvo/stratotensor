@@ -83,29 +83,42 @@ STRATO_PREC float dot_lane(const std::uint8_t* b,const Activation& x,unsigned la
     }
 }
 
-enum Path : unsigned { accurate,fast,turbo,automatic };
+enum Path : unsigned { accurate,fast,turbo,wide,shared_tile,automatic };
+// Turbo is explicitly requested only. Local projection tolerance failed
+// to detect a token divergence in the Early.56 mixed selection.
+inline bool candidate(Path mode,unsigned code,std::size_t n){
+    if(code==accurate||code>=automatic)return false;
+    if(code==turbo)return mode==turbo;
+    if(code==fast)return mode!=accurate && mode!=turbo;
+    return n>4 && (mode==automatic || code==mode);
+}
 // The output head and any single-position tail stay on the decode path.
-// Resolve to a three-way Race input before indexing its fixed arrays.
+// Resolve to a concrete Race input before indexing its fixed arrays.
 struct Policy {
     Path single=accurate, batch=accurate;
-    Path for_positions(std::size_t n)const noexcept{return n>1?batch:single;}
+    Path for_positions(std::size_t n)const noexcept{
+        if(n<=4 && (batch==wide || batch==shared_tile))return fast;
+        return n>1?batch:single;
+    }
     bool fuse_prefill(bool opt_in)const noexcept{return opt_in && batch==accurate;}
 };
 inline Policy policy(std::string_view value){
     if(value=="prefill")return {accurate,fast};
     if(value=="fast")return {fast,fast};
+    if(value=="wide")return {fast,wide};
+    if(value=="shared")return {fast,shared_tile};
     if(value=="turbo")return {turbo,turbo};
     if(value=="auto")return {automatic,automatic};
     return {};
 }
 struct Race {
     unsigned used=0,choice=0;
-    bool valid[3]{true,true,true};
-    double times[3][3]{};
+    bool valid[automatic]{true,true,true,true,true};
+    double times[automatic][3]{};
     bool testing() const {return used<4;}
     void measure(unsigned path,double seconds,std::span<const float> output,std::span<const float> ref,
                  double tolerance){
-        if(!testing() || path>2)return;
+        if(!testing() || path>=automatic)return;
         if(path){
             double err=0,norm=0;
             for(std::size_t i=0;i<ref.size();++i){
@@ -124,8 +137,9 @@ struct Race {
             used=4;
         }else if(++used==4){
             for(auto& row:times)std::sort(row,row+3);
-            for(unsigned i=1;i<=2;++i)
-                if(valid[i]&&times[i][1]>0&&times[i][1]<.97*times[choice][1])choice=i;
+            for(unsigned i=1;i<automatic;++i)
+                if(i!=turbo && valid[i] && times[i][1]>0 && times[i][1]<.97*times[0][1]
+                   && times[i][1]<times[choice][1])choice=i;
         }
     }
 };

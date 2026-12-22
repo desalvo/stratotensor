@@ -123,7 +123,7 @@ In /etc/sysconfig/stratotensor-studio change one setting at a time and restart s
 
 * Native BPE uses a framed resident process by default. STRATO_RESIDENT_BPE=0 restores separate processes. Check both encode and detokenization.
 * STRATO_HIP_PRECISION defaults to accurate. On gfx1151, fast enables FP32 and turbo tests signed integer dot products with symmetric 32-element activation blocks for one position, FP32 for 2–7, and FP16 WMMA with FP32 sums for 8–16. Mapped input/output, wave32, lane8 and Q4_K or Q6_K are required. The FFN graph is disabled for these trials. Disable STRATO_HIP_PROFILE for throughput.
-* Auto (STRATO_HIP_PRECISION=auto) checks one warmup and three timed comparisons per shape. It requires over 3% lower median latency including packing and synchronization. Relative L2 error limits per projection are 0.0001 for FP32, 0.02 for INT8 and 0.005 for WMMA. Checks return reference results and count actual launches. These local bounds do not certify downstream tokens.
+* Auto (STRATO_HIP_PRECISION=auto) checks one warmup and three timed comparisons per shape. After Early.56, only FP32 variants compete with FP64 in auto. INT8 and WMMA require explicit turbo. It requires over 3% lower median latency including packing and synchronization. Relative L2 error limits per projection are 0.0001 for FP32, 0.02 for INT8 and 0.005 for WMMA. Checks return reference results and count actual launches. These local bounds do not certify downstream tokens.
 * Direct ggml prewarms 32 synthetic tokens and one decode at startup. STRATO_GGML_WARMUP=0 disables this. STRATO_GGML_KV=auto selects Q8 for prompts of at least 1024 tokens when available. It recreates the context on a switch. This threshold is a heuristic. Compare default and q8_0 separately.
 * STRATO_GGML_LOOKAHEAD=1 checks new proposals from repeated transitions between piece classes or a 32-unit network with a 64-token online classifier. All learning is request-local and uses committed output only. Each new method proposes at most one token. The target checks every proposal. Compare against graph-only on the same cache format. Speculative batching can affect floating-point results.
 
@@ -131,7 +131,7 @@ In /etc/sysconfig/stratotensor-studio change one setting at a time and restart s
 
 Le misure singole della tabella precedono le modifiche. I tempi GPU e di attesa CPU si sovrappongono. Ripetere i test sullo stesso hardware e sullo stesso testo, controllando anche l’esito e il contenuto. Tenere separati avvio, calibrazione, prima chiamata e mediana di cinque chiamate a caldo. Modificare una variabile per volta in /etc/sysconfig/stratotensor-studio e riavviare il servizio. Usare anche richieste indipendenti.
 
-Il tokenizer BPE nativo rimane in memoria. STRATO_RESIDENT_BPE=0 ripristina i processi separati. STRATO_HIP_PRECISION accetta accurate, prefill, fast, turbo e auto. Auto confronta FP64 con FP32 e Turbo per forma su gfx1151. Turbo usa INT8 in decode, FP32 per 2–7 posizioni e WMMA per 8–16. Durante queste prove il grafo FFN è escluso. Disattivare STRATO_HIP_PROFILE quando si misura la velocità. Le soglie locali di errore non garantiscono la qualità finale.
+Il tokenizer BPE nativo rimane in memoria. STRATO_RESIDENT_BPE=0 ripristina i processi separati. STRATO_HIP_PRECISION accetta accurate, prefill, fast, wide, shared, turbo e auto. Dopo la Early.56 auto confronta FP64 soltanto con varianti FP32 per forma su gfx1151. Turbo usa INT8 in decode, FP32 per 2–7 posizioni e WMMA per 8–16. Durante queste prove il grafo FFN è escluso. Disattivare STRATO_HIP_PROFILE quando si misura la velocità. Le soglie locali di errore non garantiscono la qualità finale.
 
 Il preriscaldamento di ggml usa dati sintetici e si esclude con STRATO_GGML_WARMUP=0. STRATO_GGML_KV=auto sceglie Q8 da 1024 token di ingresso se disponibile e ricrea il contesto al cambio. STRATO_GGML_LOOKAHEAD=1 aggiunge proposte da transizioni ripetute e da una rete locale di 32 unità e fino a 64 classi. Impara dai soli token confermati nella risposta. Verificare quante proposte vengono accettate e il costo per decisione a parità di cache.
 
@@ -284,3 +284,35 @@ Only compare matched candidates against the mean of both controls. Review contro
 Italiano · Nella singola prova Early.55 su gfx1151 le quattro sequenze coincidono. Con otto thread e cache KV a blocchi la velocità è salita da 1,287 a 2,692 token/s. Aggiungendo la fusione nel prefill si risparmiano 2.304 attese ma il primo token arriva 3,208 s dopo. Sulla .55 usare STRATO_HIP_PREFILL_FFN=0 per limitare la fusione alla generazione. Dalla build successiva la fusione nel prefill richiede un consenso esplicito tramite STRATO_HIP_PREFILL_FFN=1.
 
 La modalità precision confronta CPU, controllo HIP, prefill, fast, auto e un secondo controllo. Con STRATO_HIP_PRECISION=prefill le proiezioni a più posizioni provano FP32 mentre le singole posizioni mantengono il calcolo accurato. Un risultato parziale può includere confronti validi. Verificare lo scostamento tra i controlli e il primo token divergente prima di interpretare i tempi.
+
+
+### Early.56 precision field result
+
+On 22 December 2026 a single run at 4ffc47e3db5e245e82004b9fa2e449a8b03ba398 compared the same public long prompt and pinned Qwen3-4B-Q4_K_M on gfx1151 device 0 with eight host threads. All six profiles used the same 1,016 prompt tokens. Each generated 192 tokens. The HIP runs used 2,490,539,520 bytes of resident weights and performed 304,356 projections. Both accurate controls matched CPU output and differed by 0.077% in elapsed time.
+
+| Profile in run order | Call (s) | First token (s) | Call tok/s | Decode tok/s | CPU token and text digest |
+|---|---:|---:|---:|---:|---|
+| CPU digit16 | 27.598 | 14.956 | 6.96 | 15.13 | Reference |
+| Accurate before | 71.354 | 53.718 | 2.69 | 10.84 | Match |
+| Prefill | 52.371 | 34.781 | 3.67 | 10.87 | Match |
+| Fast | 46.753 | 34.604 | 4.11 | 15.75 | Match |
+| Auto in Early.56 | 44.194 | 35.175 | 4.34 | 21.23 | Diverged at token 31 |
+| Accurate after | 71.409 | 53.771 | 2.69 | 10.84 | Match |
+
+Fast delivered 52.68% more tokens per second than the rate calculated from the mean control time. CPU still completed the call sooner. Board activity during the CPU trial reached 74% before the first token. The counters cover the whole board. No energy or sustained speed claim follows from this sample.
+
+All 152 local checks in the former auto profile passed. It counted 9,244 FP32, 27,696 INT8 and 48 WMMA launches including calibration. Twelve prefill shapes with four calibration passes account for all 48 WMMA launches. Calibration returns the reference. These counts do not prove which computation caused the first differing token. Treat the result as partial and exclude auto from matched speed comparisons.
+
+### FP32 tile comparison
+
+With the matching Early server and native HIP plugin, the existing local model and an idle device, run the following command.
+
+```bash
+sudo -u stratostudio /usr/bin/stratotensor-studio --hip-check tiles > hip-tiles.json
+```
+
+The test first checks both kernels on mixed Q4_K and Q6_K projections with 201 output rows, 768 columns and every tile length from five through sixteen. The old fast kernel uses four positions per wave for prefill. Wide reuses a weight across up to eight or sixteen positions. Shared also loads an activation tile into workgroup memory for eight output rows. Short tails retain fast. During calibration both new variants must match fast bit for bit and pass the relative L2 test against the accurate result. Automatic selection keeps the reference when no candidate clears its speed threshold. The default remains accurate.
+
+CPU, fast, wide, shared, auto and a second fast control each run long, count and analysis in one worker per profile. Requests reset KV state. Later cases can reuse calibrated choices. The report compares each workload separately against the mean of both fast controls after checking CPU parity, actual kernel use and equal placement. A different sequence or inactive candidate gets no speed ratio. Inspect control drift and retained calls separately from calibration. A missing or failed test can return exit code 2 with useful partial JSON. The CLI leaves service settings unchanged.
+
+Italiano · Nella prova Early.56 fast ha mantenuto identici testo e 192 token, migliorando il throughput del 52,68% rispetto alla media dei tempi HIP di controllo. Auto ha cambiato l’uscita dal token 31 pur superando 152 verifiche locali. Il test tiles confronta CPU, fast, wide, shared, auto e un secondo controllo fast su tre richieste. Wide riusa i pesi su blocchi più ampi e shared riusa anche gli ingressi fra otto righe. Le varianti nuove devono riprodurre i bit di fast durante la calibrazione. Controllare i risultati effettivamente utilizzati, la variazione fra i controlli e la parità delle risposte. Conservare il JSON anche con uscita 2.

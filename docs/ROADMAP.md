@@ -247,3 +247,9 @@ La prova fisica conferma la parità e una velocità 2,09 volte superiore al perc
 Published Early.56 from 4ffc47e after Bootstrap, native package previews, portable Studio and Rocky installation passed. The signed ten-build repository supports upgrade, rollback and database preservation. The public install resolved Early.56 and verified the three matching HIP payloads.
 
 Il repository pubblico installa la Early.56. I tre plugin HIP corrispondono al server. Il nuovo confronto della precisione è ancora da eseguire su Strix Halo. La stima del 96% non certifica la RC.
+
+### ST-72 / ST-92 / ST-93 · FP32 tiling and conservative automatic selection
+
+In the Early.56 physical long test, FP32 fast matched CPU output in 46.75 s against a 71.38 s mean HIP control. Auto diverged at token 31 despite passing 152 checks. Exclude Turbo from auto. Add wide and shared FP32 kernels with bitwise calibration against fast, independent FP64 tolerance and retained-call counters.
+
+Il profilo fast ha mantenuto i 192 token, mentre auto ha cambiato il token 31. Il nuovo confronto misura tre richieste. Auto esclude INT8 e WMMA, ancora disponibili in turbo. La verifica fisica dei nuovi kernel resta aperta.
