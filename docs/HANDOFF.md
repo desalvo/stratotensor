@@ -875,3 +875,17 @@ In the Early.56 physical long test, FP32 fast matched CPU output in 46.75 s agai
 
 The private field report matched the original Early.56 comparator and pinned model. Record aggregate evidence only in docs/benchmarks-gfx1151.md. ST-72 remains open for isolated lower precision measurements. All 48 WMMA calls are consistent with calibration. The divergent mixed run cannot identify the responsible computation by itself.
 Italiano · Il profilo fast ha mantenuto i 192 token, mentre auto ha cambiato il token 31. Il nuovo confronto misura tre richieste. Auto esclude INT8 e WMMA, ancora disponibili in turbo. La verifica fisica dei nuovi kernel resta aperta.
+
+## ST-72 / ST-92 / ST-93 · Signed Early.57 field build
+
+Early.57 from c680f42 passed Bootstrap after the cancelled macOS parser was rerun. Native CPU Qwen3 passed 5/5 exact pairs and 3/3 grounding cases with source instructions. Rocky installation, signed upgrade, rollback and database preservation passed. Public DNF resolved Early.57 and verified all three matching HIP payloads. The revised auto policy excludes INT8 and WMMA. Run --hip-check tiles on physical gfx1151 before drawing speed or output conclusions. Check the three workloads separately. Implementation estimate remains 96/100.
+
+[Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/50967698952) · [CPU quality](https://github.com/desalvo/stratotensor/actions/runs/50967698888/job/157345227501) · [Rocky packaging](https://github.com/desalvo/stratotensor/actions/runs/50967698909/job/157355882061) · [Signed rollback](https://github.com/desalvo/stratotensor/actions/runs/50978030425/job/157379131797) · [Published index](https://github.com/desalvo/stratotensor/actions/runs/50979094001/job/157383873444) · [Public install](https://github.com/desalvo/stratotensor/actions/runs/50979626209/job/157384317305).
+
+The signed repository retains ten builds from Early.45 through Early.57 with gaps. Pages published the exact staged digest despite a size warning for the 1.72 GB site. Stable remains unpromoted.
+
+With Qwen3-4B-Q4_K_M installed locally and no other board workloads, run `runuser -u stratostudio -- /usr/bin/stratotensor-studio --hip-check tiles > hip-tiles.json`. Compare retained counts, drift between the two fast controls and exact CPU parity for every candidate. Calibration matches alone are insufficient.
+
+The last confirmed Library archive is version 73 at c680f42. The execution workspace went offline before this evidence checkpoint. Refresh the backup from main at the next connected session.
+
+Italiano · La Early.57 è disponibile nel canale firmato con i tre plugin HIP verificati. Su Strix Halo usare --hip-check tiles e conservare il JSON anche con esito parziale. Le prestazioni delle nuove varianti FP32 restano da misurare.

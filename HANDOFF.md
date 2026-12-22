@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`2a4a439635e82bca33667085baf0566e9840ddb9`](https://github.com/desalvo/stratotensor/commit/2a4a439635e82bca33667085baf0566e9840ddb9).
+Baseline source commit: [`0bd4ebfb1b925b8b3cb35b4bdd71fa06a6c2c2a9`](https://github.com/desalvo/stratotensor/commit/0bd4ebfb1b925b8b3cb35b4bdd71fa06a6c2c2a9).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`2a4a439635e82bca33667085baf0566e9840ddb9`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-72 / ST-92 / ST-93 · Signed Early.57 field build
+
+Early.57 from c680f42 passed Bootstrap after the cancelled macOS parser was rerun. Native CPU Qwen3 passed 5/5 exact pairs and 3/3 grounding cases with source instructions. Rocky installation, signed upgrade, rollback and database preservation passed. Public DNF resolved Early.57 and verified all three matching HIP payloads. The revised auto policy excludes INT8 and WMMA. Run --hip-check tiles on physical gfx1151 before drawing speed or output conclusions. Check the three workloads separately. Implementation estimate remains 96/100.
 
 ## ST-72 / ST-92 / ST-93 · FP32 tiling and conservative automatic selection
 

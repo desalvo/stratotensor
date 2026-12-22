@@ -253,3 +253,9 @@ Il repository pubblico installa la Early.56. I tre plugin HIP corrispondono al s
 In the Early.56 physical long test, FP32 fast matched CPU output in 46.75 s against a 71.38 s mean HIP control. Auto diverged at token 31 despite passing 152 checks. Exclude Turbo from auto. Add wide and shared FP32 kernels with bitwise calibration against fast, independent FP64 tolerance and retained-call counters.
 
 Il profilo fast ha mantenuto i 192 token, mentre auto ha cambiato il token 31. Il nuovo confronto misura tre richieste. Auto esclude INT8 e WMMA, ancora disponibili in turbo. La verifica fisica dei nuovi kernel resta aperta.
+
+### ST-72 / ST-92 / ST-93 · Signed Early.57 field build
+
+Early.57 from c680f42 passed Bootstrap after the cancelled macOS parser was rerun. Native CPU Qwen3 passed 5/5 exact pairs and 3/3 grounding cases with source instructions. Rocky installation, signed upgrade, rollback and database preservation passed. Public DNF resolved Early.57 and verified all three matching HIP payloads.
+
+La Early.57 è disponibile nel canale firmato con i tre plugin HIP verificati. Su Strix Halo usare --hip-check tiles e conservare il JSON anche con esito parziale. Le prestazioni delle nuove varianti FP32 restano da misurare.

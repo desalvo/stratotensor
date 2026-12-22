@@ -1636,7 +1636,15 @@
       "apps/web/server-models.test.mjs",
       "include/strato/hip_matrix.hpp",
       "src/decode_model.cpp",
-      "tools/studio_models.py"
+      "tools/studio_models.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698952",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698888/job/157345227501",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698930",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698895",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698909/job/157355882061",
+      "https://github.com/desalvo/stratotensor/actions/runs/50978030425/job/157379131797",
+      "https://github.com/desalvo/stratotensor/actions/runs/50979094001/job/157383873444",
+      "https://github.com/desalvo/stratotensor/actions/runs/50979626209/job/157384317305"
     ]
   },
   {
@@ -1661,7 +1669,15 @@
       "tests/test_hip_field.py",
       "tools/hip_field.py",
       "tools/studio_models.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/50919055783/job/157182868111"
+      "https://github.com/desalvo/stratotensor/actions/runs/50919055783/job/157182868111",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698952",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698888/job/157345227501",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698930",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698895",
+      "https://github.com/desalvo/stratotensor/actions/runs/50967698909/job/157355882061",
+      "https://github.com/desalvo/stratotensor/actions/runs/50978030425/job/157379131797",
+      "https://github.com/desalvo/stratotensor/actions/runs/50979094001/job/157383873444",
+      "https://github.com/desalvo/stratotensor/actions/runs/50979626209/job/157384317305"
     ]
   }
 ]
