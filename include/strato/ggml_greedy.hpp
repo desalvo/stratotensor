@@ -20,6 +20,12 @@ ST_GREEDY_INLINE Best candidate(uint32_t bits, int index) {
 ST_GREEDY_INLINE Best choose(Best a, Best b) {
     return b.key > a.key || (b.key == a.key && b.index < a.index) ? b : a;
 }
+// Combine two independent pairs before the wave reduction. The original
+// vocabulary index breaks ties, including across float4 boundaries.
+ST_GREEDY_INLINE Best four(uint32_t x, uint32_t y, uint32_t z, uint32_t w, int base) {
+    return choose(choose(candidate(x,base),candidate(y,base+1)),
+                  choose(candidate(z,base+2),candidate(w,base+3)));
+}
 constexpr int width = 256;
 ST_GREEDY_INLINE int groups(int n) {
     // At most 2 KiB of partials, even for unusually large vocabularies.

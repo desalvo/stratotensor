@@ -289,3 +289,9 @@ La prova Early.59 conferma la parità con la CPU su tre richieste. Stage è il p
 Early.60 from 4b4aa2d passed Bootstrap, portable Studio after a macOS retry, Linux packages, documentation, hosted comparison and native CPU tests. Native Qwen3 passed 5/5 exact pairs and 3/3 grounding cases. Rocky upgrade and rollback preserved the database. Public DNF resolved Early.60 with three matching HIP payloads and verified the Lemonade dependency.
 
 Early.60 è disponibile nel repository pubblico firmato. Servono le misure fisiche con --hip-check hybrid. Nella prova Early.59 il costo della sola attenzione su CPU con stage era di 6,42 s. La priorità per il percorso nativo è mantenere sulla GPU attenzione, cache KV e risultati intermedi, verificando la parità.
+
+### ST-92 / ST-95 / ST-96 · Direct ggml paired trials
+
+Early.60 matched all 24 native HIP calls to CPU on gfx1151. Hybrid took 23.676 s and stagequad 23.659 s on long. Direct ggml now offers four-wide exact greedy reduction and 1024-token prefill as separate opt-ins. The offline dense and MoE trials pair each with scalar selection and unmodified llama-server at both tile sizes. Defaults remain unchanged.
+
+Il test HIP nativo ha riprodotto i token della CPU in 24 chiamate. Per ggml si confrontano separatamente selezione vettoriale e blocchi da 1024 token, su modello denso e MoE. Il motore predefinito resta invariato in attesa di misure ripetibili.

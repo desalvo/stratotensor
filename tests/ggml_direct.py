@@ -13,17 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from decoder_bridge import fixture
 
 
-def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False):
+def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False, audit=False, tile=512, vector=False):
     data = b"".join(f"{budget} {len(prompt)}{(' ' + scope) if scope else ''}\n".encode() + prompt
                     for prompt, scope in frames)
     proc = subprocess.run([binary, device, model, "2"], input=data, capture_output=True,
-                          env=dict(os.environ, STRATO_GGML_WARMUP=str(int(warm)), STRATO_GGML_KV=kv, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
+                          env=dict(os.environ, STRATO_GGML_AUDIT=str(int(audit)), STRATO_GGML_TILE=str(tile),
+                                   STRATO_GGML_VECTOR=str(int(vector)), STRATO_GGML_WARMUP=str(int(warm)), STRATO_GGML_KV=kv, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
     ready, *results = map(json.loads, proc.stdout.splitlines())
     assert ready["prefix"] and len(results) == len(frames)
     assert ready["kv"] == kv and (ready["warmup"]>0)==warm
     for r in results:
         if "error" in r:
             continue
+        assert ready["audit"] is audit and ready["tile"] == tile
+        assert ("inputIds" in r) == ("outputIds" in r) == audit
         assert 0 <= r["specPasses"] <= r["passes"]
         assert 0 <= r["prefillCall"] <= r["first"] <= r["seconds"]
         assert 0 <= r["draftTime"] <= r["plainTime"]+r["specTime"]+1.e-8
@@ -42,6 +45,12 @@ def main():
         binary = sys.argv[1]
         baseline = run(binary, "--cpu-check", model, "0", [(p,"") for p,_ in frames])
         assert all(not x.get("reused") for x in baseline)
+        checks = [run(binary, "--cpu-check", model, "verify", [(b"A"*1016,"")],
+                      audit=True, tile=t, vector=t==1024)[0] for t in (512,1024)]
+        assert [x["prefillBlocks"] for x in checks] == [2,1]
+        assert all(len(x["inputIds"])==1016 and len(x["outputIds"])==x["decisions"]==8
+                   and not x["vectorDispatched"] and x["hex"]=="41"*8 for x in checks)
+        assert checks[0]["outputIds"]==checks[1]["outputIds"]
         for mode in ("verify","1"):
             result = run(binary, "--cpu-check", model, mode, frames)
             for x, y in zip(result, baseline):

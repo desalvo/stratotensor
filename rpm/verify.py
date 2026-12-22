@@ -249,6 +249,15 @@ try:
                         time.sleep(.1)
                     else:
                         raise TimeoutError("HIP executable failed to load pinned SmolLM2")
+                    if not legacy:
+                        from ggml_field import Reference, reference
+                        client = Reference.__new__(Reference)
+                        client.socket = sock
+                        ids = client.request("/tokenize",dict(content="Count from one to fifty in English."))["tokens"]
+                        for _ in range(2):
+                            sample = reference(client,ids,8)
+                            assert sample["promptTokens"] == len(ids) and 0 < sample["decisions"] <= 8
+                        print("Verified uncached raw token comparison on packaged llama-server",flush=True)
                 finally:
                     proc.terminate()
                     try:

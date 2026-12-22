@@ -14,7 +14,7 @@ from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes
 
 
 class Direct(Worker):
-    def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None):
+    def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None):
         self.name = name
         self.moe = name in QWEN_MOE
         self.routing = {}
@@ -33,6 +33,8 @@ class Direct(Worker):
                 env = dict(PATH="/usr/bin:/bin", HOME=str(folder), LC_ALL="C.UTF-8",
                            CUDA_VISIBLE_DEVICES=str(ordinal), CUDA_DEVICE_ORDER="PCI_BUS_ID",
                            LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
+            self.audit = audit
+            self.audit_ids = None
             self.sampling = sampling
             mode = {"host":"0", "graph":"1", "verify":"verify", "lookahead":"1"}.get(sampling, os.environ.get("STRATO_GGML_GREEDY", "1"))
             if mode not in ("0", "1", "verify"):
@@ -44,6 +46,16 @@ class Direct(Worker):
             cache = None if self.moe else os.environ.get("STRATO_GGML_KV")
             self.kv = env["STRATO_GGML_KV"] = cache if cache in ("auto","q8_0") else "default"
             env["STRATO_GGML_WARMUP"] = "0" if os.environ.get("STRATO_GGML_WARMUP")=="0" else "1"
+            tile = 1024 if os.environ.get("STRATO_GGML_TILE")=="1024" else 512
+            vector = os.environ.get("STRATO_GGML_VECTOR")=="1"
+            if audit is not None:
+                # The diagnostic process uses public tasks only, with no KV reuse.
+                tile,vector = audit
+                if tile not in (512,1024) or type(vector) is not bool or sampling not in ("graph","verify"):
+                    raise ValueError("invalid ggml audit")
+                self.kv = env["STRATO_GGML_KV"] = "default"
+                env.update(STRATO_GGML_AUDIT="1",STRATO_GGML_WARMUP="0")
+            env.update(STRATO_GGML_TILE=str(tile),STRATO_GGML_VECTOR=str(int(vector)))
             self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
             device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], moe=self.moe, binary=binary)
             if name in LARGE:
@@ -60,6 +72,11 @@ class Direct(Worker):
                 reply = self.read(300 if self.moe else 120)
             except Exception as error:
                 raise HipBenchmarkError("startup") from error
+            if audit is not None and (reply.get("audit") is not True or reply.get("tile")!=tile):
+                raise HipBenchmarkError("startup")
+            self.tile=reply.get("tile",512)
+            if self.tile not in (512,1024) or (audit is None and reply.get("audit",False) is not False):
+                raise HipBenchmarkError("startup")
             if self.moe:
                 count, active = reply.get("expertCount"), reply.get("activeExperts")
                 if (reply.get("qwen4MoE") is not True or reply.get("prefix") is not False
@@ -106,6 +123,9 @@ class Direct(Worker):
                 prompt += "<think>\n\n</think>\n\n"
             raw = prompt.encode()
         key = " " + scope if self.prefix_capable and re.fullmatch(r"[a-f0-9]{64}", scope) else ""
+        if self.audit is not None and key:
+            raise BadRequest("audit cannot reuse KV")
+        self.audit_ids=None
         response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
         if response.get("error") == "context":
             raise BadRequest("ggml context exceeded")
@@ -155,6 +175,16 @@ class Direct(Worker):
                     raise ValueError
                 split = {key+"Ms":1000*value for key,value in zip(keys,values)}
                 split.update(specPasses=spec,costStops=stops,plainPasses=response["passes"]-spec)
+            if "prefillBlocks" in response and (type(response["prefillBlocks"]) is not int or
+                    response["prefillBlocks"]!=(n-reused+self.tile-1)//self.tile or
+                    type(response.get("vectorDispatched")) is not bool):
+                raise ValueError
+            if self.audit is not None:
+                tile,vector=self.audit
+                if (response.get("vectorDispatched") is not vector or reused or self.lookahead or
+                        response.get("prefillBlocks")!=(n+tile-1)//tile):
+                    raise ValueError
+                self.audit_ids=(response["inputIds"],response["outputIds"])
             text = bytes.fromhex(response["hex"]).decode(errors="replace")
             if (not text or type(count) is not int or not 1 <= count <= budget or type(stop) is not bool
                     or (not stop and count != budget) or type(n) is not int or not 1 <= n <= 4096-budget
@@ -164,6 +194,9 @@ class Direct(Worker):
             self.close()
             raise HipBenchmarkError("generation") from exc
         self.timings = dict(firstMs=1000*first,ggmlKV=kv,ggmlReset=reset,ggmlWarmupMs=1000*self.warmup,**self.routing,**split)
+        if "prefillBlocks" in response:
+            self.timings.update(ggmlTile=self.tile,ggmlBlocks=response["prefillBlocks"],
+                                ggmlVector=response.get("vectorDispatched") is True)
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
         if self.lookahead:

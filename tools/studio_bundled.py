@@ -167,7 +167,7 @@ class Bundled(LocalProvider):
     kind = "bundled"
     path = "/v1"
 
-    def __init__(self, state, name, threads, *, target=None, digest=None, payload=None, fit=None):
+    def __init__(self, state, name, threads, *, target=None, digest=None, payload=None, fit=None, audit_tile=None):
         cuda = target and target[0] == "cuda"
         self.backend = CUDA_BACKEND if cuda else HIP_BACKEND if target else BACKEND
         self.failure = None
@@ -204,6 +204,11 @@ class Bundled(LocalProvider):
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
+            if audit_tile is not None:
+                if not target or fit is not None or audit_tile not in (512,1024):
+                    raise ValueError("invalid reference profile")
+                options.extend(["--batch-size",str(audit_tile),"--ubatch-size",str(audit_tile),
+                                "--flash-attn","on","--cache-type-k","f16","--cache-type-v","f16"])
             cmd = server_command(CUDA_BINARY if cuda else HIP_BINARY if target else BINARY, self.socket, model, name, threads, options)
             self.process = subprocess.Popen(cmd,
                 cwd=folder, env=env,

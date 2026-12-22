@@ -239,7 +239,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true", help="Test Studio in an isolated store")
     mode.add_argument("--initialize", action="store_true", help="Prepare the admin account")
-    mode.add_argument("--hip-check", choices=("quick","long","repeat","precision","tiles","inputs","hybrid"), help="Offline check on packaged gfx1151 device 0")
+    mode.add_argument("--hip-check", choices=("quick","long","repeat","precision","tiles","inputs","hybrid","ggml","ggml-moe"), help="Offline check on packaged gfx1151 device 0")
     mode.add_argument("--detect", action="store_true", help="Inspect hardware without downloading weights")
     parser.add_argument("--backend", choices=("auto", "cpu", "hip", "cuda"), default="auto")
     mode.add_argument("--ask", help="Generate one answer in the terminal without Studio")

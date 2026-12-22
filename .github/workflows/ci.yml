@@ -113,6 +113,7 @@ jobs:
       - run: python3 -IB tests/test_studio_bundled.py
       - run: python3 -IB tests/test_hip_trace.py
       - run: python3 -IB tests/test_hip_field.py
+      - run: python3 -IB tests/test_ggml_field.py
       - run: node --check apps/web/app.mjs && node --test apps/web/*.test.mjs apps/mcp/*.test.mjs apps/control/*.test.mjs apps/cluster/*.test.mjs
       - name: Studio browser conversation smoke (synthetic service)
         run: |

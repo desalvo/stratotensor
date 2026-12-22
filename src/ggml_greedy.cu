@@ -7,7 +7,10 @@
 #include <cstring>
 #include <atomic>
 
-static std::atomic<bool> strato_seen{false};
+static std::atomic<bool> strato_seen{false}, strato_vector_seen{false};
+extern "C" bool strato_vector_dispatched() {
+    return strato_vector_seen.load(std::memory_order_relaxed);
+}
 extern "C" bool strato_argmax_dispatched() {
     return strato_seen.load(std::memory_order_relaxed);
 }
@@ -25,7 +28,7 @@ static __device__ __forceinline__ Best reduce_wave(Best v) {
 
 // All lanes participate. Each block scans interleaved contiguous stripes.
 // A single final block merges partials without atomics or host synchronization.
-template<bool Final>
+template<bool Final, bool Vector = false>
 static __global__ void select_maximum(const float * logits, int count, Best * partial, int32_t * token) {
     __shared__ Best waves[width / 32];
     const int tid = threadIdx.x;
@@ -33,6 +36,13 @@ static __global__ void select_maximum(const float * logits, int count, Best * pa
     Best v{0u, 0x7fffffff};
     if (Final) {
         if (tid < count) v = partial[row*count+tid];
+    } else if (Vector) {
+        const auto * packed = reinterpret_cast<const float4 *>(logits + row*count);
+        for (int i = blockIdx.x * width + tid; i < count/4; i += gridDim.x * width) {
+            const float4 q = packed[i];
+            v = choose(v, four(__float_as_uint(q.x), __float_as_uint(q.y),
+                               __float_as_uint(q.z), __float_as_uint(q.w), 4*i));
+        }
     } else {
         for (int i = blockIdx.x * width + tid; i < count; i += gridDim.x * width)
             v = choose(v, candidate(__float_as_uint(logits[row*count+i]), i));
@@ -53,7 +63,8 @@ static __global__ void select_maximum(const float * logits, int count, Best * pa
 void ggml_cuda_argmax(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
     using namespace strato_greedy;
     const auto * src = dst->src[0];
-    if (std::strcmp(dst->name, "strato_greedy") || src->type != GGML_TYPE_F32 ||
+    const bool vector = std::strcmp(dst->name, "strato_vector") == 0;
+    if ((!vector && std::strcmp(dst->name, "strato_greedy")) || src->type != GGML_TYPE_F32 ||
             dst->type != GGML_TYPE_I32 || ggml_nrows(src) < 1 || ggml_nrows(src) > 8 || !ggml_is_contiguous(src) ||
             src->ne[0] <= 0 || src->ne[0] > (1 << 28)) {
         strato_original_argmax(ctx, dst);
@@ -66,11 +77,18 @@ void ggml_cuda_argmax(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
     auto * dst_id = static_cast<int32_t *>(dst->data);
     auto * logits = static_cast<const float *>(src->data);
     auto stream = ctx.stream();
+    const bool packed = vector && blocks > 1 && n % 4 == 0 &&
+                        reinterpret_cast<std::uintptr_t>(logits) % alignof(float4) == 0;
     if (blocks == 1) {
         select_maximum<false><<<dim3(1,rows), width, 0, stream>>>(logits, n, nullptr, dst_id);
     } else {
         ggml_cuda_pool_alloc<Best> tmp(ctx.pool(), blocks*rows);
-        select_maximum<false><<<dim3(blocks,rows), width, 0, stream>>>(logits, n, tmp.ptr, dst_id);
+        if (packed) {
+            strato_vector_seen.store(true, std::memory_order_relaxed);
+            select_maximum<false,true><<<dim3(blocks,rows), width, 0, stream>>>(logits, n, tmp.ptr, dst_id);
+        } else {
+            select_maximum<false><<<dim3(blocks,rows), width, 0, stream>>>(logits, n, tmp.ptr, dst_id);
+        }
         select_maximum<true><<<dim3(1,rows), width, 0, stream>>>(nullptr, blocks, tmp.ptr, dst_id);
     }
 }

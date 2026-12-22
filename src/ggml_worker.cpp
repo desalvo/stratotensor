@@ -7,6 +7,7 @@
 #include "../include/strato/ggml_numeric.hpp"
 #ifdef STRATO_GGML_ACCELERATED
 extern "C" bool strato_argmax_dispatched();
+extern "C" bool strato_vector_dispatched();
 #endif
 #include <algorithm>
 #include <chrono>
@@ -23,7 +24,10 @@ extern "C" bool strato_argmax_dispatched();
 
 namespace {
 constexpr int context_size = 4096;
-constexpr int tile = 512;
+bool flag(const char * name) {
+    const char * value = std::getenv(name);
+    return value && std::strcmp(value, "1") == 0;
+}
 using Clock = std::chrono::steady_clock;
 struct Placement {
     std::string device;
@@ -120,7 +124,7 @@ void check_argmax(ggml_tensor * dst, int, int, void *) {
     }
 }
 struct GraphMode {
-    bool verify, check;
+    bool verify, check, vector;
     ggml_tensor * matrix = nullptr;
     ggml_tensor * choices = nullptr;
 };
@@ -162,7 +166,7 @@ llama_sampler * graph_sampler(GraphMode * mode) {
                 options.choices = options.check
                     ? ggml_custom_4d(c, GGML_TYPE_I32, scores->ne[1], 1, 1, 1, &scores, 1, check_argmax, 1, nullptr)
                     : ggml_argmax(c, scores);
-                ggml_set_name(options.choices, "strato_greedy");
+                ggml_set_name(options.choices, options.vector ? "strato_vector" : "strato_greedy");
             }
             d->sampled = joint && scores->ne[1] > 1
                 ? ggml_view_1d(c, options.choices, 1, sizeof(int32_t)*(d->logits->view_offs / stride))
@@ -211,7 +215,15 @@ int run(int argc, char** argv) {
     const auto* vocab = llama_model_get_vocab(model.get());
     auto cp = llama_context_default_params();
     cp.n_ctx = context_size;
+    const auto * size_opt = std::getenv("STRATO_GGML_TILE");
+    const int tile = size_opt && std::strcmp(size_opt,"1024")==0 ? 1024 : 512;
+    const bool audit = flag("STRATO_GGML_AUDIT");
+    const bool vector = flag("STRATO_GGML_VECTOR");
     cp.n_batch = cp.n_ubatch = tile;
+    if (audit) {
+        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        cp.type_k = cp.type_v = GGML_TYPE_F16;
+    }
     cp.n_seq_max = 1;
     const char * cache_mode = std::getenv("STRATO_GGML_KV");
     const bool adaptive = cache_mode && std::strcmp(cache_mode, "auto") == 0;
@@ -222,7 +234,7 @@ int run(int argc, char** argv) {
     const bool graph = mode ? verify || std::strcmp(mode, "1") == 0 : !check;
     const char * ahead = std::getenv("STRATO_GGML_LOOKAHEAD");
     const bool lookahead = rewindable && graph && ahead && std::strcmp(ahead, "1") == 0;
-    GraphMode settings{verify, check};
+    GraphMode settings{verify, check, vector};
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         nullptr, llama_sampler_free);
     llama_sampler_seq_config config{0, nullptr};
@@ -255,6 +267,7 @@ int run(int argc, char** argv) {
         q8 = compact;
         return bool(batch);
     };
+    if (audit && (!graph || lookahead || q8 || adaptive)) return 6;
     if (!vocab || !configure(q8)) return 6;
     int pos = 0;
     auto evaluate = [&](const llama_token* input, int count, bool logits, bool all = false) {
@@ -290,7 +303,8 @@ int run(int argc, char** argv) {
               << ",\"qwen4MoE\":" << (qwen4 ? "true" : "false") << ",\"device\":\"" << name
               << "\",\"layers\":" << placement.layers << ",\"modelMiB\":" << placement.mib
               << ",\"kv\":\"" << (adaptive ? "auto" : q8 ? "q8_0" : "default")
-              << "\",\"warmup\":" << warmup << "}" << std::endl;
+              << "\",\"tile\":" << tile << "\",\"audit\":" << (audit ? "true" : "false")
+              << ",\"warmup\":" << warmup << "}" << std::endl;
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
@@ -357,6 +371,7 @@ int run(int argc, char** argv) {
         int speculative_passes = 0;
         double first = 0;
         bool eos = false;
+        llama_token end_id = -1;
         strato::Lookahead planner;
         strato::NumericRun numeric;
         const auto predict = [&](int cap, llama_token * dest) -> int {
@@ -392,6 +407,7 @@ int run(int argc, char** argv) {
                 if (std::max_element(scores, scores + vocab_size) - scores != token) return 16;
             }
             eos = llama_vocab_is_eog(vocab, token);
+            if (eos) end_id = token;
             if (!eos) {
                 if (out.empty()) first = std::chrono::duration<double>(Clock::now() - start).count();
                 out.push_back(token);
@@ -464,7 +480,31 @@ int run(int argc, char** argv) {
         const int bytes = out.empty() ? 0 : llama_detokenize(vocab, out.data(), static_cast<int>(out.size()),
                                                            text.data(), static_cast<int>(text.size()), true, false);
         if (bytes < 0) return 13;
-        std::cout << "{\"selection\":\"" << (verify ? "verify" : graph ? "graph" : "host")
+        // Private field process only. The caller retains digests, never IDs.
+        bool dispatched = false;
+#ifdef STRATO_GGML_ACCELERATED
+        dispatched = strato_vector_dispatched();
+#endif
+        std::cout << "{\"vectorDispatched\":" << (dispatched ? "true" : "false")
+                  << ",\"prefillBlocks\":" << (n-reused+tile-1)/tile;
+        if (audit) {
+            std::string evidence = ",\"inputIds\":[";
+            for (int i=0;i<n;++i) {
+                if (i) evidence += ',';
+                evidence += std::to_string(ids[i]);
+            }
+            evidence += "],\"outputIds\":[";
+            for (size_t i=0;i<out.size();++i) {
+                if (i) evidence += ',';
+                evidence += std::to_string(out[i]);
+            }
+            if (eos) {
+                if (!out.empty()) evidence += ',';
+                evidence += std::to_string(end_id);
+            }
+            std::cout << evidence << ']';
+        }
+        std::cout << ",\"selection\":\"" << (verify ? "verify" : graph ? "graph" : "host")
                   << "\",\"decisions\":" << out.size() + int(eos)
                   << ",\"lookahead\":" << (lookahead ? "true" : "false") << ",\"passes\":" << passes
                   << ",\"proposed\":" << planner.proposed << ",\"accepted\":" << planner.accepted

@@ -140,6 +140,9 @@ export function phaseTiming(r){
  }
  if(typeof r.nativeBpe==="boolean"&&Number.isFinite(r.encodeMs)&&Number.isFinite(r.detokenizeMs))
   fields.push((r.nativeBpe?"resident":"one-shot")+" BPE","encode "+r.encodeMs.toFixed(2)+" ms","detokenize "+r.detokenizeMs.toFixed(2)+" ms");
+ if(Number.isSafeInteger(r.ggmlBlocks)&&r.ggmlBlocks>0&&[512,1024].includes(r.ggmlTile))
+  fields.push("prefill "+r.ggmlBlocks+" × up to "+r.ggmlTile+" tokens");
+ if(r.ggmlVector===true)fields.push("vector argmax");
  if(r.ggmlKV)fields.push("KV "+r.ggmlKV+(r.ggmlReset?" (reset)":""));
  if(r.ggmlWarmupMs>0)fields.push("worker warmup "+r.ggmlWarmupMs.toFixed(1)+" ms once");
  if(r.ggmlTransitions||r.ggmlNeural)fields.push("transitions "+r.ggmlTransitionKept+"/"+r.ggmlTransitions,

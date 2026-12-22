@@ -374,3 +374,22 @@ Run `/usr/bin/stratotensor-studio --hip-check hybrid > hip-hybrid.json` as strat
 Two to four positions use staged fast. All four modes reserve the same input buffer as stage. The first call per shape returns the FP64 reference. Each new kernel must match fast bitwise and pass the independent relative tolerance during calibration. Automatic selection excludes these modes. The comparison requires both control pairs, CPU parity, expected retained calls and unchanged device placement except for the explicit input buffer. It reports full time against the faster mean control, first token against stage and decode against quad. Check control drift before interpreting speed. No setting changes persist after the diagnostic.
 
 Italiano · Nella prova Early.59 le 15 chiamate HIP hanno riprodotto i token della CPU. Stage ha vinto sul lungo con 26,34 s, quad sulle altre due richieste e nella generazione su tutte e tre. Il test hybrid misura direttamente la combinazione fra prefill con copia su GPU e generazione su quattro righe. Le varianti confrontano otto righe, blocchi più ampi e copia anche durante la generazione. Entrambi i controlli si ripetono in ordine inverso. Le nuove opzioni richiedono una scelta esplicita.
+
+## Early.60 native results and direct ggml comparison
+
+On gfx1151 with eight threads and Qwen3 4B Q4_K_M, all 24 native HIP calls matched the CPU token sequence. Hybrid took 23.676 s on the 1016 + 192 case, against 26.313 and 26.299 s for stage. Stagequad took 23.659 s. A single 17 ms difference cannot establish their order. Hybrid finished the short and analysis calls in 1.286 and 9.664 s. These results concern the native decoder only.
+
+Run the following sequentially as the Studio service account on an idle device with the indicated models already installed. Leave the service configuration unchanged. The dense test limits admission to 4096 MiB and the three-part Qwen4 35B A3B Q4_K_M test to 40960 MiB. Lower operator and service limits still apply.
+
+```sh
+stratotensor-studio --hip-check ggml > ggml.json
+stratotensor-studio --hip-check ggml-moe > ggml-moe.json
+```
+
+The packaged stock llama-server is built before patching ggml and its checksum is checked afterward. Both engines request Flash Attention with F16 K and V, context 4096, all layers, one sequence, greedy decoding and no prompt reuse. A separate direct pass checks every sampled ID against the host maximum. Stock receives those input IDs on its private completion route. The measured clock includes local transport. Direct also tokenizes the prompt. Server prompt timing and direct first-token timing are diagnostic and have different boundaries.
+
+At each of 512 and 1024 tokens compare stock, direct scalar and direct four-wide selection. Reverse the order for round two. Every worker runs long, analysis and count, each with a discarded warm call and three measured calls. Inspect all 144 rows including warm calls for matching input and output digests, terminal decisions, placement and actual path. Exit 2 means incomplete evidence or a mismatch. Keep the JSON for diagnosis. A matched result only establishes comparability. Check the median call time against both stock controls in each round and repeat on the target machine before changing defaults. No runtime promotion occurs.
+
+Italiano · Le 24 chiamate HIP native riproducono i token CPU. Sul lungo hybrid impiega 23,676 s e stagequad 23,659 s. I 17 ms di scarto richiedono altre prove. Per ggml eseguire in sequenza i due comandi con l’utente di Studio sulla GPU libera e con i modelli già installati. I limiti massimi di 4096 e 40960 MiB rispettano eventuali vincoli locali più bassi.
+
+Il confronto usa la stessa sequenza di ingresso, contesto 4096, KV F16, Flash Attention richiesto, tutti i livelli sulla GPU e nessun riuso. Il server originale riceve gli ID già pronti. Il tempo completo di ggml comprende la tokenizzazione. Per ogni blocco da 512 o 1024 token si provano llama.cpp e ggml scalare e vettoriale in entrambi gli ordini. Ogni prova scarta il primo tempo e misura tre chiamate. Il codice 2 segnala risultati incompleti o diversi. Conservare il JSON. Prima di scegliere il motore principale verificare le mediane contro entrambe le configurazioni di llama.cpp in ciascun ordine e ripetere sul dispositivo reale.

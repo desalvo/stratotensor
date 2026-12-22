@@ -40,7 +40,7 @@ TILE_CASES = ("long","count","analysis")
 
 
 @contextmanager
-def options(tiled, threads, config, precision="accurate"):
+def options(tiled, threads, config, precision="accurate", *, ceiling=4096):
     # This CLI owns the process. Do not source shell content or import secrets.
     changes = {"STRATO_HIP_"+k:"1" for k in ("FFN", "GRAPHS", "PROFILE", "LANE8",
                "MAPPED_INPUT", "MAPPED_OUTPUT", "PIPELINE")}
@@ -48,7 +48,7 @@ def options(tiled, threads, config, precision="accurate"):
                    STRATO_HIP_PRECISION=precision, STRATO_HIP_ATTENTION_THREADS=str(threads),
                    STRATO_HIP_PREFILL_FFN=str(int(tiled)))
     limits = device_memory.policy()
-    reserve,cap = limits["reserveMiB"],limits["operatorMiB"] or 4096
+    reserve,cap = limits["reserveMiB"],limits["operatorMiB"] or ceiling
     if config.is_file():
         for line in config.read_text().splitlines():
             match = re.match(r"^\s*STRATO_GPU_(MAX|RESERVE)_MIB\s*=(.*)$",line)
@@ -58,10 +58,10 @@ def options(tiled, threads, config, precision="accurate"):
             if not re.fullmatch(r"[0-9]{1,7}",raw) or int(raw)>device_memory.MAX_MIB:
                 raise ValueError("invalid memory policy")
             if match[1]=="MAX":
-                cap=min(cap,int(raw) or 4096)
+                cap=min(cap,int(raw) or ceiling)
             else:
                 reserve=max(reserve,int(raw))
-    changes.update(STRATO_GPU_MAX_MIB=str(min(4096,cap)),STRATO_GPU_RESERVE_MIB=str(reserve))
+    changes.update(STRATO_GPU_MAX_MIB=str(min(ceiling,cap)),STRATO_GPU_RESERVE_MIB=str(reserve))
     old={key:os.environ.get(key) for key in changes}
     try:
         os.environ.update(changes)
@@ -407,6 +407,11 @@ def run(mode,root,binaries,state):
     config=Path("/etc/sysconfig/stratotensor-studio")
     stage="plugin"
     try:
+        if mode in ("ggml","ggml-moe"):
+            from ggml_field import compare_workers
+            stage="memory-policy"
+            with options(False,threads,config,ceiling=40960 if mode=="ggml-moe" else 4096):
+                return compare_workers(report,root,state)
         folder=gpu_plugins.discover(root).get(("native","hip","gfx1151"))
         if not folder:
             raise ValueError("missing plugin")

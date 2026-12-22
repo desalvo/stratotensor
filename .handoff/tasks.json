@@ -1662,7 +1662,18 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51069396468/job/157697420044",
       "https://github.com/desalvo/stratotensor/actions/runs/51082456452/job/157730890937",
       "https://github.com/desalvo/stratotensor/actions/runs/51084061961/job/157738106262",
-      "https://github.com/desalvo/stratotensor/actions/runs/51084719000/job/157738750552"
+      "https://github.com/desalvo/stratotensor/actions/runs/51084719000/job/157738750552",
+      ".github/workflows/ci.yml",
+      "include/strato/ggml_greedy.hpp",
+      "rpm/verify.py",
+      "src/ggml_greedy.cu",
+      "src/ggml_worker.cpp",
+      "tests/ggml_direct.py",
+      "tests/ggml_greedy.cpp",
+      "tests/test_ggml_field.py",
+      "tools/ggml_field.py",
+      "tools/studio_bundled.py",
+      "tools/studio_ggml.py"
     ]
   },
   {
@@ -1742,7 +1753,7 @@
   {
     "id": "ST-95",
     "title": "Measure native staged prompt tiles combined with four- and eight-row register decode on physical gfx1151 against paired quad and stage controls with exact CPU parity.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       ".github/workflows/hip-qualification.yml",
       "apps/web/server-models.mjs",
@@ -1771,6 +1782,43 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51069396468/job/157697420044",
       "https://github.com/desalvo/stratotensor/actions/runs/51082456452/job/157730890937",
       "https://github.com/desalvo/stratotensor/actions/runs/51084061961/job/157738106262",
+      "https://github.com/desalvo/stratotensor/actions/runs/51084719000/job/157738750552",
+      ".github/workflows/ci.yml",
+      "include/strato/ggml_greedy.hpp",
+      "rpm/verify.py",
+      "src/ggml_greedy.cu",
+      "src/ggml_worker.cpp",
+      "tests/ggml_direct.py",
+      "tests/ggml_greedy.cpp",
+      "tests/test_ggml_field.py",
+      "tools/ggml_field.py",
+      "tools/studio_bundled.py",
+      "tools/studio_ggml.py"
+    ]
+  },
+  {
+    "id": "ST-96",
+    "title": "Compare direct ggml scalar and vector selection and 512/1024 prefill with unmodified llama-server on matched Qwen3 and Qwen4 tasks before promoting an engine.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/ci.yml",
+      "apps/web/server-models.mjs",
+      "apps/web/server-models.test.mjs",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "include/strato/ggml_greedy.hpp",
+      "packaging/trial/trial.py",
+      "rpm/studio.conf",
+      "rpm/verify.py",
+      "src/ggml_greedy.cu",
+      "src/ggml_worker.cpp",
+      "tests/ggml_direct.py",
+      "tests/ggml_greedy.cpp",
+      "tests/test_ggml_field.py",
+      "tools/ggml_field.py",
+      "tools/hip_field.py",
+      "tools/studio_bundled.py",
+      "tools/studio_ggml.py",
       "https://github.com/desalvo/stratotensor/actions/runs/51084719000/job/157738750552"
     ]
   }
