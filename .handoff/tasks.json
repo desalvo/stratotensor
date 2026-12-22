@@ -1703,7 +1703,16 @@
       "tests/test_hip_field.py",
       "tools/hip_field.py",
       "tools/studio_models.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/50979626209/job/157384317305"
+      "https://github.com/desalvo/stratotensor/actions/runs/50979626209/job/157384317305",
+      ".github/workflows/lemonade-el10.yml",
+      ".github/workflows/studio-rpm.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/51043608142",
+      "https://github.com/desalvo/stratotensor/actions/runs/51043608427",
+      "https://github.com/desalvo/stratotensor/actions/runs/51043608157",
+      "https://github.com/desalvo/stratotensor/actions/runs/51043608440",
+      "https://github.com/desalvo/stratotensor/actions/runs/51043608521",
+      "https://github.com/desalvo/stratotensor/actions/runs/51043608327/job/157597693164",
+      "https://github.com/desalvo/stratotensor/actions/runs/51043608276/job/157597693248"
     ]
   }
 ]

@@ -896,3 +896,10 @@ Early.57 on physical gfx1151 matched CPU across three inputs and all 15 GPU call
 
 The benchmark record contains aggregate data only. The new profiles are excluded from auto. Stage reserves 608 KiB on the pinned Qwen3 model. Baseline placement and sync accounting remain mandatory.
 Italiano · Early.57 ha mantenuto la parità con la CPU sui tre prompt. Shared risparmia 15,07 s prima del primo token sul lungo. Le tre varianti per il riuso e la copia degli ingressi richiedono la prova inputs su gfx1151.
+
+## ST-94 · Allow the Rocky build to finish linking
+
+The 2957d17 Bootstrap, portable Studio after a macOS retry, Linux packages, documentation, hosted comparison and native CPU tests passed. Qwen3 passed 5/5 exact pairs and 3/3 grounding cases. CUDA built successfully. The Early.58 Lemonade job timed out linking lemond and no packages were published. Raise the integrated and standalone Lemonade limits from 30 to 60 minutes. Parsed both workflow files and verified only the two timeouts changed. The host sanitizer run and 151,552 pre-shuffle lane comparisons passed. Await a complete signed build and physical input trials. Implementation estimate remains 96/100.
+
+
+Italiano · La build Early.58 si è fermata al limite dei 30 minuti durante il collegamento di lemond. Nessuna pubblicazione. Portare il limite a 60 minuti per le due build Lemonade e ripetere le verifiche di distribuzione.

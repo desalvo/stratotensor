@@ -265,3 +265,9 @@ La Early.57 è disponibile nel canale firmato con i tre plugin HIP verificati. S
 Early.57 on physical gfx1151 matched CPU across three inputs and all 15 GPU calls. On long, shared cut total time from 46.58 to 31.55 s and time to first token from 34.51 to 19.44 s. CPU finished in 26.12 s. Add opt-in shared memory and four-row register reuse for single positions and device staging for all tile lengths. Keep accurate and auto unchanged.
 
 Early.57 ha mantenuto la parità con la CPU sui tre prompt. Shared risparmia 15,07 s prima del primo token sul lungo. Le tre varianti per il riuso e la copia degli ingressi richiedono la prova inputs su gfx1151.
+
+### ST-94 · Allow the Rocky build to finish linking
+
+The 2957d17 Bootstrap, portable Studio after a macOS retry, Linux packages, documentation, hosted comparison and native CPU tests passed. Qwen3 passed 5/5 exact pairs and 3/3 grounding cases. CUDA built successfully. The Early.58 Lemonade job timed out linking lemond and no packages were published. Raise the integrated and standalone Lemonade limits from 30 to 60 minutes.
+
+La build Early.58 si è fermata al limite dei 30 minuti durante il collegamento di lemond. Nessuna pubblicazione. Portare il limite a 60 minuti per le due build Lemonade e ripetere le verifiche di distribuzione.
