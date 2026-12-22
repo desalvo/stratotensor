@@ -1,5 +1,5 @@
 {
-  "commit": "f6e0e75773cb313db7e191cc2dd02c7c8c5f8a2d",
+  "commit": "07e4ee8a5da75afc474bf6ad7e6440942a068190",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -79,6 +79,7 @@
     "benchmarks/compare.py": "66ba4429713c57986dfa5dd25034758f2c325a482c8d89d517b452660255b9f1",
     "benchmarks/field_trial.py": "dc530850645cfb52e24b944544a7f8f572a4d2a03577511396bad64ff24cc7df",
     "benchmarks/generation_parity.py": "b3edbfc6cccf0a52cbb5fc77630daf4ad3d67d2feb0e42e0429d3ecd9d3fd2be",
+    "benchmarks/ggml_moe_probe.py": "63a33655d593c392aab47de84f5ae8ab95ba9594513c6aee42ed5735f192999f",
     "benchmarks/hosted_cpu.sh": "4e602d04265175b61cb18bca73d18aa3fb8cdb2cbd830dab9d3f30e2bd035d94",
     "benchmarks/long_decode.py": "2e240eb85f89d2904482242cd5df79ac411128d68f8ab062bd92ce584c30dbc1",
     "benchmarks/managed_rag.py": "a8989b5cf6c1b9ee878a055b8189403f85d1c5e1bae73f25fe41653afac00c6a",
@@ -95,6 +96,7 @@
     "benchmarks/studio_moe.py": "4cf9413c03a0470f35e5fe25bc4567ff9832d2d8b73fbea8d575509f863ceb9e",
     "benchmarks/test_compare.py": "b5aa4c9a5fdaad0915f61c3ca2586fa07ae9960a78dde577e61ebf0892c7eff6",
     "benchmarks/test_field_plan.py": "cacddf92a010711803a71dfb9e532cf3c764555b154f24b6f56ab8b4f9baae83",
+    "benchmarks/test_ggml_moe_probe.py": "16f87f9455996b5552665255d756907cd34f46e28a010e8092362f2ab7675380",
     "benchmarks/test_long_decode.py": "8af76d9dbf874e67443ffae02188bb9d2452757e0bca9007d9125262d9973c37",
     "benchmarks/test_portable_cpu.py": "2ad95bc6df30570f0d4bb2029cb990922edb1cd1208566f1a024e031b625a5fc",
     "benchmarks/test_precision.py": "86978fc467b38e47e28e6a6c09ab57d8260f8dd544f57f6d1ec2f69112623035",
@@ -112,7 +114,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "ef030c47a22059dbbaea981fd69c4cd3bc65501c60fb3c6c1b9d7d0ea38032cb",
+    "docs/manuals/architecture/chapters.json": "558e820d0399beebba7a424c2a1a1f1a02175dd823ad00548c4f1ff9ca6c7d22",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -252,7 +254,7 @@
     "tools/personal_memory.py": "2323c10656b388a457ddab50a3cb8627bfff134013103098cf3875f8d896dba3",
     "tools/publish-pdf.sh": "ac47c560750295b8a8c2f6490075da61dbffa1dc2da37954ed91325c64796042",
     "tools/qwen_catalog.py": "93457f4a17e1f837a7f22714ac7adb35feed8f45380f5acac4e979b310b432f5",
-    "tools/qwen_download.py": "701dff0407c13a586b9e9703de55cdca9d15b2ec2fab89e8985a2fb797a32ee7",
+    "tools/qwen_download.py": "48528335d69cb7853ac8c3d67db10e556bfa5a7b29741677e410e45af11ebbbc",
     "tools/rag_plugin.py": "4bee3a0b4eeba54c5bd5d62ae381afb5eb40c8bb35fc8e9a81d5b5e49ecac155",
     "tools/rag_vectors.py": "821fd00e73e7f4e36e63b53bca06920054d8791365df7a43eaae584956730a26",
     "tools/reference_service.py": "89bea2aedc0736f64e8575f3cb044a6dc380f326db738dc4b814dd4b36a8fb4e",
@@ -270,19 +272,17 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
+    "benchmarks/ggml_moe_probe.py",
+    "benchmarks/test_ggml_moe_probe.py",
     "docs/manuals/architecture/chapters.json",
-    "include/strato/ggml_protocol.hpp",
-    "src/ggml_worker.cpp"
+    "tools/qwen_download.py"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "src/ggml_worker.cpp",
-      "include/strato/ggml_protocol.hpp"
-    ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
@@ -296,6 +296,9 @@
     "security": [],
     "deployment": [],
     "engineering": [],
-    "moe": []
+    "moe": [
+      "tools/qwen_download.py",
+      "benchmarks/ggml_moe_probe.py"
+    ]
   }
 }
