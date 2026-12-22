@@ -1834,7 +1834,25 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51118015395/job/157909367966",
       "https://github.com/desalvo/stratotensor/actions/runs/51133423075/job/157909886227",
       "https://github.com/desalvo/stratotensor/actions/runs/51134440215/job/157914936392",
-      "https://github.com/desalvo/stratotensor/actions/runs/51135140707/job/157915913219"
+      "https://github.com/desalvo/stratotensor/actions/runs/51135140707/job/157915913219",
+      "benchmarks/ggml_moe_probe.py",
+      "benchmarks/test_ggml_moe_probe.py",
+      "tools/qwen_download.py",
+      "https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578"
+    ]
+  },
+  {
+    "id": "ST-97",
+    "title": "Isolate the first Qwen4 MoE divergence on Early.62 with default and disabled server context checkpoints. Verify independent shard startup timings on physical storage.",
+    "status": "in_progress",
+    "evidence": [
+      "benchmarks/ggml_moe_probe.py",
+      "benchmarks/test_ggml_moe_probe.py",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "tools/qwen_download.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51135140707/job/157915913219",
+      "https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578"
     ]
   }
 ]

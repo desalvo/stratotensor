@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded, resumable downloads of catalogued GGUF sets into private service state."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import shutil
@@ -7,7 +8,7 @@ import subprocess
 import threading
 
 from qwen_catalog import LARGE
-from reference_service import BadRequest, Unavailable
+from reference_service import BadRequest, Unavailable, cpu_limit
 
 
 QWEN_MOE = frozenset(name for name in LARGE if name.startswith("Qwen4-35B-A3B-"))
@@ -47,7 +48,22 @@ def valid(path, digest):
 def verified_path(state, name):
     folder = location(state, name)
     parts = LARGE[name][1]
-    if folder.is_symlink() or not all(valid(folder / f, sha) for f, sha, _ in parts):
+    if folder.is_symlink():
+        raise Unavailable("invalid GGUF set")
+
+    def check(part):
+        filename, digest, _ = part
+        return valid(folder / filename, digest)
+
+    # Hash independent shards concurrently. Keep single-file models on the
+    # caller thread and never reuse a verdict across worker launches.
+    workers = min(3, len(parts), cpu_limit()) if len(parts) > 1 else 1
+    if workers == 1:
+        accepted = bool(parts) and all(map(check, parts))
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            accepted = all(pool.map(check, parts))
+    if not accepted:
         raise Unavailable("invalid GGUF set")
     return folder / parts[0][0]
 

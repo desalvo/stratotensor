@@ -944,3 +944,10 @@ Early.62 from f6e0e75773cb313db7e191cc2dd02c7c8c5f8a2d passed Bootstrap after ma
 
 
 Italiano · Il repository DNF pubblico fornisce Early.62 e i tre plugin HIP verificati con GPG. La finestra contiene dieci versioni. Aggiornamento e ripristino preservano il database. Servono ancora i confronti fisici su Qwen3 e Qwen4 prima di scegliere il motore principale.
+
+## ST-96 / ST-97 · Physical ggml results and MoE checkpoints
+
+Recomputed both Early.62 reports from f6e0e75 on gfx1151. All 144 Qwen3 outputs matched. Vector1024 beat both stock configurations in both orders on long and analysis (1.91% and 2.02% over the fastest stock medians). Count reversed in the first round. Qwen4 count matched and scalar512 gained 6.52%. Exclude long and analysis due to output drift. Equal-size direct scalar and vector selections always agreed. Keep defaults unchanged. Early.62 remains installed for the standalone checkpoint experiment. Compare both stock policies with verified direct output using benchmarks/ggml_moe_probe.py. New source parallelizes GGUF shard verification within CPU limits. Six synthetic three-shard calls per method measured 498.29 and 215.93 ms median verification locally. 37 benchmark tests, 20 field tests, three direct and MoE regressions and two handbook layouts passed locally. Physical verification timing and checkpoint causality remain open. No RC change.
+
+
+Italiano · Early.62 conferma il vantaggio di ggml sui due prompt Qwen3 più lunghi. Sul breve cambia il vincitore. Sul MoE i token coincidono fra motori solo nel conteggio. Il test aggiuntivo isola i checkpoint e misura la prima divergenza senza registrare i token. La verifica parallela dei file GGUF è nel sorgente, da misurare su Strix Halo.

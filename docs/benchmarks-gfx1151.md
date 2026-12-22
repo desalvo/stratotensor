@@ -393,3 +393,38 @@ At each of 512 and 1024 tokens compare stock, direct scalar and direct four-wide
 Italiano · Le 24 chiamate HIP native riproducono i token CPU. Sul lungo hybrid impiega 23,676 s e stagequad 23,659 s. I 17 ms di scarto richiedono altre prove. Per ggml eseguire in sequenza i due comandi con l’utente di Studio sulla GPU libera e con i modelli già installati. I limiti massimi di 4096 e 40960 MiB rispettano eventuali vincoli locali più bassi.
 
 Il confronto usa la stessa sequenza di ingresso, contesto 4096, KV F16, Flash Attention richiesto, tutti i livelli sulla GPU e nessun riuso. Il server originale riceve gli ID già pronti. Il tempo completo di ggml comprende la tokenizzazione. Per ogni blocco da 512 o 1024 token si provano llama.cpp e ggml scalare e vettoriale in entrambi gli ordini. Ogni prova scarta il primo tempo e misura tre chiamate. Il codice 2 segnala risultati incompleti o diversi. Conservare il JSON. Prima di scegliere il motore principale verificare le mediane contro entrambe le configurazioni di llama.cpp in ciascun ordine e ripetere sul dispositivo reale.
+
+## Early.62 physical comparison, 22 December 2026
+
+The gfx1151 runs used source `f6e0e75`, eight CPU threads, 4096 context positions and F16 KV. All 288 rows passed input, placement and path checks. Each group contains six measured calls plus two warm calls. The table uses one fixed direct profile per model and the faster of the two stock medians per task. The rate gain is stock time divided by direct time minus one. The order check compares each round with **both** stock configurations.
+
+| Model and task | Direct | Decisions | Stock ms | Direct ms | Rate gain | Won both orders |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Qwen3 long | vector1024 | 192 | 3171.72 | 3112.20 | 1.91% | Yes |
+| Qwen3 analysis | vector1024 | 192 | 2769.01 | 2714.12 | 2.02% | Yes |
+| Qwen3 count | vector1024 | 32 | 454.78 | 448.47 | 1.41% | No |
+| Qwen4 count | graph512 | 32 | 879.67 | 825.86 | 6.52% | Yes |
+
+All Qwen3 output digests matched. On count, stock 512 won the first round by 0.79 ms against vector1024. The Qwen3 long gain over the existing direct 512 scalar profile was only 0.16%. No profile qualifies as an unconditional replacement.
+
+Qwen4 long yielded four stable outputs, one per engine and tile size. Analysis yielded two, one per engine. Direct scalar and vector always agreed at equal tile size. All groups generated the requested number of tokens. Different digests exclude both tasks from cross-engine speed claims. Digests alone cannot locate a divergence or tell which answer is better.
+
+### Checkpoint experiment
+
+The [pinned server](https://github.com/ggml-org/llama.cpp/blob/ce8635e3eeda898d63529232e5c8da116b92b875/tools/server/server-context.cpp#L4440-L4578) can split the last four prompt tokens into a separate evaluation for recurrent state, even with no prompt cache hits. This is a hypothesis for the MoE mismatch. Run the standalone `benchmarks/ggml_moe_probe.py` from this checkout against **installed Early.62**, on an idle device, as root in the LXC guest.
+
+```sh
+runuser -u stratostudio -- /usr/bin/python3 -IB - 512 < benchmarks/ggml_moe_probe.py > ggml-checkpoints.json
+```
+
+The probe keeps stock defaults as a control and adds a second unmodified server process with only `--ctx-checkpoints 0` changed. Each is compared with scalar direct inference in opposite orders after a separate host-verified direct pass. Use 1024 for a separate experiment. It reports one-based first differing decision positions and no raw IDs. Only matched pairs receive timing ratios. A partial result keeps differences visible. Exit 2 indicates incomplete evidence. No service restart or configuration change is needed.
+
+### Shard verification
+
+The follow-up loader checks independent shards concurrently on up to three CPUs and still validates every file on each successful launch. Early.62 spent 332.97 s in 13 MoE launches including load and verification. The isolated development-host test used three cached synthetic 128 MiB parts and six calls per mode in repeated ABBA order. Median verification took 498.29 ms with one thread and 215.93 ms with three. This does not measure GPU generation speed or predict total startup on gfx1151.
+
+### Italiano
+
+Con Qwen3 le 144 chiamate producono gli stessi token. Il profilo vettoriale da 1024 migliora la velocità della chiamata completa dell’1,91% sul lungo e del 2,02% sull’analisi rispetto alla migliore mediana di llama.cpp. Sul conteggio il vantaggio si inverte nel primo turno. Sul lungo il guadagno rispetto a ggml scalare da 512 è soltanto dello 0,16%.
+
+Con Qwen4 il conteggio migliora del 6,52% con ggml scalare da 512. Escludiamo dal confronto di velocità il lungo e l’analisi perché le sequenze divergono. A parità di blocco ggml scalare e vettoriale concordano sempre. La prova sopra confronta il server standard con un secondo processo che disabilita i checkpoint e riporta la prima posizione diversa a partire da uno. Si esegue su Early.62, senza riavviare Studio. Il nuovo controllo parallelo dei tre file GGUF riguarda l’avvio del modello. La misura con file sintetici va confermata sulla macchina reale.
