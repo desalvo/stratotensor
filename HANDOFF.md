@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`e26f3347f4a15af0a2bb5f0e7afae4cf2e9c0b36`](https://github.com/desalvo/stratotensor/commit/e26f3347f4a15af0a2bb5f0e7afae4cf2e9c0b36).
+Baseline source commit: [`0c116ae1a317d360fabc2c23950db004743748b0`](https://github.com/desalvo/stratotensor/commit/0c116ae1a317d360fabc2c23950db004743748b0).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`e26f3347f4a15af0a2bb5f0e7afae4cf2e9c0b36`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-96 · Early.62 signed distribution
+
+Early.62 from f6e0e75773cb313db7e191cc2dd02c7c8c5f8a2d passed Bootstrap after macOS queue retries, hosted performance, Linux packaging, documentation and Rocky HIP and CUDA packaging. The original llama-server checksum was preserved. CPU tests parsed startup and token data, exercised direct greedy selection and repeated an uncached raw token request against the packaged server. Public DNF served the correct Studio and all three HIP plugins with both GPG checks enabled. The ten-build window excludes withheld Early.61. The signed upgrade and rollback preserved the database. Modified metadata and RPMs were rejected. Physical gfx1151 measurements remain pending. Run --hip-check ggml and --hip-check ggml-moe sequentially with the service account. Compare all matched tasks in both orders against the faster stock configuration. No default change, hardware speed claim or RC.
 
 ## ST-96 · Direct worker startup validation
 

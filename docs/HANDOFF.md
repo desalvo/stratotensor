@@ -937,3 +937,10 @@ The Rocky installation test rejected the startup JSON in de6f59d. An extra quote
 
 
 Italiano · La verifica Rocky ha bloccato Early.61 per una virgoletta in più nel JSON di avvio. Il nuovo controllo legge tre messaggi prodotti dal codice C++ prima di compilare HIP.
+
+## ST-96 · Early.62 signed distribution
+
+Early.62 from f6e0e75773cb313db7e191cc2dd02c7c8c5f8a2d passed Bootstrap after macOS queue retries, hosted performance, Linux packaging, documentation and Rocky HIP and CUDA packaging. The original llama-server checksum was preserved. CPU tests parsed startup and token data, exercised direct greedy selection and repeated an uncached raw token request against the packaged server. Public DNF served the correct Studio and all three HIP plugins with both GPG checks enabled. The ten-build window excludes withheld Early.61. The signed upgrade and rollback preserved the database. Modified metadata and RPMs were rejected. Physical gfx1151 measurements remain pending. Run --hip-check ggml and --hip-check ggml-moe sequentially with the service account. Compare all matched tasks in both orders against the faster stock configuration. No default change, hardware speed claim or RC.
+
+
+Italiano · Il repository DNF pubblico fornisce Early.62 e i tre plugin HIP verificati con GPG. La finestra contiene dieci versioni. Aggiornamento e ripristino preservano il database. Servono ancora i confronti fisici su Qwen3 e Qwen4 prima di scegliere il motore principale.
