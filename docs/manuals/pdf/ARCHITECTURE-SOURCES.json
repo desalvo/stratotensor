@@ -1,5 +1,5 @@
 {
-  "commit": "e3f243df85e96f574358543b5b25cd0e0df87d88",
+  "commit": "4461ecba5ded9a8a1a00382b301ab8bfc16f0f9b",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -96,14 +96,17 @@
     "benchmarks/studio_moe.py": "4cf9413c03a0470f35e5fe25bc4567ff9832d2d8b73fbea8d575509f863ceb9e",
     "benchmarks/test_compare.py": "b5aa4c9a5fdaad0915f61c3ca2586fa07ae9960a78dde577e61ebf0892c7eff6",
     "benchmarks/test_field_plan.py": "cacddf92a010711803a71dfb9e532cf3c764555b154f24b6f56ab8b4f9baae83",
+    "benchmarks/test_ggml_followup.py": "20d61433c3c53fc06512707266a211b0a0b88b68c3a34aadc95502befcab9aa4",
     "benchmarks/test_ggml_moe_probe.py": "81f30299a94c355af17677da274cae91c45dd57d1a0a00da958a6ae5789d0834",
     "benchmarks/test_long_decode.py": "8af76d9dbf874e67443ffae02188bb9d2452757e0bca9007d9125262d9973c37",
     "benchmarks/test_portable_cpu.py": "2ad95bc6df30570f0d4bb2029cb990922edb1cd1208566f1a024e031b625a5fc",
     "benchmarks/test_precision.py": "86978fc467b38e47e28e6a6c09ab57d8260f8dd544f57f6d1ec2f69112623035",
     "benchmarks/test_prefix_groups.py": "8b8aadc7a76a047ffb8e17314315b29358ebb2c5bc190abec48bec0f7c114744",
     "benchmarks/test_studio_moe.py": "2a7599de4cebcbe85be6669f907945c3eef6732e48d6c81df46fd3b8ed70ef7b",
+    "benchmarks/test_xdna_pair.py": "f6fcb7b03f00fce17a3d183c6b39a64943ff3450c6c0593bf1f181d83723dca4",
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
+    "benchmarks/xdna_pair.py": "a7756dddf5a89e99d07b8fb9c30bb64e5ede20a0e3cd78bf3a2b4e5f1f1469df",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
     "docs/accelerators.md": "a4276e212e6104e0ef8b78aed578482725ba6a407032e01a3db99ac5bfc99edc",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
@@ -114,7 +117,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "c0ce05cf695677675762cea7357912c30d9010684a23fbec808fedabb707ebf4",
+    "docs/manuals/architecture/chapters.json": "40c406dc1e3536b3c5bc082dc355fe92c8e009c427a04c5cc3386479ab52cc35",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -136,7 +139,7 @@
     "include/strato/ggml_lookahead.hpp": "8398b2814d1505748d59892ef1abfc7de8154a136c025489b89b1c83fbfa392a",
     "include/strato/ggml_monte_carlo.hpp": "39c54695da870f6c14f47c1302b25c93dc33a5bb4a98eb5b7991e41685aec818",
     "include/strato/ggml_numeric.hpp": "a1637cf14e08c4818203c0fd8e115f8f3c75690dd340a86db887696b3e7db41a",
-    "include/strato/ggml_protocol.hpp": "ff963de3d3758282dc5ae4ae8435c2d19e730584ced202444b99496b0d3e2381",
+    "include/strato/ggml_protocol.hpp": "cc3661585947daa3b2d6ce19db192b2837a3f01f22899e00a4ae1769b1b26e51",
     "include/strato/gpu_target.hpp": "77d1c643424ef329a43f9ef83c8437ad4ca9a65167ffefbded93b470dbd17b78",
     "include/strato/hip_matrix.hpp": "911455fb0ab36303d925f0c052cf1527bf65d2cb3d283c8d9549d38e6996ff62",
     "include/strato/hip_pipeline.hpp": "a215973eb109879c8cdd74c4347dc1bceb639ef914d326b4a56dc9f66dd88e50",
@@ -182,10 +185,10 @@
     "packaging/trial/LEGGIMI.md": "c8923fd12022e4d8317c2a0110f2f54c60fe8940840f8480952ee2ce9dd8d183",
     "packaging/trial/README.md": "4d2b72fdaf08e27bccf2081758fe5f9567b4e34d339b3556af4a61539927ff7d",
     "packaging/trial/Start.command": "b475a7cf26bf629c5c6622ebe2597939381f10e29022d8940510b7c3d7218f41",
-    "packaging/trial/build.py": "a85af6ea96f6207effec67709c6950afdcd52031c67feb5cce0750eace805736",
+    "packaging/trial/build.py": "812a7b0b259df0c3faa95b4ea491902cc73d404473528ea90d11f7f684854461",
     "packaging/trial/server.sh": "307bf7fc116c2800bf82655794d7602a444d698b170b7c9f22ab2451da1bc71c",
     "packaging/trial/stratotensor-trial.service.in": "df2e90c8061abbb1fd6ea4234f9832ca1f870b2fa3a6166b821ae6e27bdcea66",
-    "packaging/trial/trial.py": "c5427fc14d8839468593a2797491ebfec2d94b249836f0909edb4b48f721bf9d",
+    "packaging/trial/trial.py": "58d20b4121b94ee5c4da094a714f11fcbaec40cd3c836989f98f0920b5dcb2d4",
     "packaging/trial/universal.py": "c1cbacdac9a64bbaace6e9491e97650ce910a77cd5c8f0c30f2055f7c015b876",
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
     "packaging/verify-preview.sh": "1b7b65c62a4b29d1f3d7ddaf0664dc2d646e6173bb5af5d48f1de5d2f72ea2f0",
@@ -210,7 +213,7 @@
     "src/decode_model.cpp": "6a4c871fcbc16c868dace79caeaba1106d152647a58f3e7eb549e51a44272aa6",
     "src/devices.cpp": "4a00c0c85fac9b8a1d08886d04204a23cef1df96912f877aeb385dc5c02c9611",
     "src/ggml_greedy.cu": "ab7c8a6727020cb1f41a6e6bd3defe2d293706b996d9d32d95e83f3fd0f08917",
-    "src/ggml_worker.cpp": "f743afd5c0dafbdedadc8735b7a9a5096e597c00c737345781ae4207f7424e4e",
+    "src/ggml_worker.cpp": "a7b365e8ba427a3386fe4cfb2598dafada2b97ccc33f08c6a37f7222236f4d4a",
     "src/hip_bench.cpp": "91833e536c10250cfca661bf61eb0162070845a0ec340018f05be415760b1ab5",
     "src/hip_matrix.hip": "6bbdda9502399b8d014eb0d4df2109871fcfe5e2aa7db839d451136380212a21",
     "src/kernel_bench.cpp": "282930fa25d0f9d201bd591d20d8dc5a08923a16f3e6a9184329e314f9de659c",
@@ -235,6 +238,7 @@
     "tools/field_plan.py": "7611e4f8a68f70e87229374dc074d1b53f17150002dba188eb961aa817533ae0",
     "tools/generate-tokenizer-unicode.py": "4d74e678638608e725563fdbf855ca9d99efa695a693ca50a1bd6e32bb8d16d3",
     "tools/ggml_field.py": "1c2d9b3f1d617dea796d0996c3e7aa20e0436c9d51749357c370b2b7f584d0a4",
+    "tools/ggml_followup.py": "c701a869064d9db80721205cb84eff3fba0cfed526444b20b58bd123c49ca531",
     "tools/gpu_plugins.py": "b8a514ff417fb1e95d2c505ae91d94e8e4b91d8abfeb519ce4ccf61e3146366d",
     "tools/hip_field.py": "69127a91d4039ca0b624318115b60129e2d0fa301519277b7ea8f043d539e5cf",
     "tools/hip_trace.py": "f91ae4faa667c087ea24e9e9aee0a51314cc52e450d365a58be153f73f15c564",
@@ -263,7 +267,7 @@
     "tools/render-brochures-docx.py": "77c1608a989cab617b6b5f934923bac6b0aee00ec7facad7a6607e36d8ebb72e",
     "tools/render-manuals.py": "a389db430ad885ff7f215caeb677180f1f245323ee049584bff9385b7c1c17b4",
     "tools/studio_bundled.py": "f5b526d43f9efb4da644cdea66d6aa8a238dec2a6bfa75576eba03686aabbaf3",
-    "tools/studio_ggml.py": "c8fd98d1c0c6d68307cbc3287aa453e27810bfe691d5efa3969cbfc971d7b8d6",
+    "tools/studio_ggml.py": "72dbf633d3d309e838d8eb6362a7366757aff1d3fd124d68ef0b81ad1adbea93",
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
     "tools/studio_models.py": "c192839c552f0ce603e842d88ac37048a37ed0332e7534890668b6bda7643e5d",
     "tools/studio_providers.py": "dcb0e66220a253598d3603aa3ed2a3d7cafc50a44eff715d753e76cc8d58fb10",
@@ -272,17 +276,16 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/web/server-models.mjs",
-    "apps/web/server-models.test.mjs",
-    "benchmarks/ggml_moe_probe.py",
-    "benchmarks/test_ggml_moe_probe.py",
+    "benchmarks/test_ggml_followup.py",
+    "benchmarks/test_xdna_pair.py",
+    "benchmarks/xdna_pair.py",
     "docs/manuals/architecture/chapters.json",
+    "include/strato/ggml_protocol.hpp",
     "packaging/trial/build.py",
     "packaging/trial/trial.py",
     "src/ggml_worker.cpp",
-    "tools/studio_bundled.py",
-    "tools/studio_ggml.py",
-    "tools/studio_models.py"
+    "tools/ggml_followup.py",
+    "tools/studio_ggml.py"
   ],
   "chapter_review": {
     "foundations": [],
@@ -291,6 +294,7 @@
     "architecture": [],
     "hardware": [
       "src/ggml_worker.cpp",
+      "include/strato/ggml_protocol.hpp",
       "tools/studio_ggml.py"
     ],
     "inference": [],
@@ -309,9 +313,8 @@
     ],
     "engineering": [],
     "moe": [
-      "tools/studio_bundled.py",
-      "tools/studio_models.py",
-      "benchmarks/ggml_moe_probe.py"
+      "benchmarks/xdna_pair.py",
+      "tools/ggml_followup.py"
     ]
   }
 }
