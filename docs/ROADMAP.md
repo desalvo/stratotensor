@@ -283,3 +283,9 @@ Early.59 è disponibile nel repository DNF firmato con i tre plugin HIP corrispo
 Early.59 on physical gfx1151 matched CPU for all 15 HIP calls. Stage led on long at 26.34 s versus 27.40 s for CPU. Quad led decode on all three requests, reaching 22.21 tokens/s on long. Add opt-in hybrid, oct, stagewide and stagequad and compare each against two quad and two stage controls with exact output and retained kernel counts.
 
 La prova Early.59 conferma la parità con la CPU su tre richieste. Stage è il più rapido sul lungo e quad è il migliore in generazione. Verificare insieme le due ottimizzazioni con il test hybrid, confrontando i due controlli ripetuti e la CPU.
+
+### ST-92 / ST-95 · Signed Early.60 and the native attention cost
+
+Early.60 from 4b4aa2d passed Bootstrap, portable Studio after a macOS retry, Linux packages, documentation, hosted comparison and native CPU tests. Native Qwen3 passed 5/5 exact pairs and 3/3 grounding cases. Rocky upgrade and rollback preserved the database. Public DNF resolved Early.60 with three matching HIP payloads and verified the Lemonade dependency.
+
+Early.60 è disponibile nel repository pubblico firmato. Servono le misure fisiche con --hip-check hybrid. Nella prova Early.59 il costo della sola attenzione su CPU con stage era di 6,42 s. La priorità per il percorso nativo è mantenere sulla GPU attenzione, cache KV e risultati intermedi, verificando la parità.
