@@ -295,3 +295,9 @@ Early.60 è disponibile nel repository pubblico firmato. Servono le misure fisic
 Early.60 matched all 24 native HIP calls to CPU on gfx1151. Hybrid took 23.676 s and stagequad 23.659 s on long. Direct ggml now offers four-wide exact greedy reduction and 1024-token prefill as separate opt-ins. The offline dense and MoE trials pair each with scalar selection and unmodified llama-server at both tile sizes. Defaults remain unchanged.
 
 Il test HIP nativo ha riprodotto i token della CPU in 24 chiamate. Per ggml si confrontano separatamente selezione vettoriale e blocchi da 1024 token, su modello denso e MoE. Il motore predefinito resta invariato in attesa di misure ripetibili.
+
+### ST-96 · Direct worker startup validation
+
+The Rocky installation test rejected the startup JSON in de6f59d. An extra quote followed the numeric tile size. Early.61 was withheld. The shared writer now emits the correct type and three synthetic placements are parsed before the accelerator build.
+
+La verifica Rocky ha bloccato Early.61 per una virgoletta in più nel JSON di avvio. Il nuovo controllo legge tre messaggi prodotti dal codice C++ prima di compilare HIP.

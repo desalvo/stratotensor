@@ -930,3 +930,10 @@ Early.60 matched all 24 native HIP calls to CPU on gfx1151. Hybrid took 23.676 s
 
 
 Italiano · Il test HIP nativo ha riprodotto i token della CPU in 24 chiamate. Per ggml si confrontano separatamente selezione vettoriale e blocchi da 1024 token, su modello denso e MoE. Il motore predefinito resta invariato in attesa di misure ripetibili.
+
+## ST-96 · Direct worker startup validation
+
+The Rocky installation test rejected the startup JSON in de6f59d. An extra quote followed the numeric tile size. Early.61 was withheld. The shared writer now emits the correct type and three synthetic placements are parsed before the accelerator build. The C++17 startup test, accelerated worker compilation against pinned headers and five paired field tests passed locally. CUDA and portable builds passed on the preceding revision. A fresh complete package and physical measurements remain required.
+
+
+Italiano · La verifica Rocky ha bloccato Early.61 per una virgoletta in più nel JSON di avvio. Il nuovo controllo legge tre messaggi prodotti dal codice C++ prima di compilare HIP.

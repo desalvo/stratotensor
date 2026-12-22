@@ -6,6 +6,8 @@ cd /src
 [[ $1 =~ ^[0-9]+$ ]]
 dnf -qy install rpm-build python3 nodejs systemd systemd-rpm-macros shadow-utils util-linux-core gcc-c++ make cmake tar gzip
 cat /etc/rocky-release
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/ggml_protocol.cpp -o /tmp/strato-ggml-protocol
+/tmp/strato-ggml-protocol | python3 -IB tests/ggml_protocol.py
 # Check the host implementation of the exact pipeline header with the
 # packaging compiler before starting the longer accelerator builds.
 g++ -std=c++20 -O3 -DNDEBUG -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude tests/hip_quant.cpp -o /tmp/strato-hip-quant

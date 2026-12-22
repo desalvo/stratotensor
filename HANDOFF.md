@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`dfc39b5d8d1e617e04fe4b1ccc8b5b90fd05c41d`](https://github.com/desalvo/stratotensor/commit/dfc39b5d8d1e617e04fe4b1ccc8b5b90fd05c41d).
+Baseline source commit: [`e26f3347f4a15af0a2bb5f0e7afae4cf2e9c0b36`](https://github.com/desalvo/stratotensor/commit/e26f3347f4a15af0a2bb5f0e7afae4cf2e9c0b36).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`dfc39b5d8d1e617e04fe4b1ccc8b5b90fd05c41d`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-96 · Direct worker startup validation
+
+The Rocky installation test rejected the startup JSON in de6f59d. An extra quote followed the numeric tile size. Early.61 was withheld. The shared writer now emits the correct type and three synthetic placements are parsed before the accelerator build. The C++17 startup test, accelerated worker compilation against pinned headers and five paired field tests passed locally. CUDA and portable builds passed on the preceding revision. A fresh complete package and physical measurements remain required.
 
 ## ST-92 / ST-95 / ST-96 · Direct ggml paired trials
 

@@ -181,6 +181,7 @@
       "include/strato/hip_pipeline.hpp",
       "tools/hip_trace.py",
       "src/ggml_worker.cpp",
+      "include/strato/ggml_protocol.hpp",
       "src/ggml_greedy.cu",
       "include/strato/ggml_lookahead.hpp",
       "include/strato/ggml_monte_carlo.hpp",

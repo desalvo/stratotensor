@@ -1819,7 +1819,13 @@
       "tools/hip_field.py",
       "tools/studio_bundled.py",
       "tools/studio_ggml.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/51084719000/job/157738750552"
+      "https://github.com/desalvo/stratotensor/actions/runs/51084719000/job/157738750552",
+      "include/strato/ggml_protocol.hpp",
+      "rpm/build.sh",
+      "tests/ggml_protocol.cpp",
+      "tests/ggml_protocol.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51102479624/job/157817655239",
+      "https://github.com/desalvo/stratotensor/actions/runs/51102478845"
     ]
   }
 ]

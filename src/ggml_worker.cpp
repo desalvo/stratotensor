@@ -16,7 +16,7 @@ extern "C" bool strato_vector_dispatched();
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <iomanip>
+#include "../include/strato/ggml_protocol.hpp"
 #include <iostream>
 #include <memory>
 #include <string>
@@ -298,13 +298,8 @@ int run(int argc, char** argv) {
             warmup=std::chrono::duration<double>(Clock::now()-before).count();
         }
     }
-    std::cout << std::setprecision(12) << "{\"protocol\":\"STGGML1\",\"prefix\":" << (rewindable ? "true" : "false")
-              << ",\"expertCount\":" << experts << ",\"activeExperts\":" << active
-              << ",\"qwen4MoE\":" << (qwen4 ? "true" : "false") << ",\"device\":\"" << name
-              << "\",\"layers\":" << placement.layers << ",\"modelMiB\":" << placement.mib
-              << ",\"kv\":\"" << (adaptive ? "auto" : q8 ? "q8_0" : "default")
-              << "\",\"tile\":" << tile << "\",\"audit\":" << (audit ? "true" : "false")
-              << ",\"warmup\":" << warmup << "}" << std::endl;
+    strato::ggml_ready(std::cout, rewindable, experts, active, qwen4, name, placement.layers,
+                       placement.mib, adaptive ? "auto" : q8 ? "q8_0" : "default", tile, audit, warmup);
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
