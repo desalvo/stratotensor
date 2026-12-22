@@ -259,3 +259,9 @@ Il profilo fast ha mantenuto i 192 token, mentre auto ha cambiato il token 31. I
 Early.57 from c680f42 passed Bootstrap after the cancelled macOS parser was rerun. Native CPU Qwen3 passed 5/5 exact pairs and 3/3 grounding cases with source instructions. Rocky installation, signed upgrade, rollback and database preservation passed. Public DNF resolved Early.57 and verified all three matching HIP payloads.
 
 La Early.57 è disponibile nel canale firmato con i tre plugin HIP verificati. Su Strix Halo usare --hip-check tiles e conservare il JSON anche con esito parziale. Le prestazioni delle nuove varianti FP32 restano da misurare.
+
+### ST-92 / ST-93 / ST-94 · Native HIP input reuse
+
+Early.57 on physical gfx1151 matched CPU across three inputs and all 15 GPU calls. On long, shared cut total time from 46.58 to 31.55 s and time to first token from 34.51 to 19.44 s. CPU finished in 26.12 s. Add opt-in shared memory and four-row register reuse for single positions and device staging for all tile lengths. Keep accurate and auto unchanged.
+
+Early.57 ha mantenuto la parità con la CPU sui tre prompt. Shared risparmia 15,07 s prima del primo token sul lungo. Le tre varianti per il riuso e la copia degli ingressi richiedono la prova inputs su gfx1151.

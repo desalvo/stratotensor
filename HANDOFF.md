@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`0bd4ebfb1b925b8b3cb35b4bdd71fa06a6c2c2a9`](https://github.com/desalvo/stratotensor/commit/0bd4ebfb1b925b8b3cb35b4bdd71fa06a6c2c2a9).
+Baseline source commit: [`6c6ebdc2c859f0c546a69948180b28f5f1e56db9`](https://github.com/desalvo/stratotensor/commit/6c6ebdc2c859f0c546a69948180b28f5f1e56db9).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`0bd4ebfb1b925b8b3cb35b4bdd71fa06a6c2c2a9`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-92 / ST-93 / ST-94 · Native HIP input reuse
+
+Early.57 on physical gfx1151 matched CPU across three inputs and all 15 GPU calls. On long, shared cut total time from 46.58 to 31.55 s and time to first token from 34.51 to 19.44 s. CPU finished in 26.12 s. Add opt-in shared memory and four-row register reuse for single positions and device staging for all tile lengths. Keep accurate and auto unchanged. The field comparison reproduced the submitted summary. Local tests passed for 14 field cases, 32 benchmark cases, nine web cases, host C++ quantization and policy, HIP and CUDA decoder host compilation, the bench host build and both handbook layouts. Verify the ROCm build and run --hip-check inputs on physical gfx1151. Single-run data cannot qualify the RC. Estimate remains 96/100.
 
 ## ST-72 / ST-92 / ST-93 · Signed Early.57 field build
 

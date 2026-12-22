@@ -39,7 +39,7 @@ jobs:
           cat benchmark-results/hip-ffn.log
           grep -F '"prefill_tests":10,"prefill_fused":10,"prefill_positions":86' benchmark-results/hip-ffn.log
           if grep -Fq '"architecture":"gfx1151"' benchmark-results/hip-projections.jsonl; then
-            for profile in wide shared; do
+            for profile in wide shared reuse quad stage; do
               STRATO_HIP_PRECISION="$profile" build-hip/strato-hip-bench "$DEVICE" "$BUDGET" --tiles > "benchmark-results/hip-$profile.jsonl"
             done
           fi

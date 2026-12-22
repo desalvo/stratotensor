@@ -83,11 +83,13 @@ STRATO_PREC float dot_lane(const std::uint8_t* b,const Activation& x,unsigned la
     }
 }
 
-enum Path : unsigned { accurate,fast,turbo,wide,shared_tile,automatic };
+enum Path : unsigned { accurate,fast,turbo,wide,shared_tile,reuse,quad,stage,automatic };
 // Turbo is explicitly requested only. Local projection tolerance failed
 // to detect a token divergence in the Early.56 mixed selection.
 inline bool candidate(Path mode,unsigned code,std::size_t n){
     if(code==accurate||code>=automatic)return false;
+    // Keep input placement experiments out of automatic selection.
+    if(code>=reuse)return code==mode && (code==stage || n==1);
     if(code==turbo)return mode==turbo;
     if(code==fast)return mode!=accurate && mode!=turbo;
     return n>4 && (mode==automatic || code==mode);
@@ -97,8 +99,9 @@ inline bool candidate(Path mode,unsigned code,std::size_t n){
 struct Policy {
     Path single=accurate, batch=accurate;
     Path for_positions(std::size_t n)const noexcept{
+        if(n==1)return single;
         if(n<=4 && (batch==wide || batch==shared_tile))return fast;
-        return n>1?batch:single;
+        return batch;
     }
     bool fuse_prefill(bool opt_in)const noexcept{return opt_in && batch==accurate;}
 };
@@ -107,13 +110,17 @@ inline Policy policy(std::string_view value){
     if(value=="fast")return {fast,fast};
     if(value=="wide")return {fast,wide};
     if(value=="shared")return {fast,shared_tile};
+    if(value=="reuse")return {reuse,shared_tile};
+    if(value=="quad")return {quad,shared_tile};
+    if(value=="stage")return {stage,stage};
     if(value=="turbo")return {turbo,turbo};
     if(value=="auto")return {automatic,automatic};
     return {};
 }
 struct Race {
     unsigned used=0,choice=0;
-    bool valid[automatic]{true,true,true,true,true};
+    std::array<bool,automatic> valid{};
+    Race(){valid.fill(true);}
     double times[automatic][3]{};
     bool testing() const {return used<4;}
     void measure(unsigned path,double seconds,std::span<const float> output,std::span<const float> ref,
@@ -137,7 +144,7 @@ struct Race {
             used=4;
         }else if(++used==4){
             for(auto& row:times)std::sort(row,row+3);
-            for(unsigned i=1;i<automatic;++i)
+            for(unsigned i=1;i<=shared_tile;++i)
                 if(i!=turbo && valid[i] && times[i][1]>0 && times[i][1]<.97*times[0][1]
                    && times[i][1]<times[choice][1])choice=i;
         }

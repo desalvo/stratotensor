@@ -83,7 +83,7 @@ class Field(unittest.TestCase):
         seen=[]
         def record(engine,name,frame,devices,reference=None,workload="long"):
             if reference is not None:
-                self.assertEqual(os.environ["STRATO_HIP_PRECISION"],name if name in (*h.PRECISION_TRIALS,"shared","wide") else "accurate")
+                self.assertEqual(os.environ["STRATO_HIP_PRECISION"],name if name in (*h.PRECISION_TRIALS,*h.INPUT_TRIALS,"shared","wide") else "accurate")
             self.assertTrue(frame.startswith(b"STRCHAT1"))
             seen.append((name,os.getenv("STRATO_HIP_ATTENTION_THREADS"),os.getenv("STRATO_HIP_PREFILL_FFN")))
             return dict(profile=name,sequence=name,outputDigest="digest",finishReason="length")
@@ -115,6 +115,22 @@ class Field(unittest.TestCase):
             self.assertEqual([(r["profile"],r["workload"]) for r in report["rows"]],
                              [(name,w) for name in h.TILE_ORDER for w in h.TILE_CASES])
 
+            seen.clear()
+            with patch.object(h,"check_tiles",return_value={}) as kernel,patch.object(h,"tile_comparison",return_value=("matched",{})):
+                report=h.run("inputs",self.base,self.base,self.base)
+            self.assertEqual([x.args[1] for x in kernel.call_args_list],list(h.INPUT_TRIALS))
+            self.assertEqual([(r["profile"],r["workload"]) for r in report["rows"]],
+                             [(name,w) for name in h.INPUT_ORDER for w in h.TILE_CASES])
+
+    def test_input_gate(self):
+        for name in h.INPUT_TRIALS:
+            checks=32 if name=="stage" else 29
+            self.output.stdout=json.dumps(dict(tile_mode=name,cases=16,checks=checks,retained=16))
+            self.assertEqual(h.check_tiles("bench",name)["retained"],16)
+            self.output.stdout=self.output.stdout.replace("16","15")
+            with self.assertRaises(ValueError):
+                h.check_tiles("bench",name)
+
     def test_tile_gate(self):
         for mode in ("wide","shared"):
             self.output.stdout=json.dumps(dict(tile_mode=mode,cases=12,checks=24,retained=12))
@@ -132,6 +148,52 @@ class Field(unittest.TestCase):
         for value in (8,False,None,-1):
             with self.assertRaises(RuntimeError):
                 h.projection_metrics(dict(row,gpu_shared_used=value))
+
+        staged=dict(row,gpu_fp32=10,gpu_stage_used=2,gpu_reuse_used=1,gpu_quad_used=1,gpu_stage_single=1)
+        self.assertEqual(h.projection_metrics(staged)["gpuStageSingle"],1)
+        for k,v in (("gpu_stage_single",3),("gpu_stage_single",False),("gpu_reuse_used",None),("gpu_quad_used",2)):
+            with self.assertRaises(RuntimeError):
+                h.projection_metrics({**staged,k:v})
+
+    def test_input_comparison(self):
+        def row(name,w):
+            n,t,single,tail,shared,checks,launches={
+                "long":(1016,192,27689,0,9204,31,36943),
+                "count":(31,32,4496,0,282,12,4796),
+                "analysis":(276,192,27696,138,2448,6,30294)}[w]
+            used=single+tail+shared
+            stage=name=="stage"
+            if name in h.INPUT_TRIALS:
+                more={"long":7,"count":0,"analysis":6 if stage else 0}[w]
+                checks+=more
+                launches+=more
+            return dict(profile=name,workload=w,promptTokens=n,tokens=t,finishReason="length",
+                        sequence="x",outputDigest="y",promptDigest="z",firstDifferentToken=None,
+                        gpuBytes=2490539520,gpuProjections=252*(n+t-1)+t,runtime=1,driver=1,
+                        gpuAttentionThreads=8,gpuAttentionTiled=True,gpuIntervals=launches,
+                        gpuSyncs=launches,gpuLaunches=launches,gpuWorkspace=10346496+622592*stage,
+                        gpuEventMs=2000,gpuFused=0,gpuChecks=checks,gpuRejected=0,gpuINT8=0,gpuWMMA=0,
+                        gpuFP32=used+checks,gpuFastUsed=0 if stage else tail+single*(name=="shared"),
+                        gpuWideUsed=0,gpuSharedUsed=0 if stage else shared,gpuReuseUsed=single*(name=="reuse"),
+                        gpuQuadUsed=single*(name=="quad"),gpuStageUsed=used*stage,gpuStageSingle=single*stage,
+                        callSeconds=40 if name=="shared" else 32,firstMs=1000,decodeTPS=16 if name=="shared" else 20)
+        rows=[row(name,w) for name in h.INPUT_ORDER for w in h.TILE_CASES]
+        status,report=h.tile_comparison(rows,8,h.INPUT_ORDER)
+        self.assertEqual(status,"matched")
+        for w in h.TILE_CASES:
+            self.assertEqual(report[w]["sharedSeconds"],40)
+            self.assertEqual(report[w]["candidates"]["quad"]["decodeRateRatio"],1.25)
+        for name,change in (("stage",dict(gpuStageSingle=0)),("stage",dict(gpuWorkspace=10346496)),
+                            ("quad",dict(gpuReuseUsed=1,gpuQuadUsed=27688)),
+                            ("reuse",dict(gpuFastUsed=1,gpuReuseUsed=27688)),
+                            ("quad",dict(firstDifferentToken=31)),("stage",dict(gpuLaunches=123))):
+            bad=[{**r,**change} if r["profile"]==name and r["workload"]=="long" else r for r in rows]
+            status,report=h.tile_comparison(bad,8,h.INPUT_ORDER)
+            self.assertEqual(status,"partial")
+            self.assertNotIn("decodeRateRatio",report["long"]["candidates"][name])
+            self.assertEqual(report["count"]["status"],"matched")
+        rows[-1]["sequence"]="different"
+        self.assertEqual(h.tile_comparison(rows,8,h.INPUT_ORDER)[1]["analysis"],{"status":"invalid-control"})
 
     def test_tile_comparison(self):
         def row(name,w):

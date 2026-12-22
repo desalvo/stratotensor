@@ -61,12 +61,21 @@ def projection_metrics(report):
             raise Unavailable("invalid precision evidence")
         precision.update(zip(("gpuFP32","gpuINT8","gpuWMMA","gpuChecks","gpuRejected"),extra))
     used_keys=("gpu_fast_used","gpu_wide_used","gpu_shared_used")
+    labels=("gpuFastUsed","gpuWideUsed","gpuSharedUsed")
+    if any(k in report for k in ("gpu_reuse_used","gpu_quad_used","gpu_stage_used","gpu_stage_single")):
+        single=report.get("gpu_stage_single")
+        staged=report.get("gpu_stage_used")
+        if type(single) is not int or type(staged) is not int or not 0<=single<=staged:
+            raise Unavailable("invalid staged activations")
+        precision.update(gpuStageSingle=single)
+        used_keys+=("gpu_reuse_used","gpu_quad_used","gpu_stage_used")
+        labels+=("gpuReuseUsed","gpuQuadUsed","gpuStageUsed")
     if any(key in report for key in used_keys):
         used=[report.get(key) for key in used_keys]
         if (any(type(x) is not int or x<0 for x in used) or "gpuFP32" not in precision
                 or sum(used)>precision["gpuFP32"]):
             raise Unavailable("invalid retained FP32 calls")
-        precision.update(zip(("gpuFastUsed","gpuWideUsed","gpuSharedUsed"),used))
+        precision.update(zip(labels,used))
     return dict(**precision,gpuSyncs=syncs,gpuFused=fused,gpuPipeline=pipeline,gpuGraphRuns=runs,
                 gpuGraphFailures=failures,gpuIntervals=intervals,gpuEventMs=1000*elapsed)
 

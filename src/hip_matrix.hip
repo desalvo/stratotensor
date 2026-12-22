@@ -214,6 +214,41 @@ __global__ void fast_rows(Group batch,const float* x,float* y,unsigned rows,unsi
         if(!lane&&first+t<n)y[(first+t)*rows+row]=sum[t];
     }
 }
+// Decode only. A wave reads one activation fragment into registers and
+// applies it to four rows. A quartet can straddle two matrix boundaries.
+// Compute descriptors once and keep the lane order used by fast_rows<1>.
+__global__ void quad_rows(Group batch,const float* x,float* y,unsigned rows,unsigned cols){
+    const unsigned first=(blockIdx.x*4+(threadIdx.x>>5))*4,lane=threadIdx.x&31u;
+    if(first>=rows)return;
+    Projection part[4]{};
+    float sums[4]{};
+#pragma unroll
+    for(unsigned r=0;r<4;++r){
+        unsigned local=first+r<rows?first+r:first;
+        part[r]=projection_for(batch,local);
+        part[r].weights+=local*part[r].row_bytes;
+    }
+    for(unsigned col=0;col<cols;col+=256){
+        float a[8];
+#pragma unroll
+        for(unsigned j=0;j<8;++j)a[j]=x[col+j*32+lane];
+#pragma unroll
+        for(unsigned r=0;r<4;++r){
+            float w[8];
+            const auto m=part[r];
+            if(m.type==12)hip_quant::lane8<12>(m.weights,lane,w);
+            else hip_quant::lane8<14>(m.weights,lane,w);
+            part[r].weights+=m.bytes;
+#pragma unroll
+            for(unsigned j=0;j<8;++j)sums[r]=::fmaf(w[j],a[j],sums[r]);
+        }
+    }
+#pragma unroll
+    for(unsigned r=0;r<4;++r){
+        for(unsigned stride=16;stride;stride/=2)sums[r]+=__shfl_down(sums[r],stride,32);
+        if(!lane && first+r<rows)y[first+r]=sums[r];
+    }
+}
 // One 256-thread group loads each activation once per eight output rows.
 // All waves, even inactive tail rows, participate in both barriers.
 template<unsigned N>
@@ -295,7 +330,11 @@ __global__ void matrix_rows(Group batch,const float* x,float* y,unsigned rows,un
 #endif
 }
 void reduced_launch(unsigned path,Group batch,const float* in,float* out,unsigned rows,unsigned cols,unsigned n){
-    if(path==precision::shared_tile && n>4){
+    if(path==precision::reuse && n==1){
+        hipLaunchKernelGGL(shared_rows<1>,dim3((rows+7)/8),dim3(256),0,0,batch,in,out,rows,cols,n);
+    }else if(path==precision::quad && n==1){
+        hipLaunchKernelGGL(quad_rows,dim3((rows+15)/16),dim3(block_threads),0,0,batch,in,out,rows,cols);
+    }else if((path==precision::shared_tile || path==precision::stage) && n>4){
         if(n<=8)hipLaunchKernelGGL(shared_rows<8>,dim3((rows+7)/8),dim3(256),0,0,batch,in,out,rows,cols,n);
         else hipLaunchKernelGGL(shared_rows<16>,dim3((rows+7)/8),dim3(256),0,0,batch,in,out,rows,cols,n);
     }else if(path==precision::wide && n>4){
@@ -439,6 +478,7 @@ struct HipProjectionContext::Impl {
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     precision::Policy policy{};
     std::map<ShapeKey,precision::Race> races;
+    float* staged=nullptr;
     float* intermediate=nullptr;
     hipStream_t stream=nullptr;
     hipEvent_t start_event=nullptr,stop_event=nullptr;
@@ -567,6 +607,11 @@ struct HipProjectionContext::Impl {
                 const auto* raw=std::getenv("STRATO_HIP_PRECISION");
                 if(raw)policy=precision::policy(raw);
             }
+            if(policy.single==precision::stage){
+                if(ib*width>budget-workspace)throw std::length_error("GPU staging exceeds device budget");
+                check(hipMalloc(reinterpret_cast<void**>(&staged),ib*width),"GPU staged activations");
+                workspace+=ib*width;
+            }
             pipeline=tune && grouped && enabled("STRATO_HIP_PIPELINE");
             if(policy.single==precision::accurate && tune && grouped && host_input && host_output && enabled("STRATO_HIP_FFN") && ib<=budget-workspace){
                 check(hipMalloc(reinterpret_cast<void**>(&intermediate),ib),"GPU FFN intermediate");
@@ -590,6 +635,7 @@ struct HipProjectionContext::Impl {
         if(stream)(void)hipStreamDestroy(stream);
         if(start_event)(void)hipEventDestroy(start_event);
         if(stop_event)(void)hipEventDestroy(stop_event);
+        if(staged)(void)hipFree(staged);
         if(intermediate)(void)hipFree(intermediate);
         if(host_input||host_output){
             (void)hipSetDevice(info.ordinal);
@@ -862,7 +908,15 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
         p.start_profile(nullptr);
         if(path){
-            reduced_launch(path,batch,p.input,p.output,static_cast<unsigned>(rows_total),
+            const float* source=p.input;
+            if(path==precision::stage){
+                // Pinned host input stays live until the existing stream wait.
+                // Include the ordered copy in the event and end-to-end clocks.
+                check(hipMemcpyAsync(p.staged,p.host_input,n*cols()*sizeof(float),
+                                     hipMemcpyHostToDevice,nullptr),"GPU activation staging");
+                source=p.staged;
+            }
+            reduced_launch(path,batch,source,p.output,static_cast<unsigned>(rows_total),
                            static_cast<unsigned>(cols()),static_cast<unsigned>(n));
             if(path==precision::turbo&&n==1)++p.counters.int8_dot;
             else if(path==precision::turbo&&n>=8)++p.counters.wmma;
@@ -920,8 +974,8 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
                 const double tolerance=code!=precision::turbo || (n>1&&n<8)?1.e-4:n==1?.02:.005;
                 // Preserve both the independent FP64 test and bitwise parity
                 // with the original FP32 accumulation order on each probe.
-                if(code==precision::fast && n>4 && mode!=precision::fast)fp32=y;
-                if(code==precision::wide || code==precision::shared_tile)
+                if(code==precision::fast && mode!=precision::fast && (n>4 || mode!=precision::automatic))fp32=y;
+                if(code>=precision::wide)
                     race->valid[code]=fp32.size()==y.size() &&
                         std::memcmp(fp32.data(),y.data(),y.size()*sizeof(float))==0;
                 race->measure(code,elapsed,y,ref,tolerance);
@@ -936,6 +990,11 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
                 ++p.counters.rejected;
                 race->choice=0;
                 execute(0);
+            }else if(race->choice==precision::reuse)++p.counters.reuse_used;
+            else if(race->choice==precision::quad)++p.counters.quad_used;
+            else if(race->choice==precision::stage){
+                ++p.counters.stage_used;
+                if(n==1)++p.counters.stage_single;
             }else if(race->choice==precision::wide)++p.counters.wide_used;
             else if(race->choice==precision::shared_tile)++p.counters.shared_used;
             else if(race->choice==precision::fast)++p.counters.fast_used;

@@ -889,3 +889,10 @@ With Qwen3-4B-Q4_K_M installed locally and no other board workloads, run `runuse
 The last confirmed Library archive is version 73 at c680f42. The execution workspace went offline before this evidence checkpoint. Refresh the backup from main at the next connected session.
 
 Italiano · La Early.57 è disponibile nel canale firmato con i tre plugin HIP verificati. Su Strix Halo usare --hip-check tiles e conservare il JSON anche con esito parziale. Le prestazioni delle nuove varianti FP32 restano da misurare.
+
+## ST-92 / ST-93 / ST-94 · Native HIP input reuse
+
+Early.57 on physical gfx1151 matched CPU across three inputs and all 15 GPU calls. On long, shared cut total time from 46.58 to 31.55 s and time to first token from 34.51 to 19.44 s. CPU finished in 26.12 s. Add opt-in shared memory and four-row register reuse for single positions and device staging for all tile lengths. Keep accurate and auto unchanged. The field comparison reproduced the submitted summary. Local tests passed for 14 field cases, 32 benchmark cases, nine web cases, host C++ quantization and policy, HIP and CUDA decoder host compilation, the bench host build and both handbook layouts. Verify the ROCm build and run --hip-check inputs on physical gfx1151. Single-run data cannot qualify the RC. Estimate remains 96/100.
+
+The benchmark record contains aggregate data only. The new profiles are excluded from auto. Stage reserves 608 KiB on the pinned Qwen3 model. Baseline placement and sync accounting remain mandatory.
+Italiano · Early.57 ha mantenuto la parità con la CPU sui tre prompt. Shared risparmia 15,07 s prima del primo token sul lungo. Le tre varianti per il riuso e la copia degli ingressi richiedono la prova inputs su gfx1151.

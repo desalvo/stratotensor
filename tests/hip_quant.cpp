@@ -167,12 +167,32 @@ int main(){
                 require(candidate(turbo,turbo,n));
             }
         }
+        for(auto raw:{"reuse","quad","stage"}){
+            auto p=policy(raw);
+            for(unsigned n=1;n<=16;++n){
+                auto path=p.for_positions(n);
+                require(path==(n==1 || p.single==stage?p.single:n<=4?fast:shared_tile));
+                for(unsigned code=0;code<automatic;++code){
+                    require(candidate(path,code,n)==(code==fast||code==path));
+                    if(code>=reuse)require(!candidate(automatic,code,n));
+                }
+                Race probe;
+                probe.measure(path,.1,ref,ref,.0001);
+                probe.finish(path);
+                require(probe.choice==path);
+                Race failed;
+                failed.measure(path,.1,bad,ref,.0001);
+                failed.finish(path);
+                require(failed.choice==accurate);
+            }
+        }
         Race selection;
         for(int i=0;i<4;++i){
             selection.measure(accurate,1.,ref,ref,0);
             selection.measure(fast,.9,ref,ref,.0001);
             selection.measure(wide,.8,ref,ref,.0001);
             selection.measure(shared_tile,.7,ref,ref,.0001);
+            selection.measure(stage,.1,ref,ref,.0001);
             selection.measure(turbo,.3,ref,ref,.02);
             selection.finish(automatic);
         }

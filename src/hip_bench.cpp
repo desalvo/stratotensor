@@ -66,23 +66,28 @@ int main(int argc,char** argv){
         if(tiles){
             const auto* raw=std::getenv("STRATO_HIP_PRECISION");
             const std::string_view mode=raw?raw:"";
-            require(d.architecture=="gfx1151" && (mode=="wide" || mode=="shared"));
+            const bool inputs=mode=="reuse" || mode=="quad" || mode=="stage";
+            require(d.architecture=="gfx1151" && (inputs || mode=="wide" || mode=="shared"));
+            const unsigned cases=inputs?16:12;
+            const unsigned checks=mode=="stage"?32:inputs?29:24;
             const auto matrix=[&](unsigned type,std::size_t height){
                 return strato::HipPackedMatrix(strato::PackedMatrix(height,cols,type,
                     weights(height,cols,type,rng)),context);
             };
             // 201 rows leave a single active wave in the last shared group.
             auto a=matrix(12,rows),b=matrix(14,7),c=matrix(14,rows);
-            for(unsigned n=5;n<=16;++n){
+            for(unsigned n=inputs?1:5;n<=16;++n){
                 strato::HipPackedMatrix::Columns x(n,std::vector<float>(cols));
                 for(auto& column:x)for(float& v:column)v=float(int(rng()%101)-50)*.001f;
                 const auto ref=a.batch(x,&b,&c); // calibration, returns FP64 reference
+                // Negate the input to catch stale device copies after calibration.
+                if(inputs)for(auto& column:x)for(float& v:column)v=-v;
                 const auto result=a.batch(x,&b,&c);
                 double norm=0,error=0;
                 for(unsigned t=0;t<n;++t)for(unsigned j=0;j<3;++j){
                     require(ref[t][j].size()==(j==1?7:rows) && result[t][j].size()==ref[t][j].size());
                     for(std::size_t i=0;i<ref[t][j].size();++i){
-                        const double value=ref[t][j][i],delta=value-result[t][j][i];
+                        const double value=inputs?-ref[t][j][i]:ref[t][j][i],delta=value-result[t][j][i];
                         norm+=value*value;
                         error+=delta*delta;
                     }
@@ -90,9 +95,13 @@ int main(int argc,char** argv){
                 require(norm>0 && error<=1.e-8*norm);
             }
             const auto stats=context->counters();
-            require(stats.checks==24 && !stats.rejected && !stats.int8_dot && !stats.wmma);
-            require(stats.wide_used==(mode=="wide"?12u:0u) && stats.shared_used==(mode=="shared"?12u:0u));
-            std::cout<<"{\"tile_mode\":\""<<mode<<"\",\"cases\":12,\"checks\":24,\"retained\":12}\n";
+            require(stats.checks==checks && !stats.rejected && !stats.int8_dot && !stats.wmma);
+            require(stats.wide_used==(mode=="wide"?12u:0u));
+            require(stats.shared_used==(mode=="wide" || mode=="stage"?0u:12u));
+            require(stats.fast_used==(mode=="quad" || mode=="reuse"?3u:0u));
+            require(stats.reuse_used==(mode=="reuse"?1u:0u) && stats.quad_used==(mode=="quad"?1u:0u));
+            require(stats.stage_used==(mode=="stage"?16u:0u) && stats.stage_single==(mode=="stage"?1u:0u));
+            std::cout<<"{\"tile_mode\":\""<<mode<<"\",\"cases\":"<<cases<<",\"checks\":"<<checks<<",\"retained\":"<<cases<<"}\n";
             return 0;
         }
         // Allocation rejection occurs before upload, not after silently using CPU.

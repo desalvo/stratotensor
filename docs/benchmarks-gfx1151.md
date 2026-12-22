@@ -316,3 +316,29 @@ The test first checks both kernels on mixed Q4_K and Q6_K projections with 201 o
 CPU, fast, wide, shared, auto and a second fast control each run long, count and analysis in one worker per profile. Requests reset KV state. Later cases can reuse calibrated choices. The report compares each workload separately against the mean of both fast controls after checking CPU parity, actual kernel use and equal placement. A different sequence or inactive candidate gets no speed ratio. Inspect control drift and retained calls separately from calibration. A missing or failed test can return exit code 2 with useful partial JSON. The CLI leaves service settings unchanged.
 
 Italiano · Nella prova Early.56 fast ha mantenuto identici testo e 192 token, migliorando il throughput del 52,68% rispetto alla media dei tempi HIP di controllo. Auto ha cambiato l’uscita dal token 31 pur superando 152 verifiche locali. Il test tiles confronta CPU, fast, wide, shared, auto e un secondo controllo fast su tre richieste. Wide riusa i pesi su blocchi più ampi e shared riusa anche gli ingressi fra otto righe. Le varianti nuove devono riprodurre i bit di fast durante la calibrazione. Controllare i risultati effettivamente utilizzati, la variazione fra i controlli e la parità delle risposte. Conservare il JSON anche con uscita 2.
+
+### Early.57 physical tile results
+
+On 22 December 2026 a single ordered run of c680f42 on gfx1151, eight threads, local Qwen3 4B Q4_K_M passed both mixed-matrix sweeps (12 shapes and 24 comparisons each). Each of the 15 GPU requests matched its CPU reference in prompt, token sequence, finish reason and output digest. No rejected probes, INT8 or WMMA launches were reported. The GPU weight payload was 2,490,539,520 bytes throughout. Both fast controls bracket the candidates. Values in the first three columns are full seconds.
+
+| Profile | Long 1016 + 192 | Count 31 + 32 | Analysis 276 + 192 | Long first token (s) | Long decode (tokens/s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CPU digit16 | 26.121 | 1.632 | 13.512 | 14.157 | 15.99 |
+| Fast before | 46.582 | 2.426 | 18.596 | 34.511 | 15.86 |
+| Wide | 45.621 | 2.422 | 18.410 | 33.567 | 15.87 |
+| Shared | 31.548 | 1.992 | 14.514 | 19.439 | 15.81 |
+| Auto | 31.740 | 2.175 | 14.542 | 19.611 | 15.77 |
+| Fast after | 46.580 | 2.432 | 18.637 | 34.503 | 15.84 |
+
+Fast control drift stayed below 0.25% in magnitude. Shared delivered 47.65%, 21.92% and 28.26% more tokens/s than the corresponding rate from mean fast control time. CPU finished first in all three cases. On long, shared saved 15.07 s to first token and 15.03 s overall. The board counter averaged 58.28% through first token and 68.21% during decode. First fast control averages were 75.92% and 69.83%. The CPU trial itself saw a board peak of 75%. These are whole-board samples. Neither attribution to this process nor sustained performance follows from this run.
+
+### Input reuse and staging
+
+Run `/usr/bin/stratotensor-studio --hip-check inputs > hip-inputs.json` as stratostudio on an otherwise idle machine. Use matching server and native HIP plugin builds and the same local Qwen3. The controls now use shared. The order is CPU, shared, reuse, quad, stage, shared. Each worker processes long, count and analysis. Keep partial JSON on exit 2.
+
+* Reuse applies shared memory to single positions as well, including the output head. Eight waves consume the same 256 activations.
+* Quad handles four rows per wave using registers for the common input. Both paths preserve the shared control for longer tiles.
+* Stage copies pinned input to a device allocation before each candidate projection on the same stream. The event covers the copy. The kernels match the shared control. The extra 608 KiB of workspace counts against the configured budget. Weights must remain unchanged.
+* The mixed-matrix check covers lengths 1 through 16 with a partial final workgroup and reverses the input sign after calibration. Each new path must pass the FP64 tolerance and bitwise FP32 comparison on calibration. The field comparison checks retained single-position calls, including seven initial shape probes on the long request, and compares decode rates separately. The three experiments require explicit selection and are excluded from auto.
+
+Italiano · Nella prova Early.57 tutti i profili HIP hanno riprodotto i token della CPU su tre richieste. Sul prompt lungo shared ha ridotto il tempo da 46,58 a 31,55 s, quasi interamente prima del primo token. La CPU resta più veloce. Il test inputs confronta due controlli shared con il riuso della memoria condivisa in generazione, il riuso nei registri su quattro righe e una copia nella memoria della GPU. Il tempo della copia e i 608 KiB aggiuntivi rientrano nella misura e nel limite di memoria. Le tre varianti sono sperimentali.
