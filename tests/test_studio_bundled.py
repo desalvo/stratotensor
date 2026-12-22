@@ -959,11 +959,16 @@ assert ("STRATO_GGML_F16_FLASH" in os.environ) == (sys.argv[3]=="8")
 assert "STRATO_GGML_AUDIT" not in os.environ
 assert os.environ["STRATO_GGML_LOOKAHEAD"]=="0" and os.environ["STRATO_GGML_KV"]=="default"
 print(json.dumps(dict(protocol="STGGML1",device="ROCm0",prefix=False,layers=41,modelMiB=19861.5,
+                      continuation=os.environ.get("STRATO_GGML_MOE_CONTINUE")=="1",
                       qwen4MoE=True,expertCount=64,activeExperts=4)),flush=True)
 for line in sys.stdin.buffer:
-    budget, length = map(int,line.split())
+    fields=line.split()
+    budget, length = map(int,fields[:2])
+    if len(fields)==3:
+        assert fields[2]==b"b"*64 and os.environ["STRATO_GGML_MOE_CONTINUE"]=="1"
     assert sys.stdin.buffer.read(length).startswith(b"STRCHAT1")
     print(json.dumps(dict(prompt=42,generated=3,first=.05,seconds=.1,stop=True,hex="4869",
+                          reused=20 if len(fields)==3 else 0,
                           selection="graph",decisions=4,lookahead=False,passes=3,proposed=0,accepted=0,
                           regular=0,copied=0)),flush=True)
 """)
@@ -998,6 +1003,12 @@ for line in sys.stdin.buffer:
                 client=self.runtime.select(dict(model=name,**entry["chatPreference"]),messages)
                 self.assertEqual(client.complete(messages,8)["text"],"Hi")
                 self.runtime.close()
+                for enabled in ("0","1"):
+                    with patch.dict("os.environ",STRATO_GGML_MOE_CONTINUE="1",STRATO_GGML_PREFIX=enabled):
+                        client=self.runtime.select(dict(model=name,**entry["chatPreference"]),messages)
+                        client.prefix_scope="b"*64
+                        self.assertEqual(client.complete(messages,8)["reused_tokens"],20*int(enabled))
+                        self.runtime.close()
                 self.runtime.auto=False
             (self.root/"plugin.json").write_text('{}')
             with self.assertRaisesRegex(studio_models.HipBenchmarkError,"moeplugin"):

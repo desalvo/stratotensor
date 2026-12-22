@@ -239,7 +239,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true", help="Test Studio in an isolated store")
     mode.add_argument("--initialize", action="store_true", help="Prepare the admin account")
-    mode.add_argument("--hip-check", choices=("quick","long","repeat","precision","tiles","inputs","hybrid","ggml","ggml-moe","ggml-moe-512","ggml-moe-1024"), help="Offline check on packaged gfx1151 device 0")
+    mode.add_argument("--hip-check", choices=("quick","long","repeat","precision","tiles","inputs","hybrid","ggml","ggml-moe","ggml-moe-512","ggml-moe-1024","ggml-followup"), help="Offline check on packaged gfx1151 device 0")
     mode.add_argument("--detect", action="store_true", help="Inspect hardware without downloading weights")
     parser.add_argument("--backend", choices=("auto", "cpu", "hip", "cuda"), default="auto")
     mode.add_argument("--ask", help="Generate one answer in the terminal without Studio")
@@ -254,7 +254,10 @@ def main():
         from hip_field import run
         os.umask(0o077)
         state=Path.home()/".stratotensor-trial"
-        if args.hip_check in ("ggml-moe-512","ggml-moe-1024"):
+        if args.hip_check == "ggml-followup":
+            from ggml_followup import run as followup
+            report=followup(ROOT,state)
+        elif args.hip_check in ("ggml-moe-512","ggml-moe-1024"):
             from ggml_moe_probe import run as compare_checkpoints
             report=compare_checkpoints(int(args.hip_check.rsplit("-",1)[1]),ROOT,state)
         else:

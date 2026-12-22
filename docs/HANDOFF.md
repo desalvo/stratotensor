@@ -965,3 +965,10 @@ Early.62 on gfx1151 confirmed 24/24 calls per engine against host-verified direc
 
 
 Italiano · Con blocchi da 512 e checkpoint disattivati sul controllo, Qwen4 riproduce i token in tutti i casi. La nuova preferenza di Studio riguarda solo le nuove chat in modalità auto con modello, profilo e GPU verificati. Restano da misurare la verifica parallela dei file e il confronto da 1024.
+
+## ST-98 / ST-99 · Recurrent continuation and independent XDNA jobs
+
+Added optional exact append for Qwen4 Q4_K_M on gfx1151:0 and a public follow-up comparison against warm full prefill. Disabled by default. Added an isolated XDNA2 and HIP measurement with balanced serial and concurrent trials, strict placement, stable output checks and positive engine time requirements. Bootstrap for e3f243d passed. Locally passed 45 benchmark tests, 20 HIP and ggml field tests, two Studio tests, packaged missing-plugin and offline daemon checks, strict C++ compilation and both handbook layouts. Verify packaged CPU hybrid continuation, signed feeds and actual XDNA and Radeon timings before promotion. No measured speed claim or RC credit.
+
+
+Italiano · Riuso sperimentale dello stato MoE nella stessa chat e misure separate del lavoro simultaneo su HIP e XDNA2. Servono ancora i riscontri sul dispositivo.

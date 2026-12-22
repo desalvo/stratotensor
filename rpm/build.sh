@@ -77,6 +77,16 @@ runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
 runuser -u stratostudio -- python3 -IB /src/tests/test_training.py "$root/tools"
 runuser -u stratostudio -- env LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 python3 -IB tests/ggml_direct.py "$gpu/ggml-hip/strato-ggml"
 runuser -u stratostudio -- env LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 python3 -IB rpm/check_qwen4.py "$gpu/ggml-hip/strato-ggml"
+# Daemon is deliberately absent in this image. The packaged supervisor
+# must drop privileges, discover the actual plugin and return no timing claim.
+status=0
+python3 -IB "$root/tools/xdna_pair.py" --pair-moe > /tmp/xdna.json || status=$?
+test "$status" = 2
+python3 -IB -c 'import json,sys
+r=json.load(sys.stdin)
+assert r["status"]=="incomplete" and r["npu"]["plugin"]
+assert r["npu"]["reason"]=="daemon-or-catalog" and not r["rows"]' < /tmp/xdna.json
+echo "Verified isolated XDNA preflight without a running daemon"
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
 rm "$secret"
 /usr/bin/python3 -IB /usr/libexec/stratotensor-studio/initialize.py

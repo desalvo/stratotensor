@@ -7,8 +7,9 @@
 namespace strato {
 inline void ggml_ready(std::ostream & stream, bool prefix, int experts, int active,
                        bool qwen4, std::string_view device, int layers, double mib,
-                       std::string_view kv, int tile, bool audit, double warmup) {
+                       std::string_view kv, int tile, bool audit, double warmup, bool continuation = false) {
     stream << std::setprecision(12) << R"({"protocol":"STGGML1","prefix":)" << (prefix ? "true" : "false")
+           << R"(,"continuation":)" << (continuation ? "true" : "false")
            << R"(,"expertCount":)" << experts << R"(,"activeExperts":)" << active
            << R"(,"qwen4MoE":)" << (qwen4 ? "true" : "false") << R"(,"device":")" << device
            << R"(","layers":)" << layers << R"(,"modelMiB":)" << mib

@@ -13,14 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from decoder_bridge import fixture
 
 
-def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False, audit=False, tile=512, vector=False):
+def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False, audit=False, tile=512, vector=False, append=False):
     data = b"".join(f"{budget} {len(prompt)}{(' ' + scope) if scope else ''}\n".encode() + prompt
                     for prompt, scope in frames)
     proc = subprocess.run([binary, device, model, "2"], input=data, capture_output=True,
-                          env=dict(os.environ, STRATO_GGML_AUDIT=str(int(audit)), STRATO_GGML_TILE=str(tile),
+                          env=dict(os.environ, STRATO_GGML_CHECK_CONTINUE=str(int(append)),
+                                   STRATO_GGML_AUDIT=str(int(audit)), STRATO_GGML_TILE=str(tile),
                                    STRATO_GGML_VECTOR=str(int(vector)), STRATO_GGML_WARMUP=str(int(warm)), STRATO_GGML_KV=kv, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
     ready, *results = map(json.loads, proc.stdout.splitlines())
-    assert ready["prefix"] and len(results) == len(frames)
+    assert ready["prefix"] is (not append) and len(results) == len(frames)
+    assert ready["continuation"] is append
     assert ready["kv"] == kv and (ready["warmup"]>0)==warm
     for r in results:
         if "error" in r:
@@ -45,6 +47,15 @@ def main():
         binary = sys.argv[1]
         baseline = run(binary, "--cpu-check", model, "0", [(p,"") for p,_ in frames])
         assert all(not x.get("reused") for x in baseline)
+        # Seven of eight generated tokens have been evaluated. Require all
+        # seven, plus at least one new token. Test scope, edits and recovery.
+        seq = [(b"A"*505,a),(b"A"*513,a),(b"A"*520,a),(b"A"*526+b"B"+b"A"*8,a),
+               (b"A"*545,a),(b"A"*555,b),(b"A"*565,""),(b"A"*575,b),
+               (b"A"*4089,b),(b"A"*600,b)]
+        replies = run(binary,"--cpu-check",model,"verify",seq,append=True)
+        assert [r.get("reused") for r in replies] == [0,512,0,0,0,0,0,0,None,0]
+        assert replies[8]["error"]=="context" and replies[1]["prefillBlocks"]==1
+        assert all(r["hex"]=="41"*8 for r in replies if "error" not in r)
         checks = [run(binary, "--cpu-check", model, "verify", [(b"A"*1016,"")],
                       audit=True, tile=t, vector=t==1024)[0] for t in (512,1024)]
         assert [x["prefillBlocks"] for x in checks] == [2,1]

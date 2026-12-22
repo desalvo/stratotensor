@@ -459,3 +459,27 @@ A different default output still yields `status: partial`. The two packaged mode
 Con blocchi da 512, llama.cpp standard diverge alla settima decisione sul lungo e alla trentanovesima sull’analisi. Disabilitando i checkpoint nel solo processo di confronto, le 24 risposte coincidono con quelle di ggml. Il vantaggio sulla chiamata completa va dall’1,16% all’1,44% nei tre casi. Il precedente 6,5% sul conteggio comprendeva il costo dei checkpoint.
 
 In modalità auto, aprendo una nuova chat con questo modello Studio propone ggml scalare su gfx1151:0 con otto thread se il plugin e la memoria lo consentono. Restano valide le scelte manuali. Nei comandi sopra, `alignedMatch` segnala la parità fra ggml e il controllo senza checkpoint anche se il profilo standard produce risultati diversi. Per confrontare blocchi diversi controllare anche le impronte delle risposte dei due file.
+
+## Recurrent follow-up and XDNA trials
+
+Use an idle EL10 host with the current matching server and plugins. Run from a private root shell. No other requests should use Lemonade or the GPU. Keep enough free shared memory for both resident models. Neither command installs weights or changes service settings.
+
+```sh
+umask 077
+runuser -u stratostudio -- /usr/bin/stratotensor-studio --hip-check ggml-followup > followup.json
+/usr/bin/python3 -IB /usr/libexec/stratotensor-studio/tools/xdna_pair.py --pair-moe > xdna.json
+```
+
+The first command requires eight available threads, Qwen4-35B-A3B-Q4_K_M and ggml HIP on gfx1151:0. Two warm pairs are discarded. Four full and four continued follow-ups alternate in balanced order. The worker starts each conversation with the public long task and appends the actual reply and a fixed question. `firstRatio` compares median worker first-token time. `callRatio` compares the entire local follow-up. Both divide full by continued time. Require matching UTF-8 output, counts and finish reasons on both turns and complete reuse of evaluated positions. Text equality alone does not certify decision IDs. The control is the same resident ggml worker with fresh state. Do a separate matched run against cache-enabled llama.cpp before claiming a competitive advantage.
+
+The default MoE policy still clears state. For a qualified experimental chat, set `STRATO_GGML_MOE_CONTINUE=1` in the Studio environment and restart the service. Remove it to return to full prefill. The measured profile uses scalar greedy selection, F16 KV and 512-token tiles. The owner must match the private authenticated session and chat. The worker keeps at most one sequence. Within five minutes an exact extension can append tokens after the last evaluated position. Any edited evaluated token, missing scope, incompatible profile or missing capability forces fresh prefill. Changing batch boundaries can change rounding and generated text even when the input tokens match.
+
+For the second command install the Lemonade plugin and start lemond. In Studio Models use Manage AMD NPU to install FastFlowLM when available, review model terms and load one eligible small local chat model exclusively on XDNA2. With no arguments the probe runs only NPU inference. Use `--pair` for Qwen3-4B-Q4_K_M or `--pair-moe` for Qwen4. The parent starts two isolated processes under the respective service accounts. Only the fixed public tasks reach the workers. The GPU answers the engineering task while the NPU writes an Italian announcement. Each engine must repeat its own result. GPU decision hashes and NPU text hashes are checked separately.
+
+The probe compares four serial and four parallel pairs after warm-up. `pairThroughputRatio` divides median serial pair time by parallel time. `gpuCallRatio` above one indicates a GPU slowdown during coexistence. These describe two distinct requests. A request overlap and rising DRM engine times do not establish cycle-level overlap. XDNA counters cover the whole lemond service. Missing counters or client churn make activity inconclusive. Exit 2 preserves diagnostic JSON even when a test cannot qualify. Inspect the stage, device permissions, recipes and loaded placement before sharing the file.
+
+### Italiano
+
+Il primo comando confronta il secondo turno di una chat Qwen4 con e senza riuso dello stato. Misura il tempo al primo token e la chiamata completa dopo due riscaldamenti. I rapporti maggiori di uno indicano un vantaggio sullo stesso motore con ricalcolo integrale. Il riuso rimane spento salvo attivazione esplicita di `STRATO_GGML_MOE_CONTINUE=1`. Serve la stessa chat autenticata entro cinque minuti e devono coincidere tutti i token già elaborati. Il frazionamento dei calcoli può cambiare il testo. Prima di dichiarare un vantaggio su llama.cpp va provata anche la sua cache.
+
+Il secondo comando richiede un solo modello chat locale caricato su NPU in Studio tramite Lemonade. Eseguirlo a macchina libera. Confronta quattro coppie di lavori in serie e quattro in parallelo. `pairThroughputRatio` misura il vantaggio complessivo. Un valore di `gpuCallRatio` superiore a uno indica che Qwen rallenta. I due modelli rispondono a domande diverse. Il test richiede incrementi dei contatori su entrambi i dispositivi e risultati stabili per ciascun modello. Senza opzioni verifica solo XDNA. Il codice di uscita 2 conserva la diagnostica nel JSON.

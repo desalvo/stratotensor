@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2026-12-22**
+**UAHP v1.0 • 2026-12-23**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`39526a968589344c7e5f3781f2b0aba66e9dbba1`](https://github.com/desalvo/stratotensor/commit/39526a968589344c7e5f3781f2b0aba66e9dbba1).
+Baseline source commit: [`b79c0868a127f8a2d4feb2f3aed2160b5d5045e2`](https://github.com/desalvo/stratotensor/commit/b79c0868a127f8a2d4feb2f3aed2160b5d5045e2).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,10 @@ Baseline source commit: [`39526a968589344c7e5f3781f2b0aba66e9dbba1`](https://git
 Estimated implementation progress is 96/100. One additional point reflects verified physical Qwen3 prefill and generation with identical CPU and HIP token sequences, kernel checks and matched GPU placement. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-98 / ST-99 · Recurrent continuation and independent XDNA jobs
+
+Added optional exact append for Qwen4 Q4_K_M on gfx1151:0 and a public follow-up comparison against warm full prefill. Disabled by default. Added an isolated XDNA2 and HIP measurement with balanced serial and concurrent trials, strict placement, stable output checks and positive engine time requirements. Bootstrap for e3f243d passed. Locally passed 45 benchmark tests, 20 HIP and ggml field tests, two Studio tests, packaged missing-plugin and offline daemon checks, strict C++ compilation and both handbook layouts. Verify packaged CPU hybrid continuation, signed feeds and actual XDNA and Radeon timings before promotion. No measured speed claim or RC credit.
 
 ## ST-96 / ST-97 / ST-98 · Matched MoE and Studio chat selection
 

@@ -43,7 +43,8 @@ def build(native, rust, out):
         for src in (ROOT / "tools").glob("*.py"):
             if not src.name.startswith(("generate-", "render-")):
                 shutil.copyfile(src, kit / "tools" / src.name)
-        shutil.copyfile(ROOT / "benchmarks/ggml_moe_probe.py", kit / "tools/ggml_moe_probe.py")
+        for script in ("ggml_moe_probe.py", "xdna_pair.py"):
+            shutil.copyfile(ROOT / "benchmarks" / script, kit / "tools" / script)
         cover = Path("docs/manuals/assets/cover-lab.jpg")
         (kit / cover).parent.mkdir(parents=True)
         shutil.copyfile(ROOT / cover, kit / cover)

@@ -233,7 +233,13 @@ int run(int argc, char** argv) {
     const bool verify = mode && std::strcmp(mode, "verify") == 0;
     const bool graph = mode ? verify || std::strcmp(mode, "1") == 0 : !check;
     const char * ahead = std::getenv("STRATO_GGML_LOOKAHEAD");
-    const bool lookahead = rewindable && graph && ahead && std::strcmp(ahead, "1") == 0;
+    // Sparse recurrent memory only supports an exact append. Exercise the
+    // same path on the synthetic dense CPU fixture without advertising rewind.
+    const bool continuation = !audit && !adaptive && !q8 && graph && !vector && tile==512 &&
+        ((qwen4 && flag("STRATO_GGML_F16_FLASH") && flag("STRATO_GGML_MOE_CONTINUE")) ||
+         (check && rewindable && flag("STRATO_GGML_CHECK_CONTINUE")));
+    const bool rewind = rewindable && !continuation;
+    const bool lookahead = rewind && graph && ahead && std::strcmp(ahead, "1") == 0;
     GraphMode settings{verify, check, vector};
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         nullptr, llama_sampler_free);
@@ -298,8 +304,8 @@ int run(int argc, char** argv) {
             warmup=std::chrono::duration<double>(Clock::now()-before).count();
         }
     }
-    strato::ggml_ready(std::cout, rewindable, experts, active, qwen4, name, placement.layers,
-                       placement.mib, adaptive ? "auto" : q8 ? "q8_0" : "default", tile, audit, warmup);
+    strato::ggml_ready(std::cout, rewind, experts, active, qwen4, name, placement.layers,
+                       placement.mib, adaptive ? "auto" : q8 ? "q8_0" : "default", tile, audit, warmup, continuation);
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
@@ -337,8 +343,15 @@ int run(int argc, char** argv) {
         // Require an exact continuation of the previous prompt on the same
         // authenticated chat. Re-evaluate the last input for fresh logits.
         int reused = 0;
-        if (rewindable && n > previous_prompt && n + budget <= context_size && previous_prompt > 0 &&
-                !scope.empty() && owner == scope && Clock::now() - last < std::chrono::minutes(5)) {
+        const bool same_chat = previous_prompt > 0 && n > previous_prompt && n <= context_size-budget &&
+            !scope.empty() && owner == scope && Clock::now() - last < std::chrono::minutes(5);
+        if (continuation && same_chat && pos >= previous_prompt && pos < n &&
+                int(cached.size()) == pos && llama_memory_seq_pos_max(memory, 0) == pos-1 &&
+                std::equal(cached.begin(), cached.end(), ids.begin())) {
+            // Every evaluated token, including the decoded reply, must still
+            // be present. No suffix deletion, partial match or stale logits.
+            reused = pos;
+        } else if (rewind && same_chat) {
             while (reused < n-1 && reused < int(cached.size()) && cached[reused] == ids[reused]) ++reused;
             if (reused < stable_prompt || !llama_memory_seq_rm(memory, 0, reused, -1)) reused = 0;
         }
@@ -449,7 +462,7 @@ int run(int argc, char** argv) {
         }
         if (pos-n != static_cast<int>(out.size()) - int(!eos)) return 19;
         const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
-        if (rewindable && !scope.empty() && !out.empty()) {
+        if ((rewind || continuation) && !scope.empty() && !out.empty()) {
             owner = scope;
             last = Clock::now();
             previous_prompt = stable_prompt = n;
@@ -459,7 +472,7 @@ int run(int argc, char** argv) {
             // tokenizer merges trailing newlines into a single token.
             constexpr char suffix[] = "<think>\n\n</think>\n\n";
             constexpr int tail = sizeof(suffix) - 1;
-            if (len > tail && prompt.compare(len-tail, tail, suffix) == 0) {
+            if (rewind && len > tail && prompt.compare(len-tail, tail, suffix) == 0) {
                 std::vector<llama_token> stable(n);
                 const int m = llama_tokenize(vocab, prompt.data(), len-tail, stable.data(), n, false, true);
                 if (m > 0 && m <= n) {

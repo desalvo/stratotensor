@@ -62,9 +62,14 @@ class Direct(Worker):
             env["STRATO_GGML_WARMUP"] = "0" if os.environ.get("STRATO_GGML_WARMUP")=="0" else "1"
             tile = 1024 if os.environ.get("STRATO_GGML_TILE")=="1024" else 512
             vector = os.environ.get("STRATO_GGML_VECTOR")=="1"
+            allow_append = False
             if audit is None and sampling is None and paired_profile(name, target, threads):
                 # Match the measured math without exposing diagnostic token IDs.
                 env["STRATO_GGML_F16_FLASH"] = "1"
+                allow_append = (os.environ.get("STRATO_GGML_MOE_CONTINUE") == "1"
+                                and os.environ.get("STRATO_GGML_PREFIX","1") == "1")
+                if allow_append:
+                    env["STRATO_GGML_MOE_CONTINUE"] = "1"
             if audit is not None:
                 # The diagnostic process uses public tasks only, with no KV reuse.
                 tile,vector = audit
@@ -102,7 +107,13 @@ class Direct(Worker):
                         or type(count) is not int or type(active) is not int or not 1 <= active < count <= 65536):
                     raise HipBenchmarkError("moeplugin")
                 self.routing = dict(expertCount=count, activeExperts=active)
-            self.prefix_capable = reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", "1") == "1"
+            # Older plugins keep full prefill. Never infer append support from
+            # dense prefix support or expose a chat scope to an audit worker.
+            self.continuation = reply.get("continuation",False)
+            if type(self.continuation) is not bool or (self.continuation and not allow_append):
+                raise HipBenchmarkError("startup")
+            self.prefix_capable = self.continuation or (
+                reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", "1") == "1")
             self.warmup = reply.get("warmup",0)
             if type(self.warmup) not in (int,float) or not 0 <= self.warmup <= 120:
                 raise HipBenchmarkError("startup")

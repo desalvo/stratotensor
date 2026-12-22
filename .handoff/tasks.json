@@ -1898,7 +1898,40 @@
       "tools/studio_bundled.py",
       "tools/studio_ggml.py",
       "tools/studio_models.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/51135140707/job/157915913219"
+      "https://github.com/desalvo/stratotensor/actions/runs/51135140707/job/157915913219",
+      "benchmarks/test_ggml_followup.py",
+      "benchmarks/test_xdna_pair.py",
+      "benchmarks/xdna_pair.py",
+      "include/strato/ggml_protocol.hpp",
+      "rpm/build.sh",
+      "rpm/check_qwen4.py",
+      "tests/ggml_direct.py",
+      "tools/ggml_followup.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51192432505"
+    ]
+  },
+  {
+    "id": "ST-99",
+    "title": "Measure XDNA activity and concurrent requests with full offload and matched per-engine outputs on gfx1151.",
+    "status": "in_progress",
+    "evidence": [
+      "benchmarks/test_ggml_followup.py",
+      "benchmarks/test_xdna_pair.py",
+      "benchmarks/xdna_pair.py",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "include/strato/ggml_protocol.hpp",
+      "packaging/trial/build.py",
+      "packaging/trial/trial.py",
+      "rpm/build.sh",
+      "rpm/check_qwen4.py",
+      "rpm/studio.conf",
+      "src/ggml_worker.cpp",
+      "tests/ggml_direct.py",
+      "tests/test_studio_bundled.py",
+      "tools/ggml_followup.py",
+      "tools/studio_ggml.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51192432505"
     ]
   }
 ]

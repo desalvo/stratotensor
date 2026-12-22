@@ -112,6 +112,27 @@ def check(worker):
                 assert record["selection"]=={"0":"host","1":"graph","verify":"verify"}[mode]
                 assert reference.setdefault(record["prompt"],record["hex"]) == record["hex"]
         assert len(reference)==2
+        # One decision leaves the entire evaluated state at the prompt boundary.
+        # Extend it with an assistant turn. Changing only the owner must clear it.
+        def turn(scope, follow=False):
+            parts = [b"Be brief",b"What is the next integer after 73?"]
+            if follow:
+                parts.extend([b"74", b"What comes after it?"])
+            frame = b"STRCHAT1"+struct.pack("<I",len(parts))
+            for role,content in zip((0,1,2,1),parts):
+                frame += struct.pack("<BI",role,len(content))+content
+            return f"1 {len(frame)} {scope}\n".encode()+frame
+        a,b = "a"*64,"b"*64
+        env.update(STRATO_GGML_F16_FLASH="1", STRATO_GGML_MOE_CONTINUE="1")
+        proc = subprocess.run([worker,"--cpu-check",model,"2"],cwd=work,env=env,
+                              input=turn(a)+turn(a,True)+turn(a)+turn(b,True),
+                              stdout=subprocess.PIPE,timeout=90,check=True)
+        ready,first,hot,second,cold = map(json.loads,proc.stdout.splitlines())
+        assert ready["continuation"] and not ready["prefix"]
+        assert hot["reused"]==first["prompt"]>0 and hot["prompt"]>hot["reused"]
+        assert not first["reused"] and not second["reused"] and not cold["reused"]
+        assert hot["hex"]==cold["hex"] and hot["generated"]==cold["generated"]==1
+        print("Verified append-only Qwen4 hybrid continuation and isolation on CPU", flush=True)
         print("Verified synthetic Qwen4 hybrid MoE top-2/4, short/long/short on host, graph and verify", flush=True)
 
 
