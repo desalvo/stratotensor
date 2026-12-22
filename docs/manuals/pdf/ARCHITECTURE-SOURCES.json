@@ -1,5 +1,5 @@
 {
-  "commit": "4b4aa2d9ddc2df33296f41a6257c86e94c972a7e",
+  "commit": "de6f59d20b891c3d30c92c5e34d1789cf610b78d",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -67,8 +67,8 @@
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
-    "apps/web/server-models.mjs": "536793fe0896806e3054ded8a8bf82084b0ac86e3097be5c6d84f4c3cae86bc8",
-    "apps/web/server-models.test.mjs": "319001c650f3c5d8426e43b6ebd8bb6f32c22e5b5ed9a3c412649ab0e555f828",
+    "apps/web/server-models.mjs": "716a9eb66a45b51513763098ce59eea6bad7455ce14a8c402d1986d6d0b7c89e",
+    "apps/web/server-models.test.mjs": "f0a082085b6f552479070841f6f95fe23417a11c8c76a12cfaa0e76ef3db3aca",
     "apps/web/style.css": "5f72991f22f5ba50a7e52b7c76d90b622e25c8c7c163b5b40b183a444b17a3dd",
     "apps/web/training.mjs": "83b74953a6fbde97e57d8c37fc4fed86329def23842d16afe9daff1553b3d082",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
@@ -112,7 +112,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "9ec211f756680a0cf9487d02a7184ca13342d85cd26719c7e05249dcc843fc1f",
+    "docs/manuals/architecture/chapters.json": "abf7e84ea9bcef1493e7647a8c364aa1fb4e4d3caa294cf5db9beb8f68a62601",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -130,7 +130,7 @@
     "include/strato/decoder.hpp": "d5c40e548f1550cc35aa01a1c6b985efb85b8ceff941b9291920037fd296c798",
     "include/strato/digit_panel.hpp": "903df4ed13ffb71c8ff0c08718cccb57275c03997e10951aed10c41f9bca4a8a",
     "include/strato/ggml_draft.hpp": "001f9c875455e35137e2b321572ddec381bbdad8b1d47dac277d7afdc9e8e489",
-    "include/strato/ggml_greedy.hpp": "cf4e7cdf3bdb45128fbbeffe7d539e742a6d977871b0b55a98b0cbdc76fefa63",
+    "include/strato/ggml_greedy.hpp": "02f60ca979e3753b1faa6990cf4c083a904af0ca85992c2afc4fae0a46d12d64",
     "include/strato/ggml_lookahead.hpp": "8398b2814d1505748d59892ef1abfc7de8154a136c025489b89b1c83fbfa392a",
     "include/strato/ggml_monte_carlo.hpp": "39c54695da870f6c14f47c1302b25c93dc33a5bb4a98eb5b7991e41685aec818",
     "include/strato/ggml_numeric.hpp": "a1637cf14e08c4818203c0fd8e115f8f3c75690dd340a86db887696b3e7db41a",
@@ -182,7 +182,7 @@
     "packaging/trial/build.py": "152d907a8ec5d02b5e3ebe4191f198fbe89808eeebcda2a0ee97f939eee2775b",
     "packaging/trial/server.sh": "307bf7fc116c2800bf82655794d7602a444d698b170b7c9f22ab2451da1bc71c",
     "packaging/trial/stratotensor-trial.service.in": "df2e90c8061abbb1fd6ea4234f9832ca1f870b2fa3a6166b821ae6e27bdcea66",
-    "packaging/trial/trial.py": "c947f6e2e36f8e26882096051a2cd73fb151255d0109e1cfb47f520fc58bf573",
+    "packaging/trial/trial.py": "1a8d042ddaac4aeeb72ec4de2d34c704f83055efc31bf8263e7588f641ab7f52",
     "packaging/trial/universal.py": "c1cbacdac9a64bbaace6e9491e97650ce910a77cd5c8f0c30f2055f7c015b876",
     "packaging/update-policy.example.json": "20a3354862d6466af98ce7b05f9b599569784f6c0fedc764ff8e015a05b76af8",
     "packaging/verify-preview.sh": "1b7b65c62a4b29d1f3d7ddaf0664dc2d646e6173bb5af5d48f1de5d2f72ea2f0",
@@ -206,8 +206,8 @@
     "src/abi.cpp": "062a8772ebaa0e7fa377b88e96bca0472d860db06f7d6246e73e650c32c082cf",
     "src/decode_model.cpp": "6a4c871fcbc16c868dace79caeaba1106d152647a58f3e7eb549e51a44272aa6",
     "src/devices.cpp": "4a00c0c85fac9b8a1d08886d04204a23cef1df96912f877aeb385dc5c02c9611",
-    "src/ggml_greedy.cu": "4938089e57cde44845bc5a1275e2233b96e81caddf83af853d46d8561eebc164",
-    "src/ggml_worker.cpp": "3869cf65956f5e7cfd0f9fa3b0626aabddd97992d15685c2ad1594bf4f58029b",
+    "src/ggml_greedy.cu": "ab7c8a6727020cb1f41a6e6bd3defe2d293706b996d9d32d95e83f3fd0f08917",
+    "src/ggml_worker.cpp": "a2400b63087eee6487e7db7a4ec6247f3508434bcb1c37e208dd92a9b99ba131",
     "src/hip_bench.cpp": "91833e536c10250cfca661bf61eb0162070845a0ec340018f05be415760b1ab5",
     "src/hip_matrix.hip": "6bbdda9502399b8d014eb0d4df2109871fcfe5e2aa7db839d451136380212a21",
     "src/kernel_bench.cpp": "282930fa25d0f9d201bd591d20d8dc5a08923a16f3e6a9184329e314f9de659c",
@@ -231,8 +231,9 @@
     "tools/document_plugin.py": "71e59270976e71a456d074142ebcdc2d801ecffb15516f01651a0956e3325b95",
     "tools/field_plan.py": "7611e4f8a68f70e87229374dc074d1b53f17150002dba188eb961aa817533ae0",
     "tools/generate-tokenizer-unicode.py": "4d74e678638608e725563fdbf855ca9d99efa695a693ca50a1bd6e32bb8d16d3",
+    "tools/ggml_field.py": "1c2d9b3f1d617dea796d0996c3e7aa20e0436c9d51749357c370b2b7f584d0a4",
     "tools/gpu_plugins.py": "b8a514ff417fb1e95d2c505ae91d94e8e4b91d8abfeb519ce4ccf61e3146366d",
-    "tools/hip_field.py": "6b4d5cc370f8c8f5bdeab83ceb4ec56a2c40d89fb9ed2be4311fccad8bce6b78",
+    "tools/hip_field.py": "69127a91d4039ca0b624318115b60129e2d0fa301519277b7ea8f043d539e5cf",
     "tools/hip_trace.py": "f91ae4faa667c087ea24e9e9aee0a51314cc52e450d365a58be153f73f15c564",
     "tools/identity_ldap.py": "8d1ca0cd93e627f31f5aae08def5f4437ec3a94fc2b0eeb672d844bdc28fa761",
     "tools/knowledge_import.py": "260d73a052e9a22f0aeef7d83c8f262ae35b8633ea733985d58d979f3ea48899",
@@ -258,8 +259,8 @@
     "tools/render-architecture.py": "d5e62e0d009782e08ddde1d3c5017f6c5857eced968a42c57e0acbcd123a162b",
     "tools/render-brochures-docx.py": "77c1608a989cab617b6b5f934923bac6b0aee00ec7facad7a6607e36d8ebb72e",
     "tools/render-manuals.py": "a389db430ad885ff7f215caeb677180f1f245323ee049584bff9385b7c1c17b4",
-    "tools/studio_bundled.py": "fd45cbca816966bf0e8690665a1eb5f7e48d5e880396611a9cc61c07c989dca2",
-    "tools/studio_ggml.py": "50e73338b760bc2a670297089f822a32693a6b1ef5f7b988c40579c12bd068d0",
+    "tools/studio_bundled.py": "b17bf3090ba92fc8cc7b7be7cee5226713dd3a90bafa74dcf856453f970760ee",
+    "tools/studio_ggml.py": "30de63b25f7e046ea8376191a4cf0147c8bba466959b0bdb223b9ffe05462bbe",
     "tools/studio_import.py": "db8cdc88f5b24f3574649fa414760869e6383f4c08eacb2de23b4eaf6f293eb1",
     "tools/studio_models.py": "6390b2ca602797f08ef68cea4af784edefb35855b9caaf00e74e497b168e0f83",
     "tools/studio_providers.py": "dcb0e66220a253598d3603aa3ed2a3d7cafc50a44eff715d753e76cc8d58fb10",
@@ -271,15 +272,14 @@
     "apps/web/server-models.mjs",
     "apps/web/server-models.test.mjs",
     "docs/manuals/architecture/chapters.json",
-    "docs/rc-criteria.md",
-    "include/strato/hip_matrix.hpp",
-    "include/strato/hip_precision.hpp",
+    "include/strato/ggml_greedy.hpp",
     "packaging/trial/trial.py",
-    "src/decode_model.cpp",
-    "src/hip_bench.cpp",
-    "src/hip_matrix.hip",
+    "src/ggml_greedy.cu",
+    "src/ggml_worker.cpp",
+    "tools/ggml_field.py",
     "tools/hip_field.py",
-    "tools/studio_models.py"
+    "tools/studio_bundled.py",
+    "tools/studio_ggml.py"
   ],
   "chapter_review": {
     "foundations": [],
@@ -287,8 +287,11 @@
     "transformer": [],
     "architecture": [],
     "hardware": [
-      "src/hip_matrix.hip",
-      "include/strato/hip_precision.hpp"
+      "src/ggml_worker.cpp",
+      "src/ggml_greedy.cu",
+      "include/strato/ggml_greedy.hpp",
+      "tools/studio_ggml.py",
+      "tools/ggml_field.py"
     ],
     "inference": [],
     "quant": [],
@@ -304,11 +307,9 @@
     "deployment": [
       "packaging/trial/trial.py"
     ],
-    "engineering": [
-      "docs/rc-criteria.md"
-    ],
+    "engineering": [],
     "moe": [
-      "tools/studio_models.py"
+      "tools/studio_bundled.py"
     ]
   }
 }
