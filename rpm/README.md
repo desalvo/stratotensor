@@ -476,3 +476,9 @@ sudo -u stratostudio /usr/bin/stratotensor-studio --hip-check long > hip-field.j
 With `STRATO_BACKEND=auto`, new Studio chats can preselect ggml HIP on gfx1151:0 for Qwen4-35B-A3B-Q4_K_M with eight CPU threads and 512-token scalar greedy selection. The full model must fit within the available memory and configured limits. Manual choices and the packaged CPU startup default are preserved. See the [paired measurements and offline commands](../docs/benchmarks-gfx1151.md#early62-physical-checkpoint-control).
 
 Con `STRATO_BACKEND=auto`, nelle nuove chat Studio può preselezionare ggml HIP su gfx1151:0 per Qwen4-35B-A3B-Q4_K_M con otto thread e blocchi da 512 token. Il modello deve rientrare nella memoria disponibile e nei limiti configurati. La scelta manuale e l’avvio iniziale su CPU restano invariati.
+
+### XDNA2 on EL10
+
+The NPU plugin now requires the matching or newer Lemonade RPM so that a Studio update also picks up the 4 GiB lemond memory lock setting. Review [the LXC setup and service limits](../docs/accelerators.md#fastflowlm-1015-in-proxmox-lxc) before upgrading on a shared host. After the signed build reaches Early, upgrade the server and installed plugins together during an idle window. Check the daemon's effective limit before loading a small model.
+
+Il plugin NPU richiede il pacchetto Lemonade della stessa build o più recente. Questo consente di aggiornare anche il limite di memoria bloccabile di lemond. Verificare [i limiti di servizio e del CT](../docs/accelerators.md#fastflowlm-1015-in-proxmox-lxc) e attendere la pubblicazione firmata sul canale Early. Eseguire l’aggiornamento a servizio libero.

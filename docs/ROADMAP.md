@@ -331,3 +331,9 @@ Con blocchi da 512 e checkpoint disattivati sul controllo, Qwen4 riproduce i tok
 Added optional exact append for Qwen4 Q4_K_M on gfx1151:0 and a public follow-up comparison against warm full prefill. Disabled by default. Added an isolated XDNA2 and HIP measurement with balanced serial and concurrent trials, strict placement, stable output checks and positive engine time requirements.
 
 Riuso sperimentale dello stato MoE nella stessa chat e misure separate del lavoro simultaneo su HIP e XDNA2. Servono ancora i riscontri sul dispositivo.
+
+### ST-99 · XDNA2 service limits and model identity
+
+XDNA2 opened in an EL10 container and Lemonade offered flm:npu. A transient 4 GiB unit initially received 8 MiB and then reached 4 GiB after host intervention. Added a bounded lemond limit, live daemon inspection, FLM checkpoint binding and phase rates, read-only preflight and three-run standalone verification.
+
+Nel CT il dispositivo si apre e Lemonade propone FastFlowLM. Il test temporaneo è passato da 8 MiB a 4 GiB. Verificare il processo lemond dopo il riavvio, installare il backend previa revisione della licenza e misurare prima la sola NPU, poi la coppia XDNA2 e HIP. Nessun incremento di avanzamento per il solo rilevamento.

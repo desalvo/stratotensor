@@ -12,6 +12,33 @@ from reference_service import Unavailable
 from studio_providers import LocalProvider
 
 
+SERVICE = Path("/sys/fs/cgroup/system.slice/lemond.service")
+
+
+def service_memlock(group=SERVICE, proc=Path("/proc")):
+    """Read the actual daemon's limits, never those of runuser or Studio."""
+    try:
+        pids = (group/"cgroup.procs").read_text().split()
+        if len(pids)>512:
+            return None
+        found = []
+        for pid in pids:
+            if not pid.isdecimal():
+                return None
+            folder = proc/pid
+            if (folder/"comm").read_text().strip() != "lemond":
+                continue
+            match = re.search(r"^Max locked memory\s+(\d+|unlimited)\s+(\d+|unlimited)\s+bytes\s*$",
+                              (folder/"limits").read_text(), re.M)
+            if not match:
+                return None
+            soft, hard = [int(x) if x.isdecimal() else x for x in match.groups()]
+            found.append(dict(soft=soft, hard=hard, low=isinstance(soft,int) and soft < 100*1024**2))
+        return found[0] if len(found)==1 else None
+    except (OSError, ValueError):
+        return None
+
+
 class Lemonade(LocalProvider):
     def inspect_npu(self):
         info = self.request("/system-info")
@@ -19,6 +46,7 @@ class Lemonade(LocalProvider):
         family = npu.get("family")
         report = dict(available=npu.get("available") is True,
                       family=family if family in ("XDNA","XDNA1","XDNA2","XDNA3") else "unknown",
+                      memlock=service_memlock() if self.port==13305 else None,
                       recipes={}, models=[])
         if not report["available"]:
             return report
@@ -28,6 +56,12 @@ class Lemonade(LocalProvider):
                 continue
             backends = recipe.get("backends",{})
             backend = recipe.get("default_backend") or "default"
+            if kind=="flm":
+                # Never turn the daemon's action text or a new GPU backend into an install request.
+                if "npu" in backends:
+                    backend = "npu"
+                elif set(backends)!={"default"}:
+                    continue
             if backend not in backends and len(backends)==1:
                 backend = next(iter(backends))
             if not isinstance(backend,str) or not re.fullmatch(r"[a-z0-9_-]{1,48}",backend):
@@ -109,11 +143,17 @@ class Lemonade(LocalProvider):
         return dict(status="loaded",device=placement)
 
     def inventory(self):
+        return {name: binding[0] for name,binding in Lemonade.bindings(self).items()}
+
+    def binding(self, name):
+        return self.bindings().get(name, (None, ()))
+
+    def bindings(self):
         rows = self.request("/health").get("all_models_loaded")
-        if not isinstance(rows, list):
+        if not isinstance(rows, list) or len(rows)>128:
             raise Unavailable("invalid Lemonade inventory")
         result = {}
-        for row in rows[:128]:
+        for row in rows:
             if not isinstance(row, dict):
                 continue
             name, device = row.get("model_name"), row.get("device")
@@ -122,13 +162,23 @@ class Lemonade(LocalProvider):
                     or not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/+-]{0,159}", name)
                     or not isinstance(device, str) or not re.fullmatch(r"(cpu|gpu|npu)(\|(cpu|gpu|npu)){0,2}", device)):
                 continue
-            if name in result and result[name] != self.kind + ":" + device:
+            if name in result:
                 raise Unavailable("ambiguous device")
-            result[name] = self.kind + ":" + device
+            # Lemonade forwards FLM chat under its checkpoint tag. Accept only
+            # that exact tag from the same ready NPU binding on both reads.
+            names = (name,)
+            checkpoint = row.get("checkpoint")
+            if (row.get("recipe")=="flm" and device=="npu" and isinstance(checkpoint,str)
+                    and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:+-]{0,159}", checkpoint)):
+                names += (checkpoint,)
+            result[name] = (self.kind + ":" + device, names)
+        aliases = [names[1] for _,names in result.values() if len(names)==2 and names[1]!=names[0]]
+        if set(aliases).intersection(result) or len(set(aliases))!=len(aliases):
+            raise Unavailable("ambiguous checkpoint")
         return result
 
 
-def service_counters(group=Path("/sys/fs/cgroup/system.slice/lemond.service"), proc=Path("/proc")):
+def service_counters(group=SERVICE, proc=Path("/proc")):
     import os
     from activity import counters
     # Fixed systemd scope, same UID only. Deduplicate inherited DRM descriptors.
@@ -164,7 +214,8 @@ def measure(agent, name, sample=service_counters):
         after = sample()
         if run["device"] != warmup["device"]:
             raise Unavailable("model moved between runs")
-        elapsed = [after[k]-ns for k,ns in before.items() if k in after and after[k]>=ns]
+        elapsed = ([after[k]-ns for k,ns in before.items()]
+                   if before.keys()==after.keys() and all(after[k]>=v for k,v in before.items()) else [])
         runs.append(dict(tokens=run["tokens"], seconds=run["seconds"],
                          npuEngineMs=sum(elapsed)/1e6 if elapsed else None))
     observed = all(r["npuEngineMs"] and r["npuEngineMs"]>0 for r in runs)

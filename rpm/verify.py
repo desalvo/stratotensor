@@ -64,7 +64,7 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/v1/system-info":
             self.send(dict(devices=dict(amd_npu=dict(available=True,family="XDNA2")),
-                           recipes=dict(flm=dict(default_backend="default",backends=dict(default=dict(state="installed"))))))
+                           recipes=dict(flm=dict(default_backend="npu",backends=dict(npu=dict(state="installed"))))))
         elif self.path == "/v1/models?show_all=true":
             self.send(dict(data=[dict(id="test",recipe="flm",downloaded=True,user_registered=False,labels=["chat"])]))
         elif self.path == "/v1/models":
@@ -72,6 +72,7 @@ class Fixture(BaseHTTPRequestHandler):
         else:
             assert self.path == "/v1/health"
             self.send(dict(all_models_loaded=[dict(type="llm", model_name="test", device=self.server.device,
+                                                   recipe="flm", checkpoint="tiny:1b",
                                                    loaded=True, backend_alive=True)]))
 
     def do_POST(self):
@@ -84,8 +85,12 @@ class Fixture(BaseHTTPRequestHandler):
             return
         if self.server.switch:
             self.server.device = "cpu"
-        self.send(dict(model=data["model"], choices=[dict(message=dict(content="Hello"), finish_reason="stop")],
-                       usage=dict(prompt_tokens=7, completion_tokens=2)))
+        flm=data["model"]=="test"
+        usage=dict(prompt_tokens=7,completion_tokens=2)
+        if flm:
+            usage.update(prefill_speed_tps=80,decoding_speed_tps=11)
+        self.send(dict(model="tiny:1b" if flm else data["model"],
+                       choices=[dict(message=dict(content="Hello"), finish_reason="stop")], usage=usage))
 
 
 fixture = HTTPServer(("127.0.0.1", 0), Fixture)
@@ -339,6 +344,8 @@ try:
             result = post(route, dict(action="benchmark", profile=profile))
         assert result["threads"] == threads and result["device"] == device and result["model"] == name
         assert result["tokens"] > 0 and result["rate"] == result["tokens"] / result["seconds"]
+        if name=="lemonade/test":
+            assert result["promptRate"]==80 and result["responseRate"]==11
         if name == catalog["default"]:
             assert len(result["sequence"]) == 64 and result["firstMs"] > 0
             assert result["gpuBytes"] == 0

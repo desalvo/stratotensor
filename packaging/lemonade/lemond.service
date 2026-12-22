@@ -20,6 +20,9 @@ Restart=on-failure
 RestartSec=5
 KillSignal=SIGINT
 UMask=0027
+# Bounded allowance for small FastFlowLM models, inherited by the backend.
+# A container may impose a lower hard limit. Inspect the running daemon.
+LimitMEMLOCK=4G
 ProtectSystem=full
 ProtectHome=yes
 NoNewPrivileges=yes

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {benchmarkAdmission} from "../shared/inference-stream.mjs";
-import {chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
+import {npuGuidance,chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("fused prefill distinguishes layer positions from prompt tokens",()=>{
  const metrics={gpuSyncs:5,gpuFused:2,gpuPipeline:4,gpuGraphRuns:1};
@@ -126,4 +126,19 @@ test("memory admission reports the limiting pool and never forwards worker text"
  const full={...a,pool:"gpu",cacheMinMiB:0,capMiB:31000,budgetMiB:31000};
  assert.match(admissionMessage("benchmark-hip-budget",full),/effective cap 31000 MiB.*short by 387 MiB/);
  assert.doesNotMatch(admissionMessage("benchmark-hip-budget",{...full,pool:"host",capMiB:0}),/automatic limit/);
+});
+
+test("NPU panel separates FLM installation from memlock and placement",()=>{
+ const r={available:true,recipes:{flm:{state:"installable"}},models:[],memlock:{soft:8388608,low:true}};
+ assert.match(npuGuidance(r),/8.0 MiB.*Install FastFlowLM/);
+ assert.doesNotMatch(npuGuidance(r),/No eligible/);
+ assert.equal(npuGuidance({...r,available:false}),"");
+ r.memlock=null;
+ r.recipes.flm.state="action_required";
+ assert.match(npuGuidance(r),/manual setup/);
+ r.recipes.flm.state="installed";
+ r.models=[{placement:"lemonade:gpu|npu"}];
+ assert.match(npuGuidance(r),/exclusively/);
+ r.models[0].placement="lemonade:npu";
+ assert.equal(npuGuidance(r),"");
 });

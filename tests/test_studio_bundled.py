@@ -218,6 +218,79 @@ class MemoryPolicy(unittest.TestCase):
         self.assertEqual(read(38,600).failure,"placement")
         self.assertFalse(read(9,600,False).confirmed.is_set())
 
+    def test_npu_service_limits(self):
+        from lemonade_worker import service_memlock
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            self.assertIsNone(service_memlock(root,root))
+            (root/"cgroup.procs").write_text("1\n2\n")
+            for pid,cmd in (("1","flm"),("2","lemond")):
+                (root/pid).mkdir()
+                (root/pid/"comm").write_text(cmd+"\n")
+            limits=root/"2/limits"
+            for value,low in ((8388608,True),(104857600,False),(4294967296,False),("unlimited",False)):
+                limits.write_text(f"Header\nMax locked memory   {value}   {value}    bytes  \n")
+                self.assertEqual(service_memlock(root,root),dict(soft=value,hard=value,low=low))
+            limits.write_text("invalid")
+            self.assertIsNone(service_memlock(root,root))
+
+    def test_npu_flm_binding(self):
+        from lemonade_worker import Lemonade
+        import npu_plugins
+        agent = Lemonade("lemonade","http://127.0.0.1:13305/v1")
+        name,device="tiny-1b-FLM","lemonade:npu"
+        row=dict(model_name=name,recipe="flm",type="llm",device="npu",loaded=True,
+                 backend_alive=True,checkpoint="tiny:1b")
+        answer=dict(model="tiny:1b",choices=[dict(message=dict(content="Hello"),finish_reason="stop")],
+                    usage=dict(prompt_tokens=5,completion_tokens=1,prefill_speed_tps=80,decoding_speed_tps=11))
+        def generate(before,after,reply=answer):
+            with patch.object(agent,"request",side_effect=[dict(all_models_loaded=before),reply,
+                                                          dict(all_models_loaded=after)]) as call:
+                result=agent.complete(name,device,[],16)
+                self.assertEqual(call.call_args_list[1].args[1]["model"],name)
+                return result
+        r=generate([row],[row])
+        self.assertEqual((r["prompt_tps"],r["response_tps"]),(80,11))
+        self.assertEqual(generate([row],[row],dict(answer,model=name))["text"],"Hello")
+        plugin=npu_plugins.Worker("lemonade","http://127.0.0.1:13305/v1",Path("unused"))
+        with patch.object(plugin,"invoke",side_effect=[{name:device},dict(r,prompt_tps=True),{name:device}]):
+            out=plugin.complete(name,device,[],16)
+            self.assertNotIn("prompt_tps",out)
+            self.assertEqual(out["response_tps"],11)
+        for changed in (dict(checkpoint="other"),dict(recipe="other"),dict(device="gpu"),
+                        dict(status="starting"),dict(watchdog_reset=True)):
+            with self.assertRaises(studio_models.Unavailable):
+                generate([row],[dict(row,**changed)])
+        for rows in ([row,row],[row,dict(row,model_name="other")],[dict(row,recipe="ryzenai-llm")]):
+            with self.assertRaises(studio_models.Unavailable):
+                generate(rows,rows)
+        with self.assertRaises(studio_models.Unavailable):
+            generate([row],[row],dict(answer,model="wrong"))
+
+    def test_npu_flm_xdna2_catalog(self):
+        from lemonade_worker import Lemonade
+        agent=Lemonade("lemonade","http://127.0.0.1:13305/v1")
+        backend=dict(state="installable",action="ignored")
+        recipe=dict(default_backend="npu",backends=dict(npu=backend))
+        info=dict(devices=dict(amd_npu=dict(family="XDNA2",available=True)),recipes=dict(flm=recipe))
+        def request(path,body=None):
+            if path=="/system-info":
+                return info
+            if path=="/install":
+                self.assertEqual(body,dict(recipe="flm",backend="npu",stream=False))
+                backend["state"]="installed"
+                return {}
+            if path=="/models?show_all=true":
+                return dict(data=[])
+            if path=="/health":
+                return dict(all_models_loaded=[])
+            self.fail(path)
+        with patch.object(agent,"request",side_effect=request):
+            self.assertEqual(agent.manage_npu("install","flm"),dict(status="installed"))
+            recipe.update(default_backend="gpu",backends=dict(gpu=dict(state="installable")))
+            with self.assertRaises(studio_models.Unavailable):
+                agent.manage_npu("install","flm")
+
     def test_npu_engine_evidence(self):
         from lemonade_worker import measure, service_counters
         from unittest.mock import Mock
@@ -235,6 +308,7 @@ class MemoryPolicy(unittest.TestCase):
         agent.verify_npu.return_value=value
         for seq,expected in [([{"k":500},{"k":1000500}],"observed"),
                              ([{},{}],"inconclusive"),([{"k":5},{"k":1}],"inconclusive"),
+                             ([{"k":5},{"k":6,"new":1}],"inconclusive"),
                              ([{"k":5},{"k":5}],"inconclusive")]:
             result=measure(agent,"fixture",Mock(side_effect=seq*3))
             self.assertEqual(result["activity"],expected)

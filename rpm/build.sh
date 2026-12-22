@@ -43,6 +43,7 @@ test "$(find /lemonade -maxdepth 1 -name '*.rpm' | wc -l)" = 1
 if rpm -q stratotensor-lemonade-server; then exit 1; fi
 dnf -qy install /result/stratotensor-plugin-npu-lemonade-*.rpm /lemonade/*.rpm
 rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
+grep -Fxq 'LimitMEMLOCK=4G' /usr/lib/systemd/system/lemond.service
 bash /src/packaging/lemonade/test.sh
 cp /lemonade/*.rpm /result/
 secret=/etc/stratotensor-studio/initial-admin-password
@@ -86,6 +87,13 @@ python3 -IB -c 'import json,sys
 r=json.load(sys.stdin)
 assert r["status"]=="incomplete" and r["npu"]["plugin"]
 assert r["npu"]["reason"]=="daemon-or-catalog" and not r["rows"]' < /tmp/xdna.json
+status=0
+python3 -IB "$root/tools/xdna_pair.py" --preflight > /tmp/xdna-preflight.json || status=$?
+test "$status" = 2
+python3 -IB -c 'import json,sys
+r=json.load(sys.stdin)
+assert r["status"]=="incomplete" and r["npu"]["reason"]=="daemon-or-catalog"
+assert not r["rows"] and "gpu" not in r' < /tmp/xdna-preflight.json
 echo "Verified isolated XDNA preflight without a running daemon"
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
 rm "$secret"

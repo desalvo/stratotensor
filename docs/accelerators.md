@@ -223,3 +223,42 @@ For a catalogued large Qwen GGUF, select **CPU + GPU auto-fit** in Chat or Bench
 Per i GGUF Qwen grandi del catalogo scegliere **CPU + GPU auto-fit** in Chat o Benchmarks. Il profilo è distinto da quello con tutti gli strati su GPU e da Auto all’avvio. Il worker HIP o CUDA distribuisce strati e, per i modelli MoE, tensori degli esperti. Il sistema o il cgroup deve poter contenere tutti i file installati più la riserva. Il margine da lasciare libero sulla GPU è la differenza fra memoria disponibile e budget effettivo. Il contesto resta di 4096 token. Il caricamento richiede strati sulla GPU e buffer dei pesi entro il limite. Cache KV, allocazioni temporanee e driver possono richiedere altra memoria. Confrontare lo stesso GGUF nelle varie modalità. Alcuni esperti possono restare sulla CPU anche quando tutti gli strati risultano assegnati. Il proxy interno concede per impostazione predefinita dieci minuti ai profili grandi, inclusa la verifica dei digest. Restano validi i limiti espliciti del gestore e quelli dei proxy esterni.
 
 [Direct ggml tests and settings · Misure e configurazione](benchmarks-gfx1151.md)
+
+## FastFlowLM 1.0.15 in Proxmox LXC
+
+A process opening the device and a positive XDNA2 inventory establish access and discovery. An installable backend still needs installation. [FastFlowLM 1.0.15](https://github.com/ROCm/FastFlowLM/blob/v1.0.15/src/src/main.cpp#L229-L265) checks for at least 100 MiB of locked memory or an effective increase. Generation can require much more. The new EL10 unit requests 4 GiB per process for a small first model. This sets a ceiling, with no up-front allocation. Confirm that the host can accommodate the workload. A larger model may require a different budget.
+
+A field test with firmware 1.1.2.65 and a working accel0 still returned 8 MiB from the transient 4 GiB service below. Read effective limits inside the container as root. The shell's own limits and the configured unit value can differ from the running daemon.
+
+Il dispositivo accessibile e XDNA2 visibile confermano il rilevamento. Lo stato installable richiede ancora l’installazione. FastFlowLM 1.0.15 verifica almeno 100 MiB di memoria bloccabile o la possibilità di alzare il limite. Per un primo modello piccolo il nuovo servizio EL10 richiede 4 GiB per processo. Controllare la memoria disponibile e il limite effettivo del demone. Un modello più grande può richiedere un limite superiore.
+
+```bash
+grep 'Max locked memory' /proc/{1,$(systemctl show -p MainPID --value lemond)}/limits
+systemd-run --quiet --wait --pipe --collect -p User=lemonade -p LimitMEMLOCK=4G /usr/bin/grep 'Max locked memory' /proc/self/limits
+```
+
+If both commands still report 8388608 in both columns, schedule a clean CT shutdown and start. On the Proxmox host preserve the previous setting and use a single entry in `/etc/pve/lxc/<CTID>.conf` as shown below. This example keeps the initial 8 MiB soft limit and permits processes inside the CT to raise it to 4 GiB. Review that container-wide hard limit before use. Keep the existing device mapping and permissions. Restore the previous line or remove the new one and stop/start the CT to roll back.
+
+Se anche l’unità temporanea restituisce 8388608 in entrambe le colonne, sull’host Proxmox conservare la configurazione precedente e impostare una sola riga nel file del CT. Il limite soft iniziale resta 8 MiB. Il limite hard consente ai processi del CT di salire fino a 4 GiB. Valutare tale effetto sull’intero CT. Conservare permessi e mappatura del dispositivo e pianificare arresto ordinato e avvio del CT. Per tornare indietro ripristinare il valore precedente e ripetere l’arresto e l’avvio.
+
+```ini
+lxc.prlimit.memlock: 8388608:4294967296
+```
+
+Repeat the transient check. Expect 4294967296 twice. Older packages can use a dedicated lemond.service drop-in with the following content. Use systemctl edit lemond and preserve other overrides. Restart lemond only when idle and recheck the running process. Remove only your added override to undo the change.
+
+Ripetere il controllo temporaneo. Attendere 4294967296 in entrambe le colonne. Per i pacchetti precedenti usare systemctl edit lemond mantenendo le altre personalizzazioni. Riavviare lemond a servizio libero e verificare il processo effettivo. Per annullare la modifica rimuovere soltanto la propria aggiunta.
+
+```ini
+[Service]
+LimitMEMLOCK=4G
+```
+
+```bash
+systemctl restart lemond
+grep 'Max locked memory' /proc/$(systemctl show -p MainPID --value lemond)/limits
+```
+
+In Studio open Models → Manage AMD NPU. Review the separate kernel and model terms before installing FastFlowLM or downloading weights. Load one small chat model and check for lemonade:npu. Run [the field probe](benchmarks-gfx1151.md#recurrent-follow-up-and-xdna-trials) before pairing with HIP. When /proc access is unavailable the live limit remains unknown.
+
+In Studio aprire Models → Manage AMD NPU. Verificare le licenze separate dei kernel e dei pesi prima di installare FastFlowLM e scaricare un modello chat piccolo. Caricare un solo modello su lemonade:npu ed eseguire prima la [prova XDNA](benchmarks-gfx1151.md#recurrent-follow-up-and-xdna-trials). Se /proc non è leggibile il limite effettivo rimane sconosciuto.

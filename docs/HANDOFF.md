@@ -972,3 +972,11 @@ Added optional exact append for Qwen4 Q4_K_M on gfx1151:0 and a public follow-up
 
 
 Italiano · Riuso sperimentale dello stato MoE nella stessa chat e misure separate del lavoro simultaneo su HIP e XDNA2. Servono ancora i riscontri sul dispositivo.
+
+## ST-99 · XDNA2 service limits and model identity
+
+XDNA2 opened in an EL10 container and Lemonade offered flm:npu. A transient 4 GiB unit initially received 8 MiB and then reached 4 GiB after host intervention. Added a bounded lemond limit, live daemon inspection, FLM checkpoint binding and phase rates, read-only preflight and three-run standalone verification.
+
+Nel CT il dispositivo si apre e Lemonade propone FastFlowLM. Il test temporaneo è passato da 8 MiB a 4 GiB. Verificare il processo lemond dopo il riavvio, installare il backend previa revisione della licenza e misurare prima la sola NPU, poi la coppia XDNA2 e HIP. Nessun incremento di avanzamento per il solo rilevamento.
+
+Local tests passed for 48 benchmarks, 87 Node cases, 20 HIP and ggml field cases, one activity test and 38 of 41 Studio cases including all eight NPU cases. The same three Unix socket tests failed on the clean baseline with AF_UNIX unavailable. Both handbook languages rendered. On 4461ecb Studio CI passed, macOS jobs were queued and RPM 64 was in progress at review. Check exact new CI, signed DNF and live lemond before qualification.

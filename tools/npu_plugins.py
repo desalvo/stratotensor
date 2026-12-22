@@ -85,7 +85,12 @@ class Worker:
                 or not isinstance(result.get("text"), str) or not 0 < len(result["text"].encode()) <= 65536
                 or result.get("finish_reason") not in ("eos", "length")):
             raise Unavailable("invalid NPU completion")
-        return {k: result[k] for k in ("text", "finish_reason", "native_generated_tokens", "prompt_tokens", "seconds")}
+        reply = {k: result[k] for k in ("text", "finish_reason", "native_generated_tokens", "prompt_tokens", "seconds")}
+        for key in ("prompt_tps", "response_tps"):
+            rate = result.get(key)
+            if type(rate) in (int,float) and 0 < rate < 1e9:
+                reply[key] = rate
+        return reply
 
 
 def configured(plugins):

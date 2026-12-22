@@ -99,8 +99,12 @@ class LocalProvider:
                 if isinstance(row, dict) and isinstance(row.get("id"), str)
                 and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/+-]{0,159}", row["id"])}
 
+    def binding(self, name):
+        return self.inventory().get(name), (name,)
+
     def complete(self, name, device, messages, budget):
-        if self.inventory().get(name) != device:
+        binding = self.binding(name)
+        if not device or binding[0] != device:
             raise Unavailable("requested model or device unavailable")
         start = time.monotonic()
         if self.kind == "ollama":
@@ -119,7 +123,7 @@ class LocalProvider:
                 request["chat_template_kwargs"] = {"enable_thinking": False}
             result = self.request("/chat/completions", request)
         seconds = time.monotonic() - start
-        if self.inventory().get(name) != device or result.get("model") != name:
+        if self.binding(name) != binding or result.get("model") not in binding[1]:
             raise Unavailable("provider model or device changed")
         try:
             choice = result["choices"][0]
@@ -140,6 +144,11 @@ class LocalProvider:
                 ns=result.get(key)
                 if type(ns) is int and 0 < ns < 86400*10**9:
                     phases[field]=tokens*1e9/ns
+        elif self.kind=="lemonade" and len(binding[1])==2:
+            for key, field in (("prefill_speed_tps","prompt_tps"),("decoding_speed_tps","response_tps")):
+                rate = result["usage"].get(key)
+                if type(rate) in (int,float) and 0 < rate < 1e9:
+                    phases[field] = rate
         elif isinstance(result.get("timings"),dict):
             timing=result["timings"]
             for prefix, field in (("prompt","prompt_tps"),("predicted","response_tps")):

@@ -483,3 +483,16 @@ The probe compares four serial and four parallel pairs after warm-up. `pairThrou
 Il primo comando confronta il secondo turno di una chat Qwen4 con e senza riuso dello stato. Misura il tempo al primo token e la chiamata completa dopo due riscaldamenti. I rapporti maggiori di uno indicano un vantaggio sullo stesso motore con ricalcolo integrale. Il riuso rimane spento salvo attivazione esplicita di `STRATO_GGML_MOE_CONTINUE=1`. Serve la stessa chat autenticata entro cinque minuti e devono coincidere tutti i token già elaborati. Il frazionamento dei calcoli può cambiare il testo. Prima di dichiarare un vantaggio su llama.cpp va provata anche la sua cache.
 
 Il secondo comando richiede un solo modello chat locale caricato su NPU in Studio tramite Lemonade. Eseguirlo a macchina libera. Confronta quattro coppie di lavori in serie e quattro in parallelo. `pairThroughputRatio` misura il vantaggio complessivo. Un valore di `gpuCallRatio` superiore a uno indica che Qwen rallenta. I due modelli rispondono a domande diverse. Il test richiede incrementi dei contatori su entrambi i dispositivi e risultati stabili per ciascun modello. Senza opzioni verifica solo XDNA. Il codice di uscita 2 conserva la diagnostica nel JSON.
+
+### XDNA2 standalone verification
+
+Check [LXC limits](accelerators.md#fastflowlm-1015-in-proxmox-lxc) first. Run the new packaged probe as root on an idle host. An incomplete report can identify an absent daemon, missing backend, pending download or unloaded model. The probe leaves all configuration unchanged. With --preflight it only inspects the catalog and service. The status catalog-ready means a single eligible model is loaded. It gives no inference or counter evidence.
+
+```bash
+/usr/bin/python3 -IB /usr/libexec/stratotensor-studio/tools/xdna_pair.py --preflight
+/usr/bin/python3 -IB /usr/libexec/stratotensor-studio/tools/xdna_pair.py > xdna-only.json
+```
+
+After warm-up, all three calls must have identical text digests, input and output token counts and stop reasons. Timings must be ordered and XDNA engine time must increase on a stable client set. The end-to-end rate includes provider and placement checks. The optional promptTps and decodeTps come from FastFlowLM. A null value means unavailable. Engine counters cover lemond and its workers. Keep other clients idle.
+
+Con --preflight si controllano solo il servizio e il catalogo. Lo stato catalog-ready conferma la selezione del modello. Senza opzioni viene eseguita la prova. Dopo il riscaldamento si confrontano tre risposte tramite hash, conteggi dei token e motivo di arresto. Servono intervalli ordinati e tempi XDNA in aumento sugli stessi client. La velocità complessiva include i controlli del dispositivo. Le velocità di prefill e generazione provengono da FastFlowLM quando disponibili. I contatori comprendono gli altri processi del servizio. Eseguire la prova a macchina libera.

@@ -14,7 +14,7 @@ Requires(post): systemd
 Requires(postun): systemd
 Requires: stratotensor-studio-server%{?_isa} = %{version}-%{release}
 Requires: python3 >= 3.11
-Requires: stratotensor-lemonade-server%{?_isa} >= 2026.51.5-1
+Requires: stratotensor-lemonade-server%{?_isa} >= 2026.51.5-1.early.%{sequence}%{?dist}
 
 %description
 Isolated protocol 1 worker for the packaged local Lemonade endpoint.

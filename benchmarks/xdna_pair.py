@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only Early.62+ Linux XDNA check and independent HIP/NPU throughput trial."""
+"""Read-only Linux XDNA check and independent HIP/NPU throughput trial."""
 from contextlib import ExitStack, contextmanager
 import hashlib
 import json
@@ -24,6 +24,23 @@ def delta(before, after):
     if not before or before.keys() != after.keys() or any(after[k] < v for k,v in before.items()):
         return None
     return sum(after[k]-v for k,v in before.items())/1e6
+
+
+def single_summary(rows):
+    if len(rows)!=3:
+        return dict(status="incomplete")
+    if len({tuple(r[k] for k in ("input","generated","digest","stop")) for r in rows})!=1:
+        return dict(status="different-output", engine="npu")
+    if any(type(r[k]) is not int or r[k]<=0 for r in rows for k in ("start","end","generated","input")):
+        return dict(status="invalid-sample")
+    if (any(not 0<r["end"]-r["start"]<210*10**9 for r in rows)
+            or any(a["end"]>b["start"] for a,b in zip(rows,rows[1:]))):
+        return dict(status="invalid-clock")
+    if any(type(v) not in (int,float) or not math.isfinite(v) or v<=0 for v in (r["engineMs"] for r in rows)):
+        return dict(status="inconclusive", engine="npu")
+    return dict(status="observed",
+                medianCallMs=median((r["end"]-r["start"])/1e6 for r in rows),
+                medianWallTokensPerSecond=median(r["generated"]*1e9/(r["end"]-r["start"]) for r in rows))
 
 
 def summary(rows):
@@ -66,6 +83,25 @@ def select_model(info):
     return None
 
 
+def readiness(info):
+    if not info["available"]:
+        return "npu-unavailable"
+    if info["family"]!="XDNA2":
+        return "need-xdna2"
+    flm = info["recipes"].get("flm",{})
+    if not info["models"]:
+        if flm.get("state") in ("installable","update_required"):
+            return "install-flm" if flm["state"]=="installable" else "update-flm"
+        if flm.get("state")=="action_required":
+            return "flm-action-required"
+        return "no-eligible-model"
+    if not any(r["downloaded"] for r in info["models"]):
+        return "download-model"
+    if not any(r["placement"] for r in info["models"]):
+        return "load-model"
+    return "need-one-local-xdna2-npu-model"
+
+
 def emit(record):
     print(json.dumps(record,allow_nan=False),flush=True)
 
@@ -95,18 +131,21 @@ def worker(kind, moe=False):
                 return
             name = select_model(info)
             report.update(family=info["family"],available=info["available"],recipes=info["recipes"],
-                          eligibleCount=len(info["models"]),
+                          memlock=info.get("memlock"), eligibleCount=len(info["models"]),
                           downloaded=[r["id"] for r in info["models"] if r["downloaded"]][:16],
                           loaded=[r for r in info["models"] if r["placement"]][:8])
             if not name:
                 report["eligible"]=[r["id"] for r in info["models"]][:16]
-                emit(dict(ready=False,reason="need-one-local-xdna2-npu-model",**report))
+                emit(dict(ready=False,reason=readiness(info),**report))
                 return
             messages,_ = benchmark_cases.task("italian",None)
             sample = adapter.service_counters
             def generate():
                 reply = provider.complete(name,"lemonade:npu",messages,64)
+                if not reply["text"].strip():
+                    raise ValueError("empty response")
                 return dict(input=reply["prompt_tokens"],generated=reply["native_generated_tokens"],
+                            promptTps=reply.get("prompt_tps"),decodeTps=reply.get("response_tps"),
                             digest=hashlib.sha256(reply["text"].encode()).hexdigest(),stop=reply["finish_reason"])
             emit(dict(ready=True,model=name,workload="italian",**report))
         else:
@@ -191,7 +230,7 @@ def start(proc):
     proc.stdin.flush()
 
 
-def trial(pair,moe=False):
+def trial(pair,moe=False,*,preflight=False):
     import pwd
     report=dict(schema="studio-xdna-pair-1",stage="installation",status="incomplete",rows=[])
     try:
@@ -211,6 +250,11 @@ def trial(pair,moe=False):
                 info=report[kind]=receive(proc)
                 if info.get("ready") is not True:
                     return report
+                if preflight:
+                    # Report the catalog state only. The worker exits on stdin EOF.
+                    report["status"]="catalog-ready"
+                    report.pop("stage")
+                    return report
                 report["stage"]=kind+"-warm"
                 start(proc)
                 receive(proc)
@@ -219,7 +263,7 @@ def trial(pair,moe=False):
                 for _ in range(3):
                     start(agents["npu"])
                     report["rows"].append(receive(agents["npu"]))
-                report["status"]="observed" if all((r["engineMs"] or 0)>0 for r in report["rows"]) else "inconclusive"
+                report.update(single_summary(report["rows"]))
             else:
                 report["stage"]="paired"
                 for i,mode in enumerate(ORDER):
@@ -248,9 +292,10 @@ if __name__=="__main__":
             emit(dict(failed=type(exc).__name__))
             sys.exit(1)
     else:
-        if os.getuid()!=0 or not sys.flags.isolated or sys.argv[1:] not in ([],["--pair"],["--pair-moe"]):
-            raise SystemExit("Use /usr/bin/python3 -IB xdna_pair.py [--pair|--pair-moe] as root")
+        if os.getuid()!=0 or not sys.flags.isolated or sys.argv[1:] not in ([],["--preflight"],["--pair"],["--pair-moe"]):
+            raise SystemExit("Use /usr/bin/python3 -IB xdna_pair.py [--preflight|--pair|--pair-moe] as root")
         os.umask(0o077)
-        result=trial(len(sys.argv)>1,"--pair-moe" in sys.argv)
+        result=trial("--pair" in sys.argv or "--pair-moe" in sys.argv,"--pair-moe" in sys.argv,
+                     preflight="--preflight" in sys.argv)
         emit(result)
-        sys.exit(0 if result["status"]=="observed" else 2)
+        sys.exit(0 if result["status"] in ("catalog-ready","observed") else 2)

@@ -3,6 +3,20 @@ import {benchmarkAdmission,inferenceDeadline} from "../shared/inference-stream.m
 const $=id=>document.getElementById(id);
 const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":d.startsWith("llama:experts:")?" · MoE expert cache (experimental)":"");
 const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[]),...(m?.expertDevices||[])];
+export function npuGuidance(report){
+ if(!report.available)return "";
+ const steps=[],flm=report.recipes.flm;
+ if(flm&&report.memlock?.low)
+  steps.push("lemond MEMLOCK "+(report.memlock.soft/1048576).toFixed(1)+" MiB is below the 100 MiB FLM 1.0.15 check. Verify the service and container limits before loading a model.");
+ if(!report.models.length){
+  if(flm?.state==="installable")steps.push("Install FastFlowLM to list its local chat models.");
+  else if(flm?.state==="update_required")steps.push("Update FastFlowLM to refresh its catalog.");
+  else if(flm?.state==="action_required")steps.push("FastFlowLM needs manual setup. Check lemond logs.");
+  else steps.push("No eligible models. Check runtime compatibility.");
+ }else if(!report.models.some(m=>m.placement==="lemonade:npu"))
+  steps.push("For the XDNA test, load one local chat model exclusively on NPU.");
+ return steps.join(" ");
+}
 export function chatPreference(area,model,preferred,choices,maxThreads){
  const p=model?.chatPreference;
  if(area!=="chat"||preferred||!model?.installed||model.provider||!p||
@@ -314,7 +328,7 @@ export function serverModels(show,reset,active){
      job.status==="failed"?"Last operation failed. Check lemond logs and placement.":"",
      report.available?"AMD NPU · "+report.family:"AMD NPU unavailable. Check /dev/accel, service permissions, driver and firmware.",
      ...rows.map(([key,r])=>key+" · "+r.backend+" · "+r.state),
-     report.available&&!report.models.length?"No eligible models. Check runtime compatibility.":""].filter(Boolean).join(" | ");
+     npuGuidance(report)].filter(Boolean).join(" | ");
     if(["installable","update_required","update_available"].includes(report.recipes.flm?.state))
      npuChoices.append(button("Install or update FastFlowLM","install","flm"));
     for(const item of report.models){
