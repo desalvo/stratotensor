@@ -1,5 +1,5 @@
 {
-  "commit": "1b1e92e31e5554df2309021eebd26fc801b04200",
+  "commit": "f9ca396c22e45c08f08fabe75d5b1d6b19c643de",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -35,7 +35,7 @@
     "apps/control/plugins.test.mjs": "bae9765555736ffcd5a24c6a21b24d4c3d3136bbbde69a6c55ff0f76db01ead9",
     "apps/control/recovery.mjs": "3e4dfa3648f078a117a8992f1e588386a19f65c43acd6ac679fb3472af66c636",
     "apps/control/recovery.test.mjs": "a20e551c6f36e749cda301c6254af2b756b45790925470f70ab079ce35328d6e",
-    "apps/control/server.mjs": "bf5e61f2212211017ba7e1e51e66de018768bf6a8f34c86fd43fa78e88dfeb0e",
+    "apps/control/server.mjs": "fbe16b681c2e6528b7c6e2e8b1b11512d47738ded3c0c9928fbcfa5a19468059",
     "apps/control/server.test.mjs": "6535b34e4c32e5e8f4159270bdc07c4748f649f9f84d7d2795fdfffe13586eb4",
     "apps/control/training.test.mjs": "5aef596da091beb60a7f3464822f33fb53b1ffb8c761ac7af86c9e09e05babe4",
     "apps/control/transfer.mjs": "7e57bfea62cf761d7ca0c067f594e04b82a8bcc0eb30ee2a0d1bbc77110f518b",
@@ -59,7 +59,7 @@
     "apps/web/assets/topology.svg": "0a5c85465f63d382d3ebcb2fb3311dbb0c4510d0d8500edcaacfcea57d6c1c65",
     "apps/web/catalog.mjs": "336143da491c91bf8ad8b1d29e705237e3eb0e0375f89f6aa2ec333b59dbd802",
     "apps/web/catalog.test.mjs": "f47f92a253e14a2b965c4a4774177a10273346e17eb1cba0cf83873fe84b2918",
-    "apps/web/index.html": "7cbb3315bbe69ebf72cb34ece42c5a6f20f64f1e12394f0c107a1519030cd1dd",
+    "apps/web/index.html": "842a0da63c31e19d72f076a15a42a534149946076b9b1e4ca68d8214d0556200",
     "apps/web/inference-session.mjs": "4fb926b25fd014b5d7950b20a966dd504d0c4bf28300364d0a6683cc89c61f29",
     "apps/web/inference-session.test.mjs": "fd92d82feef9e5e20a49fcab46eb59bd2e598e83afc7bb8e2c6f5ef1407733f0",
     "apps/web/knowledge-session.mjs": "a5748a6043a2a03fac84779d87c86bf1039555e6e2f17b319bd0bff2ad914b33",
@@ -67,16 +67,18 @@
     "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
     "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
     "apps/web/policies.html": "20b73db5c7cdf5fc9ca4a2acae5842e380c0f6df843ba7f43434de2fafe66a2b",
-    "apps/web/server-models.mjs": "995e0adf97a7fc8b4f174748d05261ec82a020bbdfc76d27d39edb05455d6355",
-    "apps/web/server-models.test.mjs": "7e2e0c078102e8e62c5e6b3d8ffa1fdb5fbf422e1991298f358d3f5698cae7d0",
+    "apps/web/server-models.mjs": "40f8bdcd9b4df3821b3e4e4bbdb87765c68b8ecc03521cf856222cf45fcf499b",
+    "apps/web/server-models.test.mjs": "7fb8a9d5dd766b90e23e26ce15264c0748661206cfb9a8ccda24c9985cedc88f",
     "apps/web/style.css": "5f72991f22f5ba50a7e52b7c76d90b622e25c8c7c163b5b40b183a444b17a3dd",
     "apps/web/training.mjs": "83b74953a6fbde97e57d8c37fc4fed86329def23842d16afe9daff1553b3d082",
     "apps/web/workflows.mjs": "68697d5c0a9a34dad4ac6fbf6c782ddc501b49e295a30c3e4a900bf05bbecb82",
     "apps/web/workflows.test.mjs": "a5b4f52f9126998a20d0322f157f1529266374f36f5440d5d0bbca52463cea3f",
     "apps/web/workspace.mjs": "219196822ba292f5d3ed0bb5a3d3c2dd00bc2533d5cbf42046fb0e7e6fde6830",
+    "apps/web/xdna-report.mjs": "3cbb92a07afcefad66ca8d4adc24798c3ce5504fa306390f5c7716781077812d",
     "benchmarks/README.md": "4a8f07372f0d82db125adfb9e8c25e1cd5dcb1c2eedecbd26ec125468167503d",
     "benchmarks/chat_parity.py": "3a6560a15c464def3f39f8db0efac3d254c48952cb27c4f84d5b88a8bb3d9978",
     "benchmarks/compare.py": "66ba4429713c57986dfa5dd25034758f2c325a482c8d89d517b452660255b9f1",
+    "benchmarks/field/strix-halo-xdna-20261223.json": "752df5a1100157a38c0db2a078544c951ed168b1b684e06e96d986644b2e11a8",
     "benchmarks/field_trial.py": "dc530850645cfb52e24b944544a7f8f572a4d2a03577511396bad64ff24cc7df",
     "benchmarks/generation_parity.py": "b3edbfc6cccf0a52cbb5fc77630daf4ad3d67d2feb0e42e0429d3ecd9d3fd2be",
     "benchmarks/ggml_moe_probe.py": "a9f0f7a1c712a2802a8a5c7dc5a3638cc62d294f616f7a9e3760019be4dd95b7",
@@ -103,21 +105,22 @@
     "benchmarks/test_precision.py": "86978fc467b38e47e28e6a6c09ab57d8260f8dd544f57f6d1ec2f69112623035",
     "benchmarks/test_prefix_groups.py": "8b8aadc7a76a047ffb8e17314315b29358ebb2c5bc190abec48bec0f7c114744",
     "benchmarks/test_studio_moe.py": "2a7599de4cebcbe85be6669f907945c3eef6732e48d6c81df46fd3b8ed70ef7b",
-    "benchmarks/test_xdna_pair.py": "b827d6b20cf28e2f6bb41bdf6929a689610428871cd64c61c55a50d0d3826877",
+    "benchmarks/test_xdna_pair.py": "047ac1ca627cfd29d9cfc88da40439db6f17ff1aec9419cdf2169b8fe5c0eea3",
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
-    "benchmarks/xdna_pair.py": "f57b0ebad79e6cbe268301f7506a06eca8530d9c5790f9f25de609f4f2903a82",
+    "benchmarks/xdna_pair.py": "2a8a68ec9dc07e4871c3f0e73e2ea56f2fe3e1a92401e09e2c5bc91e7a1865c6",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
     "docs/accelerators.md": "ba3327803ec8c4e3d7d125378b51c75bd09b87efbc25bc75544888edd24747f2",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
+    "docs/benchmarks-gfx1151.md": "0413a91f38761350e52aa13b3651dc33fa6134882023cc3333d5185a49661909",
     "docs/cluster.md": "b839f796cae660c56c2d3ac1557f2eabf123521b4b9db19ba0c309bfa11c3713",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
     "docs/decoder.md": "781536ba2d9a39780100dd9aeed2755d6b09f3edcaad8c70cda818d19ce73e75",
     "docs/distribution.md": "2111e3353ba0db9c6946aa180b63fc2ea67b0e535e5ea10e9f937a59fcd89972",
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
-    "docs/manuals/architecture/bibliography.json": "810737ecf81b73df984dfa631da46e06401db0280539c1dd247a6f752d1a8134",
-    "docs/manuals/architecture/chapters.json": "a241c69b09e5a2e993cb32ce8eeaf1584799c75723d3984df01778a204281dc0",
+    "docs/manuals/architecture/bibliography.json": "715dc67b2a9f42b4377f87370a685fc39c6b15975bd08b395c736a60b05b27e4",
+    "docs/manuals/architecture/chapters.json": "46f61440c6327bc7d8351f8d39693c863a1c440884dac04132f2d1f034b37196",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -125,7 +128,7 @@
     "docs/personal-memory.md": "33cad766d947df5a44d87a12846f6f0a1455746674ab5561ef7fa2442a642b5b",
     "docs/plugins-and-updates.md": "eddf6e6da87ef3dc3ca971161e6ca1ce318b256bbad4224ddae2b435e1f583c9",
     "docs/rag.md": "65e87a9229d0fac7a6fa632d6517dde06324305bbefe6a0e08d2ca168f553b0a",
-    "docs/rc-criteria.md": "003a47f953f3430cd3eca29a47287f163e8d8e942dfb2fbbc7ce14a8fd2e8f51",
+    "docs/rc-criteria.md": "eccea4fa3e9c28c1512e03b5c5e63f1c4f03904f1763544fc0d46054221745ff",
     "docs/recovery.md": "b1a18cad1d81846ee09c3ce00c1251e7d05a89414265f87f2d335f8dbf006245",
     "docs/verified-decoding.md": "61203d7b73bc26873b0c4ba0ba92b446882421df80dea57bfd4ff30da4a4e73b",
     "include/strato/abi.h": "431c751c2a0b38eae0f4fdf0c4256ab1c58cd22b239dc88eaa7e1a4de7978afd",
@@ -276,25 +279,27 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
+    "apps/control/server.mjs",
+    "apps/web/index.html",
     "apps/web/server-models.mjs",
     "apps/web/server-models.test.mjs",
+    "apps/web/xdna-report.mjs",
+    "benchmarks/field/strix-halo-xdna-20261223.json",
+    "benchmarks/test_xdna_pair.py",
     "benchmarks/xdna_pair.py",
-    "docs/accelerators.md",
+    "docs/benchmarks-gfx1151.md",
+    "docs/manuals/architecture/bibliography.json",
     "docs/manuals/architecture/chapters.json",
-    "docs/rc-criteria.md",
-    "tools/lemonade_worker.py",
-    "tools/studio_models.py",
-    "tools/studio_providers.py"
+    "docs/rc-criteria.md"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
-    "architecture": [],
-    "hardware": [
-      "tools/lemonade_worker.py",
-      "docs/accelerators.md"
+    "architecture": [
+      "apps/control/server.mjs"
     ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
@@ -311,8 +316,10 @@
       "docs/rc-criteria.md"
     ],
     "moe": [
-      "tools/studio_models.py",
-      "benchmarks/xdna_pair.py"
+      "benchmarks/xdna_pair.py",
+      "apps/web/xdna-report.mjs",
+      "benchmarks/field/strix-halo-xdna-20261223.json",
+      "docs/benchmarks-gfx1151.md"
     ]
   }
 }
