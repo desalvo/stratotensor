@@ -238,12 +238,15 @@ int run(int argc, char** argv) {
     const bool continuation = !audit && !adaptive && !q8 && graph && !vector && tile==512 &&
         ((qwen4 && flag("STRATO_GGML_F16_FLASH") && flag("STRATO_GGML_MOE_CONTINUE")) ||
          (check && rewindable && flag("STRATO_GGML_CHECK_CONTINUE")));
+    // Qwen4 has recurrent state in addition to attention. Never remove
+    // individual positions from it. No other recurrent model is admitted.
+    const bool external = flag("STRATO_GGML_TEXT_DRAFT");
+    const bool replay = external && qwen4;
     const bool rewind = rewindable && !continuation;
     const bool lookahead = rewind && graph && ahead && std::strcmp(ahead, "1") == 0;
     // Private audit worker only. Ordinary Studio processes never read a
     // second frame or expose token IDs. Recurrent state cannot be rewound.
-    const bool external = flag("STRATO_GGML_TEXT_DRAFT");
-    if (external && (!audit || !rewind || !graph || lookahead || vector || tile!=512)) return 6;
+    if (external && (!audit || (!rewind && !replay) || !graph || lookahead || vector || tile!=512)) return 6;
     GraphMode settings{verify, check, vector};
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         nullptr, llama_sampler_free);
@@ -309,7 +312,7 @@ int run(int argc, char** argv) {
         }
     }
     strato::ggml_ready(std::cout, rewind, experts, active, qwen4, name, placement.layers,
-                       placement.mib, adaptive ? "auto" : q8 ? "q8_0" : "default", tile, audit, warmup, continuation, external);
+                       placement.mib, adaptive ? "auto" : q8 ? "q8_0" : "default", tile, audit, warmup, continuation, external, replay);
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
@@ -386,7 +389,8 @@ int run(int argc, char** argv) {
         // The helper runs during prefill. Count the wait and tokenizer in
         // total latency even when the very first target decision disagrees.
         std::vector<llama_token> draft;
-        double draft_wait = 0;
+        double draft_wait = 0, replay_time = 0;
+        int replay_tokens = 0;
         if (request_draft) {
             std::cout << R"({"draft":true})" << std::endl;
             int bytes = 0;
@@ -401,6 +405,7 @@ int run(int argc, char** argv) {
             draft.resize(std::min(count, budget));
             draft_wait = std::chrono::duration<double>(Clock::now()-prompt_return).count();
         }
+        const auto draft_size = draft.size();
         auto pass_begin = prompt_return;
         // A backend may enqueue work and finish it on the first token read.
         // Measure whole passes through the final decision, including rollback.
@@ -467,8 +472,32 @@ int run(int argc, char** argv) {
             // mismatch, keep the target correction but discard its wrong KV
             // row and every later guess before decoding the correction.
             if (row < offered) {
-                pos -= offered-row;
-                if (!llama_memory_seq_rm(memory, 0, pos, -1)) return 18;
+                const int keep = pos - (offered-row);
+                if (keep != n + int(out.size()) - int(!eos)) return 18;
+                if (replay) {
+                    // There is only one draft. Rebuild once from the original
+                    // prompt and the exact accepted inputs, never the rejected
+                    // row. The next pass feeds the GPU correction exactly once.
+                    if (replay_tokens || !request_draft) return 18;
+                    const auto before = Clock::now();
+                    llama_memory_clear(memory, true);
+                    llama_sampler_reset(sampler.get());
+                    pos = 0;
+                    for (int i = 0; i < n; i += tile) {
+                        if (!evaluate(ids.data()+i, std::min(tile,n-i), i+tile>=n)) return 18;
+                    }
+                    for (int i = 0; i < keep-n; ++i) {
+                        if (!evaluate(out.data()+i, 1, true)) return 18;
+                    }
+                    llama_synchronize(ctx.get());
+                    if (pos != keep || llama_memory_seq_pos_max(memory, 0) != keep-1) return 18;
+                    replay_tokens = keep;
+                    replay_time = std::chrono::duration<double>(Clock::now()-before).count();
+                    draft.clear();
+                } else {
+                    pos = keep;
+                    if (!llama_memory_seq_rm(memory, 0, pos, -1)) return 18;
+                }
             }
             planner.feedback(offered, row);
             if (passes) {
@@ -533,7 +562,10 @@ int run(int argc, char** argv) {
         std::cout << "{\"vectorDispatched\":" << (dispatched ? "true" : "false")
                   << ",\"prefillBlocks\":" << (n-reused+tile-1)/tile;
         if (request_draft) {
-            std::cout << R"(,"draftTokens":)" << draft.size() << R"(,"draftWait":)" << draft_wait;
+            std::cout << R"(,"draftTokens":)" << draft_size << R"(,"draftWait":)" << draft_wait;
+            if (replay) {
+                std::cout << R"(,"replayTokens":)" << replay_tokens << R"(,"replaySeconds":)" << replay_time;
+            }
         }
         if (audit) {
             std::string evidence = ",\"inputIds\":[";

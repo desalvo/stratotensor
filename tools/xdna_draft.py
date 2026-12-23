@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
-"""Experimental single-turn verification of local FLM text by a dense HIP target."""
+"""Experimental single-turn verification of local FLM text by a dense or hybrid MoE HIP target."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import json
@@ -70,6 +70,8 @@ def turn(gpu, provider, pool, messages, budget, mode):
         metrics.update(retokenized=info["draftTokens"], waitMs=info["draftWaitMs"],
                        proposed=info["ggmlProposed"], accepted=info["ggmlAccepted"],
                        blocks=info["specPasses"], passes=info["ggmlPasses"])
+        if gpu.name == g.MOE:
+            metrics.update(replayTokens=info["replayTokens"],replayMs=info["replayMs"])
     return dict(row,mode=mode,**metrics), result["text"], (inputs,outputs)
 
 
@@ -133,16 +135,20 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     before, after = (median(r["callMs"] for r in group) for group in (base,both))
     proposed = sum(r["proposed"] for r in both)
     accepted = sum(r["accepted"] for r in both)
+    recovery = {}
+    if gpu.name == g.MOE:
+        recovery = dict(replays=sum(bool(r["replayTokens"]) for r in both),
+                        replayMs=sum(r["replayMs"] for r in both))
     return dict(status="matched", rows=rows, gpuMs=before, draftMs=after, proposed=proposed,
                 accepted=accepted, acceptance=accepted/proposed if proposed else None,
-                waitMs=median(r["waitMs"] for r in both), gpuOverDraft=before/after), None
+                waitMs=median(r["waitMs"] for r in both), gpuOverDraft=before/after, **recovery), None
 
 
-def execute(chat):
+def execute(chat, moe=False):
     import pwd
     import xdna_pair as pair
     report = dict(schema="studio-xdna-draft-1",status="incomplete",stage="account",
-                  target=g.DENSE,helper=HELPER,draftBudget=LIMIT)
+                  target=g.MOE if moe else g.DENSE,helper=HELPER,draftBudget=LIMIT)
     try:
         if not sys.flags.isolated or pwd.getpwuid(os.getuid()).pw_name != pair.USERS["gpu"]:
             return report
@@ -165,7 +171,8 @@ def execute(chat):
             pack_messages(messages)
         with ExitStack() as stack:
             report["stage"]="gpu-ready"
-            gpu, info = pair.open_gpu(stack,False,text_draft=True)
+            gpu, info = pair.open_gpu(stack,moe,text_draft=True)
+            info.pop("workload",None)  # open_gpu defaults to the independent-pair task
             report["gpu"] = info
             if gpu is None:
                 return report
@@ -178,7 +185,7 @@ def execute(chat):
                     print(json.dumps({"answer":answer},ensure_ascii=True))
                 return dict(report,**result)
             report["cases"] = {}
-            for task in TASKS:
+            for task in (TASKS+("moe",) if moe else TASKS):
                 print(task,file=sys.stderr,flush=True)
                 report["stage"]=task
                 result,_ = compare(gpu,provider,pool,*benchmark_cases.task(task,None))
@@ -193,9 +200,9 @@ def execute(chat):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["--bench"],["--chat"]):
-        raise SystemExit("Use --bench for public cases or --chat to send stdin to BOTH local models.")
-    chat = sys.argv[1]=="--chat"
-    report = execute(chat)
+    if sys.argv[1:] not in (["--bench"],["--chat"],["--bench-moe"],["--chat-moe"]):
+        raise SystemExit("Use --bench[-moe] for public cases or --chat[-moe] to send stdin to BOTH local models.")
+    chat = sys.argv[1].startswith("--chat")
+    report = execute(chat,sys.argv[1].endswith("-moe"))
     print(json.dumps(report,allow_nan=False),file=sys.stderr if chat else sys.stdout)
     raise SystemExit(0 if report["status"]=="matched" else 2)

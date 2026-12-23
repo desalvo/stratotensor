@@ -431,7 +431,7 @@ export function serverModels(show,reset,active){
   choices.push(...(model?.ggmlDevices||[]));
   if(area==="chat"){
    choices.push(...llamaChoices(model));
-   if(model?.id==="Qwen3-4B-Q4_K_M"&&model.draftDevice===draftDevice)choices.push(draftDevice);
+   if(["Qwen3-4B-Q4_K_M","Qwen4-35B-A3B-Q4_K_M"].includes(model?.id)&&model.draftDevice===draftDevice)choices.push(draftDevice);
   }
   if(area==="bench"){
    const local=llamaChoices(model),peer=$("compare-engine"),old=peer.value;

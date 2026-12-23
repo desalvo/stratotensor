@@ -3,7 +3,7 @@
 import json
 import sys
 
-cpu,moe,dense,draft = map(json.loads,sys.stdin)
+cpu,moe,dense,draft,replay = map(json.loads,sys.stdin)
 for record in (cpu,moe,dense):
     assert record["protocol"]=="STGGML1" and type(record["tile"]) is int
     assert all(type(record[k]) is bool for k in ("prefix","qwen4MoE","audit"))
@@ -13,4 +13,7 @@ assert moe["expertCount"]==256 and moe["activeExperts"]==8 and moe["modelMiB"]==
 assert dense["kv"]=="q8_0" and dense["warmup"]==.125 and dense["prefix"] and not dense["audit"]
 assert draft["textDraft"] is True and draft["audit"] and not draft["continuation"]
 assert all(r["textDraft"] is False for r in (cpu,moe,dense))
-print("Verified direct ggml startup messages on four synthetic placements")
+assert not any(r["draftReplay"] for r in (cpu,moe,dense,draft))
+assert replay["draftReplay"] and replay["textDraft"] and replay["qwen4MoE"] and replay["audit"]
+assert not replay["prefix"] and not replay["continuation"]
+print("Verified direct ggml startup messages on five synthetic placements")

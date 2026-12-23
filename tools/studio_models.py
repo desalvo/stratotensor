@@ -359,7 +359,8 @@ class StudioModels:
         if self.draft_enabled() and cpu_limit() >= 8 and any(
                 row["id"] == PAIRED_FLM and row["devices"] == ["lemonade:npu"] for row in native):
             for item in native:
-                if (item["id"] == NATIVE_QWEN and item["installed"]
+                if (item["id"] in (NATIVE_QWEN, PAIRED_MOE) and item["installed"]
+                        and gpu_plugins.draft_capable(plugins.get(("ggml", *PAIRED_TARGET[:2])), item["id"] == PAIRED_MOE)
                         and "ggml:" + label(PAIRED_TARGET) in item.get("ggmlDevices", ())):
                     item["draftDevice"] = DRAFT_DEVICE
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
@@ -497,7 +498,7 @@ class StudioModels:
             raise BadRequest("invalid model")
         draft = device == DRAFT_DEVICE
         if draft:
-            if benchmark or resident_only or name != NATIVE_QWEN or threads != 8 or not self.draft_enabled():
+            if benchmark or resident_only or name not in (NATIVE_QWEN, PAIRED_MOE) or threads != 8 or not self.draft_enabled():
                 raise BadRequest("unsupported draft profile")
             device, sampling = "ggml:" + label(PAIRED_TARGET), "graph"
         if device == "auto" and self.auto and name == DEFAULT and threads == 0:
@@ -566,7 +567,7 @@ class StudioModels:
             self.current = None
             if draft:
                 from xdna_draft import CheckedChat
-                if self.extra.layers != 37 or self.extra.text_draft is not True:
+                if self.extra.layers != (41 if name == PAIRED_MOE else 37) or self.extra.text_draft is not True:
                     self.close()
                     raise Unavailable("invalid draft placement")
                 return CheckedChat(self.extra,self.providers["lemonade"],messages)

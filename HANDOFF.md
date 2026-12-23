@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`13759e863a091f57f85e51e1c4f8ac9955a73757`](https://github.com/desalvo/stratotensor/commit/13759e863a091f57f85e51e1c4f8ac9955a73757).
+Baseline source commit: [`b147481dd340f423271682c4ac150f4cff604b0e`](https://github.com/desalvo/stratotensor/commit/b147481dd340f423271682c4ac150f4cff604b0e).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,12 @@ Baseline source commit: [`13759e863a091f57f85e51e1c4f8ac9955a73757`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-103 · Verify a single Qwen4 MoE answer with an FLM draft
+
+The opt-in Studio draft device now also supports Qwen4-35B-A3B-Q4_K_M on gfx1151:0 with 41 GPU layers and eight threads. Only qwen3-0.6b-FLM runs on XDNA2. The plugin and worker must both support draft replay for the MoE choice in Studio. If a checked block contains an error, the worker clears hybrid memory and replays the prompt and confirmed tokens once before continuing. Full control parity remains mandatory. The --bench-moe trial adds a sixth workload and reports replay counts, tokens and time. There is no physical speed claim.
+
+Sul CT usare server e plugin HIP aggiornati insieme dopo la firma DNF. Lasciare la GPU libera e caricare solo qwen3-0.6b-FLM in Lemonade. Confrontare xdna_draft.py --bench e --bench-moe come stratostudio. Verificare identità, accettazione, attese e costo di ricostruzione prima di valutare un solo passaggio GPU. Per Studio abilitare STRATO_XDNA_DRAFT_CHAT=1 e confermare i due destinatari. La modalità sperimentale richiede due prove GPU per turno.
 
 ## ST-102 · Verify one GPU response with an FLM draft
 

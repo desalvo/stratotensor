@@ -11,12 +11,23 @@ TARGETS = {(api, arch) for api in ARCHES for arch in ARCHES[api]} | {("cuda", "s
 
 def qwen4_capable(folder):
     """Old direct workers do not report routed experts or guard recurrent state."""
+    return _capabilities(folder, "qwen4MoE")
+
+
+def draft_capable(folder, moe):
+    # The worker must confirm these flags again when it opens the model.
+    return _capabilities(folder, "textDraft", "draftReplay") if moe else _capabilities(folder, "textDraft")
+
+
+def _capabilities(folder, *keys):
+    if folder is None:
+        return False
     marker = folder / "plugin.json"
     try:
         if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 2048:
             return False
         data = json.loads(marker.read_text())
-        return isinstance(data, dict) and data.get("qwen4MoE") is True
+        return isinstance(data, dict) and all(data.get(k) is True for k in keys)
     except (OSError, ValueError):
         return False
 

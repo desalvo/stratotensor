@@ -31,7 +31,7 @@ for engine in native llamacpp ggml; do
         cp /src/out/llama.cpp/LICENSE "$stage/licenses/"
         tar -C /src/out/llama.cpp -czf "$stage/licenses/llama-notices.tar.gz" LICENSE vendor
     fi
-    python3 -c 'import json,sys; print(json.dumps(dict(protocol=1,id=sys.argv[1],architectures=sys.argv[2:],qwen4MoE=sys.argv[1].startswith("ggml-"))))' \
+    python3 -c 'import json,sys; print(json.dumps(dict(protocol=1,id=sys.argv[1],architectures=sys.argv[2:],qwen4MoE=sys.argv[1].startswith("ggml-"),textDraft=sys.argv[1]=="ggml-hip",draftReplay=sys.argv[1]=="ggml-hip")))' \
         "$engine-$api" "${targets[@]}" > "$stage/payload/plugin.json"
     tar -C "$top" -czf "$top/SOURCES/plugin.tar.gz" plugin
     rpmbuild -bb --define "_topdir $top" --define "sequence $number" \

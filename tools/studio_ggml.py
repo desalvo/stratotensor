@@ -34,7 +34,8 @@ class Direct(Worker):
         self.moe = name in QWEN_MOE
         self.routing = {}
         self.text_draft = text_draft
-        if text_draft and (name != "Qwen3-4B-Q4_K_M" or audit != (512,False)
+        if text_draft and (name not in ("Qwen3-4B-Q4_K_M", PAIRED_MOE) or threads != 8
+                           or audit != (512,False)
                            or sampling != "graph" or tuple(target[:3]) != PAIRED_TARGET):
             raise BadRequest("invalid text draft profile")
         if self.moe and sampling == "lookahead":
@@ -77,7 +78,7 @@ class Direct(Worker):
                 if allow_append:
                     env["STRATO_GGML_MOE_CONTINUE"] = "1"
             if audit is not None:
-                # The diagnostic process uses public tasks only, with no KV reuse.
+                # Isolated benchmark or confirmed draft chat. Never reuse KV.
                 tile,vector = audit
                 if tile not in (512,1024) or type(vector) is not bool or sampling not in ("graph","verify"):
                     raise ValueError("invalid ggml audit")
@@ -107,6 +108,8 @@ class Direct(Worker):
                 raise HipBenchmarkError("startup")
             if reply.get("textDraft",False) is not text_draft:
                 raise HipBenchmarkError("startup")
+            if reply.get("draftReplay",False) is not (self.moe and text_draft):
+                raise HipBenchmarkError("moeplugin" if self.moe else "startup")
             self.tile=reply.get("tile",512)
             if self.tile not in (512,1024) or (audit is None and reply.get("audit",False) is not False):
                 raise HipBenchmarkError("startup")
@@ -241,6 +244,18 @@ class Direct(Worker):
                     raise ValueError
                 split = {key+"Ms":1000*value for key,value in zip(keys,values)}
                 split.update(specPasses=spec,costStops=stops,plainPasses=response["passes"]-spec)
+            if draft is not None and self.moe:
+                replay, elapsed = response["replayTokens"], response["replaySeconds"]
+                # Each block has exactly one anchor in addition to the accepted
+                # proposals. Only the final block can contain a rejection.
+                expected = n + accepted + spec if proposed > accepted else 0
+                if (type(replay) is not int or replay != expected or replay > n+count
+                        or type(elapsed) not in (int,float) or not 0 <= elapsed <= response["specTime"]
+                        or (not replay and elapsed)):
+                    raise ValueError
+                split.update(replayTokens=replay,replayMs=elapsed*1000)
+            elif "replayTokens" in response or "replaySeconds" in response:
+                raise ValueError
             if "prefillBlocks" in response and (type(response["prefillBlocks"]) is not int or
                     response["prefillBlocks"]!=(n-reused+self.tile-1)//self.tile or
                     type(response.get("vectorDispatched")) is not bool):

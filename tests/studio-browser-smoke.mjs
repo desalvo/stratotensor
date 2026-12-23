@@ -46,7 +46,7 @@ const upstream=createServer(async(req,res)=>{
    removed=true;
   }
   return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,moeExtraMiB:4096,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,pairedChat:"warm",lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
-    {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",ggmlDevices:["ggml:hip:gfx1151:0"],fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
+    {id:"Qwen4-35B-A3B-Q4_K_M",draftDevice:"draft:hip:gfx1151:0",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",ggmlDevices:["ggml:hip:gfx1151:0"],fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"Qwen3-4B-Q4_K_M",devices:["cpu"],ggmlDevices:["ggml:hip:gfx1151:0"],installed:true,draftDevice:"draft:hip:gfx1151:0"},
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
@@ -750,21 +750,24 @@ try{
   console.log("Personal memory smoke passed across new chats, pause, edit, deletion, RAG and mobile sharing.");
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
   await page.click("#native-reset");
-  await page.selectOption("#chat-engine","Qwen3-4B-Q4_K_M");
-  await page.click('#chat .chat-links [data-go="chat-options"]');
-  await page.selectOption("#chat-device","draft:hip:gfx1151:0");
-  await page.click('#chat-options [data-go="chat"]');
-  await page.fill("#native-prompt","Check the proposed tokens");
-  const countBeforeDraft=turns.length;
-  page.once("dialog", d=>d.dismiss());
-  await page.click("#native-send");
-  assert.equal(turns.length,countBeforeDraft);
-  page.once("dialog", d=>d.accept());
-  await page.click("#native-send");
-  await page.locator("#native-history small").filter({hasText:"2 of 3 proposed tokens accepted"}).waitFor();
-  await turnsReady(2);
-  assert.equal(turns.length,countBeforeDraft+1);
-  await page.click("#native-reset");
+  for(const name of ["Qwen3-4B-Q4_K_M","Qwen4-35B-A3B-Q4_K_M"]){
+    await page.selectOption("#chat-engine",name);
+    await page.click('#chat .chat-links [data-go="chat-options"]');
+    await page.selectOption("#chat-device","draft:hip:gfx1151:0");
+    await page.click('#chat-options [data-go="chat"]');
+    await page.fill("#native-prompt","Check the proposed tokens");
+    const countBeforeDraft=turns.length;
+    page.once("dialog", d=>d.dismiss());
+    await page.click("#native-send");
+    assert.equal(turns.length,countBeforeDraft);
+    page.once("dialog", d=>{assert.ok(d.message().includes(name));return d.accept();});
+    await page.click("#native-send");
+    await page.locator("#native-history small").filter({hasText:"2 of 3 proposed tokens accepted"}).waitFor();
+    await turnsReady(2);
+    assert.equal(turns.length,countBeforeDraft+1);
+    assert.equal(turns.at(-1).profile.model,name);
+    await page.click("#native-reset");
+  }
   await page.selectOption("#chat-engine","ollama/test");
   await page.selectOption("#reply-length","128");
   const sample=Buffer.alloc(140000,1);

@@ -83,6 +83,46 @@ def fixture(path):
     path.write_bytes(header+bytes(-len(header)%32)+data)
 
 
+def bridge(worker, model, env):
+    """Use installed Python framing with CPU execution and synthetic proposals."""
+    sys.path[:0] = [sys.argv[2]] if len(sys.argv)>2 else [str(Path(__file__).resolve().parents[1]/"tools")]
+    from studio_ggml import Direct, PAIRED_MOE
+    from reference_service import HipBenchmarkError
+    target = object.__new__(Direct)
+    target.__dict__.update(name=PAIRED_MOE, backend="cpu-check", tile=512, text_draft=True, routing={},
+                           prefix_capable=False, audit=(512,False), moe=True, kv="default", selection="verify",
+                           lookahead=False, sampling="verify", warmup=0, tmp=tempfile.TemporaryDirectory())
+    target.process = subprocess.Popen([worker,"--cpu-check",model,"2"],env=env,stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
+    try:
+        assert target.read(30)["draftReplay"]
+        messages = [dict(role="system",content="Be brief"),dict(role="user",content="What is the next integer after 73?")]
+        def run(draft=None):
+            return target.complete(PAIRED_MOE,target.backend,messages,24,draft=draft)
+        text = run()["text"]
+        ids = target.audit_ids
+        def wrong():
+            return text[:4]+("Z" if text[4]!="Z" else "Y")+text[5:]
+        assert run(wrong)["text"]==text and target.audit_ids==ids
+        assert target.timings["replayTokens"]==len(ids[0])+4 and target.timings["replayMs"]>0
+        assert run(lambda:text)["text"]==text and not target.timings["replayTokens"]
+        original = target.read
+        def altered(*args):
+            row = original(*args)
+            if "replayTokens" in row:
+                row["replayTokens"] = 0
+            return row
+        target.read = altered
+        try:
+            run(wrong)
+        except HipBenchmarkError:
+            assert not target.alive
+        else:
+            raise AssertionError("inconsistent replay receipt accepted")
+    finally:
+        target.close()
+
+
 def check(worker):
     with tempfile.TemporaryDirectory() as work:
         model = Path(work)/"tiny.gguf"
@@ -112,6 +152,40 @@ def check(worker):
                 assert record["selection"]=={"0":"host","1":"graph","verify":"verify"}[mode]
                 assert reference.setdefault(record["prompt"],record["hex"]) == record["hex"]
         assert len(reference)==2
+        # Exercise the actual recurrent + attention memory on both sides
+        # of the tile boundary. Corrupt two different speculative blocks.
+        audit = dict(env, STRATO_GGML_AUDIT="1", STRATO_GGML_TEXT_DRAFT="1",
+                     STRATO_GGML_LOOKAHEAD="0", STRATO_GGML_WARMUP="0")
+        def verify(frames):
+            proc = subprocess.run([worker,"--cpu-check",model,"2"],cwd=work,env=audit,
+                                  input=frames,stdout=subprocess.PIPE,timeout=90,check=True)
+            ready, *records = map(json.loads,proc.stdout.splitlines())
+            assert ready["draftReplay"] and ready["textDraft"] and ready["qwen4MoE"]
+            assert ready["audit"] and not ready["prefix"] and not ready["continuation"]
+            return records
+
+        for frame in (short,long):
+            control = b"24 "+frame.split(b" ",1)[1]
+            baseline, = verify(control)
+            text = bytes.fromhex(baseline["hex"])
+            assert list(text)==baseline["outputIds"] and len(text)==24
+            def offer(at):
+                # Avoid creating an "aa" merge at the changed position.
+                d = text if at is None else text[:at]+(b"Y" if text[at]==90 else b"Z")+text[at+1:]
+                return control.replace(b"\n",b" D\n",1)+b"24\n"+d
+            rows = iter(verify(offer(None)+offer(4)+offer(12)+offer(0)+control))
+            for offset,accepted,proposed in ((0,20,20),(4,3,7),(12,10,14),(0,0,0)):
+                assert next(rows)=={"draft":True}
+                r = next(rows)
+                assert r["replayTokens"] == (r["prompt"]+offset if offset else 0)
+                assert 0 <= r["replaySeconds"] <= r["specTime"]
+                assert (r["accepted"],r["proposed"]) == (accepted,proposed)
+                assert not r["reused"] and r["passes"]+accepted==23
+                assert all(r[k]==baseline[k] for k in ("inputIds","outputIds","hex","stop"))
+            cold, = rows
+            assert not cold["reused"] and cold["outputIds"]==baseline["outputIds"]
+        bridge(worker, model, audit)
+        print("Verified Qwen4 draft parity after early and late full state replay", flush=True)
         # One decision leaves the entire evaluated state at the prompt boundary.
         # Extend it with an assistant turn. Changing only the owner must clear it.
         def turn(scope, follow=False):

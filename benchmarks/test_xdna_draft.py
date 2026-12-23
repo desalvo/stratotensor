@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -27,6 +28,8 @@ class Target:
         self.audit_ids = ([1,2], [3,4,5,6 if draft and self.mismatch else 7])
         self.timings = dict(ggmlDecisions=4,ggmlReset=False,firstMs=.000001,draftTokens=4,draftWaitMs=.001,
                             ggmlProposed=2,ggmlAccepted=1,specPasses=1,ggmlPasses=2)
+        if self.name == trial.g.MOE and draft:
+            self.timings.update(replayTokens=4,replayMs=.125)
         return dict(text="verified response",finish_reason="eos",prompt_tokens=2,
                     native_generated_tokens=3,reused_tokens=0,seconds=.000000002)
 
@@ -88,6 +91,32 @@ class Draft(unittest.TestCase):
         for marker in ("private","verified response","outputIds","inputIds"):
             self.assertNotIn(marker,json.dumps(report))
 
+    def test_moe_workloads(self):
+        self.target.name = trial.g.MOE
+        with patch("pwd.getpwuid",return_value=Mock(pw_name="stratostudio")), \
+                patch.object(trial.sys,"flags",Mock(isolated=1)), \
+                patch.object(trial.npu_plugins,"discover",return_value={"lemonade":"fixture"}), \
+                patch.object(trial.npu_plugins,"Worker",return_value=self.provider), \
+                patch("xdna_pair.open_gpu",return_value=(self.target,dict(ready=True,layers=41))) as gpu:
+            report=trial.execute(False,True)
+        self.assertEqual(report["status"],"matched")
+        self.assertEqual(report["target"],trial.g.MOE)
+        self.assertEqual(gpu.call_args.args[1],True)
+        self.assertEqual(list(report["cases"]),list(trial.TASKS)+["moe"])
+        for case in report["cases"].values():
+            self.assertEqual((len(case["rows"]),case["replays"],case["replayMs"]),(8,4,.5))
+        self.assertEqual(self.provider.complete.call_count,30)
+        for marker in ("private","verified response","outputIds","inputIds"):
+            self.assertNotIn(marker,json.dumps(report))
+
+    def test_manifest(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for value in (None,False,1,"true",True):
+                (folder/"plugin.json").write_text(json.dumps(dict(textDraft=True,draftReplay=value)))
+                self.assertTrue(models.gpu_plugins.draft_capable(folder,False))
+                self.assertIs(models.gpu_plugins.draft_capable(folder,True),value is True)
+
     def test_chat_profile_only(self):
         m = object.__new__(models.StudioModels)
         m.providers = {"lemonade":self.provider}
@@ -102,11 +131,20 @@ class Draft(unittest.TestCase):
                 m.select(spec,self.messages)
         with patch.dict(os.environ, STRATO_XDNA_DRAFT_CHAT="1"),patch.object(models,"cpu_limit",return_value=8):
             self.assertIsInstance(m.select(spec,self.messages),trial.CheckedChat)
-            for change in (dict(threads=1),dict(model=trial.g.MOE)):
+            for change in (dict(threads=1),dict(model="Qwen4-35B-A3B-Q8_0")):
                 with self.assertRaises(trial.BadRequest):
                     m.select(dict(spec,**change),self.messages)
             with self.assertRaises(trial.BadRequest):
                 m.select(spec,self.messages,benchmark=True)
+            spec["model"] = trial.g.MOE
+            m.key = (trial.g.MOE,8,m.key[2])
+            m.extra.layers = 41
+            self.assertIsInstance(m.select(spec,self.messages),trial.CheckedChat)
+            m.extra.layers = 37
+            m.primary = None
+            with self.assertRaises(trial.Unavailable):
+                m.select(spec,self.messages)
+            self.assertIsNone(m.extra)
             self.provider.base="http://127.0.0.1:1234/v1"
             with self.assertRaises(trial.BadRequest):
                 m.select(spec,self.messages)
