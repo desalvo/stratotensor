@@ -16,5 +16,8 @@
 ["Model Context Protocol 2025-11-25","https://modelcontextprotocol.io/specification/2025-11-25"],
 ["SQLite FTS5","https://sqlite.org/fts5.html"],
 ["GGUF specification","https://github.com/ggml-org/ggml/blob/master/docs/gguf.md"],
-["llama.cpp","https://github.com/ggml-org/llama.cpp"]
+["llama.cpp","https://github.com/ggml-org/llama.cpp"],
+["AMD FastFlowLM 1.0.15","https://github.com/ROCm/FastFlowLM/tree/v1.0.15"],
+["Lemonade SDK","https://github.com/lemonade-sdk/lemonade"],
+["Linux 7.0 · AMD XDNA UAPI","https://github.com/torvalds/linux/blob/v7.0/include/uapi/drm/amdxdna_accel.h"]
 ]

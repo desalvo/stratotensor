@@ -996,3 +996,11 @@ Replayed eight physical Strix Halo pairs on Early.62 with the 1b1e92e probe and 
 Su Strix Halo le richieste indipendenti in parallelo terminano prima in tutte e quattro le coppie. La singola richiesta FLM rallenta. I tempi delle applicazioni sono riproducibili dal JSON. Il CT non permette di attribuire i comandi al processo tramite i PID rilevati. Verificare la prova con --sample e poi Qwen4 MoE. Il punteggio storico resta 97/100 fino a nuova evidenza sui requisiti aperti.
 
 On 1b1e92e Studio, Linux, Windows, comparative performance, documentation and Pages passed. Both queued macOS jobs were cancelled and retried. Early.66 was still building at review. Check exact Bootstrap, Rocky and signed DNF before upgrading. Local tests passed for 57 benchmark cases and 91 Node cases. Both manuals, both handbooks and staged RPM replay passed. Check new browser smoke on GitHub since local Chromium is unavailable. Recheck the device windows, engine scope and MoE on hardware.
+
+## ST-99 · Browser verification and measured latency in chapter 19
+
+Bootstrap and hosted benchmarks passed at 44717e0. The Chrome test read the eight-pair report using a synthetic service. Document the first physical HIP and FLM request comparison and offline replay in chapter 19, with the original measurements and scope limits. Per-service hardware timing remains open.
+
+Il rapporto con otto coppie è stato verificato anche nel browser. Il capitolo 19 descrive ora il risparmio di tempo complessivo e il rallentamento individuale. Verificare su hardware la modalità --sample e poi il caso MoE. Il confronto non modifica la scelta automatica del motore.
+
+44717e0 passed the required Bootstrap jobs including both macOS jobs and the Studio browser run. The separate comparative suite passed. The illustrated handbook failed pagination on page 42. The revised chapter and references passed local checks for both languages with prior screenshot fixtures and without screenshots. Early.66 was blocked by the cancelled macOS parser. Early.67 is building from 44717e0. Verify Rocky packaging, signed DNF and the live CT before release claims. No tag or RC.
