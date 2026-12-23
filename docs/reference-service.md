@@ -23,7 +23,7 @@ python3 tools/reference_service.py model.gguf \
   --decoder build/strato-decode --context 128 --port 8766
 ```
 
-The token is required and removed from the child process environment. Keep it private; do not expose this port, set up a reverse proxy or forward it to other hosts. Use Ctrl-C or SIGTERM to stop and clean up normal startup/session artifacts; a process killed forcibly may leave its private temporary directory. Default packed scalar CPU, explicit `--kernel avx2` requires CPU support; `--fp32` selects the expanded reference. Startup, tokenizer and worker operations have bounded timeouts. Generation is serialized; the HTTP control lane is bounded to four simultaneous handlers, including the stop route. Slow local clients can still impede service availability. This is not a hardened public server.
+The token is required and removed from the child process environment. Keep it private; do not expose this port, set up a reverse proxy or forward it to other hosts. Use Ctrl-C or SIGTERM to stop and clean up normal startup/session artifacts; a process killed forcibly may leave its private temporary directory. Default packed scalar CPU, explicit `--kernel avx2` requires CPU support; `--fp32` selects the expanded reference. Startup, tokenizer and worker operations have bounded timeouts. Standalone generation is serialized. The HTTP server allows four simultaneous handlers, including the stop route. In [managed parallel chat](accelerators.md#parallel-chat) the accept thread waits up to 50 ms for a closing handler to free a slot before rejecting an excess connection. Generation conflicts still return HTTP 429 immediately after admission checks. Slow local clients can still impede service availability. This is not a hardened public server.
 
 ## API
 

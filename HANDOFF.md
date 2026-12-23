@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`b46c9c8adda02c6515bc25dfe985cecc3760636c`](https://github.com/desalvo/stratotensor/commit/b46c9c8adda02c6515bc25dfe985cecc3760636c).
+Baseline source commit: [`711ca7b6637dc19019829039c9f7ebc87bc512aa`](https://github.com/desalvo/stratotensor/commit/711ca7b6637dc19019829039c9f7ebc87bc512aa).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,12 @@ Baseline source commit: [`b46c9c8adda02c6515bc25dfe985cecc3760636c`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-101 · Keep cancellation available while control replies close
+
+With two streams and consecutive control calls, two of 50 local stress trials lost the stop connection when all four HTTP handlers were still occupied. In opt-in paired mode the accept thread now allows up to 50 ms for a slot to become free. The four-handler cap, immediate generation conflict checks and default standalone behavior remain in place. The regression covers sustained saturation and a slot released during cancellation.
+
+La nuova prova riproduce sia la saturazione prolungata sia la liberazione di un posto durante Stop. Dopo la correzione sono passati 200 cicli con entrambi gli ordini di avvio e 15 prove mirate. I motori erano simulati. Per la prova sul CT usare una build firmata che includa questa correzione, successiva a Early.70.
 
 ## ST-101 · Independent GPU and NPU chats in managed Studio
 

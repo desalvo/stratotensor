@@ -788,9 +788,13 @@ def create_server(engine, token, port, models=None):
         # No unbounded handler threads/queue; excess connections are closed.
         daemon_threads = False
         slots = threading.BoundedSemaphore(4)
+        # With both streams running, the next control request can arrive
+        # while two previous replies are still closing their sockets. Wait
+        # in the accept thread only, before creating any handler.
+        slot_timeout = .05 if models is not None and os.environ.get("STRATO_PAIRED_CHAT") == "1" else 0
 
         def process_request(self, request, client_address):
-            if not self.slots.acquire(blocking=False):
+            if not self.slots.acquire(timeout=self.slot_timeout):
                 self.shutdown_request(request)
                 return
             try:

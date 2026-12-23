@@ -1044,3 +1044,11 @@ STRATO_PAIRED_CHAT=1 opts into two independent managed text streams. One uses a 
 Per la prova sul CT attendere l’RPM firmato che include questa modifica. Seguire rpm/README.md, caricare FLM e scaldare la GPU con un turno di chat. Verificare due conversazioni distinte e annullarne una. Le misure Early.67 sui lavori indipendenti precedono questa modifica. Restano aperte la prova reale del percorso Studio, l’attribuzione per processo e la qualifica RC.
 
 Bootstrap CI, comparative performance and documentation passed at 8917d25. The PDF merge b46c9c8 changed only publications. Early.69 at 1449744 passed the Lemonade and CUDA jobs with the EL10 server build still running at review. This checkpoint passed 97 local Node tests, 64 benchmark tests, seven reference tests and five paired chat tests including both HTTP hops with simulated hardware. Three older Unix socket fixtures could not start here. Recheck all 49 bundled tests, Chrome and the installed Rocky service in hosted CI. Both handbook languages rendered locally.
+
+### ST-101 · Keep cancellation available while control replies close
+
+With two streams and consecutive control calls, two of 50 local stress trials lost the stop connection when all four HTTP handlers were still occupied. In opt-in paired mode the accept thread now allows up to 50 ms for a slot to become free. The four-handler cap, immediate generation conflict checks and default standalone behavior remain in place. The regression covers sustained saturation and a slot released during cancellation.
+
+La nuova prova riproduce sia la saturazione prolungata sia la liberazione di un posto durante Stop. Dopo la correzione sono passati 200 cicli con entrambi gli ordini di avvio e 15 prove mirate. I motori erano simulati. Per la prova sul CT usare una build firmata che includa questa correzione, successiva a Early.70.
+
+At 73596dd the hosted Studio job passed all 49 bundled tests, 97 Node tests and the Chrome smoke. Comparative performance and native package preview passed. The PDF merge 711ca7b changed only publications and all eight checksums passed. At review the macOS matrix and Rocky distribution were pending. The follow-up passed six paired tests, seven service tests and 22 HIP and ggml field and trace tests locally. Verify the new packaged check and physical device behavior. No RC.

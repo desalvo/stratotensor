@@ -1409,6 +1409,40 @@ class PairedChat(unittest.TestCase):
             rows = list(map(json.loads, b.read().splitlines()))
             self.assertEqual((rows[-2]["text"],rows[-1]["finish_reason"]), (name,"length"))
 
+    def test_control_slot_handoff(self):
+        # Hold the two control slots as if previous replies were still closing.
+        # Release one only once the server starts accepting the stop request.
+        import http.client
+        import json
+        from concurrent.futures import ThreadPoolExecutor
+        a = self.stream(self.gpu, "a", "1")
+        b = self.stream(self.npu, "b", "2")
+        self.assertEqual((a.status,b.status), (200,200))
+        slots = self.server.slots
+        self.assertTrue(slots.acquire(blocking=False))
+        self.assertTrue(slots.acquire(blocking=False))
+        self.assertFalse(slots.acquire(blocking=False))
+        # A sustained overload still closes excess connections.
+        with self.assertRaises((http.client.RemoteDisconnected, ConnectionResetError)):
+            self.post("cancel", {"request_id":"a"*32})
+        waiting = threading.Event()
+        original = slots.acquire
+
+        def observe(*args, **kwargs):
+            waiting.set()
+            return original(*args, **kwargs)
+
+        with patch.object(slots, "acquire", observe), ThreadPoolExecutor(max_workers=1) as pool:
+            cancel = pool.submit(self.post, "cancel", {"request_id":"a"*32})
+            self.assertTrue(waiting.wait(2))
+            slots.release()
+            self.assertEqual(cancel.result(timeout=3).status, 202)
+        slots.release()
+        for event in self.hold.values():
+            event.set()
+        self.assertEqual(json.loads(a.read().splitlines()[-1])["finish_reason"], "cancelled")
+        self.assertEqual(json.loads(b.read().splitlines()[-1])["finish_reason"], "length")
+
     def test_proxy_to_resident(self):
         # Exercise the actual two HTTP hops, including the default chat limit.
         # Only the authenticated session and the two accelerator calls are fixtures.

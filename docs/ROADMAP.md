@@ -385,3 +385,9 @@ La coppia richiede il 27,11% in meno e il vantaggio resta del 26,36% escludendo 
 STRATO_PAIRED_CHAT=1 opts into two independent managed text streams. One uses a warm Qwen3-4B or Qwen4-35B-A3B Q4_K_M ggml HIP worker on gfx1151:0 at eight threads. The other explicitly selects qwen3-0.6b-FLM through the local NPU plugin. The proxy scopes cancellation and conversation IDs. The resident service rechecks admission, keeps cold starts and model changes exclusive and never substitutes another model. The default stays serial to protect individual response times. Models shows readiness at refresh.
 
 Per la prova sul CT attendere l’RPM firmato che include questa modifica. Seguire rpm/README.md, caricare FLM e scaldare la GPU con un turno di chat. Verificare due conversazioni distinte e annullarne una. Le misure Early.67 sui lavori indipendenti precedono questa modifica. Restano aperte la prova reale del percorso Studio, l’attribuzione per processo e la qualifica RC.
+
+### ST-101 · Keep cancellation available while control replies close
+
+With two streams and consecutive control calls, two of 50 local stress trials lost the stop connection when all four HTTP handlers were still occupied. In opt-in paired mode the accept thread now allows up to 50 ms for a slot to become free. The four-handler cap, immediate generation conflict checks and default standalone behavior remain in place. The regression covers sustained saturation and a slot released during cancellation.
+
+La nuova prova riproduce sia la saturazione prolungata sia la liberazione di un posto durante Stop. Dopo la correzione sono passati 200 cicli con entrambi gli ordini di avvio e 15 prove mirate. I motori erano simulati. Per la prova sul CT usare una build firmata che includa questa correzione, successiva a Early.70.

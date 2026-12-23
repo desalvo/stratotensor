@@ -121,7 +121,7 @@ fixture.loaded=fixture.downloaded=True
 provider = f"http://127.0.0.1:{fixture.server_port}/v1"
 threading.Thread(target=fixture.serve_forever, daemon=True).start()
 server = subprocess.Popen(["/usr/bin/stratotensor-studio", "--download", "--backend", "cpu", "--port", "8765"],
-                          env=dict(os.environ, STRATO_LEMONADE_BASE=provider, STRATO_OPENAI_BASE=provider,
+                          env=dict(os.environ, STRATO_PAIRED_CHAT="1", STRATO_LEMONADE_BASE=provider, STRATO_OPENAI_BASE=provider,
                                    STRATO_OLLAMA_BASE=provider, STRATO_LLAMACPP_BASE=provider,
                                    STRATO_VLLM_BASE=provider, STRATO_BIND="0.0.0.0", STRATO_TRUSTED_PROXIES="127.0.0.1"))
 try:
@@ -178,6 +178,8 @@ try:
     catalog = post(route, {"action": "list"})
     assert catalog["npuPlugins"] == ["lemonade"]
     assert catalog["lemonadeConfigured"]
+    # The simulated NPU loads "test", never the measured FLM model.
+    assert catalog["pairedChat"] == "check-flm"
     assert post(route,{"action":"npu-inspect"})["models"] == [
         dict(id="test",recipe="flm",downloaded=True,placement="lemonade:npu")]
     subprocess.run([sys.executable,"-IB",str(root/"plugins/npu-lemonade/worker.py"),"--help"],check=True)
