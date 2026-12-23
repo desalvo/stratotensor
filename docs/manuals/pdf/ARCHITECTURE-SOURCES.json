@@ -1,5 +1,5 @@
 {
-  "commit": "73596dd590b7808eb57b82b06e34e068a6b74a01",
+  "commit": "9f00180e33eba1f2e60b2950ec4f316a852918bd",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -112,7 +112,7 @@
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "benchmarks/xdna_pair.py": "fbc8d75ccb5ab62a974ee3ebdb6d38b52b566725fe9c01d24e7b5223f2c613bc",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
-    "docs/accelerators.md": "349499505824cb574491218be249bef8ea7cb11ed33a52ede3748cb1524482c3",
+    "docs/accelerators.md": "a9f1ca9aeb19aa91181f1f0d85afa66fd6946a6e71ee1f250024b1620d279279",
     "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
     "docs/benchmarks-gfx1151.md": "cfe5b244a82db65640a63bdbc8570cc07704be4ecb2e4be9c82193f81ce756bc",
     "docs/cluster.md": "b839f796cae660c56c2d3ac1557f2eabf123521b4b9db19ba0c309bfa11c3713",
@@ -122,7 +122,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "715dc67b2a9f42b4377f87370a685fc39c6b15975bd08b395c736a60b05b27e4",
-    "docs/manuals/architecture/chapters.json": "e0d2aed55899e3f4ff514dbf684fe5f349fdfebff35e106b9d07df4758d9f6c7",
+    "docs/manuals/architecture/chapters.json": "0106af607584a63a152087a7d02a40f95486264ff1aa2e2309b68dee6413182e",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -266,7 +266,7 @@
     "tools/qwen_download.py": "48528335d69cb7853ac8c3d67db10e556bfa5a7b29741677e410e45af11ebbbc",
     "tools/rag_plugin.py": "4bee3a0b4eeba54c5bd5d62ae381afb5eb40c8bb35fc8e9a81d5b5e49ecac155",
     "tools/rag_vectors.py": "821fd00e73e7f4e36e63b53bca06920054d8791365df7a43eaae584956730a26",
-    "tools/reference_service.py": "a851ee4b6d7cc8dfbeab758320b156326cd0e21a8b9c5fb0c0f4f1bc7046880e",
+    "tools/reference_service.py": "ace106e637ddbd01b26983cccbd0f3d6c6a17ba3a7fb2419457a9b4d97a9306d",
     "tools/reference_text.py": "24c46d71be100c5a44e5146b735b60ebf122656904b6535e5c63766f7a88b4e1",
     "tools/render-architecture.py": "d5e62e0d009782e08ddde1d3c5017f6c5857eced968a42c57e0acbcd123a162b",
     "tools/render-brochures-docx.py": "77c1608a989cab617b6b5f934923bac6b0aee00ec7facad7a6607e36d8ebb72e",
@@ -281,52 +281,36 @@
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac"
   },
   "changed_since_previous_publication": [
-    "apps/control/inference-proxy.mjs",
-    "apps/control/inference-proxy.test.mjs",
-    "apps/control/server.mjs",
-    "apps/web/server-models.mjs",
-    "apps/web/server-models.test.mjs",
     "docs/accelerators.md",
     "docs/manuals/architecture/chapters.json",
-    "packaging/trial/trial.py",
-    "tools/reference_service.py",
-    "tools/studio_models.py"
+    "tools/reference_service.py"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [
-      "apps/control/server.mjs",
-      "apps/control/inference-proxy.mjs",
       "tools/reference_service.py"
     ],
     "hardware": [
       "docs/accelerators.md"
     ],
     "inference": [
-      "apps/control/inference-proxy.test.mjs",
       "tools/reference_service.py"
     ],
     "quant": [],
     "training": [],
     "rag": [],
     "mcp": [],
-    "memory": [
-      "apps/control/inference-proxy.mjs"
-    ],
+    "memory": [],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/trial/trial.py"
-    ],
+    "deployment": [],
     "engineering": [],
     "moe": [
-      "tools/studio_models.py",
-      "apps/control/inference-proxy.mjs",
       "tools/reference_service.py"
     ]
   }
