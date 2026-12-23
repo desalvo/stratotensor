@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`bfc65413f75dd065c27bad391a8658d9cfabfd97`](https://github.com/desalvo/stratotensor/commit/bfc65413f75dd065c27bad391a8658d9cfabfd97).
+Baseline source commit: [`d26ffe05dc9c828222ae7fb3c5cf8dedb2735a78`](https://github.com/desalvo/stratotensor/commit/d26ffe05dc9c828222ae7fb3c5cf8dedb2735a78).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -12,9 +12,15 @@ Baseline source commit: [`bfc65413f75dd065c27bad391a8658d9cfabfd97`](https://git
 
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
-Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Overlapping device sampling is recorded. Per-engine attribution, paired MoE and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
+Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-99 · Measured Qwen4 MoE and Qwen3 FLM request times
+
+On Early.67, Qwen4 MoE on 41 GPU layers and Qwen3 on XDNA2 completed eight independent pairs with repeatable outputs per model. The median fell from 6.570 to 4.789 s. All four parallel windows had device activity. Both per-engine timing counts were zero. Archive the normalized rows and show whole-call rates and the meaning of exit 2 in the terminal and Studio.
+
+La coppia richiede il 27,11% in meno e il vantaggio resta del 26,36% escludendo le pause. Le singole richieste rallentano su GPU e NPU. Il rapporto riguarda due lavori indipendenti. Non cambiare la selezione automatica dei motori sulla base di questa sola combinazione. Restano aperti i tempi per processo e il confronto con altri carichi.
 
 ## ST-99 · Report an unloaded NPU model before GPU startup
 

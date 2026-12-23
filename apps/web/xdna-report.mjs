@@ -42,16 +42,18 @@ export function replayPair(data){
   valid(start>=previous&&end-start<420e9&&
     (mode==="parallel"?overlap>0:overlap<=0&&(g.start<n.start)===(i%2===0)));
   previous=end;
-  return {mode,pair:end-start,gpu:g.end-g.start,npu:n.end-n.start};
+  return {mode,pair:end-start,gpu:g.end-g.start,npu:n.end-n.start,
+   gpuRate:g.generated*1e9/(g.end-g.start),npuRate:n.generated*1e9/(n.end-n.start)};
  });
- const metric=key=>{
-  const median=mode=>middle(samples.filter(s=>s.mode===mode).map(s=>s[key]))/1e9;
+ const metric=(key,scale=1e9)=>{
+  const median=mode=>middle(samples.filter(s=>s.mode===mode).map(s=>s[key]))/scale;
   return {serial:median("serial"),parallel:median("parallel")};
  };
  const engine=k=>rows.filter(r=>Number.isFinite(r[k].engineMs)&&r[k].engineMs>0&&r[k].engineMs<1e12).length;
  const deviceWindows=rows.every(r=>"window" in r.gpu&&"window" in r.npu)?
   rows.filter(r=>r.mode==="parallel"&&activeWindow(r)).length:null;
- return {deviceWindows,pair:metric("pair"),gpu:metric("gpu"),npu:metric("npu"),gpuSamples:engine("gpu"),npuSamples:engine("npu")};
+ return {deviceWindows,moe:gpu.layers===41,gpuRate:metric("gpuRate",1),npuRate:metric("npuRate",1),
+  pair:metric("pair"),gpu:metric("gpu"),npu:metric("npu"),gpuSamples:engine("gpu"),npuSamples:engine("npu")};
 }
 
 const npuReasons=new Map([
@@ -119,7 +121,8 @@ export function pairedPanel(input,output,active){
    if(diagnostic){output.textContent=diagnostic;return;}
    const data=replayPair(report);
    const title=document.createElement("h4");
-   title.textContent="Four serial and four parallel pairs · median request times";
+   title.textContent=(data.moe?"Qwen4 MoE · 41 GPU layers":"Qwen3 dense · 37 GPU layers")+
+    " · median time for four pairs per mode";
    output.append(title);
    for(const [label,key] of [["Both requests","pair"],["GPU request","gpu"],["NPU request","npu"]]){
     const {serial,parallel}=data[key],change=100*(parallel/serial-1);
@@ -129,6 +132,11 @@ export function pairedPanel(input,output,active){
      (change>0?"+":"")+change.toFixed(1)+"%)";
     line.append(name,value);output.append(line);
    }
+   const rates=document.createElement("p");
+   const rateText=r=>r.serial.toFixed(2)+" → "+r.parallel.toFixed(2);
+   rates.textContent="Median whole-call rates (serial → parallel) · GPU "+rateText(data.gpuRate)+
+    " decisions/s · NPU "+rateText(data.npuRate)+" tokens/s";
+   output.append(rates);
    if(data.deviceWindows!==null){
     const evidence=document.createElement("p");
     evidence.textContent="GPU busy and XDNA command activity in "+data.deviceWindows+

@@ -1028,3 +1028,11 @@ The resized CT reported 62,668 MiB available against a 35,726 MiB minimum. Early
 Il CT vede 64.000 MiB totali e il limite effettivo di lemond resta 4 GiB. Nel file della prova interrotta compare load-model. Usare Load sul modello FLM presente su disco e controllare --preflight prima della prova MoE. Il comando non carica automaticamente i modelli.
 
 Bootstrap, Studio, native package preview, documentation and the Rocky Lemonade job passed on 1449744. Early.69 is still building. The new reader passed 62 benchmark tests, 94 Node tests and both local handbook renders. Verify Chrome and hosted jobs on this revision. The reader change is for a subsequent package.
+
+### ST-99 · Measured Qwen4 MoE and Qwen3 FLM request times
+
+On Early.67, Qwen4 MoE on 41 GPU layers and Qwen3 on XDNA2 completed eight independent pairs with repeatable outputs per model. The median fell from 6.570 to 4.789 s. All four parallel windows had device activity. Both per-engine timing counts were zero. Archive the normalized rows and show whole-call rates and the meaning of exit 2 in the terminal and Studio.
+
+La coppia richiede il 27,11% in meno e il vantaggio resta del 26,36% escludendo le pause. Le singole richieste rallentano su GPU e NPU. Il rapporto riguarda due lavori indipendenti. Non cambiare la selezione automatica dei motori sulla base di questa sola combinazione. Restano aperti i tempi per processo e il confronto con altri carichi.
+
+At 81213c2 the hosted benchmarks, Studio with Chrome and documentation passed. The macOS jobs were queued at review. Early.69 at 1449744 passed the Lemonade and CUDA jobs and the Rocky server build was still running. This checkpoint passed 64 local benchmark tests, 95 Node tests and both local handbook renders. Replaying the normalized data with the original 44717e0 analyzer reproduced the timings. Verify the new browser and packaging jobs separately. No RC.

@@ -142,9 +142,14 @@ def single_summary(rows):
 def _request_times(rows):
     def times(mode):
         group = [r for r in rows if r["mode"]==mode]
+        def wall_rate(kind):
+            # Compute each rate before taking the median. Tokenizers differ.
+            return median(row[kind]["generated"]*1e9/(row[kind]["end"]-row[kind]["start"])
+                          for row in group)
         return dict(pairMs=median(r["pairMs"] for r in group),
                     gpuCallMs=median((r["gpu"]["end"]-r["gpu"]["start"])/1e6 for r in group),
-                    npuCallMs=median((r["npu"]["end"]-r["npu"]["start"])/1e6 for r in group))
+                    npuCallMs=median((r["npu"]["end"]-r["npu"]["start"])/1e6 for r in group),
+                    gpuWallDecisionsPerSecond=wall_rate("gpu"),npuWallTokensPerSecond=wall_rate("npu"))
     serial,parallel = times("serial"),times("parallel")
     # Keep dispatch gaps visible. Compare the sum of serial call times with
     # the parallel span as a conservative check on coordinator overhead.
@@ -539,10 +544,31 @@ def trial(pair,moe=False,*,preflight=False,sampled=False,check_gpu=False):
     return report
 
 
+def pair_notice(result):
+    """Keep stdout machine-readable even when the report goes to a file."""
+    timing=result.get("requestTiming",{})
+    if "serial" not in timing or result.get("status") not in ("observed","inconclusive"):
+        return
+    a,b=timing["serial"],timing["parallel"]
+    print(f"8 pairs complete. Median wall time {a['pairMs']:.2f} ms serial, "
+          f"{b['pairMs']:.2f} ms parallel.",file=sys.stderr)
+    print(f"GPU decisions/s {a['gpuWallDecisionsPerSecond']:.2f} -> {b['gpuWallDecisionsPerSecond']:.2f}. "
+          f"NPU tokens/s {a['npuWallTokensPerSecond']:.2f} -> {b['npuWallTokensPerSecond']:.2f} "
+          "(whole calls).",file=sys.stderr)
+    if "parallelWindowsWithDeviceActivity" in result:
+        print(f"Device activity in {result['parallelWindowsWithDeviceActivity']}/4 parallel windows.",
+              file=sys.stderr)
+    if result["status"]=="inconclusive":
+        samples=result["engineSamples"]
+        print(f"Exit 2. Incomplete engine timing (GPU {samples['gpu']}/8, NPU {samples['npu']}/8). "
+              "Request timings remain available.",file=sys.stderr)
+
+
 if __name__=="__main__":
     if sys.argv[1:]==["--analyze"]:
         result=analyze(sys.stdin.buffer)
         emit(result)
+        pair_notice(result)
         sys.exit(0 if result["status"]=="observed" else 2)
     if sys.argv[1:] in (["--worker","npu"],["--worker","gpu"],["--worker","gpu","--moe"],
                        ["--worker","gpu","--check-moe"]):
@@ -562,4 +588,5 @@ if __name__=="__main__":
                      check_gpu=check,
                      preflight="--preflight" in sys.argv,sampled="--sample" in sys.argv)
         emit(result)
+        pair_notice(result)
         sys.exit(0 if result["status"] in ("catalog-ready","budget-ok","observed") else 2)

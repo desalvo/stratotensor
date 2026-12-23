@@ -395,3 +395,45 @@ class XdnaPair(unittest.TestCase):
                         dict(npu=dict(ready=False,reason="private")),dict(npu=dict(ready=True,reason="load-model")),
                         dict(stage="paired",rows=records()[1:3],error="TimeoutError")):
             self.assertEqual(replay(**changes),dict(status="invalid-report"))
+
+    def test_strix_halo_moe_wall_rates_and_engine_coverage(self):
+        import json
+        import subprocess
+        path=Path(__file__).parent/"field"/"strix-halo-xdna-moe-20261223.json"
+        report=json.loads(path.read_bytes())
+        report.update(requestTiming={"serialOverParallel":999},parallelWindowsWithDeviceActivity=0)
+        for row in report["rows"]:
+            row["npu"]["decodeTps"]=999
+        proc=subprocess.run([sys.executable,"-IB",x.__file__,"--analyze"],
+                            input=json.dumps(report).encode(),capture_output=True,timeout=10)
+        self.assertEqual(proc.returncode,2)
+        r=json.loads(proc.stdout)
+        self.assertEqual(r["status"],"inconclusive")
+        self.assertNotIn("pairThroughputRatio",r)
+        self.assertEqual(r["parallelWindowsWithDeviceActivity"],4)
+        self.assertEqual(r["engineSamples"],dict(gpu=0,npu=0))
+        self.assertEqual(r["deviceActivity"]["completed"],5560)
+        t=r["requestTiming"]
+        self.assertAlmostEqual(t["serial"]["pairMs"],6569.614077)
+        self.assertAlmostEqual(t["parallel"]["pairMs"],4788.5386085)
+        self.assertAlmostEqual(t["excludingSerialGaps"],1.3579933)
+        self.assertAlmostEqual(t["serial"]["gpuWallDecisionsPerSecond"],40.75189375)
+        self.assertAlmostEqual(t["parallel"]["gpuWallDecisionsPerSecond"],40.09591274)
+        self.assertAlmostEqual(t["serial"]["npuWallTokensPerSecond"],35.73014033)
+        self.assertAlmostEqual(t["parallel"]["npuWallTokensPerSecond"],28.81762095)
+        self.assertIn(b"8 pairs complete",proc.stderr)
+        self.assertIn(b"4/4 parallel windows",proc.stderr)
+        self.assertIn(b"GPU 0/8, NPU 0/8",proc.stderr)
+        self.assertNotIn(b"999",proc.stderr)
+
+    def test_pair_notice_omits_interrupted_and_single_calls(self):
+        output=io.StringIO()
+        with redirect_stderr(output):
+            x.pair_notice(dict(status="incomplete"))
+            x.pair_notice(dict(status="different-output"))
+            x.pair_notice(dict(status="inconclusive",requestTiming={"medianCallMs":12}))
+        self.assertEqual(output.getvalue(),"")
+        with redirect_stderr(output):
+            x.pair_notice(x.summary(records()))
+        self.assertIn("8 pairs complete",output.getvalue())
+        self.assertNotIn("Exit 2",output.getvalue())

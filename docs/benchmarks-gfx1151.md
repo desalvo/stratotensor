@@ -620,3 +620,27 @@ python3 -IB "$probe" --check-moe && python3 -IB "$probe" --pair-moe --sample > x
 Con Early.67 la prova della GUI ha restituito 32 token in 1,382 s con 599 comandi inviati e completati sul dispositivo. Il limite di lemond era 4 GiB. Il pulsante di eliminazione era visibile. Restano da verificare un avvio completo senza override temporaneo e la rimozione effettiva di un modello sacrificabile.
 
 Per il MoE sono necessari almeno 35.726 MiB disponibili sia per HIP sia nel CT con la riserva rilevata. Il CT ne mostrava 30.366. Alzare il limite del worker non aumenta la RAM disponibile. Verificare la capacità dell’host prima di assegnare più memoria al CT. Con il nuovo comando --check-moe si può controllare il margine senza caricare i pesi. Il test vero ripete il controllo e verifica i file. Il risultato budget-ok non garantisce il caricamento.
+
+### Early.67 sampled Qwen4 MoE and Qwen3 FLM
+
+On 23 December 2026 the resized Proxmox CT exposed 64,000 MiB total. After the operator loaded qwen3-0.6b-FLM, the [Early.67 probe](https://github.com/desalvo/stratotensor/commit/44717e0ef69ff61e18a1585d5fd42c3efc56347f) ran --pair-moe --sample. The [eight pairs](../benchmarks/field/strix-halo-xdna-moe-20261223.json) retain the original timing intervals with a common clock offset. HIP used ggml, 41 GPU layers and eight threads for Qwen4-35B-A3B-Q4_K_M. The analysis task had 288 prompt tokens and 192 output decisions. FLM used 299 input and 64 output tokens for the Italian task. Each model reached the length limit and repeated its own output digest throughout. The FLM digest also matched the earlier dense trial. These are independent requests.
+
+| Median over four pairs per mode | Serial | Parallel | Time change |
+|---|---:|---:|---:|
+| Both requests | 6,569.61 ms | 4,788.54 ms | −27.11% |
+| GPU request | 4,711.59 ms | 4,788.53 ms | +1.63% |
+| NPU request | 1,791.21 ms | 2,220.87 ms | +23.99% |
+
+Even the slowest parallel pair (4,809.33 ms) finished sooner than the fastest serial pair (6,467.83 ms). The median serial span divided by the parallel median was 1.37195, with block ratios of 1.37623 and 1.36876. Two serial handoffs exceeded 130 ms. Removing every serial handoff before computing the median gives 6,502.80 ms and a 26.36% reduction. The typical request overlap was 2,220.87 ms. These measurements favor concurrent service for independent jobs when the longer individual wait is acceptable. They do not measure a single model split across devices.
+
+For each call the reader divides generated decisions or tokens by elapsed wall time and then takes the median for each mode. GPU rates were 40.75 and 40.10 decisions/s. NPU rates were 35.73 and 28.82 tokens/s. FLM separately reported median decode rates of 58.15 and 47.67 tokens/s. Never add rates from different tokenizers. The updated terminal reader prints a short explanation on standard error and keeps the JSON on standard output. Studio recalculates both rates from the rows.
+
+All four parallel windows had two positive AMD card readings and XDNA completed 166, 166, 158 and 163 commands in the respective sampled intervals. Across eight whole FLM calls, accel0 completed 5,560 commands. Other clients can contribute. Neither engine exposed a positive per-process DRM delta. Expect exit 2 with status inconclusive. To replay without touching either accelerator, run the following command.
+
+~~~bash
+python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna-moe-20261223.json
+~~~
+
+Con Early.67, dopo il caricamento di Qwen3-0.6B su FLM, il test MoE ha completato quattro coppie seriali e quattro parallele. I 41 layer di Qwen4-35B-A3B-Q4_K_M erano sulla GPU. La mediana per la coppia scende da 6,570 a 4,789 s, con un risparmio del 27,11% che resta del 26,36% escludendo le pause. Le singole richieste rallentano dell’1,63% su GPU e del 23,99% su NPU. Il parallelismo conviene per smaltire lavori indipendenti quando il maggior tempo di attesa individuale è accettabile.
+
+Per la chiamata completa la GPU passa da 40,75 a 40,10 decisioni/s e la NPU da 35,73 a 28,82 token/s. Il lettore calcola la velocità di ogni chiamata prima della mediana. Il terminale separa il riepilogo dal JSON e Studio ricalcola i valori localmente. Gli output coincidono nelle otto prove di ciascun modello. Tutte le finestre parallele mostrano attività di entrambi i dispositivi. I 5.560 completamenti XDNA si riferiscono a tutto accel0. Il codice 2 segnala la mancanza di tempi motore per processo.

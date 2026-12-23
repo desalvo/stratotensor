@@ -323,6 +323,12 @@ try{
    buffer:readFileSync(new URL("../benchmarks/field/strix-halo-xdna-sampled-20261223.json",import.meta.url))});
   await resultPanel.filter({hasText:"4/4 parallel windows"}).waitFor();
   assert.match(await resultPanel.textContent(),/4\.509 s serial → 2\.849 s parallel/);
+  await pairedFile.setInputFiles({name:"moe.json",mimeType:"application/json",
+   buffer:readFileSync(new URL("../benchmarks/field/strix-halo-xdna-moe-20261223.json",import.meta.url))});
+  await resultPanel.filter({hasText:"Qwen4 MoE · 41 GPU layers"}).waitFor();
+  assert.match(await resultPanel.textContent(),/6\.570 s serial → 4\.789 s parallel/);
+  assert.match(await resultPanel.textContent(),/40\.75 → 40\.10 decisions\/s · NPU 35\.73 → 28\.82 tokens\/s/);
+  assert.doesNotMatch(await resultPanel.textContent(),/4\.509|Qwen3 dense/);
   await pairedFile.setInputFiles({name:"budget.json",mimeType:"application/json",
    buffer:Buffer.from(JSON.stringify({schema:"studio-xdna-pair-1",source:"a".repeat(40),stage:"gpu-ready",
     status:"incomplete",rows:[],gpu:{ready:false,model:"Qwen4-35B-A3B-Q4_K_M",reason:"budget",

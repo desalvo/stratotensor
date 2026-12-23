@@ -229,3 +229,19 @@ test("an unloaded FLM report gives a local load instruction without exposing the
   {npu:{ready:false,reason:"private"}},{npu:{ready:true,reason:"load-model"}}])
   assert.equal(npuDiagnostic({...data,...bad}),null);
 });
+test("MoE field rates use per-call decisions and tokens, independently of reported decode",()=>{
+ const data=JSON.parse(readFileSync(new URL("../../benchmarks/field/strix-halo-xdna-moe-20261223.json",import.meta.url)));
+ data.requestTiming={serialOverParallel:999};
+ for(const row of data.rows)row.npu.decodeTps=999;
+ const r=replayPair(data);
+ assert.equal(r.moe,true);
+ assert.equal(replayPair(field()).moe,false);
+ assert.equal(r.deviceWindows,4);
+ assert.equal(r.gpuSamples+r.npuSamples,0);
+ assert.equal(r.pair.serial.toFixed(3),"6.570");
+ assert.equal(r.pair.parallel.toFixed(3),"4.789");
+ assert.deepEqual([r.gpuRate.serial,r.gpuRate.parallel,r.npuRate.serial,r.npuRate.parallel].map(n=>n.toFixed(2)),
+                  ["40.75","40.10","35.73","28.82"]);
+ data.gpu.layers=37;
+ assert.throws(()=>replayPair(data));
+});
