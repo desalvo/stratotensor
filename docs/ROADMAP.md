@@ -337,3 +337,9 @@ Riuso sperimentale dello stato MoE nella stessa chat e misure separate del lavor
 XDNA2 opened in an EL10 container and Lemonade offered flm:npu. A transient 4 GiB unit initially received 8 MiB and then reached 4 GiB after host intervention. Added a bounded lemond limit, live daemon inspection, FLM checkpoint binding and phase rates, read-only preflight and three-run standalone verification.
 
 Nel CT il dispositivo si apre e Lemonade propone FastFlowLM. Il test temporaneo è passato da 8 MiB a 4 GiB. Verificare il processo lemond dopo il riavvio, installare il backend previa revisione della licenza e misurare prima la sola NPU, poi la coppia XDNA2 e HIP. Nessun incremento di avanzamento per il solo rilevamento.
+
+### ST-99 · Physical XDNA2 commands and FLM model administration
+
+On EL10 Early.62 lemond ran at 4 GiB MEMLOCK. Qwen3 returned its FLM checkpoint, explaining the Studio rejection. Four calls agreed on the hash prefix. In a separate test three calls each advanced accel0 by 599 submitted and 599 completed commands over four stable contexts. Add optional device counts, specific admin diagnostics, confirmed removal of unloaded local FLM weights and persistent Proxmox configuration in both manuals.
+
+Sul CT Qwen3 ha risposto con il checkpoint qwen3:0.6b. Le tre prove hanno registrato 1.797 completamenti XDNA sul dispositivo. La mediana a caldo su tre chiamate precedenti è 22,89 token/s complessivi e 41,88 token/s in decodifica. Verificare gli RPM firmati e la GUI sul CT. Restano da misurare il tempo del servizio e la concorrenza con HIP.

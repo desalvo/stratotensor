@@ -482,3 +482,9 @@ Con `STRATO_BACKEND=auto`, nelle nuove chat Studio può preselezionare ggml HIP 
 The NPU plugin now requires the matching or newer Lemonade RPM so that a Studio update also picks up the 4 GiB lemond memory lock setting. Review [the LXC setup and service limits](../docs/accelerators.md#fastflowlm-1015-in-proxmox-lxc) before upgrading on a shared host. After the signed build reaches Early, upgrade the server and installed plugins together during an idle window. Check the daemon's effective limit before loading a small model.
 
 Il plugin NPU richiede il pacchetto Lemonade della stessa build o più recente. Questo consente di aggiornare anche il limite di memoria bloccabile di lemond. Verificare [i limiti di servizio e del CT](../docs/accelerators.md#fastflowlm-1015-in-proxmox-lxc) e attendere la pubblicazione firmata sul canale Early. Eseguire l’aggiornamento a servizio libero.
+
+[Persistent Proxmox setup](../docs/manuals/en/admin-guide.md#persistent-xdna2-in-a-proxmox-container) · [Configurazione persistente Proxmox](../docs/manuals/it/admin-guide.md#xdna2-in-un-ct-proxmox-persistente)
+
+After Unload, administrators can use Delete from disk on local FLM chat models. The daemon removes its own files. Studio checks the catalog again and reports an unconfirmed outcome if the downloaded flag does not change.
+
+Dopo Unload l’amministratore può usare Delete from disk sui modelli chat FLM locali. Il demone gestisce i propri file. Studio ricontrolla il catalogo e segnala se la cancellazione non è confermata.

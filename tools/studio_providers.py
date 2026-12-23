@@ -65,7 +65,7 @@ class LocalProvider:
         return http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
 
     def request(self, suffix, body=None):
-        maintenance = self.kind == "lemonade" and suffix in ("/load","/unload","/install")
+        maintenance = self.kind == "lemonade" and suffix in ("/load","/unload","/install","/delete")
         catalog = self.kind == "lemonade" and suffix in ("/system-info","/models?show_all=true")
         limit = (16 if catalog else 1)*1048576
         link = self.connection(1800 if maintenance else 12 if catalog else 180 if body else 3)
@@ -123,12 +123,16 @@ class LocalProvider:
                 request["chat_template_kwargs"] = {"enable_thinking": False}
             result = self.request("/chat/completions", request)
         seconds = time.monotonic() - start
-        if self.binding(name) != binding or result.get("model") not in binding[1]:
+        if self.binding(name) != binding:
             raise Unavailable("provider model or device changed")
+        if result.get("model") not in binding[1]:
+            raise Unavailable("unexpected response model")
         try:
             choice = result["choices"][0]
             text, reason = choice["message"]["content"], choice["finish_reason"]
             count, prompt = result["usage"]["completion_tokens"], result["usage"]["prompt_tokens"]
+            if self.kind=="lemonade" and (text is None or isinstance(text,str) and not text.strip()):
+                raise Unavailable("empty NPU response")
             if (not isinstance(text, str) or not text or len(text.encode()) > 65536
                     or type(count) is not int or not 1 <= count <= budget
                     or type(prompt) is not int or not 1 <= prompt <= 1048576

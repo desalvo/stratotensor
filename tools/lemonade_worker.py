@@ -39,7 +39,70 @@ def service_memlock(group=SERVICE, proc=Path("/proc")):
         return None
 
 
+# Only stable categories cross the admin boundary, never HTTP bodies or logs.
+FAILURES = {
+    "provider model or device changed":"placement",
+    "requested model or device unavailable":"placement",
+    "model placement changed":"placement",
+    "NPU placement missing":"placement",
+    "unexpected response model":"identity",
+    "invalid provider response or missing usage":"usage",
+    "empty NPU response":"empty",
+    "provider rejected request":"rejected",
+    "local provider unavailable":"unreachable",
+    "unload model before deletion":"resident",
+    "model is not removable":"not-removable",
+    "deletion not confirmed":"unconfirmed",
+    "unknown NPU model":"catalog",
+}
+
+
 class Lemonade(LocalProvider):
+    def admin_result(self, operation, name):
+        try:
+            return self.manage_npu(operation,name)
+        except Unavailable as exc:
+            return dict(status="failed",reason=FAILURES.get(str(exc),"operation"))
+        except (OSError,ValueError,TypeError,KeyError,AttributeError):
+            return dict(status="failed",reason="catalog")
+
+    def delete_flm(self, name):
+        # /delete can unload models implicitly. Check raw health including busy,
+        # loading and unhealthy entries that inventory() intentionally excludes.
+        def catalog_entry():
+            data = self.request("/models?show_all=true").get("data")
+            if not isinstance(data,list):
+                return None
+            matches = [r for r in data if isinstance(r,dict) and r.get("id")==name]
+            if len(matches)!=1:
+                return None
+            item = matches[0]
+            key = item.get("checkpoint")
+            if (item.get("recipe")!="flm" or item.get("user_registered") is not False
+                    or item.get("cloud_provider") or not isinstance(key,str)
+                    or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:+-]{0,159}",key)):
+                return None
+            return key,item.get("downloaded")
+
+        entry = catalog_entry()
+        if not entry or entry[1] is not True:
+            raise Unavailable("model is not removable")
+        rows = self.request("/health").get("all_models_loaded")
+        if (not isinstance(rows,list) or len(rows)>128 or any(
+                not isinstance(r,dict) or not r.get("model_name")
+                or r["model_name"]==name or r.get("checkpoint")==entry[0] for r in rows)):
+            raise Unavailable("unload model before deletion")
+        result = self.request("/delete",dict(model_name=name))
+        if result.get("status")!="success":
+            raise Unavailable("deletion not confirmed")
+        try:
+            after = catalog_entry()
+        except Unavailable as exc:
+            raise Unavailable("deletion not confirmed") from exc
+        if not after or after[0]!=entry[0] or after[1] is not False:
+            raise Unavailable("deletion not confirmed")
+        return dict(status="deleted",model=name)
+
     def inspect_npu(self):
         info = self.request("/system-info")
         npu = info.get("devices",{}).get("amd_npu",{})
@@ -122,10 +185,25 @@ class Lemonade(LocalProvider):
         row = next((r for r in report["models"] if r["id"]==name),None)
         if not row:
             raise Unavailable("unknown NPU model")
+        if operation=="delete":
+            if row["placement"]:
+                raise Unavailable("unload model before deletion")
+            if row["recipe"]!="flm" or not row["downloaded"]:
+                raise Unavailable("model is not removable")
+            return self.delete_flm(name)
         if operation=="verify":
             if not row["placement"] or self.inventory().get(name) != row["placement"]:
                 raise Unavailable("model placement changed")
-            return self.verify_npu(name)
+            # A local administrator may see device counts when the plugin
+            # identity has access. Never require extra privileges for Studio.
+            sample = self.port==13305 and row.get("recipe")=="flm" and row["placement"]=="lemonade:npu"
+            initial = device_commands() if sample else {}
+            answer = self.verify_npu(name)
+            if initial:
+                delta = command_delta(initial,device_commands())
+                if delta is not None:
+                    answer["deviceCommands"] = delta
+            return answer
         if operation=="unload":
             if not row["placement"] or "npu" not in row["placement"].split(":")[1].split("|"):
                 raise Unavailable("not loaded on NPU")
@@ -204,19 +282,74 @@ def service_counters(group=SERVICE, proc=Path("/proc")):
     return clients
 
 
-def measure(agent, name, sample=service_counters):
+def _command_snapshot(fd, query):
+    """Linux amdxdna_accel.h GET_ARRAY, HW_CONTEXT_ALL, 64-byte hwctx prefix."""
+    import array
+    import struct
+    # Fixed x86_64 Linux DRM_IOWR('d', 0x40 + 10, struct amdxdna_drm_get_array).
+    # Read the common prefix only. The driver returns its actual stride and count.
+    capacity = 256
+    layout = struct.Struct("=4Iq5Q")
+    buf = array.array("B", bytes(capacity*layout.size))
+    req = bytearray(struct.pack("=IIIIQ",0,layout.size,capacity,0,buf.buffer_info()[0]))
+    query(fd,0xc018644a,req,True)
+    _,stride,count,_,_ = struct.unpack("=IIIIQ",req)
+    if stride!=layout.size or not 0<count<capacity:
+        return {}
+    contexts = {}
+    for entry in layout.iter_unpack(buf[:count*stride]):
+        ctx,_,_,_,pid,submitted,completed,_,_,errors = entry
+        if pid<=0 or errors or (pid,ctx) in contexts:
+            return {}
+        contexts[pid,ctx] = (submitted,completed)
+    return contexts
+
+
+def device_commands():
+    # Device-wide, queried only in the local diagnostic tools. Linux can use
+    # host PIDs even in LXC. Do not expose them or infer service ownership.
+    import os
+    import stat
+    if sys.platform!="linux" or os.uname().machine!="x86_64":
+        return {}
+    import fcntl
+    node = Path("/sys/class/accel/accel0")
+    try:
+        if (node/"device/driver").readlink().name!="amdxdna":
+            return {}
+        with open("/dev/accel/accel0","r+b",buffering=0) as f:
+            s = os.fstat(f.fileno())
+            if not stat.S_ISCHR(s.st_mode) or (node/"dev").read_text().strip()!=f"{os.major(s.st_rdev)}:{os.minor(s.st_rdev)}":
+                return {}
+            return _command_snapshot(f.fileno(),fcntl.ioctl)
+    except (OSError,ValueError):
+        return {}
+
+
+def command_delta(before, after):
+    if not before or before.keys()!=after.keys():
+        return None
+    if any(after[k][i]<v[i] for k,v in before.items() for i in (0,1)):
+        return None
+    submitted,completed = (sum(after[k][i]-v[i] for k,v in before.items()) for i in (0,1))
+    return dict(scope="accel0",submitted=submitted,completed=completed)
+
+
+def measure(agent, name, sample=service_counters, commands=device_commands):
     # Warm up so persistent clients exist before the first measurement.
     warmup = agent.verify_npu(name)
     runs = []
     for _ in range(3):
         before = sample()
+        initial = commands()
         run = agent.verify_npu(name)
+        delta = command_delta(initial,commands())
         after = sample()
         if run["device"] != warmup["device"]:
             raise Unavailable("model moved between runs")
         elapsed = ([after[k]-ns for k,ns in before.items()]
                    if before.keys()==after.keys() and all(after[k]>=v for k,v in before.items()) else [])
-        runs.append(dict(tokens=run["tokens"], seconds=run["seconds"],
+        runs.append(dict(tokens=run["tokens"], seconds=run["seconds"], deviceCommands=delta,
                          npuEngineMs=sum(elapsed)/1e6 if elapsed else None))
     observed = all(r["npuEngineMs"] and r["npuEngineMs"]>0 for r in runs)
     return dict(model=name, device=warmup["device"], scope="lemond.service",
@@ -252,7 +385,7 @@ if __name__ == "__main__":
     elif op == "inspect_npu":
         print(json.dumps(agent.inspect_npu()))
     elif op == "manage_npu":
-        print(json.dumps(agent.manage_npu(**req)))
+        print(json.dumps(agent.admin_result(**req)))
     elif op == "complete":
         print(json.dumps(agent.complete(**req)))
     else:

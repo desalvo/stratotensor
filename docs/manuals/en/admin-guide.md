@@ -275,3 +275,41 @@ Keep the service on loopback. For a remote server use ssh -N -L 8765:127.0.0.1:8
 In Models select Qwen4-35B-A3B and check space for all three GGUF parts. Compare the same files on CPU and the llama.cpp HIP or CUDA plugin. GPU loading requires room for all experts, runtime overhead and context. Reducing the output token limit leaves the size of the weights unchanged. In a container also check the memory available to the cgroup.
 
 To test retrieval, create a document containing a unique fact. Enable RAG or MCP, activate that document and select an excerpt in Chat options. Verify the answer and its reference. Revoke access and confirm that a fresh search omits the document. Use a new chat for each comparison because earlier turns may contain text already sent to the model.
+
+## Persistent XDNA2 in a Proxmox container
+
+Check the amdxdna driver and /dev/accel/accel0 on the Proxmox host. In the container check the authorized group with id lemonade and getent group render. Use the container group ID. The tested mapping used slot dev3 and GID 105. Keep unrelated devices intact and avoid duplicate mappings.
+
+Save the previous settings in /etc/pve/lxc/<CTID>.conf and schedule a clean container shutdown before editing. Keep one entry for each setting. The second keeps the initial 8 MiB soft limit and allows processes in this container to raise their limit to 4 GiB. Check the memory available on the host.
+
+```ini
+dev3: /dev/accel/accel0,uid=0,gid=105,mode=0660
+lxc.prlimit.memlock: 8388608:4294967296
+```
+
+Start the container, install the NPU plugin and check that both services are enabled. The new RPM unit requests LimitMEMLOCK=4G for lemond. A systemctl edit --runtime override expires when the container reboots. With an older package, run systemctl edit lemond without --runtime and add LimitMEMLOCK=4G under [Service]. Preserve other directives. When idle, run systemctl daemon-reload and systemctl restart lemond.
+
+```bash
+systemctl enable --now lemond.service stratotensor-studio.service
+systemctl is-enabled lemond.service stratotensor-studio.service
+systemctl is-active lemond.service stratotensor-studio.service
+runuser -u lemonade -- python3 -c 'import os; os.close(os.open("/dev/accel/accel0",os.O_RDWR))'
+pid=$(systemctl show -p MainPID --value lemond)
+grep 'Max locked memory' /proc/"$pid"/limits
+```
+
+Repeat the checks after a full container start. The daemon should show 4294967296 in both columns. To roll back, restore just the settings you changed, including any local overrides, and perform a clean container shutdown and start.
+
+In Models → Manage AMD NPU review the FastFlowLM license, install the backend and load a compatible model. Test inference checks placement before and after generation and accepts the exact FLM checkpoint reported by Lemonade. Unload releases memory and keeps the weights. Delete from disk asks for confirmation and removes local weights for all users. This option is available for downloaded, unloaded FLM chat models. Avoid concurrent changes through other daemon clients. A removed model may remain available to download again.
+
+On an idle server run the following checks as root. The first inspects the catalog without generating text. The second runs a warm-up and three calls. Check the output hashes and the activity counters separately. A missing counter leaves attribution unresolved.
+
+```bash
+probe=/usr/libexec/stratotensor-studio/tools/xdna_pair.py
+python3 -IB "$probe" --preflight
+python3 -IB "$probe"
+```
+
+Interpret the report in stages. A catalog-ready result confirms model selection. An HTTP success confirms that the daemon answered. A matching device before and after the call describes the placement reported by the provider. For example, a reply naming qwen3:0.6b is valid for qwen3-0.6b-FLM when that exact checkpoint appears on both reads.
+
+If engine times are missing, check the device command counters separately. They cover all hardware contexts on accel0, so keep other workloads idle. A command count has no direct conversion to milliseconds, utilization or tokens. Changes in the set of contexts invalidate a comparison.

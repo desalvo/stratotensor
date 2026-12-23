@@ -3,6 +3,32 @@ import {benchmarkAdmission,inferenceDeadline} from "../shared/inference-stream.m
 const $=id=>document.getElementById(id);
 const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":d.startsWith("llama:experts:")?" · MoE expert cache (experimental)":"");
 const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[]),...(m?.expertDevices||[])];
+export function npuStatusMessage(job){
+ if(job.status==="responded"){
+  const c=job.deviceCommands;
+  const counts=c?.scope==="accel0"&&Number.isSafeInteger(c.submitted)&&c.submitted>=0&&Number.isSafeInteger(c.completed)&&c.completed>=0;
+  return job.model+" · "+job.tokens+" tokens in "+job.seconds.toFixed(3)+" s · "+job.device+" reported before and after. "+
+   (counts?"XDNA device total (accel0) · "+c.submitted+" commands submitted · "+c.completed+" completed.":
+     "Device counters unavailable. Run xdna_pair.py as root on the server to check activity.");
+ }
+ if(job.status==="deleted")return job.model+" · Deleted from disk. You can download it again.";
+ if(job.status==="unloaded")return "Unloaded. The weights remain on disk.";
+ if(job.status!=="failed")return "";
+ const reasons=new Map([
+  ["placement","Model unavailable or placement changed. Refresh and check the loaded device."],
+  ["identity","The reply names a different model. Check the FLM checkpoint."],
+  ["usage","Invalid answer format, stop reason or token counts. Check the Lemonade version."],
+  ["empty","No visible answer within the token budget. Check the model's thinking mode."],
+  ["rejected","Lemonade rejected the request. Check the lemond journal."],
+  ["unreachable","No valid response from Lemonade. Check lemond.service."],
+  ["resident","Model still in use. Unload it before deleting the weights."],
+  ["not-removable","Only downloaded, unloaded local FLM chat models can be deleted here."],
+  ["unconfirmed","Deletion could not be verified. Refresh the catalog before retrying."],
+  ["catalog","The catalog changed or was unavailable. Refresh the NPU list."],
+  ["worker","NPU worker unavailable. Check the plugin and Studio service logs."]
+ ]);
+ return reasons.get(job.reason)||"Operation failed. Check the lemond journal and refresh.";
+}
 export function npuGuidance(report){
  if(!report.available)return "";
  const steps=[],flm=report.recipes.flm;
@@ -299,7 +325,8 @@ export function serverModels(show,reset,active){
   if(operation){
    const consent=operation==="install"?"Install or update the FastFlowLM backend from Lemonade’s configured source? Review its license and system requirements.":
     operation==="verify"?"Run a fixed counting prompt on "+name+" and check its reported device before and after generation?":
-    operation==="unload"?"Unload "+name+" for all users?":
+    operation==="unload"?"Unload "+name+" for all users and keep the weights on disk?":
+    operation==="delete"?"Delete the local weights of "+name+" from this server for all users? You will need to download them again.":
     (operation==="download"?"Download and load ":"Load ")+name+" on the server? Review the model license. This may evict other workloads.";
    if(!confirm(consent))return;
   }
@@ -324,8 +351,7 @@ export function serverModels(show,reset,active){
     const report=await call({action:"npu-inspect"});
     if(!valid())return;
     const rows=Object.entries(report.recipes);
-    npuStatus.textContent=[job.status==="responded"?job.model+" · "+job.tokens+" tokens in "+job.seconds.toFixed(3)+" s · "+job.device+" reported before and after. Hardware activity requires a separate check.":"",
-     job.status==="failed"?"Last operation failed. Check lemond logs and placement.":"",
+    npuStatus.textContent=[npuStatusMessage(job),
      report.available?"AMD NPU · "+report.family:"AMD NPU unavailable. Check /dev/accel, service permissions, driver and firmware.",
      ...rows.map(([key,r])=>key+" · "+r.backend+" · "+r.state),
      npuGuidance(report)].filter(Boolean).join(" | ");
@@ -336,7 +362,10 @@ export function serverModels(show,reset,active){
      const label=document.createElement("span");
      label.textContent=item.id+" · "+item.recipe+" · "+(item.placement||(item.downloaded?"On disk":"Available"));
      line.append(label);
-     if(!item.placement)line.append(button(item.downloaded?"Load":"Download and load",item.downloaded?"load":"download",item.id));
+     if(!item.placement){
+      line.append(button(item.downloaded?"Load":"Download and load",item.downloaded?"load":"download",item.id));
+      if(item.downloaded&&item.recipe==="flm")line.append(button("Delete from disk","delete",item.id));
+     }
      else if(item.placement.split(":")[1].split("|").includes("npu"))line.append(button("Test inference","verify",item.id),button("Unload","unload",item.id));
      npuChoices.append(line);
     }

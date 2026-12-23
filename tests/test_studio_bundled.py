@@ -291,6 +291,115 @@ class MemoryPolicy(unittest.TestCase):
             with self.assertRaises(studio_models.Unavailable):
                 agent.manage_npu("install","flm")
 
+    def test_npu_early62_qwen_checkpoint(self):
+        from lemonade_worker import Lemonade
+        agent=Lemonade("lemonade","http://127.0.0.1:13305/v1")
+        name="qwen3-0.6b-FLM"
+        health=dict(all_models_loaded=[dict(type="llm",recipe="flm",model_name=name,
+            checkpoint="qwen3:0.6b",status="ready",device="npu",loaded=True,backend_alive=True)])
+        catalog=dict(data=[dict(id=name,recipe="flm",checkpoint="qwen3:0.6b",labels=["chat"],
+                                user_registered=False,downloaded=True)])
+        state=dict(devices=dict(amd_npu=dict(available=True,family="XDNA2")),
+                   recipes=dict(flm=dict(default_backend="npu",backends=dict(npu=dict(state="installed")))))
+        answer=dict(model="qwen3:0.6b",choices=[dict(message=dict(content="x"*112),finish_reason="length")],
+                    usage=dict(prompt_tokens=21,completion_tokens=32))
+        def request(path,body=None):
+            if path=="/chat/completions":
+                self.assertEqual(body["model"],name)
+                self.assertEqual(body["max_tokens"],32)
+                self.assertNotIn("think",body)
+                return answer
+            return {"/system-info":state,"/health":health,"/models?show_all=true":catalog}[path]
+        with patch.object(agent,"request",side_effect=request), patch("lemonade_worker.device_commands",return_value={}):
+            with patch("lemonade_worker.device_commands",side_effect=[
+                    {(777,i):(10,10) for i in range(4)},
+                    {(777,i):(10+n,10+n) for i,n in enumerate([150,150,150,149])}]):
+                result=agent.admin_result("verify",name)
+            self.assertEqual(result["deviceCommands"],dict(scope="accel0",submitted=599,completed=599))
+            self.assertEqual((result["status"],result["device"],result["tokens"]),("responded","lemonade:npu",32))
+            self.assertNotIn("text",result)
+            answer["model"]="unrelated"
+            self.assertEqual(agent.admin_result("verify",name),dict(status="failed",reason="identity"))
+            answer["model"]=name
+            answer["usage"]["completion_tokens"]=33
+            self.assertEqual(agent.admin_result("verify",name),dict(status="failed",reason="usage"))
+            answer["choices"][0]["message"]["content"]=""
+            self.assertEqual(agent.admin_result("verify",name),dict(status="failed",reason="empty"))
+        with patch.object(agent,"request",side_effect=studio_models.Unavailable("private error")):
+            self.assertEqual(agent.admin_result("verify",name),dict(status="failed",reason="operation"))
+
+    def test_npu_delete_only_unloaded_local_flm(self):
+        from lemonade_worker import Lemonade
+        agent=Lemonade("lemonade","http://127.0.0.1:13305/v1")
+        name="qwen3-0.6b-FLM"
+        entry=dict(id=name,recipe="flm",labels=["chat"],user_registered=False,
+                   downloaded=True,checkpoint="qwen3:0.6b")
+        state=dict(devices=dict(amd_npu=dict(available=True,family="XDNA2")),
+                   recipes=dict(flm=dict(default_backend="npu",backends=dict(npu=dict(state="installed")))))
+        rows=[entry]
+        loaded=[]
+        calls=[]
+        remove=False
+        def request(path,body=None):
+            if path=="/delete":
+                calls.append(body)
+                if remove:
+                    entry["downloaded"]=False
+                return dict(status="success")
+            return {"/system-info":state,"/models?show_all=true":dict(data=rows),
+                    "/health":dict(all_models_loaded=loaded)}[path]
+        with patch.object(agent,"request",side_effect=request):
+            for bad in (dict(downloaded=False),dict(user_registered=True),dict(recipe="cloud"),
+                        dict(checkpoint="../file"),dict(id="../test"),dict(cloud_provider="cloud")):
+                rows[:]=[dict(entry,**bad)]
+                self.assertEqual(agent.admin_result("delete",rows[0]["id"])["status"],"failed")
+            rows[:]=[entry,dict(entry,user_registered=True)]
+            self.assertEqual(agent.admin_result("delete",name)["status"],"failed")
+            rows[:]=[entry]
+            for record in (dict(model_name=name,status="loading"),dict(model_name=name,status="in_use"),
+                           dict(model_name="alias",checkpoint="qwen3:0.6b"),
+                           dict(model_name=name,type="llm",loaded=True,backend_alive=True,device="npu")):
+                loaded[:]=[record]
+                self.assertEqual(agent.admin_result("delete",name),dict(status="failed",reason="resident"))
+            self.assertEqual(calls,[])
+            loaded.clear()
+            self.assertEqual(agent.admin_result("delete",name),dict(status="failed",reason="unconfirmed"))
+            remove=True
+            self.assertEqual(agent.admin_result("delete",name),dict(status="deleted",model=name))
+            self.assertEqual(agent.admin_result("delete",name)["status"],"failed")
+            self.assertEqual(calls,[dict(model_name=name)]*2)
+
+    def test_npu_command_evidence(self):
+        import ctypes
+        import struct
+        from lemonade_worker import _command_snapshot,command_delta,measure
+        from unittest.mock import Mock
+        def snapshot(rows, stride=64, count=None):
+            def query(fd,op,req,mutate):
+                self.assertEqual((fd,op,mutate),(5,0xc018644a,True))
+                param,size,n,pad,ptr=struct.unpack("=IIIIQ",req)
+                self.assertEqual((param,size,n,pad),(0,64,256,0))
+                for i,(pid,ctx,submit,done,errors) in enumerate(rows):
+                    ctypes.memmove(ptr+i*size,struct.pack("=4Iq5Q",ctx,0,4,0,pid,submit,done,0,0,errors),size)
+                struct.pack_into("=II",req,4,stride,len(rows) if count is None else count)
+            return _command_snapshot(5,query)
+        row=(23456,1,80,70,0)
+        a=snapshot([row])
+        b=snapshot([(23456,1,90,81,0)])
+        self.assertEqual(command_delta(a,b),dict(scope="accel0",submitted=10,completed=11))
+        for bad in (snapshot([row,row]),snapshot([row],stride=40),snapshot([row],count=256),
+                    snapshot([(23456,1,80,70,1)]),snapshot([(0,1,80,70,0)])):
+            self.assertEqual(bad,{})
+        for x,y in ((a,{}),(b,a),(a,snapshot([(34567,1,90,81,0)]))):
+            self.assertIsNone(command_delta(x,y))
+        agent=Mock()
+        agent.verify_npu.return_value=dict(device="lemonade:npu",tokens=32,seconds=1.4)
+        result=measure(agent,"fixture",lambda:{},Mock(side_effect=[a,b]*3))
+        self.assertEqual(result["activity"],"inconclusive")
+        self.assertIsNone(result["runs"][0]["npuEngineMs"])
+        self.assertEqual(result["runs"][0]["deviceCommands"]["completed"],11)
+        self.assertNotIn("23456",str(result))
+
     def test_npu_engine_evidence(self):
         from lemonade_worker import measure, service_counters
         from unittest.mock import Mock
@@ -310,12 +419,12 @@ class MemoryPolicy(unittest.TestCase):
                              ([{},{}],"inconclusive"),([{"k":5},{"k":1}],"inconclusive"),
                              ([{"k":5},{"k":6,"new":1}],"inconclusive"),
                              ([{"k":5},{"k":5}],"inconclusive")]:
-            result=measure(agent,"fixture",Mock(side_effect=seq*3))
+            result=measure(agent,"fixture",Mock(side_effect=seq*3),lambda:{})
             self.assertEqual(result["activity"],expected)
             self.assertEqual(len(result["runs"]),3)
         agent.verify_npu.side_effect=[value,dict(value, device="lemonade:npu")]
         with self.assertRaises(studio_models.Unavailable):
-            measure(agent,"fixture",lambda:{})
+            measure(agent,"fixture",lambda:{},lambda:{})
 
     def test_projection_evidence(self):
         r = dict(gpu_launches=9,gpu_syncs=7,gpu_fused=2,gpu_pipelined=6,gpu_graph_runs=1,

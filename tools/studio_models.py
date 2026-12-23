@@ -96,7 +96,7 @@ MODELS = {
 
 
 from studio_import import install, installed
-from studio_providers import configured, ProviderModel, capabilities
+from studio_providers import configured, ProviderModel, capabilities, LocalProvider
 from qwen_download import Downloads, LARGE, QWEN_MOE, ready, size, location, installed_bytes
 from studio_bundled import CUDA_BACKEND, HIP_BACKEND, BACKEND, BINARY, WEIGHTS, Bundled
 
@@ -144,15 +144,17 @@ class StudioModels:
             raise Unavailable("Lemonade unavailable or busy")
         if data=={"action":"npu-inspect"}:
             return provider.inspect_npu()
-        if (set(data)!={"action","operation","name"} or data["operation"] not in ("load","unload","download","install","verify")
+        if (set(data)!={"action","operation","name"} or data["operation"] not in ("load","unload","download","install","verify","delete")
                 or not isinstance(data["name"],str) or not 1<=len(data["name"])<=160):
             raise BadRequest("invalid NPU request")
 
         def run():
             try:
-                self.npu_result = provider.manage_npu(data["operation"],data["name"])
+                # Portable Studio calls the adapter directly. RPM Studio uses the isolated worker.
+                handler = provider.admin_result if isinstance(provider, LocalProvider) else provider.manage_npu
+                self.npu_result = handler(data["operation"],data["name"])
             except (Unavailable,OSError,ValueError,TypeError,KeyError,AttributeError):
-                self.npu_result = dict(status="failed")
+                self.npu_result = dict(status="failed",reason="worker")
 
         self.npu_result = dict(status="failed")
         self.npu_task = threading.Thread(target=run, daemon=True)

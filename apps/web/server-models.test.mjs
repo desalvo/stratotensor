@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {benchmarkAdmission} from "../shared/inference-stream.mjs";
-import {npuGuidance,chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
+import {npuStatusMessage,npuGuidance,chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("fused prefill distinguishes layer positions from prompt tokens",()=>{
  const metrics={gpuSyncs:5,gpuFused:2,gpuPipeline:4,gpuGraphRuns:1};
@@ -141,4 +141,22 @@ test("NPU panel separates FLM installation from memlock and placement",()=>{
  assert.match(npuGuidance(r),/exclusively/);
  r.models[0].placement="lemonade:npu";
  assert.equal(npuGuidance(r),"");
+});
+
+test("NPU results distinguish deletion, unload, empty text and mismatched identity",()=>{
+ assert.match(npuStatusMessage({status:"deleted",model:"tiny"}),/tiny.*Deleted from disk/);
+ assert.match(npuStatusMessage({status:"unloaded"}),/remain on disk/);
+ for(const [reason,pattern] of [["empty",/visible answer/],["placement",/placement/],["identity",/checkpoint/],
+                              ["resident",/Unload/],["usage",/token counts/],["unconfirmed",/verified/]])
+  assert.match(npuStatusMessage({status:"failed",reason}),pattern);
+ assert.doesNotMatch(npuStatusMessage({status:"failed",reason:"private error"}),/private/);
+});
+
+test("XDNA counts retain device scope and distinguish unavailable from zero",()=>{
+ const job={status:"responded",model:"qwen3-0.6b-FLM",device:"lemonade:npu",tokens:32,seconds:1.398};
+ assert.match(npuStatusMessage(job),/counters unavailable/);
+ for(const n of [599,0]){
+  job.deviceCommands={scope:"accel0",submitted:n,completed:n};
+  assert.match(npuStatusMessage(job),new RegExp("device total.*"+n+" commands submitted.*"+n+" completed"));
+ }
 });

@@ -275,3 +275,41 @@ Mantieni il servizio su loopback. Per un server remoto usa ssh -N -L 8765:127.0.
 In Models scegliere Qwen4-35B-A3B e controllare lo spazio per le tre parti GGUF. Confrontare lo stesso file su CPU e sul plugin llama.cpp HIP o CUDA. Per il caricamento GPU servono spazio per tutti gli esperti, margine per il runtime e memoria per il contesto. Ridurre il limite dei token di risposta non riduce la dimensione dei pesi. In un container controllare anche la memoria disponibile nel cgroup.
 
 Per provare il recupero creare un documento con un dato univoco. Abilitare RAG o MCP, attivare il documento e selezionare un estratto in Chat options. Verificare risposta e riferimento. Revocare l’accesso e controllare che una nuova ricerca non restituisca il documento. Usare una nuova chat per ogni confronto perché la cronologia può contenere il testo già inviato.
+
+## XDNA2 in un CT Proxmox persistente
+
+Sul nodo Proxmox verificare il driver amdxdna e il dispositivo /dev/accel/accel0. Nel CT verificare il gruppo autorizzato con id lemonade e getent group render. Usare il GID interno del CT. L’esempio provato usa lo slot dev3 e il GID 105. Conservare gli altri dispositivi e non duplicare una mappatura esistente.
+
+Prima di modificare il file /etc/pve/lxc/<CTID>.conf conservare i valori precedenti e pianificare un arresto ordinato del CT. Inserire una sola definizione per ciascuna voce. La seconda mantiene 8 MiB iniziali e consente ai processi del CT di alzare il proprio limite fino a 4 GiB. Valutare la memoria disponibile sull’host.
+
+```ini
+dev3: /dev/accel/accel0,uid=0,gid=105,mode=0660
+lxc.prlimit.memlock: 8388608:4294967296
+```
+
+Dopo l’avvio del CT, installare il plugin NPU e verificare che entrambi i servizi siano abilitati. Nei nuovi RPM il servizio lemond richiede LimitMEMLOCK=4G. Un override creato con systemctl edit --runtime si perde al riavvio del CT. Se il pacchetto è precedente, usare systemctl edit lemond senza --runtime e inserire LimitMEMLOCK=4G nella sezione [Service]. Conservare le altre direttive. A servizio libero applicare la modifica con systemctl daemon-reload e systemctl restart lemond.
+
+```bash
+systemctl enable --now lemond.service stratotensor-studio.service
+systemctl is-enabled lemond.service stratotensor-studio.service
+systemctl is-active lemond.service stratotensor-studio.service
+runuser -u lemonade -- python3 -c 'import os; os.close(os.open("/dev/accel/accel0",os.O_RDWR))'
+pid=$(systemctl show -p MainPID --value lemond)
+grep 'Max locked memory' /proc/"$pid"/limits
+```
+
+Ripetere i controlli dopo un avvio completo. Il servizio deve riportare 4294967296 in entrambe le colonne. Per annullare la configurazione ripristinare solo le righe aggiunte o modificate, inclusi gli eventuali override locali, e riavviare il CT dopo un arresto ordinato.
+
+In Models → Manage AMD NPU installare FastFlowLM dopo averne esaminato la licenza. Caricare un modello compatibile. Test inference verifica il dispositivo prima e dopo la risposta e accetta il checkpoint FLM esatto dichiarato da Lemonade. Unload libera la memoria e conserva i pesi. Delete from disk chiede conferma e rimuove i pesi locali per tutti gli utenti. È disponibile per i modelli chat FLM scaricati e non caricati. Evitare operazioni concorrenti direttamente sul demone. Un modello rimosso può restare nel catalogo come disponibile per il download.
+
+Eseguire i controlli come root a macchina libera. Il primo legge il catalogo senza generare testo. Il secondo esegue un riscaldamento e tre richieste. Confrontare gli hash delle risposte e i contatori separatamente. Se mancano i contatori resta da accertare l’attribuzione del lavoro.
+
+```bash
+probe=/usr/libexec/stratotensor-studio/tools/xdna_pair.py
+python3 -IB "$probe" --preflight
+python3 -IB "$probe"
+```
+
+Lo stato catalog-ready conferma la selezione del modello. Il successo HTTP conferma che il demone ha risposto. Verificare che il dispositivo dichiarato resti invariato. Per qwen3-0.6b-FLM è valido il nome qwen3:0.6b se il checkpoint coincide prima e dopo la risposta.
+
+Se mancano i tempi motore, verificare separatamente i comandi su accel0 a macchina libera. Comprendono tutti i contesti hardware. Il conteggio non si può convertire direttamente in millisecondi, utilizzo o token. Un cambio dei contesti invalida il confronto.

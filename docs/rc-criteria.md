@@ -40,3 +40,7 @@ The [gfx1151 benchmark procedure](benchmarks-gfx1151.md) distinguishes board-wid
 ## Training evidence
 
 [Small CPU training](cpu-training.md) covers scratch, continued training, low-rank updates, a frozen 4-bit base, held-out loss, private job controls and restart. The fixed-size reference model only accepts its own checkpoints. Larger models, practical throughput, hardware and distributed runs remain open. Direct RAG integer lookup is separate from the generative quality gate.
+
+## XDNA2 field evidence
+
+The [December 23 Qwen3 trial](benchmarks-gfx1151.md#qwen3-06b-on-xdna2--23-december-2026) recorded physical activity on accel0 across three calls. Device-wide counts cannot establish service engine time, exclusive placement or concurrent HIP throughput. Keep ST-99 open for those measurements.

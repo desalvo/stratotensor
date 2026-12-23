@@ -12,7 +12,7 @@ import {join} from "node:path";
 import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
 const upstreamToken="a".repeat(64),clientToken="b".repeat(64),knowledgeToken="c".repeat(64);
-const turns=[];let benchmarkCalls=0;
+const turns=[];let benchmarkCalls=0,npuDeletes=0;
 let active=null,stop,removed=false,outputTokens=512,limitMiB=0;
 const upstream=createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
@@ -26,9 +26,15 @@ const upstream=createServer(async(req,res)=>{
    res.statusCode=503;
    return res.end(JSON.stringify({error:"benchmark-hip-hipblas"}));
   }
-  if(data.action==="npu-status")return res.end(JSON.stringify({status:"idle"}));
+  if(data.action==="npu-manage"){
+   assert.deepEqual(data,{action:"npu-manage",operation:"delete",name:"fixture"});
+   npuDeletes++;
+   return res.end(JSON.stringify({status:"running"}));
+  }
+  if(data.action==="npu-status")return res.end(JSON.stringify(npuDeletes?{status:"deleted",model:"fixture"}:{status:"idle"}));
   if(data.action==="npu-inspect")return res.end(JSON.stringify({available:true,family:"XDNA2",
-   recipes:{flm:{backend:"default",state:"installed"}},models:[{id:"fixture",recipe:"flm",downloaded:true}]}));
+   recipes:{flm:{backend:"default",state:"installed"}},models:[{id:"fixture",recipe:"flm",downloaded:!npuDeletes},
+    {id:"loaded",recipe:"flm",downloaded:true,placement:"lemonade:npu"}]}));
   if(data.action==="set-gpu-limit"){
    limitMiB=data.limitMiB;
    return res.end(JSON.stringify({capMiB:limitMiB}));
@@ -309,7 +315,18 @@ try{
   await page.locator("#npu-admin summary").click();
   await page.locator("#npu-inspect").click();
   await page.locator("#npu-status").filter({hasText:"XDNA2"}).waitFor();
-  await page.locator("#npu-choices button").filter({hasText:"Load"}).waitFor();
+  await page.locator("#npu-choices button").filter({hasText:/^Load$/}).waitFor();
+  const deleteNpu=page.locator("#npu-choices button").filter({hasText:"Delete from disk"});
+  assert.equal(await deleteNpu.count(),1);
+  page.once("dialog",dialog=>dialog.dismiss());
+  await deleteNpu.click();
+  assert.equal(npuDeletes,0);
+  page.once("dialog",dialog=>dialog.accept());
+  await deleteNpu.click();
+  await page.locator("#npu-status").filter({hasText:"Deleted from disk"}).waitFor();
+  await page.locator("#npu-choices button").filter({hasText:"Download and load"}).waitFor();
+  assert.equal(npuDeletes,1);
+  assert.equal(await deleteNpu.count(),0);
   await page.locator("#engine-list summary").filter({hasText:"Install AMD HIP plugins"}).click();
   assert.equal(await page.locator("#engine-list code").filter({hasText:"dnf install"}).textContent(),
                "dnf install --refresh stratotensor-plugin-native-hip");

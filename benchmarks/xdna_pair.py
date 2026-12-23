@@ -178,9 +178,13 @@ def worker(kind, moe=False):
             if line!="go\n":
                 break
             before=sample()
+            if kind=="npu":
+                initial=adapter.device_commands()
             start=time.monotonic_ns()
             row=generate()
             end=time.monotonic_ns()
+            if kind=="npu":
+                row["deviceCommands"]=adapter.command_delta(initial,adapter.device_commands())
             row.update(start=start,end=end,engineMs=delta(before,sample()))
             emit(row)
 

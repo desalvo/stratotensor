@@ -66,18 +66,27 @@ class Fixture(BaseHTTPRequestHandler):
             self.send(dict(devices=dict(amd_npu=dict(available=True,family="XDNA2")),
                            recipes=dict(flm=dict(default_backend="npu",backends=dict(npu=dict(state="installed"))))))
         elif self.path == "/v1/models?show_all=true":
-            self.send(dict(data=[dict(id="test",recipe="flm",downloaded=True,user_registered=False,labels=["chat"])]))
+            self.send(dict(data=[dict(id="test",recipe="flm",downloaded=self.server.downloaded,checkpoint="qwen3:0.6b",user_registered=False,labels=["chat"])]))
         elif self.path == "/v1/models":
             self.send(dict(data=[dict(id="text")]))
         else:
             assert self.path == "/v1/health"
-            self.send(dict(all_models_loaded=[dict(type="llm", model_name="test", device=self.server.device,
-                                                   recipe="flm", checkpoint="tiny:1b",
+            self.send(dict(all_models_loaded=[] if not self.server.loaded else [dict(type="llm", model_name="test", device=self.server.device,
+                                                   recipe="flm", checkpoint="qwen3:0.6b",
                                                    loaded=True, backend_alive=True)]))
 
     def do_POST(self):
-        assert self.path in ("/v1/chat/completions", "/api/chat")
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path in ("/v1/unload","/v1/delete"):
+            assert data=={"model_name":"test"}
+            if self.path=="/v1/unload":
+                self.server.loaded=False
+            else:
+                assert not self.server.loaded
+                self.server.downloaded=False
+            self.send(dict(status="success"))
+            return
+        assert self.path in ("/v1/chat/completions", "/api/chat")
         assert data["messages"][-1]["role"] == "user"
         if self.path == "/api/chat":
             self.send(dict(model=data["model"], message=dict(content="Hello"), done=True,
@@ -89,12 +98,13 @@ class Fixture(BaseHTTPRequestHandler):
         usage=dict(prompt_tokens=7,completion_tokens=2)
         if flm:
             usage.update(prefill_speed_tps=80,decoding_speed_tps=11)
-        self.send(dict(model="tiny:1b" if flm else data["model"],
+        self.send(dict(model="qwen3:0.6b" if flm else data["model"],
                        choices=[dict(message=dict(content="Hello"), finish_reason="stop")], usage=usage))
 
 
 fixture = HTTPServer(("127.0.0.1", 0), Fixture)
 fixture.device, fixture.switch = "npu", False
+fixture.loaded=fixture.downloaded=True
 provider = f"http://127.0.0.1:{fixture.server_port}/v1"
 threading.Thread(target=fixture.serve_forever, daemon=True).start()
 server = subprocess.Popen(["/usr/bin/stratotensor-studio", "--download", "--backend", "cpu", "--port", "8765"],
@@ -430,6 +440,17 @@ try:
     fixture.switch = True
     reject(dict(action="benchmark", profile=dict(model="lemonade/test", device="lemonade:npu", threads=0)), 503)
     print("Rejected simulated NPU to CPU switch", flush=True)
+    fixture.device,fixture.switch="npu",False
+    for op,expected in (("delete","failed"),("unload","unloaded"),("delete","deleted")):
+        assert post(route,dict(action="npu-manage",operation=op,name="test"))["status"]=="running"
+        for _ in range(100):
+            checked=post(route,dict(action="npu-status"))
+            if checked["status"]!="running":
+                break
+            time.sleep(.1)
+        assert checked["status"]==expected,checked
+        assert fixture.downloaded==(expected!="deleted")
+    print("Verified isolated FLM unload and disk deletion against simulated Lemonade")
     answer = post("/api/chat", body)
     assert answer["done"] and answer["message"]["content"] and answer["eval_count"] > 0
     print("Installed Studio, authentication and CPU chat passed")

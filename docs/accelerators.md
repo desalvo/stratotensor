@@ -262,3 +262,14 @@ grep 'Max locked memory' /proc/$(systemctl show -p MainPID --value lemond)/limit
 In Studio open Models → Manage AMD NPU. Review the separate kernel and model terms before installing FastFlowLM or downloading weights. Load one small chat model and check for lemonade:npu. Run [the field probe](benchmarks-gfx1151.md#recurrent-follow-up-and-xdna-trials) before pairing with HIP. When /proc access is unavailable the live limit remains unknown.
 
 In Studio aprire Models → Manage AMD NPU. Verificare le licenze separate dei kernel e dei pesi prima di installare FastFlowLM e scaricare un modello chat piccolo. Caricare un solo modello su lemonade:npu ed eseguire prima la [prova XDNA](benchmarks-gfx1151.md#recurrent-follow-up-and-xdna-trials). Se /proc non è leggibile il limite effettivo rimane sconosciuto.
+
+### Persistent container configuration / Configurazione persistente del CT
+
+See the [administrator guide](manuals/en/admin-guide.md#persistent-xdna2-in-a-proxmox-container) for the complete Proxmox device entry, service enablement, persistent override for older packages, cold start checks and rollback. The tested container used the following mapping. Adapt the device slot and internal group to the target.
+
+Il [manuale amministratore](manuals/it/admin-guide.md#xdna2-in-un-ct-proxmox-persistente) riporta i passaggi per l’abilitazione dei servizi, la configurazione permanente sui pacchetti precedenti, le verifiche dopo il riavvio e il ripristino. Adattare lo slot e il GID interno al CT.
+
+```ini
+dev3: /dev/accel/accel0,uid=0,gid=105,mode=0660
+lxc.prlimit.memlock: 8388608:4294967296
+```
