@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
+"""Experimental single-turn verification of local FLM text by a dense HIP target."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+from statistics import median
+import subprocess
+import sys
+import time
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import benchmark_cases
+import ggml_field as g
+import npu_plugins
+from reference_service import BadRequest, DraftMismatch, Unavailable, pack_messages
+
+HELPER = "qwen3-0.6b-FLM"
+TASKS = ("count", "analysis", "italian", "code", "long")
+ORDER = ("gpu", "draft", "draft", "gpu", "draft", "gpu", "gpu", "draft")
+LIMIT = 16
+
+
+def preflight(provider):
+    info = provider.inspect_npu()
+    if info["available"] is not True or info["family"] != "XDNA2":
+        return "need-xdna2"
+    loaded = [m for m in info["models"] if m["placement"]]
+    if not loaded:
+        return "load-model"
+    if len(loaded) != 1 or loaded[0]["id"] != HELPER or loaded[0]["placement"] != "lemonade:npu":
+        return "need-qwen3-0.6b-flm-on-xdna2"
+    if loaded[0]["recipe"] != "flm" or loaded[0]["downloaded"] is not True:
+        return "need-flm"
+    return None
+
+
+def turn(gpu, provider, pool, messages, budget, mode):
+    # Both receive the same messages. Each applies its own chat template.
+    # Work starts only after bounded ChatML validation. No prefix reuse.
+    pack_messages(messages)
+    if mode not in ("gpu", "draft") or type(budget) is not int or not 3 <= budget <= 1024:
+        raise ValueError("invalid trial")
+    start = time.perf_counter()
+    metrics = {}
+
+    def propose():
+        reply = provider.complete(HELPER, "lemonade:npu", messages, LIMIT)
+        metrics.update(helperMs=1000*(time.perf_counter()-start), helperTokens=reply["native_generated_tokens"])
+        return reply["text"]
+
+    future = pool.submit(propose) if mode == "draft" else None
+    result = gpu.complete(gpu.name, gpu.backend, messages, budget,
+                          draft=(lambda:future.result(timeout=220)) if future else None)
+    elapsed = time.perf_counter()-start
+    inputs, outputs = gpu.audit_ids
+    gpu.audit_ids = None
+    info = gpu.timings
+    if (result["reused_tokens"] or len(inputs) != result["prompt_tokens"] or info["ggmlReset"]
+            or len(outputs) != info["ggmlDecisions"] or len(outputs) !=
+            result["native_generated_tokens"]+int(result["finish_reason"]=="eos")):
+        raise ValueError("unmatched evidence")
+    row = g.sample(inputs,outputs,result["finish_reason"],budget,elapsed,
+                   info["firstMs"],1000*result["seconds"]-info["firstMs"])
+    if future:
+        metrics.update(retokenized=info["draftTokens"], waitMs=info["draftWaitMs"],
+                       proposed=info["ggmlProposed"], accepted=info["ggmlAccepted"],
+                       blocks=info["specPasses"], passes=info["ggmlPasses"])
+    return dict(row,mode=mode,**metrics), result["text"], (inputs,outputs)
+
+
+def same(a,b):
+    return all(a[k]==b[k] for k in ("prompt","output","stop","promptTokens","decisions"))
+
+
+class CheckedChat:
+    """Exclusive Studio profile. No text leaves the worker pair until verified."""
+    def __init__(self, gpu, provider, messages):
+        self.gpu, self.provider, self.messages = gpu, provider, messages
+
+    def stream(self, operation, prompt, n, emit, cancelled):
+        if operation != "chatml" or not self.messages or not 3 <= n <= 1024:
+            raise BadRequest("unsupported draft request")
+        start = time.perf_counter()
+        try:
+            if preflight(self.provider):
+                raise Unavailable("FLM unavailable")
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                info, answer = compare(self.gpu,self.provider,pool,self.messages,n,chat=True,cancelled=cancelled)
+        except (KeyError,TypeError,AttributeError) as error:
+            raise Unavailable("invalid draft result") from error
+        finally:
+            self.gpu.audit_ids = None
+        if info["status"] not in ("matched","cancelled"):
+            raise DraftMismatch("target decisions differ")
+        stop = cancelled.is_set() or info["status"]=="cancelled"
+        count = info["generated"]
+        emit(dict(type="completion",text="" if stop else answer,generated_tokens=count))
+        result = dict(native_generated_tokens=count,prompt_tokens=info["input"],
+                      finish_reason="cancelled" if stop else info["finish"],
+                      seconds=time.perf_counter()-start)
+        if not stop:
+            result["draft"] = {k:info[k] for k in ("accepted","proposed","gpuMs","draftMs")}
+        return result
+
+
+def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None):
+    # Verify a full target-only answer first, including its terminal decision.
+    reference, text, ids = turn(gpu,provider,pool,messages,budget,"gpu")
+    summary = dict(input=reference["promptTokens"],finish=reference["stop"],
+                   generated=reference["decisions"]-int(reference["stop"]=="eos"))
+    if cancelled is not None and cancelled.is_set():
+        return dict(status="cancelled",**summary), None
+    probe, candidate, candidate_ids = turn(gpu,provider,pool,messages,budget,"draft")
+    if candidate_ids != ids or not same(reference,probe) or candidate != text:
+        return dict(status="different-output",stage="initial"), None
+    if chat:
+        # Never print a helper completion or an unverified target response.
+        return dict(status="matched", proposed=probe["proposed"], accepted=probe["accepted"],
+                    gpuMs=reference["callMs"], draftMs=probe["callMs"],**summary), candidate
+    rows = []
+    for mode in ORDER:
+        row, answer, trial_ids = turn(gpu,provider,pool,messages,budget,mode)
+        rows.append(row)
+        if trial_ids != ids or not same(reference,row) or answer != text:
+            return dict(status="different-output",stage="trial",rows=rows), None
+    base = [r for r in rows if r["mode"]=="gpu"]
+    both = [r for r in rows if r["mode"]=="draft"]
+    before, after = (median(r["callMs"] for r in group) for group in (base,both))
+    proposed = sum(r["proposed"] for r in both)
+    accepted = sum(r["accepted"] for r in both)
+    return dict(status="matched", rows=rows, gpuMs=before, draftMs=after, proposed=proposed,
+                accepted=accepted, acceptance=accepted/proposed if proposed else None,
+                waitMs=median(r["waitMs"] for r in both), gpuOverDraft=before/after), None
+
+
+def execute(chat):
+    import pwd
+    import xdna_pair as pair
+    report = dict(schema="studio-xdna-draft-1",status="incomplete",stage="account",
+                  target=g.DENSE,helper=HELPER,draftBudget=LIMIT)
+    try:
+        if not sys.flags.isolated or pwd.getpwuid(os.getuid()).pw_name != pair.USERS["gpu"]:
+            return report
+        report["stage"]="plugin"
+        plugin = npu_plugins.discover().get("lemonade")
+        if not plugin:
+            return report
+        provider = npu_plugins.Worker("lemonade","http://127.0.0.1:13305/v1",plugin)
+        report["stage"]="npu-ready"
+        reason = preflight(provider)
+        if reason:
+            return dict(report,reason=reason)
+        if chat:
+            report["stage"]="input"
+            raw = sys.stdin.buffer.read(16385)
+            if not 0 < len(raw) <= 16384:
+                return report
+            messages = [dict(role="system",content="You are a helpful assistant."),
+                        dict(role="user",content=raw.decode("utf-8").strip())]
+            pack_messages(messages)
+        with ExitStack() as stack:
+            report["stage"]="gpu-ready"
+            gpu, info = pair.open_gpu(stack,False,text_draft=True)
+            report["gpu"] = info
+            if gpu is None:
+                return report
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            report["stage"]="verification"
+            if chat:
+                result, answer = compare(gpu,provider,pool,messages,192,chat=True)
+                if answer is not None:
+                    # Explicit CLI only. JSON-escape control characters for terminal safety.
+                    print(json.dumps({"answer":answer},ensure_ascii=True))
+                return dict(report,**result)
+            report["cases"] = {}
+            for task in TASKS:
+                print(task,file=sys.stderr,flush=True)
+                report["stage"]=task
+                result,_ = compare(gpu,provider,pool,*benchmark_cases.task(task,None))
+                report["cases"][task]=result
+                if result["status"]!="matched":
+                    return dict(report,status="different-output")
+            report.pop("stage")
+            report["status"]="matched"
+    except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,OSError,subprocess.SubprocessError):
+        report["reason"]="trial-unavailable"
+    return report
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["--bench"],["--chat"]):
+        raise SystemExit("Use --bench for public cases or --chat to send stdin to BOTH local models.")
+    chat = sys.argv[1]=="--chat"
+    report = execute(chat)
+    print(json.dumps(report,allow_nan=False),file=sys.stderr if chat else sys.stdout)
+    raise SystemExit(0 if report["status"]=="matched" else 2)

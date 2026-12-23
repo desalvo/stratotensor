@@ -56,3 +56,14 @@ test("per-turn throughput retains measured fields and omits invalid rates",async
  assert.match(turnSpeed(terminal)[1],/7.60 tok/);
  assert.ok(turnSpeed(await receive({prompt_tps:0,response_tps:"10"})).every(v=>v.endsWith("n/a")));
 });
+test("show only bounded aggregate draft verification counters",async()=>{
+ const receive=draft=>readInferenceStream(bytes([start,{type:"completion",generated_tokens:4,text:"Verified"},
+  {...done,generated_tokens:4,native_generated_tokens:4,finish_reason:"eos",draft}]),{requestId:id,maxTokens:10});
+ const failure={type:"error",error:"draft verification failed"};
+ assert.deepEqual(await readInferenceStream(bytes([start,failure]),{requestId:id,maxTokens:10}),failure);
+ const d={accepted:2,proposed:5,gpuMs:125,draftMs:212};
+ assert.deepEqual((await receive({...d,text:"private",outputIds:[4]})).draft,d);
+ for(const extra of [{proposed:9},{accepted:6},{accepted:1.5},{gpuMs:-1},{draftMs:0}]){
+  assert.equal((await receive({...d,...extra})).draft,undefined);
+ }
+});

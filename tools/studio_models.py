@@ -88,6 +88,7 @@ def projection_metrics(report):
 
 NATIVE_QWEN = "Qwen3-4B-Q4_K_M"
 PAIRED_FLM = "lemonade/qwen3-0.6b-FLM"
+DRAFT_DEVICE = "draft:hip:gfx1151:0"
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
 MODELS = {
     DEFAULT: ("135M", "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"),
@@ -355,6 +356,12 @@ class StudioModels:
                                    devices=[device], inputs=capabilities(kind, name)) for name, device in rows.items())
             except Unavailable:
                 warnings.append(kind + " · unavailable")
+        if self.draft_enabled() and cpu_limit() >= 8 and any(
+                row["id"] == PAIRED_FLM and row["devices"] == ["lemonade:npu"] for row in native):
+            for item in native:
+                if (item["id"] == NATIVE_QWEN and item["installed"]
+                        and "ggml:" + label(PAIRED_TARGET) in item.get("ggmlDevices", ())):
+                    item["draftDevice"] = DRAFT_DEVICE
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
                     pairedChat=self.paired_status(native), lemonadeConfigured="lemonade" in self.providers,
                     npuPlugins=sorted(self.npus), pluginRPM=(gpu_plugins.ROOT / "plugins").is_dir(),
@@ -431,6 +438,12 @@ class StudioModels:
             self.downloads.job = {}
         return self.catalog()
 
+    def draft_enabled(self):
+        provider = self.providers.get("lemonade")
+        return (os.environ.get("STRATO_XDNA_DRAFT_CHAT") == "1" and not self.npu_busy()
+                and isinstance(provider, npu_plugins.Worker)
+                and provider.base == "http://127.0.0.1:13305/v1")
+
     def paired_status(self, rows):
         # Reuse the catalog snapshot. Never poll Lemonade under the admission lock.
         if os.environ.get("STRATO_PAIRED_CHAT") != "1":
@@ -482,6 +495,11 @@ class StudioModels:
         device = profile.get("device", self.default_device)
         if not isinstance(name, str) or type(threads) is not int or not isinstance(device, str):
             raise BadRequest("invalid model")
+        draft = device == DRAFT_DEVICE
+        if draft:
+            if benchmark or resident_only or name != NATIVE_QWEN or threads != 8 or not self.draft_enabled():
+                raise BadRequest("unsupported draft profile")
+            device, sampling = "ggml:" + label(PAIRED_TARGET), "graph"
         if device == "auto" and self.auto and name == DEFAULT and threads == 0:
             return self.automatic()
         if device.startswith(("llama:", "ggml:")):
@@ -500,7 +518,8 @@ class StudioModels:
                         and name not in QWEN_MOE and not (name in LARGE and device.startswith("llama:")))):
                 raise BadRequest("invalid llama.cpp GPU profile")
             if (self.key != (name, threads, device) or not self.extra.alive
-                    or getattr(self.extra, "sampling", None) != sampling):
+                    or getattr(self.extra, "sampling", None) != sampling
+                    or getattr(self.extra, "text_draft", False) is not draft):
                 if resident_only:
                     raise Unavailable("paired worker stopped")
                 self.close()
@@ -532,6 +551,8 @@ class StudioModels:
                             raise HipBenchmarkError("binary")
                         if name in QWEN_MOE and not gpu_plugins.qwen4_capable(folder):
                             raise HipBenchmarkError("moeplugin")
+                        if draft:
+                            args.update(text_draft=True, audit=(512,False))
                         self.extra = Direct(self.state, name, threads, binary=folder / "strato-ggml", sampling=sampling, **args)
                     else:
                         self.extra = Bundled(self.state, name, threads, **args)
@@ -543,6 +564,12 @@ class StudioModels:
                     raise HipBenchmarkError("storage") from exc
                 self.key = (name, threads, device)
             self.current = None
+            if draft:
+                from xdna_draft import CheckedChat
+                if self.extra.layers != 37 or self.extra.text_draft is not True:
+                    self.close()
+                    raise Unavailable("invalid draft placement")
+                return CheckedChat(self.extra,self.providers["lemonade"],messages)
             return ProviderModel(self.extra, name, self.extra.backend, messages)
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")

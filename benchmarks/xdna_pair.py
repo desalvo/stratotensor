@@ -308,7 +308,7 @@ def emit(record):
     print(json.dumps(record,allow_nan=False),flush=True)
 
 
-def open_gpu(stack,moe,check=False):
+def open_gpu(stack,moe,check=False,*,text_draft=False):
     """Run only as the GPU account. Do not copy exception messages or paths."""
     import ggml_field as g
     import hip_field
@@ -341,7 +341,8 @@ def open_gpu(stack,moe,check=False):
                            arch=g.TARGET[1],moe=moe,binary=binary,diagnostics=admission)
             return None,dict(info,budgetOK=True)
         gpu = g.Direct(STATE,name,threads,target=g.TARGET,binary=binary,digest=None,
-                       payload=payload,sampling="graph",audit=(512,False),diagnostics=admission)
+                       payload=payload,sampling="graph",audit=(512,False),diagnostics=admission,
+                       **({"text_draft": True} if text_draft else {}))
     except g.HipBenchmarkError as exc:
         reason = str(exc).removeprefix("benchmark-hip-")
         return None,dict(info,reason=reason if reason in exc.reasons else "startup")

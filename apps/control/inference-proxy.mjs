@@ -220,6 +220,7 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured,
     try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
     if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>1024)return reply(400,{error:"Invalid stream request"});
     const chat=req.headers["x-strato-chat"],device=data.profile?.device;
+    if(device==="draft:hip:gfx1151:0"&&(!session||!nativeStream||"media" in data))return reply(400,{error:"Managed text chat required"});
     if(candidate&&Array.isArray(data.messages)&&!("media" in data)&&(chat===undefined||validRequestId(chat))){
      // Only the resident service decides whether a particular model is safe.
      if(device==="ggml:hip:gfx1151:0"||device==="lemonade:npu"){

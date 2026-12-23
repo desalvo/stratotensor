@@ -152,7 +152,9 @@
       "5.3 · Illustrative bandwidth calculation",
       "Assume 2 GiB of resident weights and effective weight streaming bandwidth of 100 GiB/s. A single complete pass costs at least 20 ms of data movement if weights are read once and cache reuse is negligible. This gives a rough upper limit of 50 passes/s, before KV, synchronization and arithmetic. Actual machines require observed bandwidth, thermal state, power and kernel timing. Multiple concurrent requests may improve reuse while harming per-user latency.",
       "Resident decoder",
-      "On gfx1151 FP64 remains the default. In one Early.59 run, staging the input saved 4.09 s to first token on long. Quad reused registers for four rows and led decode on all three requests. The opt-in hybrid combines staged prompt tiles with quad on single positions. Check complete answers."
+      "On gfx1151 FP64 remains the default. In one Early.59 run, staging the input saved 4.09 s to first token on long. Quad reused registers for four rows and led decode on all three requests. The opt-in hybrid combines staged prompt tiles with quad on single positions. Check complete answers.",
+      "Verified single answer",
+      "STRATO_XDNA_DRAFT_CHAT=1 enables an explicit Qwen3-4B chat check. FLM drafts up to 16 tokens on the NPU. The GPU retokenizes the text and checks up to seven guesses at once. Studio compares all decisions to a separate GPU run before showing one answer. Both runs take time."
     ],
     "it": [
       "V · Hardware",
@@ -165,7 +167,9 @@
       "5.3 · Esempio teorico di banda",
       "Supponiamo 2 GiB di pesi residenti e banda effettiva di lettura 100 GiB/s. Una passata completa costa almeno 20 ms di movimento dati se si leggono i pesi una volta e il riuso è trascurabile. Ne deriva un limite indicativo di 50 passate/s, prima di KV, sincronizzazione e aritmetica. Sulle macchine reali occorrono banda osservata, temperatura, potenza e tempi kernel. Richieste concorrenti possono migliorare il riuso aggravando la latenza individuale.",
       "Decoder residente",
-      "Su gfx1151 resta predefinito FP64. In una prova Early.59 la copia degli ingressi sulla GPU ha risparmiato 4,09 s al primo token sul lungo. Quad riusa i registri su quattro righe e ha vinto in generazione sulle tre richieste. Hybrid combina copia sui blocchi e quad sulle singole posizioni. Verificare le risposte intere."
+      "Su gfx1151 resta predefinito FP64. In una prova Early.59 la copia degli ingressi sulla GPU ha risparmiato 4,09 s al primo token sul lungo. Quad riusa i registri su quattro righe e ha vinto in generazione sulle tre richieste. Hybrid combina copia sui blocchi e quad sulle singole posizioni. Verificare le risposte intere.",
+      "Una risposta verificata",
+      "STRATO_XDNA_DRAFT_CHAT=1 abilita la prova esplicita con Qwen3-4B. FLM propone fino a 16 token sulla NPU. La GPU ritokenizza il testo e verifica fino a sette proposte insieme. Studio confronta tutte le decisioni con una seconda prova GPU e mostra una sola risposta. Si paga il tempo di entrambe."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -188,6 +192,8 @@
       "include/strato/ggml_numeric.hpp",
       "include/strato/ggml_greedy.hpp",
       "tools/studio_ggml.py",
+      "tools/xdna_draft.py",
+      "benchmarks/test_xdna_draft.py",
       "tools/ggml_field.py",
       "docs/hip-preview.md",
       "docs/accelerators.md",

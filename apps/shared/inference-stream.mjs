@@ -37,7 +37,7 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
   if(!aggregate&&x.type==="token"&&x.generated_tokens===count+1&&int(x.generated_tokens,1,maxTokens)&&int(x.token_id,0,999999)&&typeof x.text==="string"){
    count++;lastText=x.text;await onEvent({type:"token",token_id:x.token_id,generated_tokens:count,text:x.text});return;
   }
-  if(x.type==="error"&&["invalid or unsupported generation request","inference unavailable"].includes(x.error)){
+  if(x.type==="error"&&["invalid or unsupported generation request","inference unavailable","draft verification failed"].includes(x.error)){
    terminal={type:"error",error:x.error};return;
   }
   if(x.type==="done"&&["length","eos","cancelled"].includes(x.finish_reason)&&x.generated_tokens===count&&
@@ -47,6 +47,11 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
    terminal={type:"done",...(x.context_limited===true?{context_limited:true}:{}),...(x.storage_error===true?{storage_error:true}:{}),
     ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat,...(Number.isSafeInteger(x.file.turn)&&x.file.turn>0?{turn:x.file.turn}:{})}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};
    if(x.finish_reason!=="cancelled"){
+    const d=x.draft;
+    if(aggregate&&int(d?.proposed,0,maxTokens-2)&&int(d.accepted,0,Math.min(d.proposed,count))&&
+       [d.gpuMs,d.draftMs].every(v=>Number.isFinite(v)&&v>0&&v<660000)){
+     terminal.draft={proposed:d.proposed,accepted:d.accepted,gpuMs:d.gpuMs,draftMs:d.draftMs};
+    }
     for(const k of ["prompt_tps","response_tps"])
      if(Number.isFinite(x[k])&&x[k]>0&&x[k]<1e9)terminal[k]=x[k];
     if(terminal.prompt_tps&&x.prompt_estimated===true)terminal.prompt_estimated=true;

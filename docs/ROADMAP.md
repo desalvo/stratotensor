@@ -391,3 +391,9 @@ Per la prova sul CT attendere l’RPM firmato che include questa modifica. Segui
 With two streams and consecutive control calls, two of 50 local stress trials lost the stop connection when all four HTTP handlers were still occupied. In opt-in paired mode the accept thread now allows up to 50 ms for a slot to become free. The four-handler cap, immediate generation conflict checks and default standalone behavior remain in place. The regression covers sustained saturation and a slot released during cancellation.
 
 La nuova prova riproduce sia la saturazione prolungata sia la liberazione di un posto durante Stop. Dopo la correzione sono passati 200 cicli con entrambi gli ordini di avvio e 15 prove mirate. I motori erano simulati. Per la prova sul CT usare una build firmata che includa questa correzione, successiva a Early.70.
+
+### ST-102 · Verify one GPU response with an FLM draft
+
+The opt-in Studio device draft:hip:gfx1151:0 runs a GPU-only control and a cooperative pass for one text conversation. After confirmation FLM on XDNA2 proposes one short continuation during Qwen3-4B target processing. The dense worker uses its own tokenizer and verifies up to seven proposals per pass. It discards the suffix at the first mismatch. Only matching input IDs, target decisions including EOS, finish reason and text permit a reply. This validation mode runs the GPU twice. No physical speedup is established.
+
+Per la prova sul CT attendere server e plugin ggml HIP firmati con supporto textDraft. Caricare solo qwen3-0.6b-FLM sulla NPU. Eseguire xdna_draft.py --bench come stratostudio con GPU libera prima della prova grafica. STRATO_XDNA_DRAFT_CHAT=1 abilita la scelta esplicita in Chat options. Non occorre STRATO_PAIRED_CHAT. Confrontare tempi, attese e accettazione sui cinque casi. Mantenere esclusi MoE e modelli ricorrenti. Il primo obiettivo è verificare la parità su hardware reale.

@@ -158,6 +158,8 @@ $("native-send").addEventListener("click",async()=>{
  const prompt=$("native-prompt").value.trim()||(file?(file.type.startsWith("image/")?"Describe this image.":"Transcribe this audio."):"");
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=sourceRequest(nativeHistory,rag,1);}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
+ const draft=selected?.device==="draft:hip:gfx1151:0";
+ if(draft&&!confirm("Verify one answer with Qwen3-4B on the GPU and qwen3-0.6b-FLM on the local Lemonade NPU? Both receive this conversation, including context, memory and excerpts. This runs the GPU twice and can be slower."))return;
  if(selected?.device?.match(/^(openai|lemonade|ollama|llamacpp|vllm):/)&&!confirm("Send this conversation, including any attachments, memory and selected excerpts, to the configured local provider "+selected.model+"?"))return;
  if(selected)body.profile=selected;
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
@@ -197,6 +199,7 @@ $("native-send").addEventListener("click",async()=>{
   }
   body.max_new_tokens=await engines.limit();
   if(!Number.isInteger(body.max_new_tokens)||body.max_new_tokens<1||body.max_new_tokens>1024)throw Error("Choose a limit from 1 to 1,024 in Chat options.");
+  if(draft&&(body.max_new_tokens<3||file))throw Error("Draft verification needs text and at least three output tokens.");
   if(file)body.media=await encodeMedia(file);
   if(epoch!==nativeEpoch)return;
   const terminal=await inferenceStream(nativeToken,body,nativeRequestId,event=>{
@@ -207,6 +210,7 @@ $("native-send").addEventListener("click",async()=>{
    if(!nativeStopping)$("native-status").textContent=event.generated_tokens+" tokens generated…";
   },storage.current(),storage.memory());
   if(epoch!==nativeEpoch)return;
+  if(terminal.type==="error"&&terminal.error==="draft verification failed")throw Error("GPU decisions differed with the FLM draft. No answer saved. Switch to ggml HIP and retry.");
   if(terminal.type==="error")throw Error(terminal.error==="invalid or unsupported generation request"?"Unsupported request or model context exceeded. Shorten the chat or pause personal memory.":"Local inference unavailable.");
   if(terminal.finish_reason==="cancelled"){
    $("native-status").textContent="Generation stopped; incomplete reply discarded. You can resend or edit your message.";
@@ -230,6 +234,12 @@ $("native-send").addEventListener("click",async()=>{
   $("native-prompt").value="";clearRag();clearMedia();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
   $("native-status").textContent=terminal.finish_reason==="length"?(terminal.context_limited?"Model context full. Start a new chat.":"Output limit reached · "+terminal.generated_tokens+" tokens. Choose a longer reply or ask to continue."):nativeBlocked?"Start a new chat.":"";
+  if(terminal.draft){
+   const {accepted,proposed,gpuMs,draftMs}=terminal.draft;
+   const note=el("small","Verified GPU + NPU · "+(proposed?accepted+" of "+proposed+" proposed tokens accepted":"no usable draft prefix")+
+    " · GPU alone "+gpuMs.toFixed(0)+" ms · with FLM "+draftMs.toFixed(0)+" ms");
+   answerRow.append(note);
+  }
   if(terminal.reused_tokens)$("native-status").textContent+=($("native-status").textContent?" · ":"")+"ggml · "+terminal.reused_tokens+"/"+terminal.prompt_tokens+" prompt tokens reused";
 
  }catch(err){if(epoch===nativeEpoch)$("native-status").textContent=err.message;}

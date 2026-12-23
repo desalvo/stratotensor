@@ -62,6 +62,10 @@ class Unavailable(RuntimeError):
     pass
 
 
+class DraftMismatch(Unavailable):
+    pass
+
+
 class HipBenchmarkError(Unavailable):
     """Fixed public error codes. Never forward a worker log or model path."""
     reasons = frozenset(("probe", "budget", "cache", "moeplugin", "weights", "storage", "binary", "runtime",
@@ -674,6 +678,8 @@ def create_server(engine, token, port, models=None):
                 emit({"type": "done", **result, "generated_tokens": count})
             except BadRequest:
                 emit({"type": "error", "error": "invalid or unsupported generation request"})
+            except DraftMismatch:
+                emit({"type": "error", "error": "draft verification failed"})
             except (Unavailable, OSError, subprocess.SubprocessError, ValueError):
                 try:
                     emit({"type": "error", "error": "inference unavailable"})

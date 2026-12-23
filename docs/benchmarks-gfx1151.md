@@ -644,3 +644,27 @@ python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna
 Con Early.67, dopo il caricamento di Qwen3-0.6B su FLM, il test MoE ha completato quattro coppie seriali e quattro parallele. I 41 layer di Qwen4-35B-A3B-Q4_K_M erano sulla GPU. La mediana per la coppia scende da 6,570 a 4,789 s, con un risparmio del 27,11% che resta del 26,36% escludendo le pause. Le singole richieste rallentano dell’1,63% su GPU e del 23,99% su NPU. Il parallelismo conviene per smaltire lavori indipendenti quando il maggior tempo di attesa individuale è accettabile.
 
 Per la chiamata completa la GPU passa da 40,75 a 40,10 decisioni/s e la NPU da 35,73 a 28,82 token/s. Il lettore calcola la velocità di ogni chiamata prima della mediana. Il terminale separa il riepilogo dal JSON e Studio ricalcola i valori localmente. Gli output coincidono nelle otto prove di ciascun modello. Tutte le finestre parallele mostrano attività di entrambi i dispositivi. I 5.560 completamenti XDNA si riferiscono a tutto accel0. Il codice 2 segnala la mancanza di tempi motore per processo.
+
+### Same-answer draft trial
+
+On an idle RPM server with matching plugins and only qwen3-0.6b-FLM loaded in Lemonade, run the following command as root in the CT. No change to Studio settings is required. The probe launches its own GPU worker under the Studio service account. Keep the GPU free, including weights resident in other processes. Recheck the memory budget if admission fails.
+
+Su un server RPM libero con plugin allineati e solo qwen3-0.6b-FLM caricato in Lemonade eseguire il comando da root nel CT. La prova avvia un processo GPU separato con l’utente di Studio. Non servono modifiche alla configurazione del servizio. Controllare il budget se altri processi mantengono pesi in memoria.
+
+```bash
+(
+  umask 077
+  f=$(mktemp /root/xdna-draft-XXXXXX.json) || exit 1
+  rc=0
+  runuser -u stratostudio -- /usr/bin/python3 -IB /usr/libexec/stratotensor-studio/tools/xdna_draft.py --bench >"$f" || rc=$?
+  echo "exit=$rc $f"
+)
+```
+
+The two local models get the same messages with their own templates. The helper supplies one text draft of up to 16 FLM tokens per cooperative turn. The target tokenizes it without interpreting special markers. Its first decision must match before it can offer any later token. The GPU checks blocks of up to seven, retains its own decisions, rolls back rejected cache entries and stops using the draft on divergence. A target correction or bonus always fits the budget. Recurrent and MoE workers are excluded.
+
+The five public workloads are count, analysis, Italian, code and long context. Discard one warm call of each kind per case after checking equality. Four calls per mode follow in balanced order. Each cooperative call starts the helper during target processing and includes its startup, placement checks and synchronization in elapsed time. The median GPU-only time divided by the cooperative median is gpuOverDraft. Values above one favor the cooperative run alone. This ratio excludes the extra control run required by the experimental Studio profile. waitMs includes retokenization. The acceptance fraction counts offered target tokens only and is null when no proposals qualify. A zero numerator is a valid observation. Timings alone cannot demonstrate simultaneous hardware execution. The benchmark report retains digests and metrics, never prompts, answers or raw IDs. Exit 2 indicates incomplete evidence or divergence. The separate --chat mode deliberately sends UTF-8 standard input to both local models and writes the verified answer as JSON to standard output. Keep that output private.
+
+La NPU genera una sola bozza di massimo 16 token FLM per turno. La GPU applica il proprio tokenizer, confronta il primo token e verifica fino a sette proposte alla volta. Alla prima differenza elimina le posizioni speculative dalla cache e prosegue da sola. Sono esclusi MoE e modelli ricorrenti. Per ciascuno dei cinque casi pubblici si scartano due chiamate di riscaldamento dopo il confronto e si misurano quattro prove per modalità. gpuOverDraft è il rapporto tra le mediane GPU da sola e GPU con bozza, inclusa l’attesa di FLM. Oltre uno è più veloce la singola prova cooperativa. Studio aggiunge il costo della risposta di controllo. waitMs include la nuova tokenizzazione. acceptance vale null se nessun token è stato proposto. I tempi non attribuiscono l’attività ai singoli dispositivi. Il rapporto --bench contiene impronte e metriche. Il codice 2 segnala una prova incompleta o una divergenza. Con --chat l’ingresso standard va a entrambi i modelli e l’uscita contiene la risposta privata in JSON.
+
+Local synthetic evidence on 2026-12-23 used the pinned llama.cpp revision ce8635e3 and the CPU-check path. With 32 decisions a matching run accepted 27 of 27 offered tokens. A forced mismatch accepted 3 of 7. A wrong initial token produced zero offers. All target IDs matched the control after rollback. These are protocol tests. The Strix Halo timing and useful acceptance rate remain open.

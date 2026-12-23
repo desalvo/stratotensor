@@ -29,10 +29,14 @@ def paired_profile(name, target, threads):
 
 class Direct(Worker):
     def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None,
-                 diagnostics=None):
+                 diagnostics=None, text_draft=False):
         self.name = name
         self.moe = name in QWEN_MOE
         self.routing = {}
+        self.text_draft = text_draft
+        if text_draft and (name != "Qwen3-4B-Q4_K_M" or audit != (512,False)
+                           or sampling != "graph" or tuple(target[:3]) != PAIRED_TARGET):
+            raise BadRequest("invalid text draft profile")
         if self.moe and sampling == "lookahead":
             raise BadRequest("invalid ggml benchmark mode")
         api, _, ordinal = target[:3]
@@ -50,6 +54,7 @@ class Direct(Worker):
                            LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
             self.audit = audit
             self.audit_ids = None
+            env["STRATO_GGML_TEXT_DRAFT"] = str(int(text_draft))
             self.sampling = sampling
             mode = {"host":"0", "graph":"1", "verify":"verify", "lookahead":"1"}.get(sampling, os.environ.get("STRATO_GGML_GREEDY", "1"))
             if mode not in ("0", "1", "verify"):
@@ -100,6 +105,8 @@ class Direct(Worker):
                 raise HipBenchmarkError("startup") from error
             if audit is not None and (reply.get("audit") is not True or reply.get("tile")!=tile):
                 raise HipBenchmarkError("startup")
+            if reply.get("textDraft",False) is not text_draft:
+                raise HipBenchmarkError("startup")
             self.tile=reply.get("tile",512)
             if self.tile not in (512,1024) or (audit is None and reply.get("audit",False) is not False):
                 raise HipBenchmarkError("startup")
@@ -133,7 +140,7 @@ class Direct(Worker):
             super().close()
         self.tmp.cleanup()
 
-    def complete(self, name, device, messages, budget, *, scope=""):
+    def complete(self, name, device, messages, budget, *, scope="", draft=None):
         if name != self.name or device != self.backend or not self.alive:
             raise HipBenchmarkError("startup")
         try:
@@ -158,7 +165,23 @@ class Direct(Worker):
         if self.audit is not None and key:
             raise BadRequest("audit cannot reuse KV")
         self.audit_ids=None
+        if draft is not None:
+            if not self.text_draft or scope or self.audit is None:
+                raise BadRequest("text draft requires an isolated audit process")
+            key = " D"
         response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
+        if draft is not None and response.get("error") != "context":
+            # Never reuse a process left waiting for the second half of a frame.
+            try:
+                if response != {"draft":True} or response["draft"] is not True:
+                    raise ValueError("invalid handshake")
+                data = draft().encode("utf-8")
+                if not 1 <= len(data) <= 4096:
+                    raise ValueError("invalid proposal")
+                response = self.read(180, str(len(data)).encode()+b"\n"+data)
+            except Exception:
+                self.close()
+                raise
         if response.get("error") == "context":
             raise BadRequest("ggml context exceeded")
         try:
@@ -178,7 +201,7 @@ class Direct(Worker):
                     raise ValueError
             elif self.selection == "verify" or self.sampling:
                 raise ValueError
-            if self.lookahead or "lookahead" in response:
+            if draft is not None or self.lookahead or "lookahead" in response:
                 if response["lookahead"] is not self.lookahead:
                     raise ValueError
                 passes, proposed, accepted, regular, copied = (response[k] for k in
@@ -186,16 +209,27 @@ class Direct(Worker):
                 poly, kept = response.get("polynomial",0), response.get("polyKept",0)
                 trials, drawn, hits = (response.get(k,0) for k in ("mcTrials","mcDrawn","mcKept"))
                 edge, edge_hit, net, net_hit = (response.get(k,0) for k in ("transitions","transitionKept","neural","neuralKept"))
+                external = 0
+                if draft is not None:
+                    size, wait = response["draftTokens"], response["draftWait"]
+                    if (type(size) is not int or not 1 <= size <= budget or type(wait) not in (int,float)
+                            or not 0 <= wait <= first or not 0 <= proposed < size
+                            or proposed > budget-2 or not 0 <= accepted <= proposed
+                            or not 0 <= response["specPasses"] <= proposed <= 7*response["specPasses"]):
+                        raise ValueError
+                    external = proposed
+                elif "draftTokens" in response or "draftWait" in response:
+                    raise ValueError
                 counts = (passes,proposed,accepted,regular,copied,poly,kept,trials,drawn,hits,edge,edge_hit,net,net_hit)
                 if (any(type(x) is not int or x < 0 for x in counts)
                         or edge_hit>edge or net_hit>net or edge+net>passes
                         or kept > poly or hits > drawn or drawn > 3*trials or trials > passes
-                        or not 0 <= accepted-kept-hits-edge_hit-net_hit <= regular+copied
+                        or not 0 <= accepted-kept-hits-edge_hit-net_hit <= regular+copied+external
                         or passes+accepted != decisions-1 or not accepted <= proposed <= passes*7
-                        or regular+copied+poly+drawn+edge+net != proposed or (not self.lookahead and proposed)):
+                        or regular+copied+poly+drawn+edge+net+external != proposed or (not self.lookahead and proposed != external)):
                     raise ValueError
             split = {}
-            if "prefillCall" in response:
+            if draft is not None or "prefillCall" in response:
                 keys = ("tokenize","prepare","prefillCall","draftTime","specTime","plainTime")
                 values = [response[key] for key in keys]
                 spec, stops = response["specPasses"], response["costStops"]
@@ -231,6 +265,9 @@ class Direct(Worker):
                                 ggmlVector=response.get("vectorDispatched") is True)
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
+        if draft is not None:
+            self.timings.update(draftTokens=size,draftWaitMs=wait*1000,ggmlPasses=passes,
+                                ggmlProposed=proposed,ggmlAccepted=accepted)
         if self.lookahead:
             self.timings.update(ggmlPasses=passes, ggmlProposed=proposed, ggmlAccepted=accepted,
                                 ggmlRegular=regular, ggmlCopied=copied, ggmlPolynomial=poly, ggmlPolyAccepted=kept,

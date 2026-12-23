@@ -36,6 +36,85 @@ def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default"
     return results
 
 
+def text_draft(binary, model):
+    # A two-stage exchange lets the helper run during the target prefill.
+    prompt = b"ABBA"
+    drafts = [b"", b"A"*32, b"A"*4+b"B"+b"A"*22, b"B"*16, b"A", b"A"*32, b""]
+    env = dict(os.environ, STRATO_GGML_TEXT_DRAFT="1", STRATO_GGML_AUDIT="1",
+               STRATO_GGML_GREEDY="verify", STRATO_GGML_LOOKAHEAD="0")
+    frame = b"32 4 D\n"+prompt
+    command = [binary, "--cpu-check", model, "2"]
+    data = b"".join(frame + str(len(d)).encode()+b"\n"+d if d else b"32 4\n"+prompt for d in drafts)
+    proc = subprocess.run(command, input=data, capture_output=True, env=env, timeout=60, check=True)
+    records = iter(map(json.loads,proc.stdout.splitlines()))
+    ready = next(records)
+    assert ready["textDraft"] and ready["audit"]
+    rows = []
+    for draft in drafts:
+        if draft:
+            assert next(records) == {"draft":True}
+        row = next(records)
+        assert row["passes"] + row["accepted"] == 31 and not row["reused"]
+        assert row["hex"] == "41"*32 and row["decisions"] == 32
+        if draft:
+            assert row["draftTokens"] == len(draft) and 0 <= row["draftWait"] <= row["first"]
+        rows.append(row)
+    assert next(records,None) is None
+    assert all(r["outputIds"]==rows[0]["outputIds"] and r["inputIds"]==rows[0]["inputIds"] for r in rows)
+    assert [r["accepted"] for r in rows] == [0,27,3,0,0,27,0]
+    assert [r["proposed"] for r in rows] == [0,27,7,0,0,27,0]
+    for malformed in (b"0\n", b"4097\n", b"2\nX"):
+        assert subprocess.run(command, input=frame+malformed, capture_output=True, env=env,
+                              timeout=60).returncode == 21
+    print("Verified same-prompt text drafts, target IDs, rejection, rollback, framing and reuse")
+
+
+def draft_bridge(binary, model):
+    # Exercise the installed Python bridge with the real CPU-check worker.
+    # Only the synchronous FLM completion is synthetic.
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    root = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [sys.argv[2]] if len(sys.argv)>2 else [str(root/"tools"),str(root/"benchmarks")]
+    import xdna_draft as trial
+    import studio_ggml
+    env = dict(os.environ, STRATO_GGML_TEXT_DRAFT="1", STRATO_GGML_AUDIT="1",
+               STRATO_GGML_GREEDY="1", STRATO_GGML_LOOKAHEAD="0")
+    model = model.with_name("cycle.gguf")
+    fixture(model,True,True,b"\nA")
+    target = object.__new__(studio_ggml.Direct)
+    target.__dict__.update(name=trial.g.DENSE, backend="cpu-check", tile=512, text_draft=True, routing={},
+                           prefix_capable=False, audit=(512,False), moe=False, kv="default", selection="graph",
+                           lookahead=False, sampling="graph", warmup=0, tmp=tempfile.TemporaryDirectory())
+    target.process = subprocess.Popen([binary,"--cpu-check",model,"2"],env=env,stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
+    try:
+        assert target.read(30)["textDraft"]
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            messages, budget = trial.benchmark_cases.task("count",None)
+            def complete(name,device,body,limit):
+                assert name == trial.HELPER and device == "lemonade:npu" and body == messages
+                return dict(text="A\n"*(limit//2),native_generated_tokens=limit)
+            provider = SimpleNamespace(complete=complete)
+            result,_ = trial.compare(target,provider,pool,messages,budget)
+            assert result["status"]=="matched" and len(result["rows"])==8
+            assert result["accepted"]==56 and result["proposed"]==56
+            result,answer = trial.compare(target,provider,pool,messages,budget,chat=True)
+            assert result["status"]=="matched" and answer=="A\n"*16
+            assert "outputIds" not in json.dumps(result)
+            import threading
+            provider.inspect_npu=lambda:dict(available=True,family="XDNA2",models=[
+                dict(id=trial.HELPER,recipe="flm",downloaded=True,placement="lemonade:npu")])
+            events=[]
+            live=trial.CheckedChat(target,provider,messages)
+            done=live.stream("chatml",b"",budget,events.append,threading.Event())
+            assert events==[dict(type="completion",text=answer,generated_tokens=32)]
+            assert done["draft"]["accepted"]==14 and target.audit_ids is None
+    finally:
+        target.close()
+    print("Verified the two-stage text draft bridge with synthetic helper and target weights")
+
+
 def main():
     a, b = "a"*64, "b"*64
     frames = [(b"A"*n, key) for n, key in [(511,a),(512,a),(513,a),(1024,b),(1025,b),(1026,""),
@@ -45,6 +124,8 @@ def main():
         model = Path(work) / "tiny.gguf"
         fixture(model, True, True)
         binary = sys.argv[1]
+        text_draft(binary, model)
+        draft_bridge(binary, model)
         baseline = run(binary, "--cpu-check", model, "0", [(p,"") for p,_ in frames])
         assert all(not x.get("reused") for x in baseline)
         # Seven of eight generated tokens have been evaluated. Require all

@@ -498,3 +498,9 @@ Per privilegiare il numero di richieste completate su Strix Halo, aggiungere `ST
 1. In Models → Manage AMD NPU, load `qwen3-0.6b-FLM` with the Lemonade plugin. Verify `lemonade:npu`. / Caricare il modello FLM dal plugin Lemonade e controllare il dispositivo indicato.
 2. Send a text turn with `Qwen3-4B-Q4_K_M` or `Qwen4-35B-A3B-Q4_K_M`, `ggml:hip:gfx1151:0` and eight threads. Refresh Models and check **Parallel GPU + NPU chat**. / Inviare un messaggio di testo con uno dei due modelli, il dispositivo indicato e otto thread. Aggiornare Models e verificare lo stato.
 3. In two separate Studio chats, start a long GPU response and send an FLM prompt before it finishes. Check that both start, stop one and verify that the other finishes. Use test prompts because normal chat storage applies. / In due chat Studio distinte avviare una risposta lunga sulla GPU e inviare un messaggio a FLM prima che finisca. Verificare che entrambe partano e che interrompendone una l’altra termini regolarmente. Usare messaggi di prova perché le chat vengono salvate.
+
+### Verified same-answer experiment / Verifica della stessa risposta
+
+Use the [single-answer instructions](../docs/accelerators.md#verified-flm-draft) for the opt-in Chat profile and the [field trial](../docs/benchmarks-gfx1151.md#same-answer-draft-trial) for GPU-only versus FLM-assisted times. Upgrade the server and ggml HIP plugin together. An older worker cannot read the proposal frame.
+
+Per la [chat con una risposta verificata](../docs/accelerators.md#bozza-flm-verificata) aggiornare insieme server e plugin ggml HIP. Il motore precedente non legge le proposte. La [prova sul CT](../docs/benchmarks-gfx1151.md#same-answer-draft-trial) usa solo richieste pubbliche con --bench.

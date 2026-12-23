@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: EUPL-1.2
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import sys
+import threading
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+import studio_models as models
+import xdna_draft as trial
+
+
+class Target:
+    name = trial.g.DENSE
+    backend = "synthetic"
+    mismatch = False
+    cancel = None
+
+    def complete(self,name,device,messages,budget,*,draft):
+        if draft:
+            assert draft() == "private draft"
+        elif self.cancel:
+            self.cancel.set()
+        self.audit_ids = ([1,2], [3,4,5,6 if draft and self.mismatch else 7])
+        self.timings = dict(ggmlDecisions=4,ggmlReset=False,firstMs=.000001,draftTokens=4,draftWaitMs=.001,
+                            ggmlProposed=2,ggmlAccepted=1,specPasses=1,ggmlPasses=2)
+        return dict(text="verified response",finish_reason="eos",prompt_tokens=2,
+                    native_generated_tokens=3,reused_tokens=0,seconds=.000000002)
+
+
+class Draft(unittest.TestCase):
+    def setUp(self):
+        self.target = Target()
+        self.provider = Mock(spec=models.npu_plugins.Worker)
+        self.provider.base = "http://127.0.0.1:13305/v1"
+        self.row = dict(id=trial.HELPER,recipe="flm",placement="lemonade:npu",downloaded=True)
+        self.info = dict(available=True,family="XDNA2",models=[self.row])
+        self.provider.inspect_npu.return_value = self.info
+        self.provider.complete.return_value = dict(text="private draft",native_generated_tokens=3)
+        self.messages = [dict(role="system",content="Rules"),dict(role="user",content="private prompt")]
+        self.events = []
+        self.chat = trial.CheckedChat(self.target,self.provider,self.messages)
+
+    def test_exact_placement(self):
+        self.assertIsNone(trial.preflight(self.provider))
+        for info in (dict(self.info,family="XDNA1"),dict(self.info,available=False),dict(self.info,models=[]),
+                     dict(self.info,models=[self.row]*2)):
+            self.provider.inspect_npu.return_value = info
+            self.assertTrue(trial.preflight(self.provider))
+        for change in (dict(id="other"),dict(recipe="ryzenai-llm"),dict(downloaded=1),dict(placement="lemonade:npu|gpu")):
+            self.provider.inspect_npu.return_value = dict(self.info,models=[dict(self.row,**change)])
+            with self.assertRaises(trial.Unavailable):
+                self.chat.stream("chatml",b"",32,self.events.append,threading.Event())
+        self.provider.complete.assert_not_called()
+
+    def test_checked_chat(self):
+        r = self.chat.stream("chatml",b"",32,self.events.append,threading.Event())
+        self.provider.complete.assert_called_once_with(trial.HELPER,"lemonade:npu",self.messages,16)
+        self.assertEqual(self.events,[dict(type="completion",text="verified response",generated_tokens=3)])
+        self.assertEqual(r["draft"]["accepted"],1)
+        self.assertEqual(r["native_generated_tokens"],3)
+        self.assertIsNone(self.target.audit_ids)
+        self.assertNotIn("private",json.dumps(r))
+
+    def test_different_eos_same_text(self):
+        self.target.mismatch = True
+        with self.assertRaises(trial.Unavailable):
+            self.chat.stream("chatml",b"",32,self.events.append,threading.Event())
+        self.assertFalse(self.events)
+        self.assertIsNone(self.target.audit_ids)
+
+    def test_stop_before_draft(self):
+        self.target.cancel = threading.Event()
+        result = self.chat.stream("chatml",b"",32,self.events.append,self.target.cancel)
+        self.assertEqual(result["finish_reason"],"cancelled")
+        self.assertFalse(self.events[0]["text"])
+        self.provider.complete.assert_not_called()
+
+    def test_benchmark(self):
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            report, answer = trial.compare(self.target,self.provider,pool,self.messages,32)
+        self.assertIsNone(answer)
+        self.assertEqual([x["mode"] for x in report["rows"]],list(trial.ORDER))
+        self.assertEqual(report["acceptance"],.5)
+        for marker in ("private","verified response","outputIds","inputIds"):
+            self.assertNotIn(marker,json.dumps(report))
+
+    def test_chat_profile_only(self):
+        m = object.__new__(models.StudioModels)
+        m.providers = {"lemonade":self.provider}
+        m.npu_task = m.adaptive = None
+        m.default_device = "cpu"
+        spec = dict(model=trial.g.DENSE,device=models.DRAFT_DEVICE,threads=8)
+        m.key = (trial.g.DENSE,8,"ggml:hip:gfx1151:0")
+        m.llama_devices = lambda:{m.key[2]:trial.g.TARGET}
+        m.extra = Mock(alive=True,text_draft=True,sampling="graph",layers=37)
+        with patch.dict(os.environ, STRATO_XDNA_DRAFT_CHAT="0"):
+            with self.assertRaises(trial.BadRequest):
+                m.select(spec,self.messages)
+        with patch.dict(os.environ, STRATO_XDNA_DRAFT_CHAT="1"),patch.object(models,"cpu_limit",return_value=8):
+            self.assertIsInstance(m.select(spec,self.messages),trial.CheckedChat)
+            for change in (dict(threads=1),dict(model=trial.g.MOE)):
+                with self.assertRaises(trial.BadRequest):
+                    m.select(dict(spec,**change),self.messages)
+            with self.assertRaises(trial.BadRequest):
+                m.select(spec,self.messages,benchmark=True)
+            self.provider.base="http://127.0.0.1:1234/v1"
+            with self.assertRaises(trial.BadRequest):
+                m.select(spec,self.messages)
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -240,12 +240,16 @@ int run(int argc, char** argv) {
          (check && rewindable && flag("STRATO_GGML_CHECK_CONTINUE")));
     const bool rewind = rewindable && !continuation;
     const bool lookahead = rewind && graph && ahead && std::strcmp(ahead, "1") == 0;
+    // Private audit worker only. Ordinary Studio processes never read a
+    // second frame or expose token IDs. Recurrent state cannot be rewound.
+    const bool external = flag("STRATO_GGML_TEXT_DRAFT");
+    if (external && (!audit || !rewind || !graph || lookahead || vector || tile!=512)) return 6;
     GraphMode settings{verify, check, vector};
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         nullptr, llama_sampler_free);
     llama_sampler_seq_config config{0, nullptr};
     if (graph) {
-        cp.n_outputs_max = cp.n_outputs_max_per_seq = lookahead ? strato::Lookahead::limit+1 : 1;
+        cp.n_outputs_max = cp.n_outputs_max_per_seq = (lookahead || external) ? strato::Lookahead::limit+1 : 1;
         cp.samplers = &config;
         cp.n_samplers = 1;
     }
@@ -305,7 +309,7 @@ int run(int argc, char** argv) {
         }
     }
     strato::ggml_ready(std::cout, rewind, experts, active, qwen4, name, placement.layers,
-                       placement.mib, adaptive ? "auto" : q8 ? "q8_0" : "default", tile, audit, warmup, continuation);
+                       placement.mib, adaptive ? "auto" : q8 ? "q8_0" : "default", tile, audit, warmup, continuation, external);
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
@@ -316,10 +320,17 @@ int run(int argc, char** argv) {
     while (std::cin >> budget >> len) {
         if (budget < 1 || budget > 1024 || len < 1 || len > 16640) return 8;
         std::string scope;
+        bool request_draft = false;
         if (std::cin.peek() == ' ') {
             std::cin.get();
-            scope.resize(64);
-            if (!std::cin.read(scope.data(), 64) || scope.find_first_not_of("0123456789abcdef") != std::string::npos) return 8;
+            if (external && std::cin.peek() == 'D') {
+                std::cin.get();
+                request_draft = true;
+            } else {
+                if (external) return 8;
+                scope.resize(64);
+                if (!std::cin.read(scope.data(), 64) || scope.find_first_not_of("0123456789abcdef") != std::string::npos) return 8;
+            }
         }
         if (std::cin.get() != '\n') return 8;
         std::string prompt(len, '\0');
@@ -372,6 +383,24 @@ int run(int argc, char** argv) {
             if (!evaluate(ids.data() + i, std::min(tile, n - i), i + tile >= n)) return 10;
         }
         const auto prompt_return = Clock::now();
+        // The helper runs during prefill. Count the wait and tokenizer in
+        // total latency even when the very first target decision disagrees.
+        std::vector<llama_token> draft;
+        double draft_wait = 0;
+        if (request_draft) {
+            std::cout << R"({"draft":true})" << std::endl;
+            int bytes = 0;
+            if (!(std::cin >> bytes) || bytes < 1 || bytes > 4096 || std::cin.get() != '\n') return 21;
+            std::string proposed(bytes, '\0');
+            if (!std::cin.read(proposed.data(), bytes)) return 21;
+            draft.resize(context_size);
+            // Model-specific tokens and special control markers are never
+            // imported from the helper. Only the target vocabulary is used.
+            const int count = llama_tokenize(vocab, proposed.data(), bytes, draft.data(), context_size, false, false);
+            if (count < 1 || count > context_size) return 21;
+            draft.resize(std::min(count, budget));
+            draft_wait = std::chrono::duration<double>(Clock::now()-prompt_return).count();
+        }
         auto pass_begin = prompt_return;
         // A backend may enqueue work and finish it on the first token read.
         // Measure whole passes through the final decision, including rollback.
@@ -456,6 +485,14 @@ int run(int argc, char** argv) {
             block[0] = token;
             pass_begin = Clock::now();
             offered = lookahead ? planner.propose(history, vocab_size, remaining, block+1, predict) : 0;
+            if (request_draft && out.size() < draft.size() && remaining > 1 &&
+                    std::equal(out.begin(),out.end(),draft.begin())) {
+                // Leave room for the target correction or bonus. Never
+                // realign a rejected continuation to a later matching suffix.
+                offered = std::min({strato::Lookahead::limit, remaining-1, int(draft.size()-out.size())});
+                std::copy_n(draft.begin()+out.size(), offered, block+1);
+                planner.proposed += offered;
+            }
             if (lookahead) draft_time += std::chrono::duration<double>(Clock::now()-pass_begin).count();
             if (!evaluate(block, 1+offered, true, true)) return 12;
             ++passes;
@@ -495,6 +532,9 @@ int run(int argc, char** argv) {
 #endif
         std::cout << "{\"vectorDispatched\":" << (dispatched ? "true" : "false")
                   << ",\"prefillBlocks\":" << (n-reused+tile-1)/tile;
+        if (request_draft) {
+            std::cout << R"(,"draftTokens":)" << draft.size() << R"(,"draftWait":)" << draft_wait;
+        }
         if (audit) {
             std::string evidence = ",\"inputIds\":[";
             for (int i=0;i<n;++i) {
