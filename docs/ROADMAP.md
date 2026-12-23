@@ -361,3 +361,9 @@ Il rapporto con otto coppie è stato verificato anche nel browser. Il capitolo 1
 Early.67 returned 32 tokens in Studio and 599 XDNA completions. All four parallel Qwen3 windows contained device activity, with median pair time falling from 4.509 to 2.849 seconds and stable per-model outputs. Neither engine exposed DRM times. MoE admission was short by 5,360 MiB. Add --check-moe without loading weights, fixed startup reasons, memory diagnostics, local window replay and tests. Preserve the shared-memory limit.
 
 Nel CT il limite effettivo di lemond è 4 GiB con override temporaneo ancora presente. La GUI mostra il comando di eliminazione. Verificare al prossimo avvio e provare la rimozione solo su un modello sacrificabile. Con FLM caricato, verificare la capacità dell’host prima di aumentare la RAM del CT. Ripetere --pair-moe --sample quando sono disponibili almeno 35.726 MiB con la riserva rilevata. Restano aperti i tempi per processo e la qualifica RC.
+
+### ST-100 · Rocky 10 Lemonade build dependencies
+
+The Early.68 build at 9a4d0b3 stopped while resolving systemd build packages. Let systemd-devel select matching macros through its conditional dependency on EL10 and compare both installed versions before downloading sources. The RPM spec, service limits, checksums and signing requirements are unchanged.
+
+La build Early.68 si è fermata prima della compilazione per versioni diverse delle macro in BaseOS e dei file di sviluppo in AppStream. La correzione riguarda soltanto il container di build. Controllare la nuova compilazione, i test Rocky e la firma prima di proporre aggiornamenti. Early.67 resta l’ultima versione verificata sul CT.

@@ -1012,3 +1012,11 @@ Early.67 returned 32 tokens in Studio and 599 XDNA completions. All four paralle
 Nel CT il limite effettivo di lemond è 4 GiB con override temporaneo ancora presente. La GUI mostra il comando di eliminazione. Verificare al prossimo avvio e provare la rimozione solo su un modello sacrificabile. Con FLM caricato, verificare la capacità dell’host prima di aumentare la RAM del CT. Ripetere --pair-moe --sample quando sono disponibili almeno 35.726 MiB con la riserva rilevata. Restano aperti i tempi per processo e la qualifica RC.
 
 44717e0 passed Bootstrap, comparative performance, Rocky RPM, signed Early.67 DNF and public verification. The handbook correction at f9ca396 passed CI and merged as c3da400. New local checks passed 61 benchmark tests, 93 Node tests, 11 NPU tests and both handbook renders without screenshots. Three of the 44 Studio tests require Unix sockets denied locally. Verify hosted Studio, browser, documentation and Rocky jobs on the new revision. No RC.
+
+### ST-100 · Rocky 10 Lemonade build dependencies
+
+The Early.68 build at 9a4d0b3 stopped while resolving systemd build packages. Let systemd-devel select matching macros through its conditional dependency on EL10 and compare both installed versions before downloading sources. The RPM spec, service limits, checksums and signing requirements are unchanged.
+
+La build Early.68 si è fermata prima della compilazione per versioni diverse delle macro in BaseOS e dei file di sviluppo in AppStream. La correzione riguarda soltanto il container di build. Controllare la nuova compilazione, i test Rocky e la firma prima di proporre aggiornamenti. Early.67 resta l’ultima versione verificata sul CT.
+
+At 9a4d0b3 the comparative job, 44 Studio tests, 93 Node tests and Chrome smoke passed. The PDF merge 421b2d7 changed only publications and all eight hashes checked. The macOS build was queued at checkpoint time. Rocky job 158520176501 rejected the conflicting systemd macro versions before compilation. The corrected build script passed bash -n and isolated checks for matching, mismatched and missing packages and a failed transaction. Verify actual dependency resolution, compilation, Bootstrap and the full signed channel on the next CI run.

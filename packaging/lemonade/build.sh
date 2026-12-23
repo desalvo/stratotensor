@@ -4,9 +4,19 @@ set -euo pipefail
 cd /src/packaging/lemonade
 sequence=${1:-0}
 [[ "$sequence" =~ ^[0-9]+$ ]]
+# On EL10 systemd-devel requires matching systemd-rpm-macros when
+# rpm-build is present. Let that dependency select the exact build even
+# when BaseOS advertises a newer macro package than AppStream supports.
 dnf -qy --enablerepo=crb --allowerasing install rpm-build gcc-c++ make cmake python3 tar gzip \
     libcurl-devel libzstd-devel openssl-devel git-core pkgconf-pkg-config zlib-devel \
-    systemd-devel systemd-rpm-macros libdrm-devel libcap-devel util-linux
+    systemd-devel libdrm-devel libcap-devel util-linux
+devel=$(rpm -q --qf '%{VERSION}-%{RELEASE}' systemd-devel)
+macros=$(rpm -q --qf '%{VERSION}-%{RELEASE}' systemd-rpm-macros)
+if [[ -z "$devel" || "$devel" != "$macros" ]]; then
+    echo "Incompatible systemd build packages (devel $devel, macros $macros)" >&2
+    exit 1
+fi
+echo "Verified systemd development headers and RPM macros at $devel"
 top=$(mktemp -d)
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 cp lemond.service "$top/SOURCES/"
