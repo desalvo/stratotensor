@@ -313,6 +313,15 @@ try{
   await page.locator("#chat-default-status").filter({hasText:"640"}).waitFor();
   await nav("models");
   await page.locator("#npu-admin summary").click();
+  const pairedFile=page.locator("#pair-report");
+  await pairedFile.setInputFiles({name:"pair.json",mimeType:"application/json",
+   buffer:readFileSync(new URL("../benchmarks/field/strix-halo-xdna-20261223.json",import.meta.url))});
+  const resultPanel=page.locator("#pair-result");
+  await resultPanel.filter({hasText:"4.511 s serial → 2.854 s parallel (-36.7%)"}).waitFor();
+  assert.match(await resultPanel.textContent(),/GPU 0\/8 · NPU 0\/8/);
+  await pairedFile.setInputFiles({name:"bad.json",mimeType:"application/json",buffer:Buffer.from("<invalid>")});
+  await resultPanel.filter({hasText:"Cannot compare"}).waitFor();
+  assert.doesNotMatch(await resultPanel.textContent(),/4.511|<invalid>/);
   await page.locator("#npu-inspect").click();
   await page.locator("#npu-status").filter({hasText:"XDNA2"}).waitFor();
   await page.locator("#npu-choices button").filter({hasText:/^Load$/}).waitFor();

@@ -160,3 +160,28 @@ test("XDNA counts retain device scope and distinguish unavailable from zero",()=
   assert.match(npuStatusMessage(job),new RegExp("device total.*"+n+" commands submitted.*"+n+" completed"));
  }
 });
+
+import {readFileSync} from "node:fs";
+import {replayPair} from "./xdna-report.mjs";
+const field=()=>JSON.parse(readFileSync(new URL("../../benchmarks/field/strix-halo-xdna-20261223.json",import.meta.url)));
+test("local paired report recalculates the eight field trials without trusting summaries",()=>{
+ const data=field();
+ data.pairThroughputRatio=900;
+ data.rows[0].pairMs=5;
+ const r=replayPair(data);
+ assert.equal(r.pair.serial.toFixed(6),"4.511333");
+ assert.equal(r.pair.parallel.toFixed(6),"2.853746");
+ assert.equal(r.gpuSamples+r.npuSamples,0);
+ assert.equal((r.gpu.parallel/r.gpu.serial).toFixed(4),"1.0534");
+ assert.equal((r.npu.parallel/r.npu.serial).toFixed(4),"1.3833");
+ assert.doesNotMatch(JSON.stringify(r),/digest|qwen|900x/);
+});
+test("local replay rejects mismatched placement, order, calls and results",()=>{
+ for(const change of [r=>r.rows.pop(),r=>r.gpu.layers=36,r=>r.npu.loaded[0].placement="lemonade:cpu",
+  r=>r.rows[5].mode="parallel",r=>r.rows[3].gpu.digest="b".repeat(64),r=>r.rows[6].gpu.input++,
+  r=>r.rows[1].npu.start=r.rows[1].gpu.end,r=>r.rows[7].npu.generated=65,r=>r.rows[1].gpu.start=true,
+  r=>r.rows[2]=r.rows[1],r=>r.stage="failed",r=>r.schema="unknown"]){
+  const data=field();change(data);
+  assert.throws(()=>replayPair(data));
+ }
+});

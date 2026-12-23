@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {benchmarkAdmission,inferenceDeadline} from "../shared/inference-stream.mjs";
+import {pairedPanel} from "./xdna-report.mjs";
 const $=id=>document.getElementById(id);
 const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":d.startsWith("llama:experts:")?" · MoE expert cache (experimental)":"");
 const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[]),...(m?.expertDevices||[])];
@@ -318,6 +319,7 @@ export function serverModels(show,reset,active){
   if(!res.ok)throw Error(({400:"Unsupported model, device or settings. Import requires a compatible public single-file GGUF up to 1 GiB (16 imports maximum).",401:"Please sign in again.",403:"Administrator access required.",429:"Server busy. Retry when the current request finishes.",503:"Could not load or verify this model. Check storage, network access and server logs."})[res.status]||"Model service unavailable.");
   return res.json();
  }
+ const clearPair=pairedPanel($("pair-report"),$("pair-result"),()=>admin&&token);
  let npuTimer,npuEpoch=0;
  const npuStatus=$("npu-status"),npuChoices=$("npu-choices");
  async function npuPanel(operation,name){
@@ -882,7 +884,7 @@ export function serverModels(show,reset,active){
   }catch(e){$("web-status").textContent=e.message;}
  };
  return {async login(key,user){
-   ++npuEpoch;clearTimeout(npuTimer);npuChoices.replaceChildren();npuStatus.textContent="";
+   clearPair();++npuEpoch;clearTimeout(npuTimer);npuChoices.replaceChildren();npuStatus.textContent="";
    $("npu-admin").hidden=true;$("npu-inspect").disabled=false;
    catalog=null;token=key;admin=user.role==="admin";$("server-models").hidden=false;await refresh();await webOptions().catch(()=>{});
    let saved;

@@ -512,3 +512,61 @@ Quattro risposte da 32 token hanno prodotto lo stesso prefisso di 12 caratteri d
 A separate device check used the same loaded FLM model and prompt. Three calls each advanced the submitted and completed counters by 599 across four stable contexts, for 1,797 commands completed in total. The operator ran the Linux GET_ARRAY probe under the Lemonade account. The model remained on the reported NPU throughout. This establishes physical activity during the requests. Other clients on the accelerator can contribute. No per-process utilization, exclusive placement or GPU speedup follows from these counts.
 
 Con la stessa domanda, in tre ulteriori prove, ogni richiesta ha prodotto 599 invii e 599 completamenti su quattro contesti stabili. I 1.797 completamenti misurati sul dispositivo confermano attività XDNA durante le richieste. I contatori comprendono anche eventuali altri client. Non si può attribuire una percentuale di utilizzo al singolo processo.
+
+### Comparing request times in a CT without XDNA engine time
+
+One check on the Proxmox CT found four XDNA contexts with no errors and a single owner. One service process held the device open. Zero of the four reported owner IDs matched the process IDs visible in the CT. Linux [amdxdna](https://github.com/torvalds/linux/blob/v7.0/drivers/accel/amdxdna/amdxdna_pci_drv.c) uses pid_nr for the client. A container can use a different PID namespace. Never infer ownership from a single client count or expose host process IDs to Studio.
+
+Use the same loaded FLM model throughout and leave both devices otherwise idle. Save a normal trial first. For a separate diagnostic trial add --sample to --pair or --pair-moe. Both service accounts perform two additional reads in every measured call, including serial controls. They target 125 ms after starting the sampling thread and 500 ms after the first read. Keep these trials separate because sampling can affect latency. The offline analyzer reads a saved report on standard input and needs neither devices nor root.
+
+```bash
+probe=/usr/libexec/stratotensor-studio/tools/xdna_pair.py
+umask 077
+python3 -IB "$probe" --pair > pair.json
+python3 -IB "$probe" --pair --sample > sampled.json
+python3 -IB "$probe" --analyze < pair.json
+```
+
+The report must have the complete balanced schedule, consistent counts, stop reasons and output hashes per engine, valid monotonic clocks and overlapping requests only in the parallel trials. Offline analysis recomputes the numbers from individual rows. It cannot authenticate the file. The following fields express different measurements.
+
+| Field | Interpretation |
+|---|---|
+| requestTiming.serialOverParallel | Median serial pair span divided by median parallel pair span. Above one means faster completion of the two independent jobs in parallel. |
+| requestTiming.excludingSerialGaps | Same comparison with the gap between serial calls removed before taking the median. |
+| requestTiming.blockRatios | Ratios for the first four and last four pairs separately. Check both orders before relying on the overall median. |
+| requestTiming.gpuCallRatio and npuCallRatio | Parallel over serial median duration for each request. Above one means that request slowed down. |
+| engineSamples | Number of positive per-worker GPU and per-service NPU engine-time deltas. Only complete coverage qualifies pairThroughputRatio. |
+| deviceActivity | Sums across the entire accel0 device. Missing or inactive samples leave this null. |
+| parallelWindowsWithActivity | Number of parallel pairs with overlapping measurement windows entirely inside both calls and positive GPU engine time and XDNA device command deltas. This does not resolve simultaneous hardware cycles. |
+| parallelWindowsWithDeviceActivity | Same window check using two positive gpu_busy_percent readings on one AMD render device and rising XDNA commands. Unrelated graphics or compute clients can contribute. |
+
+Exit 2 with status inconclusive can still include requestTiming. Never substitute command counts for milliseconds or sum token rates from different model tokenizers.
+
+### Confronto delle richieste nel CT senza tempi motore XDNA
+
+Nel CT Proxmox i quattro contesti XDNA non mostravano errori e avevano un solo proprietario. Un processo del servizio teneva aperto accel0. Nessun identificativo dei quattro contesti coincideva con il PID visibile nel CT. La numerazione dei processi può cambiare fra host e container. I comandi restano attribuiti all’intero dispositivo.
+
+Conservare il JSON della prova ordinaria. Usare --sample in una prova separata per leggere due volte i contatori durante ciascuna chiamata, compresi i controlli in serie. Con --analyze si possono ricalcolare i tempi dal JSON anche senza privilegi, modelli o acceleratori. Il file deve contenere tutte le otto coppie nell’ordine previsto e risultati stabili per ciascun modello. Il programma controlla gli intervalli e ricalcola le mediane. L’autenticità del file resta da verificare separatamente.
+
+In requestTiming, serialOverParallel maggiore di uno indica che le due richieste indipendenti terminano prima in parallelo. Controllare anche il rapporto senza pause tra le chiamate seriali e i due blocchi da quattro coppie. Per gpuCallRatio e npuCallRatio un valore sopra uno indica un rallentamento del singolo lavoro. Il conteggio parallelWindowsWithActivity richiede finestre sovrapposte interne alle due chiamate con incrementi dei contatori GPU e XDNA. Il campo parallelWindowsWithDeviceActivity considera invece due letture positive di gpu_busy_percent sulla stessa scheda AMD e comandi XDNA in aumento. I dati dei dispositivi possono includere altri client. Il codice 2 con stato inconclusive conserva i tempi delle richieste se validi. La qualifica del rapporto tra motori richiede i tempi DRM di entrambi.
+
+### Strix Halo paired requests
+
+On 23 December 2026 a Proxmox EL10 container ran [Early.62](https://github.com/desalvo/stratotensor/commit/f6e0e75773cb313db7e191cc2dd02c7c8c5f8a2d) with the [1b1e92e probe and two provider modules](https://github.com/desalvo/stratotensor/commit/1b1e92e31e5554df2309021eebd26fc801b04200) in a temporary directory. The only probe edit selected that directory for the adapter imports. The service had 4 GiB effective MEMLOCK. The direct ggml HIP worker on gfx1151 loaded 37 layers of Qwen3-4B-Q4_K_M with eight threads. FLM reported qwen3-0.6b-FLM on XDNA2. After one warm-up per worker the probe ran eight pairs in two balanced blocks. Each model produced an identical digest on its own task across all eight requests. HIP used 276 input tokens and 192 output decisions. FLM used 299 input and 64 output tokens. Both stopped at the length limit. This trial checks repeatability and elapsed time. It does not grade the answers.
+
+| Median over four pairs per mode | Serial | Parallel | Change |
+|---|---:|---:|---:|
+| Time to finish both jobs | 4,511.33 ms | 2,853.75 ms | −36.74% |
+| HIP request | 2,709.01 ms | 2,853.75 ms | +5.34% |
+| FLM request | 1,799.17 ms | 2,488.80 ms | +38.33% |
+| FLM reported decode | 57.85 tokens/s | 42.31 tokens/s | −26.87% |
+
+The request spans overlapped for a median 2,488.78 ms. All four parallel pairs finished sooner than any serial pair. The ratio of median serial to parallel time was 1.58085, with block ratios of 1.58078 and 1.60147. One serial handoff took 156.87 ms. Removing every serial gap gave 1.58043. Keep latency-sensitive work separate when the individual slowdown matters. The trial does not justify changing automatic placement.
+
+Each FLM call advanced the accel0 submitted and completed counters by 695, or 5,560 completions over the eight measured pairs. Neither engine reported usable DRM deltas. There were no samples inside the shared request window in this run. The hardware result remains inconclusive. The [replay data](../benchmarks/field/strix-halo-xdna-20261223.json) retain the original intervals with a common clock offset, model metadata, output digests and raw counters. To reproduce the wall-time result from the source checkout, use the following command and expect exit 2.
+
+```bash
+python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna-20261223.json
+```
+
+Nel CT con Early.62 e i tre moduli di prova della revisione 1b1e92e, la durata mediana delle due richieste indipendenti scende da 4,511 s a 2,854 s. Il risparmio è del 36,74%. La singola richiesta Qwen3-4B su HIP richiede il 5,34% in più e Qwen3-0.6B su FLM il 38,33% in più. Il rapporto resta 1,58 anche eliminando le pause tra le chiamate seriali. Per ciascun modello gli otto risultati coincidono. I 5.560 completamenti XDNA si riferiscono a tutto accel0. In questa prova mancano sia i tempi motore DRM sia letture interne all’intervallo comune. Il risultato riguarda i tempi osservati dalle applicazioni e non giustifica una modifica all’instradamento automatico.

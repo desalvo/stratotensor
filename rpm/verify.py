@@ -23,11 +23,24 @@ root = Path("/usr/libexec/stratotensor-studio")
 subprocess.run(["node","--input-type=module","-e","""
 import assert from 'node:assert/strict';
 import {admissionMessage,placement} from './apps/web/server-models.mjs';
+import {replayPair} from './apps/web/xdna-report.mjs';
+import {readFileSync} from 'node:fs';
+const stats=replayPair(JSON.parse(readFileSync('/src/benchmarks/field/strix-halo-xdna-20261223.json')));
+assert.equal(stats.pair.parallel.toFixed(3),'2.854');
+assert.equal(stats.gpuSamples+stats.npuSamples,0);
 assert.match(admissionMessage("benchmark-hip-cache",{pool:"shared",weightsMiB:31387,
   reserveMiB:4352,budgetMiB:31642,cacheMinMiB:256,capMiB:0}), /short by 1 MiB/);
 assert.equal(placement({gpuLayers:31}), ' · 31 layers on GPU');
 assert.match(placement({gpuLayers:31,gpuModelMiB:98.92}), /98[.]9 MiB model buffer/);
 """], cwd=root,check=True,timeout=20)
+# Replay captured, time-rebased data offline. Raw engine times were unavailable.
+field = Path("/src/benchmarks/field/strix-halo-xdna-20261223.json")
+replayed = subprocess.run([sys.executable,"-IB",str(root/"tools/xdna_pair.py"),"--analyze"],
+                          input=field.read_bytes(),stdout=subprocess.PIPE,timeout=20)
+stats = json.loads(replayed.stdout)
+assert replayed.returncode==2 and stats["status"]=="inconclusive" and "pairThroughputRatio" not in stats
+assert round(stats["requestTiming"]["serialOverParallel"],3)==1.581
+assert stats["deviceActivity"]["completed"]==5560
 sys.path.insert(0, str(root / "tools"))
 from autodetect import host_command
 from ggml_moe_probe import divergence

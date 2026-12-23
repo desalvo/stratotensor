@@ -988,3 +988,11 @@ On EL10 Early.62 lemond ran at 4 GiB MEMLOCK. Qwen3 returned its FLM checkpoint,
 Sul CT Qwen3 ha risposto con il checkpoint qwen3:0.6b. Le tre prove hanno registrato 1.797 completamenti XDNA sul dispositivo. La mediana a caldo su tre chiamate precedenti è 22,89 token/s complessivi e 41,88 token/s in decodifica. Verificare gli RPM firmati e la GUI sul CT. Restano da misurare il tempo del servizio e la concorrenza con HIP.
 
 Local checks passed for 89 Node cases, 48 benchmark cases and 41 of 44 Studio cases including all 11 NPU tests. Three Unix socket errors also occurred on the clean baseline. Both handbook languages and admin manuals rendered. At e435b9e Studio passed but a cancelled macOS parser job blocked Bootstrap and Early.65 publication. Check exact new CI, signed DNF, the persistent service after restart and the GUI against hardware. Service engine time and paired HIP evidence remain open.
+
+## ST-99 · Paired Qwen3 latency on Strix Halo
+
+Replayed eight physical Strix Halo pairs on Early.62 with the 1b1e92e probe and adapters. Qwen3 4B HIP and 0.6B FLM repeated their own outputs. Parallel median fell from 4511.33 to 2853.75 ms, a 36.74% saving for both jobs. GPU calls slowed by 5.34% and NPU calls by 38.33%. The 5560 XDNA completions cover accel0. Neither engine supplied DRM times. Add offline CLI and local browser replay, regression data and optional sampling inside both requests. Keep placement policy unchanged.
+
+Su Strix Halo le richieste indipendenti in parallelo terminano prima in tutte e quattro le coppie. La singola richiesta FLM rallenta. I tempi delle applicazioni sono riproducibili dal JSON. Il CT non permette di attribuire i comandi al processo tramite i PID rilevati. Verificare la prova con --sample e poi Qwen4 MoE. Il punteggio storico resta 97/100 fino a nuova evidenza sui requisiti aperti.
+
+On 1b1e92e Studio, Linux, Windows, comparative performance, documentation and Pages passed. Both queued macOS jobs were cancelled and retried. Early.66 was still building at review. Check exact Bootstrap, Rocky and signed DNF before upgrading. Local tests passed for 57 benchmark cases and 91 Node cases. Both manuals, both handbooks and staged RPM replay passed. Check new browser smoke on GitHub since local Chromium is unavailable. Recheck the device windows, engine scope and MoE on hardware.

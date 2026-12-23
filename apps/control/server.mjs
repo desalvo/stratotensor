@@ -17,7 +17,7 @@ const run=promisify(execFile);
 const apps=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const staticFiles=new Map([
  ["/web/assets/cover-lab.jpg","../docs/manuals/assets/cover-lab.jpg"],["/web/","web/index.html"],["/web/index.html","web/index.html"],
- ...["style.css","server-models.mjs","training.mjs","workspace.mjs","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
+ ...["style.css","server-models.mjs","xdna-report.mjs","training.mjs","workspace.mjs","app.mjs","accounts.mjs","login.mjs","login.css","policies.html","catalog.mjs","workflows.mjs","artifact-export.mjs","inference-session.mjs","knowledge-session.mjs","assets/mark.svg","assets/topology.svg","assets/hero.svg"].map(x=>["/web/"+x,"web/"+x]),
  ...["workflows.mjs","artifact-export.mjs","inference-stream.mjs","citations.mjs"].map(x=>["/shared/"+x,"shared/"+x])
 ]);
 const mime={jpg:"image/jpeg",html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8",svg:"image/svg+xml"};

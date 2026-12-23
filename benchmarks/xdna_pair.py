@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Read-only Linux XDNA check and independent HIP/NPU throughput trial."""
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -26,21 +25,145 @@ def delta(before, after):
     return sum(after[k]-v for k,v in before.items())/1e6
 
 
+def _valid_call(call, limit):
+    return (type(call["input"]) is int and 0<call["input"]<=1048576
+            and type(call["generated"]) is int and 0<call["generated"]<=limit
+            and (call["stop"]=="eos" or call["stop"]=="length" and call["generated"]==limit)
+            and isinstance(call["digest"],str) and re.fullmatch("[0-9a-f]{64}",call["digest"]))
+
+
+def _positive(value):
+    return type(value) in (float,int) and 0<value<1e12
+
+
+def _device_activity(calls):
+    counters = [call.get("deviceCommands") for call in calls]
+    if not all(isinstance(c,dict) and c.get("scope")=="accel0" and
+               all(type(c.get(k)) is int and 0<c[k]<2**64 for k in ("submitted","completed"))
+               for c in counters):
+        return None
+    return dict(scope="accel0",calls=len(counters),
+                submitted=sum(c["submitted"] for c in counters),
+                completed=sum(c["completed"] for c in counters))
+
+
+def _busy(drm=Path("/sys/class/drm")):
+    # Only use a unique AMD render device. A whole-card gauge is never DRM
+    # engine time, even on a host with one GPU and no other known clients.
+    try:
+        amd=[p for p in drm.glob("renderD[0-9]*") if re.fullmatch("renderD[0-9]+",p.name)
+             and (p/"device/driver").resolve(strict=True).name=="amdgpu"]
+        if len(amd)==1:
+            raw=(amd[0]/"device/gpu_busy_percent").read_text().strip()
+            if re.fullmatch(r"[0-9]{1,3}",raw) and int(raw)<=100:
+                return dict(scope=amd[0].name,percent=int(raw))
+    except (OSError,ValueError,RuntimeError):
+        pass
+    return None
+
+
+def _busy_active(samples):
+    if not isinstance(samples,list) or len(samples)!=2:
+        return False
+    return (all(isinstance(v,dict) and isinstance(v.get("scope"),str)
+                and re.fullmatch("renderD[0-9]+",v["scope"])
+                and type(v.get("percent")) is int and 0<v["percent"]<=100 for v in samples)
+            and samples[0]["scope"]==samples[1]["scope"])
+
+
+def _within_requests(row, *, card=False):
+    # Both snapshots for each device must fit wholly inside the intersection.
+    # This cannot establish simultaneous execution at the level of cycles.
+    a,b=row["gpu"],row["npu"]
+    lo,hi=max(a["start"],b["start"]),min(a["end"],b["end"])
+    g,n=a.get("window"),b.get("window")
+    for w in (g,n):
+        if (not isinstance(w,dict) or any(type(w.get(k)) is not int for k in ("begin","finish"))
+                or not lo<=w["begin"]<w["finish"]<=hi):
+            return False
+    return (max(g["begin"],n["begin"])<min(g["finish"],n["finish"])
+            and (_busy_active(g.get("gpuBusy")) if card else _positive(g.get("engineMs")))
+            and _device_activity([n]) is not None)
+
+
+@contextmanager
+def _sample_window(kind, read, difference, delays=(.125,.5)):
+    # Optional: two extra reads in each worker, also during serial controls.
+    # Never export per-context records, PID values or client keys.
+    import threading
+    stopped=threading.Event()
+    result={}
+    def take():
+        try:
+            if stopped.wait(delays[0]):
+                return
+            begin=time.monotonic_ns()
+            first=read()
+            busy=_busy() if kind=="gpu" else None
+            if stopped.wait(delays[1]):
+                return
+            last=read()
+            if kind=="gpu":
+                result["gpuBusy"]=[busy,_busy()]
+            finish=time.monotonic_ns()
+            value=difference(first,last)
+            result.update(begin=begin,finish=finish)
+            result["deviceCommands" if kind=="npu" else "engineMs"]=value
+        except (OSError,ValueError,RuntimeError):
+            return
+    thread=threading.Thread(target=take,daemon=True)
+    thread.start()
+    try:
+        yield result
+    finally:
+        stopped.set()
+        thread.join()
+
+
 def single_summary(rows):
     if len(rows)!=3:
         return dict(status="incomplete")
     if len({tuple(r[k] for k in ("input","generated","digest","stop")) for r in rows})!=1:
         return dict(status="different-output", engine="npu")
-    if any(type(r[k]) is not int or r[k]<=0 for r in rows for k in ("start","end","generated","input")):
+    if any(not _valid_call(r,64) for r in rows):
         return dict(status="invalid-sample")
-    if (any(not 0<r["end"]-r["start"]<210*10**9 for r in rows)
+    if (any(type(r[k]) is not int or not 0<r[k]<2**63 for r in rows for k in ("start","end"))
+            or any(not 0<r["end"]-r["start"]<210*10**9 for r in rows)
             or any(a["end"]>b["start"] for a,b in zip(rows,rows[1:]))):
         return dict(status="invalid-clock")
-    if any(type(v) not in (int,float) or not math.isfinite(v) or v<=0 for v in (r["engineMs"] for r in rows)):
-        return dict(status="inconclusive", engine="npu")
-    return dict(status="observed",
-                medianCallMs=median((r["end"]-r["start"])/1e6 for r in rows),
-                medianWallTokensPerSecond=median(r["generated"]*1e9/(r["end"]-r["start"]) for r in rows))
+    times=dict(medianCallMs=median((r["end"]-r["start"])/1e6 for r in rows),
+               medianWallTokensPerSecond=median(r["generated"]*1e9/(r["end"]-r["start"]) for r in rows))
+    if not all(_positive(r["engineMs"]) for r in rows):
+        return dict(status="inconclusive", engine="npu",requestTiming=times,
+                    deviceActivity=_device_activity(rows))
+    return dict(status="observed",**times)
+
+
+def _request_times(rows):
+    def times(mode):
+        group = [r for r in rows if r["mode"]==mode]
+        return dict(pairMs=median(r["pairMs"] for r in group),
+                    gpuCallMs=median((r["gpu"]["end"]-r["gpu"]["start"])/1e6 for r in group),
+                    npuCallMs=median((r["npu"]["end"]-r["npu"]["start"])/1e6 for r in group))
+    serial,parallel = times("serial"),times("parallel")
+    # Keep dispatch gaps visible. Compare the sum of serial call times with
+    # the parallel span as a conservative check on coordinator overhead.
+    serial_calls = [(r["gpu"]["end"]-r["gpu"]["start"]+
+                     r["npu"]["end"]-r["npu"]["start"])/1e6 for r in rows if r["mode"]=="serial"]
+    gaps = [(max(r["gpu"]["start"],r["npu"]["start"])-min(r["gpu"]["end"],r["npu"]["end"]))/1e6
+            for r in rows if r["mode"]=="serial"]
+    blocks=[]
+    for group in (rows[:4],rows[4:]):
+        blocks.append(median(r["pairMs"] for r in group if r["mode"]=="serial")/
+                      median(r["pairMs"] for r in group if r["mode"]=="parallel"))
+    return dict(serial=serial,parallel=parallel,
+                serialGapMs=median(gaps),parallelOverlapMs=median(
+                    r["requestOverlapMs"] for r in rows if r["mode"]=="parallel"),
+                serialOverParallel=serial["pairMs"]/parallel["pairMs"],
+                excludingSerialGaps=median(serial_calls)/parallel["pairMs"],
+                blockRatios=blocks,
+                gpuCallRatio=parallel["gpuCallMs"]/serial["gpuCallMs"],
+                npuCallRatio=parallel["npuCallMs"]/serial["npuCallMs"])
 
 
 def summary(rows):
@@ -49,9 +172,12 @@ def summary(rows):
     for kind in USERS:
         if len({tuple(r[kind][k] for k in ("input","generated","digest","stop")) for r in rows}) != 1:
             return dict(status="different-output", engine=kind)
+        if any(not _valid_call(r[kind],192 if kind=="gpu" else 64) for r in rows):
+            return dict(status="invalid-sample",engine=kind)
+    previous=0
     for i,r in enumerate(rows):
         a,b = r["gpu"],r["npu"]
-        if any(type(x) is not int or x<=0 for x in (a["start"],a["end"],b["start"],b["end"])):
+        if any(type(x) is not int or not 0<x<2**63 for x in (a["start"],a["end"],b["start"],b["end"])):
             return dict(status="invalid-clock")
         if any(not 0<x["end"]-x["start"]<210*10**9 for x in (a,b)):
             return dict(status="invalid-clock")
@@ -60,20 +186,56 @@ def summary(rows):
         if ((overlap>0) != (r["mode"]=="parallel") or
                 (r["mode"]=="serial" and (a["start"]<b["start"]) != (i%2==0))):
             return dict(status="schedule-mismatch")
+        if start<previous or end-start>=420*10**9:
+            return dict(status="invalid-clock")
+        previous=end
         r.update(pairMs=(end-start)/1e6, requestOverlapMs=overlap/1e6)
-        for kind in USERS:
-            value = r[kind]["engineMs"]
-            if type(value) not in (int,float) or not math.isfinite(value) or value<=0:
-                return dict(status="inconclusive", engine=kind)
-    def times(mode):
-        group = [r for r in rows if r["mode"]==mode]
-        return dict(pairMs=median(r["pairMs"] for r in group),
-                    gpuCallMs=median((r["gpu"]["end"]-r["gpu"]["start"])/1e6 for r in group),
-                    npuCallMs=median((r["npu"]["end"]-r["npu"]["start"])/1e6 for r in group))
-    serial,parallel = times("serial"),times("parallel")
-    return dict(status="observed",serial=serial,parallel=parallel,
-                pairThroughputRatio=serial["pairMs"]/parallel["pairMs"],
-                gpuCallRatio=parallel["gpuCallMs"]/serial["gpuCallMs"])
+    timing=_request_times(rows)
+    evidence={k:sum(_positive(r[k]["engineMs"]) for r in rows) for k in USERS}
+    result=dict(requestTiming=timing,engineSamples=evidence,
+                deviceActivity=_device_activity([r["npu"] for r in rows]))
+    if all("window" in r[k] for r in rows for k in USERS):
+        parallel=[r for r in rows if r["mode"]=="parallel"]
+        result["parallelWindowsWithActivity"]=sum(_within_requests(r) for r in parallel)
+        result["parallelWindowsWithDeviceActivity"]=sum(_within_requests(r,card=True) for r in parallel)
+    for kind,n in evidence.items():
+        if n!=len(rows):
+            return dict(status="inconclusive",engine=kind,**result)
+    return dict(status="observed",serial=timing["serial"],parallel=timing["parallel"],
+                pairThroughputRatio=timing["serialOverParallel"],
+                gpuCallRatio=timing["gpuCallRatio"],**result)
+
+
+def analyze(stream):
+    """Recompute a saved field report offline, ignoring claimed aggregates."""
+    def unique(items):
+        data=dict(items)
+        if len(data)!=len(items):
+            raise ValueError("duplicate key")
+        return data
+    try:
+        raw=stream.read(262145)
+        if len(raw)>262144:
+            raise ValueError("oversized")
+        data=json.loads(raw,object_pairs_hook=unique)
+        if (data["schema"]!="studio-xdna-pair-1" or not re.fullmatch("[a-f0-9]{40}",data["source"])
+                or "stage" in data or "error" in data or not isinstance(data["rows"],list)):
+            raise ValueError("report")
+        npu=data["npu"]
+        if (npu["ready"] is not True or npu["workload"]!="italian"
+                or not isinstance(npu["loaded"],list) or not isinstance(npu["model"],str)
+                or select_model(dict(npu,models=npu["loaded"]))!=npu["model"] or not npu["model"]):
+            raise ValueError("placement")
+        if "gpu" not in data:
+            return single_summary(data["rows"])
+        gpu=data["gpu"]
+        layers={"Qwen3-4B-Q4_K_M":37,"Qwen4-35B-A3B-Q4_K_M":41}
+        if (gpu["ready"] is not True or gpu["workload"]!="analysis"
+                or type(gpu["layers"]) is not int or gpu["layers"]!=layers[gpu["model"]]):
+            raise ValueError("placement")
+        return summary(data["rows"])
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError,RecursionError):
+        return dict(status="invalid-report")
 
 
 def select_model(info):
@@ -175,14 +337,21 @@ def worker(kind, moe=False):
                             digest=row["output"],stop=row["stop"])
             emit(dict(ready=True,model=name,workload="analysis",layers=gpu.layers,threads=threads))
         for line in sys.stdin:
-            if line!="go\n":
+            if line not in ("go\n","sample\n"):
                 break
             before=sample()
             if kind=="npu":
                 initial=adapter.device_commands()
-            start=time.monotonic_ns()
-            row=generate()
-            end=time.monotonic_ns()
+            window=nullcontext()
+            if line=="sample\n":
+                window=(_sample_window(kind,adapter.device_commands,adapter.command_delta) if kind=="npu"
+                        else _sample_window(kind,sample,delta))
+            with window as detail:
+                start=time.monotonic_ns()
+                row=generate()
+                end=time.monotonic_ns()
+            if detail is not None:
+                row["window"]=dict(detail) or None
             if kind=="npu":
                 row["deviceCommands"]=adapter.command_delta(initial,adapter.device_commands())
             row.update(start=start,end=end,engineMs=delta(before,sample()))
@@ -229,12 +398,12 @@ def child(kind,moe=False):
         proc.stdout.close()
 
 
-def start(proc):
-    proc.stdin.write(b"go\n")
+def start(proc, sampled=False):
+    proc.stdin.write(b"sample\n" if sampled else b"go\n")
     proc.stdin.flush()
 
 
-def trial(pair,moe=False,*,preflight=False):
+def trial(pair,moe=False,*,preflight=False,sampled=False):
     import pwd
     report=dict(schema="studio-xdna-pair-1",stage="installation",status="incomplete",rows=[])
     try:
@@ -270,11 +439,12 @@ def trial(pair,moe=False,*,preflight=False):
                 report.update(single_summary(report["rows"]))
             else:
                 report["stage"]="paired"
+                report["sampled"]=sampled
                 for i,mode in enumerate(ORDER):
                     row=dict(mode=mode)
                     print(i+1,mode,file=sys.stderr,flush=True)
                     for k in (("gpu","npu") if i%2==0 else ("npu","gpu")):
-                        start(agents[k])
+                        start(agents[k],sampled)
                         if mode=="serial":
                             row[k]=receive(agents[k])
                     if mode=="parallel":
@@ -289,6 +459,10 @@ def trial(pair,moe=False,*,preflight=False):
 
 
 if __name__=="__main__":
+    if sys.argv[1:]==["--analyze"]:
+        result=analyze(sys.stdin.buffer)
+        emit(result)
+        sys.exit(0 if result["status"]=="observed" else 2)
     if sys.argv[1:] in (["--worker","npu"],["--worker","gpu"],["--worker","gpu","--moe"]):
         try:
             worker(sys.argv[2],"--moe" in sys.argv)
@@ -296,10 +470,11 @@ if __name__=="__main__":
             emit(dict(failed=type(exc).__name__))
             sys.exit(1)
     else:
-        if os.getuid()!=0 or not sys.flags.isolated or sys.argv[1:] not in ([],["--preflight"],["--pair"],["--pair-moe"]):
-            raise SystemExit("Use /usr/bin/python3 -IB xdna_pair.py [--preflight|--pair|--pair-moe] as root")
+        if os.getuid()!=0 or not sys.flags.isolated or sys.argv[1:] not in (
+                [],["--preflight"],["--pair"],["--pair-moe"],["--pair","--sample"],["--pair-moe","--sample"]):
+            raise SystemExit("Use /usr/bin/python3 -IB xdna_pair.py [--preflight|--pair|--pair-moe] [--sample] as root")
         os.umask(0o077)
         result=trial("--pair" in sys.argv or "--pair-moe" in sys.argv,"--pair-moe" in sys.argv,
-                     preflight="--preflight" in sys.argv)
+                     preflight="--preflight" in sys.argv,sampled="--sample" in sys.argv)
         emit(result)
         sys.exit(0 if result["status"] in ("catalog-ready","observed") else 2)

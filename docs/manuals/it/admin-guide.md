@@ -313,3 +313,5 @@ python3 -IB "$probe"
 Lo stato catalog-ready conferma la selezione del modello. Il successo HTTP conferma che il demone ha risposto. Verificare che il dispositivo dichiarato resti invariato. Per qwen3-0.6b-FLM è valido il nome qwen3:0.6b se il checkpoint coincide prima e dopo la risposta.
 
 Se mancano i tempi motore, verificare separatamente i comandi su accel0 a macchina libera. Comprendono tutti i contesti hardware. Il conteggio non si può convertire direttamente in millisecondi, utilizzo o token. Un cambio dei contesti invalida il confronto.
+
+In Models → Manage AMD NPU aprire Open paired report. Selezionare il JSON di --pair o --pair-moe, fino a 256 KiB. Studio ricalcola le mediane nel browser senza inviare il file al server. Il primo valore misura la durata della coppia, gli altri le singole richieste. Se mancano tempi motore, i contatori di scheda restano separati.

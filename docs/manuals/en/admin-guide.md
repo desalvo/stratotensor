@@ -313,3 +313,5 @@ python3 -IB "$probe"
 Interpret the report in stages. A catalog-ready result confirms model selection. An HTTP success confirms that the daemon answered. A matching device before and after the call describes the placement reported by the provider. For example, a reply naming qwen3:0.6b is valid for qwen3-0.6b-FLM when that exact checkpoint appears on both reads.
 
 If engine times are missing, check the device command counters separately. They cover all hardware contexts on accel0, so keep other workloads idle. A command count has no direct conversion to milliseconds, utilization or tokens. Changes in the set of contexts invalidate a comparison.
+
+In Models → Manage AMD NPU select Open paired report and choose a --pair or --pair-moe JSON file up to 256 KiB. Studio recomputes median times locally in the browser without uploading the file. The first row shows how long both jobs took together. The next rows show each request. Device counts cannot replace missing engine times.

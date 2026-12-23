@@ -69,7 +69,8 @@ A [small CPU experiment](.handoff/cpu-training.md) trained a 1,464-parameter cha
 | Linux x86-64 and ARM64 | Portable CPU inference and Studio tested on Ubuntu 24.04. A Rocky Linux 10.3 container also passed the CPU trial. DEB and RPM packages are available as previews. |
 | macOS 15 on Apple Silicon | Portable CPU chat and retrieval have been exercised on an ARM64 runner. Metal acceleration remains unqualified. |
 | Windows x64 | The native core and Rust model parser are tested in CI. The portable Studio kit targets Linux and macOS. |
-| AMD Ryzen AI Max+ 395 with Radeon 8060S and Ryzen 9 7940HS with Radeon 780M | Linux detects gfx1151 and gfx1103 and can test experimental HIP projections. XDNA activity is observable where drivers provide counters. The model does not run on the NPU. |
+| AMD Ryzen AI Max+ 395 with Radeon 8060S | The EL10 ggml HIP plugin ran Qwen3-4B on gfx1151. The optional Lemonade plugin connects to FastFlowLM on XDNA2. In [one paired trial](docs/benchmarks-gfx1151.md#strix-halo-paired-requests) two independent requests finished in 2.854 s in parallel versus 4.511 s in series. Individual calls slowed down. Per-engine time was unavailable. |
+| AMD Ryzen 9 7940HS with Radeon 780M | Linux detects gfx1103 and can test experimental HIP projections. The Strix Halo measurements apply only to the 395. |
 | NVIDIA DGX Spark | The Linux ARM64 launcher recognizes GB10 and can test CUDA projections. Physical execution still needs verification. |
 | Raspberry Pi 5 / CM5 and Proxmox LXC | ARM64 CPU and Linux containers are starting points. Board-specific performance and accelerator passthrough in unprivileged containers still need measurements. |
 

@@ -43,4 +43,4 @@ The [gfx1151 benchmark procedure](benchmarks-gfx1151.md) distinguishes board-wid
 
 ## XDNA2 field evidence
 
-The [December 23 Qwen3 trial](benchmarks-gfx1151.md#qwen3-06b-on-xdna2--23-december-2026) recorded physical activity on accel0 across three calls. Device-wide counts cannot establish service engine time, exclusive placement or concurrent HIP throughput. Keep ST-99 open for those measurements.
+The [December 23 Qwen3 trial](benchmarks-gfx1151.md#qwen3-06b-on-xdna2--23-december-2026) recorded physical activity on accel0 across three calls. Device-wide counts cannot establish service engine time, exclusive placement or concurrent HIP throughput. The [paired request trial](benchmarks-gfx1151.md#strix-halo-paired-requests) measures wall time with stable outputs for each model. ST-99 remains open for service attribution, per-engine counters and tests across independent workloads.

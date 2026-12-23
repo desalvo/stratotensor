@@ -1,0 +1,262 @@
+{
+  "schema": "studio-xdna-pair-1",
+  "source": "f6e0e75773cb313db7e191cc2dd02c7c8c5f8a2d",
+  "probeSource": "1b1e92e31e5554df2309021eebd26fc801b04200",
+  "date": "2026-12-23",
+  "rawSha256": "e67040b925325550ed9b0da27d3e2da0f5af6bb8f0d552b88f7c0df3c4aa884a",
+  "platform": "AMD Ryzen AI Max+ 395 / EL10 Proxmox CT",
+  "clock": "monotonic ns relative to one second before first call",
+  "gpu": {
+    "ready": true,
+    "model": "Qwen3-4B-Q4_K_M",
+    "workload": "analysis",
+    "layers": 37,
+    "threads": 8
+  },
+  "npu": {
+    "ready": true,
+    "available": true,
+    "family": "XDNA2",
+    "model": "qwen3-0.6b-FLM",
+    "loaded": [
+      {
+        "id": "qwen3-0.6b-FLM",
+        "recipe": "flm",
+        "downloaded": true,
+        "placement": "lemonade:npu"
+      }
+    ],
+    "memlock": {
+      "soft": 4294967296,
+      "hard": 4294967296,
+      "low": false
+    },
+    "workload": "italian"
+  },
+  "rows": [
+    {
+      "mode": "serial",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 1000000000,
+        "end": 3717823226,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 545.4366616328396,
+        "decodeTps": 57.777115748326494,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 3719087840,
+        "end": 5516758970,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 5517913062,
+        "end": 8371115846,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 382.27729133581994,
+        "decodeTps": 43.71486161855641,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 5517986165,
+        "end": 7947574642,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 8371809635,
+        "end": 11225436035,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 378.53927895736865,
+        "decodeTps": 41.268543439655716,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 8372457961,
+        "end": 10902112818,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "serial",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 13024734252,
+        "end": 15733671771,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 548.9602318667016,
+        "decodeTps": 57.93653595641,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 11229169495,
+        "end": 13023112615,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 15734453000,
+        "end": 18588318828,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 355.1578556223403,
+        "decodeTps": 39.050868637759265,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 15735313054,
+        "end": 18408697506,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "serial",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 20391877901,
+        "end": 23095970255,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 542.8141600673051,
+        "decodeTps": 57.929561274088286,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 18590064021,
+        "end": 20390741852,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "serial",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 23096551919,
+        "end": 25805633642,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 540.4581708657025,
+        "decodeTps": 57.6347595234686,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 25962505783,
+        "end": 27773271841,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "start": 27774478920,
+        "end": 30654419493,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 377.72185102565305,
+        "decodeTps": 43.34821622090251,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 27774424640,
+        "end": 30222378307,
+        "engineMs": null
+      }
+    }
+  ]
+}
