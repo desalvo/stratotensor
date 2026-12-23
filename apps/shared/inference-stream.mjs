@@ -51,6 +51,7 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
     if(aggregate&&int(d?.proposed,0,maxTokens-2)&&int(d.accepted,0,Math.min(d.proposed,count))&&
        [d.gpuMs,d.draftMs].every(v=>Number.isFinite(v)&&v>0&&v<660000)){
      terminal.draft={proposed:d.proposed,accepted:d.accepted,gpuMs:d.gpuMs,draftMs:d.draftMs};
+     if(d.expired===true&&!d.proposed)terminal.draft.expired=true;
     }
     for(const k of ["prompt_tps","response_tps"])
      if(Number.isFinite(x[k])&&x[k]>0&&x[k]<1e9)terminal[k]=x[k];

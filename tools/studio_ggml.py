@@ -34,6 +34,7 @@ class Direct(Worker):
         self.moe = name in QWEN_MOE
         self.routing = {}
         self.text_draft = text_draft
+        self.draft_pipe = None
         if text_draft and (name not in ("Qwen3-4B-Q4_K_M", PAIRED_MOE) or threads != 8
                            or audit != (512,False)
                            or sampling != "graph" or tuple(target[:3]) != PAIRED_TARGET):
@@ -106,6 +107,10 @@ class Direct(Worker):
                 raise HipBenchmarkError("startup") from error
             if audit is not None and (reply.get("audit") is not True or reply.get("tile")!=tile):
                 raise HipBenchmarkError("startup")
+            self.draft_protocol = reply.get("draftProtocol",0)
+            self.draft_policy = "opportunistic"
+            if text_draft and self.draft_protocol != 2:
+                raise HipBenchmarkError("startup")
             if reply.get("textDraft",False) is not text_draft:
                 raise HipBenchmarkError("startup")
             if reply.get("draftReplay",False) is not (self.moe and text_draft):
@@ -138,12 +143,24 @@ class Direct(Worker):
             self.close()
             raise
 
+    def helper(self, provider):
+        # The Studio admission lock or the single trial driver owns both pipes.
+        from npu_plugins import DraftSession
+        if not self.text_draft or self.audit is None:
+            raise BadRequest("draft worker required")
+        if self.draft_pipe is None or not self.draft_pipe.alive:
+            self.draft_pipe = DraftSession(provider)
+        return self.draft_pipe
+
     def close(self):
+        if getattr(self,"draft_pipe",None) is not None:
+            self.draft_pipe.close()
+            self.draft_pipe = None
         if self.process is not None:
             super().close()
         self.tmp.cleanup()
 
-    def complete(self, name, device, messages, budget, *, scope="", draft=None):
+    def complete(self, name, device, messages, budget, *, scope="", draft=None, policy="sync"):
         if name != self.name or device != self.backend or not self.alive:
             raise HipBenchmarkError("startup")
         try:
@@ -168,20 +185,47 @@ class Direct(Worker):
         if self.audit is not None and key:
             raise BadRequest("audit cannot reuse KV")
         self.audit_ids=None
+        if policy not in ("sync","opportunistic","snapshot") or (policy=="snapshot" and not self.moe):
+            raise BadRequest("invalid draft policy")
+        polling = policy == "opportunistic"
+        arrived = last = polls = 0
         if draft is not None:
             if not self.text_draft or scope or self.audit is None:
                 raise BadRequest("text draft requires an isolated audit process")
-            key = " D"
+            key = {"sync":" D","opportunistic":" A","snapshot":" S"}[policy]
         response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
         if draft is not None and response.get("error") != "context":
             # Never reuse a process left waiting for the second half of a frame.
             try:
-                if response != {"draft":True} or response["draft"] is not True:
-                    raise ValueError("invalid handshake")
-                data = draft().encode("utf-8")
-                if not 1 <= len(data) <= 4096:
-                    raise ValueError("invalid proposal")
-                response = self.read(180, str(len(data)).encode()+b"\n"+data)
+                deadline = time.monotonic()+180
+                while True:
+                    if polling:
+                        if "poll" not in response:
+                            break
+                        pos = response["poll"]
+                        expected = last+2 if last else (5 if self.moe else 1)
+                        if (arrived or len(response)!=1 or type(pos) is not int or
+                                pos!=expected or pos>=min(16,budget-1)):
+                            raise ValueError("invalid poll")
+                        last = pos
+                        polls += 1
+                    elif response != {"draft":True} or response["draft"] is not True:
+                        raise ValueError("invalid handshake")
+                    proposal = draft()
+                    if polling and proposal is None:
+                        frame = b"0\n"
+                    else:
+                        data = proposal.encode("utf-8")
+                        if not 1 <= len(data) <= 4096:
+                            raise ValueError("invalid proposal")
+                        frame = str(len(data)).encode()+b"\n"+data
+                        arrived = last
+                    remaining = deadline-time.monotonic()
+                    if remaining <= 0:
+                        raise Unavailable("draft deadline")
+                    response = self.read(remaining,frame)
+                    if not polling:
+                        break
             except Exception:
                 self.close()
                 raise
@@ -215,8 +259,18 @@ class Direct(Worker):
                 external = 0
                 if draft is not None:
                     size, wait = response["draftTokens"], response["draftWait"]
-                    if (type(size) is not int or not 1 <= size <= budget or type(wait) not in (int,float)
-                            or not 0 <= wait <= first or not 0 <= proposed < size
+                    if polling:
+                        limit = min(15,count,budget-2)
+                        final_poll = limit if limit%2 else limit-1
+                        if final_poll < (5 if self.moe else 1):
+                            final_poll = 0
+                        if (last != (arrived or final_poll)
+                                or type(response["draftAfter"]) is not int or response["draftAfter"] != arrived
+                                or last > count or bool(size)!=bool(arrived)
+                                or proposed > max(0,size-arrived)):
+                            raise ValueError
+                    if (type(size) is not int or not int(not polling) <= size <= budget or type(wait) not in (int,float)
+                            or not 0 <= wait <= (duration if polling else first) or not 0 <= proposed < max(1,size)
                             or proposed > budget-2 or not 0 <= accepted <= proposed
                             or not 0 <= response["specPasses"] <= proposed <= 7*response["specPasses"]):
                         raise ValueError
@@ -248,8 +302,17 @@ class Direct(Worker):
                 replay, elapsed = response["replayTokens"], response["replaySeconds"]
                 # Each block has exactly one anchor in addition to the accepted
                 # proposals. Only the final block can contain a rejection.
-                expected = n + accepted + spec if proposed > accepted else 0
-                if (type(replay) is not int or replay != expected or replay > n+count
+                expected = n + max(0,arrived-1) + accepted + spec if proposed > accepted else 0
+                restored = 0
+                if policy == "snapshot":
+                    saved, save, restored = (response[k] for k in ("savedBytes","saveSeconds","restoredTokens"))
+                    if (type(saved) is not int or not 0 <= saved <= 64*1024**2
+                            or type(save) not in (int,float) or not 0 <= save <= duration
+                            or type(restored) is not int or restored not in (0,n)
+                            or (restored and (not saved or not expected)) or (not proposed and (saved or save))):
+                        raise ValueError
+                    split.update(savedBytes=saved,saveMs=1000*save,restoredTokens=restored)
+                if (type(replay) is not int or replay+restored != expected or not 0 <= replay <= n+count
                         or type(elapsed) not in (int,float) or not 0 <= elapsed <= response["specTime"]
                         or (not replay and elapsed)):
                     raise ValueError
@@ -281,7 +344,7 @@ class Direct(Worker):
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
         if draft is not None:
-            self.timings.update(draftTokens=size,draftWaitMs=wait*1000,ggmlPasses=passes,
+            self.timings.update(draftTokens=size,draftAfter=arrived,draftPolls=polls,draftWaitMs=wait*1000,ggmlPasses=passes,
                                 ggmlProposed=proposed,ggmlAccepted=accepted)
         if self.lookahead:
             self.timings.update(ggmlPasses=passes, ggmlProposed=proposed, ggmlAccepted=accepted,

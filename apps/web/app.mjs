@@ -236,7 +236,8 @@ $("native-send").addEventListener("click",async()=>{
   $("native-status").textContent=terminal.finish_reason==="length"?(terminal.context_limited?"Model context full. Start a new chat.":"Output limit reached · "+terminal.generated_tokens+" tokens. Choose a longer reply or ask to continue."):nativeBlocked?"Start a new chat.":"";
   if(terminal.draft){
    const {accepted,proposed,gpuMs,draftMs}=terminal.draft;
-   const note=el("small","Verified GPU + NPU · "+(proposed?accepted+" of "+proposed+" proposed tokens accepted":"no usable draft prefix")+
+   const note=el("small","Verified GPU + NPU · "+(proposed?accepted+" of "+proposed+" proposed tokens accepted":
+    terminal.draft.expired?"GPU continued before FLM was ready":"no usable draft prefix")+
     " · GPU alone "+gpuMs.toFixed(0)+" ms · with FLM "+draftMs.toFixed(0)+" ms");
    answerRow.append(note);
   }

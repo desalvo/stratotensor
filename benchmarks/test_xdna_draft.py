@@ -98,8 +98,11 @@ class Draft(unittest.TestCase):
                 patch.object(trial.npu_plugins,"discover",return_value={"lemonade":"fixture"}), \
                 patch.object(trial.npu_plugins,"Worker",return_value=self.provider), \
                 patch("xdna_pair.open_gpu",return_value=(self.target,dict(ready=True,layers=41))) as gpu:
-            report=trial.execute(False,True)
+            report=trial.execute(False,True,"sync")
         self.assertEqual(report["status"],"matched")
+        totals=report["summary"]
+        self.assertEqual((totals["measured"],totals["tokensPerMode"],totals["replays"]),(48,72,24))
+        self.assertEqual((totals["replayTokens"],totals["replayMs"]),(96,3))
         self.assertEqual(report["target"],trial.g.MOE)
         self.assertEqual(gpu.call_args.args[1],True)
         self.assertEqual(list(report["cases"]),list(trial.TASKS)+["moe"])

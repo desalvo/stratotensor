@@ -154,7 +154,7 @@
       "Resident decoder",
       "On gfx1151 FP64 remains the default. In one Early.59 run, staging the input saved 4.09 s to first token on long. Quad reused registers for four rows and led decode on all three requests. The opt-in hybrid combines staged prompt tiles with quad on single positions. Check complete answers.",
       "Verified single answer",
-      "STRATO_XDNA_DRAFT_CHAT=1 enables a Qwen3-4B or Qwen4-35B-A3B chat check. FLM drafts up to 16 tokens on the NPU. The GPU retokenizes the text and checks up to seven guesses at once. Studio compares all decisions to a separate GPU run before showing one answer. Qwen4 rebuilds hybrid state from the prompt and confirmed tokens after a rejected block. Both runs and any replay add latency."
+      "STRATO_XDNA_DRAFT_CHAT=1 enables verified chat. While FLM drafts up to 16 tokens on the NPU, the GPU generates independently. A matching prefix qualifies after one token on Qwen3 or five on Qwen4. Studio checks every decision against a second GPU run. The earlier blocking Qwen4 trial was 36.29% slower over six workloads. The new policy awaits measurement."
     ],
     "it": [
       "V · Hardware",
@@ -169,7 +169,7 @@
       "Decoder residente",
       "Su gfx1151 resta predefinito FP64. In una prova Early.59 la copia degli ingressi sulla GPU ha risparmiato 4,09 s al primo token sul lungo. Quad riusa i registri su quattro righe e ha vinto in generazione sulle tre richieste. Hybrid combina copia sui blocchi e quad sulle singole posizioni. Verificare le risposte intere.",
       "Una risposta verificata",
-      "STRATO_XDNA_DRAFT_CHAT=1 abilita la prova con Qwen3-4B o Qwen4-35B-A3B. FLM propone fino a 16 token sulla NPU. La GPU ritokenizza il testo e verifica fino a sette proposte insieme. Studio confronta tutte le decisioni con una seconda prova GPU e mostra una sola risposta. Se un blocco contiene un errore, Qwen4 ricostruisce lo stato ibrido dal prompt e dai token confermati. La latenza include entrambe le prove e il ricalcolo."
+      "STRATO_XDNA_DRAFT_CHAT=1 abilita la chat verificata. Mentre FLM prepara fino a 16 token sulla NPU, la GPU genera la risposta. Il prefisso deve coincidere per almeno un token su Qwen3 o cinque su Qwen4. Studio verifica ogni decisione con una seconda prova GPU. Su sei casi Qwen4 la precedente modalità con attesa ha rallentato del 36,29%. La nuova modalità resta da misurare."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",

@@ -95,10 +95,11 @@ def bridge(worker, model, env):
     target.process = subprocess.Popen([worker,"--cpu-check",model,"2"],env=env,stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
     try:
-        assert target.read(30)["draftReplay"]
+        ready = target.read(30)
+        assert ready["draftReplay"] and ready["draftProtocol"]==2
         messages = [dict(role="system",content="Be brief"),dict(role="user",content="What is the next integer after 73?")]
-        def run(draft=None):
-            return target.complete(PAIRED_MOE,target.backend,messages,24,draft=draft)
+        def run(draft=None, policy="sync"):
+            return target.complete(PAIRED_MOE,target.backend,messages,24,draft=draft,policy=policy)
         text = run()["text"]
         ids = target.audit_ids
         def wrong():
@@ -106,6 +107,19 @@ def bridge(worker, model, env):
         assert run(wrong)["text"]==text and target.audit_ids==ids
         assert target.timings["replayTokens"]==len(ids[0])+4 and target.timings["replayMs"]>0
         assert run(lambda:text)["text"]==text and not target.timings["replayTokens"]
+        for proposal,after in (([None]*6,0),([None,text],7),([wrong()],5)):
+            pending = iter(proposal)
+            assert run(lambda:next(pending),"opportunistic")["text"]==text and target.audit_ids==ids
+            assert target.timings["draftAfter"]==after and not target.timings["replayTokens"]
+            assert (target.timings["ggmlAccepted"]>0)==(after==7)
+        late_error = text[:9]+("Z" if text[9]!="Z" else "Y")+text[10:]
+        assert run(lambda:late_error,"opportunistic")["text"]==text and target.audit_ids==ids
+        assert target.timings["replayTokens"]==len(ids[0])+9
+        assert run(wrong,"snapshot")["text"]==text and target.audit_ids==ids
+        assert target.timings["savedBytes"]>0 and target.timings["restoredTokens"]==len(ids[0])
+        assert target.timings["replayTokens"]==4
+        assert run()["text"]==text and target.audit_ids==ids
+        print("Verified late drafts, prefix admission, hybrid snapshot restore and subsequent clean request",flush=True)
         original = target.read
         def altered(*args):
             row = original(*args)

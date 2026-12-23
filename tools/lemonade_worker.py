@@ -374,7 +374,41 @@ def check_cli():
     return 0 if report["activity"]=="observed" else 2
 
 
+def draft_session():
+    # Only a fixed local completion. No URL, model, administrative command
+    # or chat identifier can be supplied over this private pipe.
+    import time
+    from chat_messages import pack_messages, unique_object
+    agent = Lemonade("lemonade","http://127.0.0.1:13305/v1")
+
+    def respond(raw):
+        messages = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+        pack_messages(messages)
+        start = time.monotonic()
+        # LocalProvider.complete already checks the exact model binding and
+        # accelerator on both sides of the HTTP call, including FLM aliases.
+        result = agent.complete("qwen3-0.6b-FLM","lemonade:npu",messages,16)
+        result["placementMs"] = max(0,time.monotonic()-start-result["seconds"])*1000
+        print(json.dumps(result,allow_nan=False),flush=True)
+
+    print('{"protocol":"FLM-DRAFT-1"}',flush=True)
+    while True:
+        raw = sys.stdin.buffer.readline(131073)
+        if not raw:
+            return 0
+        if len(raw)>131072 or not raw.endswith(b"\n"):
+            return 1
+        try:
+            respond(raw)
+        except (Unavailable,ValueError,TypeError,RecursionError,OSError):
+            return 1
+        finally:
+            del raw
+
+
 if __name__ == "__main__":
+    if sys.argv[1:]==["--draft-session"]:
+        sys.exit(draft_session())
     if len(sys.argv)>1:
         sys.exit(check_cli())
     req = json.load(sys.stdin)

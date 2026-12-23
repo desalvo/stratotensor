@@ -89,7 +89,8 @@ def draft_bridge(binary, model):
     target.process = subprocess.Popen([binary,"--cpu-check",model,"2"],env=env,stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
     try:
-        assert target.read(30)["textDraft"]
+        ready = target.read(30)
+        assert ready["textDraft"] and ready["draftProtocol"]==2
         with ThreadPoolExecutor(max_workers=1) as pool:
             messages, budget = trial.benchmark_cases.task("count",None)
             def complete(name,device,body,limit):
@@ -102,6 +103,12 @@ def draft_bridge(binary, model):
             result,answer = trial.compare(target,provider,pool,messages,budget,chat=True)
             assert result["status"]=="matched" and answer=="A\n"*16
             assert "outputIds" not in json.dumps(result)
+            for proposals,after in (([None]*8,0),([None,None,"A\n"*8],5)):
+                pending = iter(proposals)
+                row = target.complete(target.name,target.backend,messages,budget,
+                                      draft=lambda:next(pending),policy="opportunistic")
+                assert row["text"]==answer and target.timings["draftAfter"]==after
+                assert (target.timings["ggmlAccepted"]>0)==bool(after)
             import threading
             provider.inspect_npu=lambda:dict(available=True,family="XDNA2",models=[
                 dict(id=trial.HELPER,recipe="flm",downloaded=True,placement="lemonade:npu")])

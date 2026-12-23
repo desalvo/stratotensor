@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2026-12-23**
+**UAHP v1.0 • 2026-12-24**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`b147481dd340f423271682c4ac150f4cff604b0e`](https://github.com/desalvo/stratotensor/commit/b147481dd340f423271682c4ac150f4cff604b0e).
+Baseline source commit: [`f310b9d071cd5781e0cc614bbdc37eb04e9ae6f9`](https://github.com/desalvo/stratotensor/commit/f310b9d071cd5781e0cc614bbdc37eb04e9ae6f9).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`b147481dd340f423271682c4ac150f4cff604b0e`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-104 · Let the GPU advance during FLM generation
+
+Early.73 matched all 48 timed Qwen4 calls on Strix Halo. Assisted calls took 36.29% longer overall. Only 12 of 84 proposals outside counting matched. The new draft protocol reuses a local FLM adapter while checking plugin identity and placement on each request. The GPU advances during generation and only checks a matching prefix after at least five tokens on MoE or one on dense. Late helpers are still validated and timed. Full control parity remains mandatory. A bounded in-memory hybrid checkpoint is a separate blocking CLI experiment.
+
+Prior 34e291f checks and signed Early.73 publication passed. Local checks passed 76 benchmark tests, 98 Node tests, seven reference tests, five startup records, pinned header C++ syntax and bilingual architecture builds. The actual C++ generation loop with simulated model and memory functions passed the hybrid bridge scenarios. Three of 50 bundled tests could not create Unix sockets locally. Check hosted bootstrap, linked dense and hybrid RPM fixtures, signed DNF and field measurements before qualification.
+
+After signed publication update Studio and both plugins together. Keep only qwen3-0.6b-FLM loaded in Lemonade and the GPU idle. Run xdna_draft.py --bench-moe as stratostudio. Compare summary latency, outcomes, helper cost, tail and replay with the [Early.73 measurements](docs/benchmarks-gfx1151.md#same-answer-draft-trial). Run --sync and --snapshot separately for a controlled comparison. Keep ggml HIP as the normal device. No measured improvement or RC designation yet.
 
 ## ST-103 · Verify a single Qwen4 MoE answer with an FLM draft
 

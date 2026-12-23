@@ -323,12 +323,15 @@ int run(int argc, char** argv) {
     while (std::cin >> budget >> len) {
         if (budget < 1 || budget > 1024 || len < 1 || len > 16640) return 8;
         std::string scope;
-        bool request_draft = false;
+        bool request_draft = false, opportunistic = false, snapshot = false;
         if (std::cin.peek() == ' ') {
             std::cin.get();
-            if (external && std::cin.peek() == 'D') {
+            const int kind = std::cin.peek();
+            if (external && (kind == 'D' || kind == 'A' || (kind == 'S' && replay))) {
                 std::cin.get();
                 request_draft = true;
+                opportunistic = kind == 'A';
+                snapshot = kind == 'S';
             } else {
                 if (external) return 8;
                 scope.resize(64);
@@ -386,26 +389,42 @@ int run(int argc, char** argv) {
             if (!evaluate(ids.data() + i, std::min(tile, n - i), i + tile >= n)) return 10;
         }
         const auto prompt_return = Clock::now();
-        // The helper runs during prefill. Count the wait and tokenizer in
-        // total latency even when the very first target decision disagrees.
+        // D and S deliberately wait for the full proposal. A asks only
+        // for ready text, after the target has already made progress.
         std::vector<llama_token> draft;
         double draft_wait = 0, replay_time = 0;
         int replay_tokens = 0;
-        if (request_draft) {
-            std::cout << R"({"draft":true})" << std::endl;
+        int arrival = 0;
+        size_t draft_size = 0;
+        auto receive = [&](int after) -> bool {
+            const auto before = Clock::now();
+            if (after) std::cout << R"({"poll":)" << after << "}" << std::endl;
+            else std::cout << R"({"draft":true})" << std::endl;
             int bytes = 0;
-            if (!(std::cin >> bytes) || bytes < 1 || bytes > 4096 || std::cin.get() != '\n') return 21;
+            if (!(std::cin >> bytes) || bytes < 0 || bytes > 4096 || std::cin.get() != '\n') return false;
+            if (!bytes) {
+                draft_wait += std::chrono::duration<double>(Clock::now()-before).count();
+                return after > 0;
+            }
             std::string proposed(bytes, '\0');
-            if (!std::cin.read(proposed.data(), bytes)) return 21;
+            if (!std::cin.read(proposed.data(), bytes)) return false;
             draft.resize(context_size);
             // Model-specific tokens and special control markers are never
             // imported from the helper. Only the target vocabulary is used.
             const int count = llama_tokenize(vocab, proposed.data(), bytes, draft.data(), context_size, false, false);
-            if (count < 1 || count > context_size) return 21;
+            if (count < 1 || count > context_size) return false;
             draft.resize(std::min(count, budget));
-            draft_wait = std::chrono::duration<double>(Clock::now()-prompt_return).count();
-        }
-        const auto draft_size = draft.size();
+            draft_size = draft.size();
+            arrival = after;
+            draft_wait += std::chrono::duration<double>(Clock::now()-before).count();
+            return true;
+        };
+        if (request_draft && !opportunistic && !receive(0)) return 21;
+        // Benchmark-only, in-memory checkpoint. Never deserialize outside
+        // data or reuse a checkpoint across requests. Keep full replay as fallback.
+        std::vector<uint8_t> saved;
+        int saved_pos = 0, restored = 0;
+        double save_time = 0;
         auto pass_begin = prompt_return;
         // A backend may enqueue work and finish it on the first token read.
         // Measure whole passes through the final decision, including rollback.
@@ -483,15 +502,22 @@ int run(int argc, char** argv) {
                     llama_memory_clear(memory, true);
                     llama_sampler_reset(sampler.get());
                     pos = 0;
-                    for (int i = 0; i < n; i += tile) {
-                        if (!evaluate(ids.data()+i, std::min(tile,n-i), i+tile>=n)) return 18;
+                    if (!saved.empty() && saved_pos >= n && saved_pos <= keep &&
+                        llama_state_seq_set_data(ctx.get(),saved.data(),saved.size(),0)==saved.size() &&
+                        llama_memory_seq_pos_max(memory,0)==saved_pos-1) {
+                        pos = restored = saved_pos;
+                    } else {
+                        if (!saved.empty()) llama_memory_clear(memory,true);
+                        for (int i = 0; i < n; i += tile) {
+                            if (!evaluate(ids.data()+i, std::min(tile,n-i), i+tile>=n)) return 18;
+                        }
                     }
-                    for (int i = 0; i < keep-n; ++i) {
+                    for (int i = pos-n; i < keep-n; ++i) {
                         if (!evaluate(out.data()+i, 1, true)) return 18;
                     }
                     llama_synchronize(ctx.get());
                     if (pos != keep || llama_memory_seq_pos_max(memory, 0) != keep-1) return 18;
-                    replay_tokens = keep;
+                    replay_tokens = keep-restored;
                     replay_time = std::chrono::duration<double>(Clock::now()-before).count();
                     draft.clear();
                 } else {
@@ -514,12 +540,28 @@ int run(int argc, char** argv) {
             block[0] = token;
             pass_begin = Clock::now();
             offered = lookahead ? planner.propose(history, vocab_size, remaining, block+1, predict) : 0;
+            // The helper proposes only 16 tokens. Never wait for its
+            // completion. A zero-byte poll reply schedules more target work.
+            const size_t minimum = opportunistic && replay ? 5 : 1;
+            if (opportunistic && !draft_size && remaining > 1 && out.size() >= minimum &&
+                    out.size() < 16 && out.size()%2 == 1 && !receive(int(out.size()))) return 21;
             if (request_draft && out.size() < draft.size() && remaining > 1 &&
                     std::equal(out.begin(),out.end(),draft.begin())) {
                 // Leave room for the target correction or bonus. Never
                 // realign a rejected continuation to a later matching suffix.
                 offered = std::min({strato::Lookahead::limit, remaining-1, int(draft.size()-out.size())});
                 std::copy_n(draft.begin()+out.size(), offered, block+1);
+                if (snapshot && !planner.proposed) {
+                    const auto before = Clock::now();
+                    const size_t size = llama_state_seq_get_size(ctx.get(),0);
+                    if (size && size <= 64u*1024*1024) {
+                        saved.resize(size);
+                        const size_t written = llama_state_seq_get_data(ctx.get(),saved.data(),size,0);
+                        if (written == size) saved_pos = pos;
+                        else saved.clear();
+                    }
+                    save_time = std::chrono::duration<double>(Clock::now()-before).count();
+                }
                 planner.proposed += offered;
             }
             if (lookahead) draft_time += std::chrono::duration<double>(Clock::now()-pass_begin).count();
@@ -563,6 +605,11 @@ int run(int argc, char** argv) {
                   << ",\"prefillBlocks\":" << (n-reused+tile-1)/tile;
         if (request_draft) {
             std::cout << R"(,"draftTokens":)" << draft_size << R"(,"draftWait":)" << draft_wait;
+            if (opportunistic) std::cout << R"(,"draftAfter":)" << arrival;
+            if (snapshot) {
+                std::cout << R"(,"savedBytes":)" << saved.size() << R"(,"saveSeconds":)" << save_time
+                          << R"(,"restoredTokens":)" << restored;
+            }
             if (replay) {
                 std::cout << R"(,"replayTokens":)" << replay_tokens << R"(,"replaySeconds":)" << replay_time;
             }

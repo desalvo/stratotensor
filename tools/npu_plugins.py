@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from reference_service import Unavailable
+from reference_service import Unavailable, Worker as PipeWorker
 
 ROOT = Path(__file__).resolve().parents[1]
 RESERVED = {"openai", "ollama", "llamacpp", "vllm", "hf"}
@@ -78,6 +78,10 @@ class Worker:
         result = self.invoke("complete", name=name, device=device, messages=messages, budget=budget)
         if self.inventory().get(name) != device:
             raise Unavailable("NPU placement changed")
+        return self.checked_reply(result, budget)
+
+    @staticmethod
+    def checked_reply(result, budget):
         import math
         seconds, count, prompt = (result.get(key) for key in ("seconds", "native_generated_tokens", "prompt_tokens"))
         if (type(count) is not int or not 1 <= count <= budget or type(prompt) is not int or not 1 <= prompt <= 1048576
@@ -91,6 +95,49 @@ class Worker:
             if type(rate) in (int,float) and 0 < rate < 1e9:
                 reply[key] = rate
         return reply
+
+
+class DraftSession(PipeWorker):
+    """Exclusive to a single resident audit target. Never multiplex users."""
+    def __init__(self, provider):
+        if provider.kind != "lemonade" or provider.base != "http://127.0.0.1:13305/v1":
+            raise Unavailable("invalid draft endpoint")
+        self.path = provider.path
+        self.identity = self.installed()
+        self.process = subprocess.Popen([sys.executable, "-IB", str(self.path), "--draft-session"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env={"PATH":"/usr/bin:/bin", "LC_ALL":"C.UTF-8"}, bufsize=0)
+        try:
+            if self.read(8,limit=128) != {"protocol":"FLM-DRAFT-1"}:
+                raise Unavailable("draft plugin version")
+        except BaseException:
+            self.close()
+            raise
+
+    def installed(self):
+        if discover().get("lemonade") != self.path:
+            raise Unavailable("NPU plugin removed")
+        stat = self.path.stat()
+        return stat.st_dev, stat.st_ino, stat.st_mtime_ns
+
+    def complete(self, name, device, messages, budget):
+        try:
+            if ((name,device,budget) != ("qwen3-0.6b-FLM","lemonade:npu",16)
+                    or self.installed() != self.identity):
+                raise Unavailable("draft plugin changed")
+            frame = json.dumps(messages,ensure_ascii=False).encode()+b"\n"
+            if len(frame)>131072:
+                raise Unavailable("draft frame exceeded")
+            result = self.read(200,frame,limit=524288)
+            reply = Worker.checked_reply(result,budget)
+            placement = result.get("placementMs")
+            if (self.installed()!=self.identity or type(placement) not in (int,float)
+                    or not 0 <= placement <= 200000):
+                raise Unavailable("invalid draft receipt")
+            return dict(reply,placementMs=placement)
+        except BaseException:
+            self.close()
+            raise
 
 
 def configured(plugins):

@@ -48,14 +48,32 @@ def turn(gpu, provider, pool, messages, budget, mode):
     start = time.perf_counter()
     metrics = {}
 
+    policy = getattr(gpu,"draft_policy","sync")
+
     def propose():
-        reply = provider.complete(HELPER, "lemonade:npu", messages, LIMIT)
+        client = gpu.helper(provider) if hasattr(gpu,"draft_protocol") else provider
+        reply = client.complete(HELPER, "lemonade:npu", messages, LIMIT)
         metrics.update(helperMs=1000*(time.perf_counter()-start), helperTokens=reply["native_generated_tokens"])
+        if "placementMs" in reply:
+            metrics.update(requestMs=reply["seconds"]*1000,placementMs=reply["placementMs"])
+            metrics["adapterMs"] = max(0,metrics["helperMs"]-metrics["placementMs"]-metrics["requestMs"])
         return reply["text"]
 
     future = pool.submit(propose) if mode == "draft" else None
+
+    def available():
+        if policy == "opportunistic" and not future.done():
+            return None
+        return future.result(timeout=200)
+
     result = gpu.complete(gpu.name, gpu.backend, messages, budget,
-                          draft=(lambda:future.result(timeout=220)) if future else None)
+                          draft=available if future else None,
+                          **({"policy":policy} if future and policy!="sync" else {}))
+    target_done = time.perf_counter()
+    if future:
+        # Drain even a late reply. This validates placement, isolates the next
+        # turn and charges the entire tail to the cooperative measurement.
+        future.result(timeout=200)
     elapsed = time.perf_counter()-start
     inputs, outputs = gpu.audit_ids
     gpu.audit_ids = None
@@ -70,6 +88,15 @@ def turn(gpu, provider, pool, messages, budget, mode):
         metrics.update(retokenized=info["draftTokens"], waitMs=info["draftWaitMs"],
                        proposed=info["ggmlProposed"], accepted=info["ggmlAccepted"],
                        blocks=info["specPasses"], passes=info["ggmlPasses"])
+        metrics.update(targetMs=1000*(target_done-start), tailMs=1000*max(0,elapsed-(target_done-start)),
+                       verifyMs=info.get("specTimeMs",0),after=info.get("draftAfter",0))
+        if policy == "opportunistic":
+            metrics["polls"] = info["draftPolls"]
+            metrics["outcome"] = ("too-short" if not metrics["polls"] else "expired" if not metrics["after"] else
+                                  "no-offer" if not metrics["proposed"] else
+                                  "rejected" if metrics["accepted"] < metrics["proposed"] else "accepted")
+        if policy == "snapshot":
+            metrics.update({k:info[k] for k in ("saveMs","savedBytes","restoredTokens")})
         if gpu.name == g.MOE:
             metrics.update(replayTokens=info["replayTokens"],replayMs=info["replayMs"])
     return dict(row,mode=mode,**metrics), result["text"], (inputs,outputs)
@@ -106,7 +133,7 @@ class CheckedChat:
                       finish_reason="cancelled" if stop else info["finish"],
                       seconds=time.perf_counter()-start)
         if not stop:
-            result["draft"] = {k:info[k] for k in ("accepted","proposed","gpuMs","draftMs")}
+            result["draft"] = {k:info[k] for k in ("accepted","proposed","gpuMs","draftMs","expired")}
         return result
 
 
@@ -123,7 +150,8 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     if chat:
         # Never print a helper completion or an unverified target response.
         return dict(status="matched", proposed=probe["proposed"], accepted=probe["accepted"],
-                    gpuMs=reference["callMs"], draftMs=probe["callMs"],**summary), candidate
+                    gpuMs=reference["callMs"], draftMs=probe["callMs"],
+                    expired=probe.get("outcome")=="expired",**summary), candidate
     rows = []
     for mode in ORDER:
         row, answer, trial_ids = turn(gpu,provider,pool,messages,budget,mode)
@@ -139,15 +167,38 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     if gpu.name == g.MOE:
         recovery = dict(replays=sum(bool(r["replayTokens"]) for r in both),
                         replayMs=sum(r["replayMs"] for r in both))
+    if getattr(gpu,"draft_policy","sync") == "opportunistic":
+        recovery["expired"] = sum(r["outcome"]=="expired" for r in both)
     return dict(status="matched", rows=rows, gpuMs=before, draftMs=after, proposed=proposed,
                 accepted=accepted, acceptance=accepted/proposed if proposed else None,
                 waitMs=median(r["waitMs"] for r in both), gpuOverDraft=before/after, **recovery), None
 
 
-def execute(chat, moe=False):
+def aggregate(cases):
+    # Equal outputs and balanced trial counts were checked in compare().
+    rows = [r for case in cases.values() for r in case["rows"]]
+    gpu = [r for r in rows if r["mode"]=="gpu"]
+    both = [r for r in rows if r["mode"]=="draft"]
+    before = sum(r["callMs"] for r in gpu)
+    after = sum(r["callMs"] for r in both)
+    tokens = sum(r["decisions"]-int(r["stop"]=="eos") for r in gpu)
+    result = dict(measured=len(rows), tokensPerMode=tokens, gpuMs=before, draftMs=after,
+                  latencyChangePct=100*(after/before-1), gpuTPS=1000*tokens/before,
+                  draftTPS=1000*tokens/after, replays=sum(bool(r.get("replayTokens")) for r in both))
+    for key in ("accepted","proposed","waitMs","targetMs","tailMs","requestMs","placementMs",
+                "adapterMs","verifyMs","replayTokens","replayMs","restoredTokens","saveMs"):
+        if all(key in r for r in both):
+            result[key] = sum(r[key] for r in both)
+    if all("outcome" in r for r in both):
+        result["outcomes"] = {key:sum(r["outcome"]==key for r in both)
+                              for key in ("too-short","expired","no-offer","rejected","accepted")}
+    return result
+
+
+def execute(chat, moe=False, policy="opportunistic"):
     import pwd
     import xdna_pair as pair
-    report = dict(schema="studio-xdna-draft-1",status="incomplete",stage="account",
+    report = dict(schema="studio-xdna-draft-2",policy=policy,status="incomplete",stage="account",
                   target=g.MOE if moe else g.DENSE,helper=HELPER,draftBudget=LIMIT)
     try:
         if not sys.flags.isolated or pwd.getpwuid(os.getuid()).pw_name != pair.USERS["gpu"]:
@@ -176,6 +227,8 @@ def execute(chat, moe=False):
             report["gpu"] = info
             if gpu is None:
                 return report
+            if hasattr(gpu,"draft_protocol"):
+                gpu.draft_policy = policy
             pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             report["stage"]="verification"
             if chat:
@@ -192,6 +245,7 @@ def execute(chat, moe=False):
                 report["cases"][task]=result
                 if result["status"]!="matched":
                     return dict(report,status="different-output")
+            report["summary"] = aggregate(report["cases"])
             report.pop("stage")
             report["status"]="matched"
     except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,OSError,subprocess.SubprocessError):
@@ -200,9 +254,10 @@ def execute(chat, moe=False):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["--bench"],["--chat"],["--bench-moe"],["--chat-moe"]):
-        raise SystemExit("Use --bench[-moe] for public cases or --chat[-moe] to send stdin to BOTH local models.")
+    if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--bench","--chat","--bench-moe","--chat-moe")
+            or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot"))):
+        raise SystemExit("Use --bench, --bench-moe [--sync|--snapshot], or --chat[-moe] for BOTH local models.")
     chat = sys.argv[1].startswith("--chat")
-    report = execute(chat,sys.argv[1].endswith("-moe"))
+    report = execute(chat,sys.argv[1].endswith("-moe"),sys.argv[2][2:] if len(sys.argv)==3 else "opportunistic")
     print(json.dumps(report,allow_nan=False),file=sys.stderr if chat else sys.stdout)
     raise SystemExit(0 if report["status"]=="matched" else 2)
