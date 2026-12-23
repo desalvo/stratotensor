@@ -157,7 +157,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   avatars:process.env.STRATO_GRAVATAR===undefined||process.env.STRATO_GRAVATAR==="1",
   auditDays:Number(process.env.STRATO_AUDIT_DAYS??365),store:process.env.STRATO_KNOWLEDGE_STORE,token:process.env.STRATO_KNOWLEDGE_TOKEN,python:process.env.STRATO_KNOWLEDGE_PYTHON||"/usr/bin/python3",webHosts:process.env.STRATO_KNOWLEDGE_WEB_HOSTS||"",sheets:process.env.STRATO_KNOWLEDGE_SHEETS==="1"}:null;
  delete process.env.STRATO_REFERENCE_TOKEN;delete process.env.STRATO_STUDIO_TOKEN;delete process.env.STRATO_KNOWLEDGE_TOKEN;
- const inference=enabled?{port:Number(process.env.STRATO_REFERENCE_PORT||8766),token,clientToken}:null;
+ const inference=enabled?{port:Number(process.env.STRATO_REFERENCE_PORT||8766),token,clientToken,pairedChat:accounts&&process.env.STRATO_PAIRED_CHAT==="1"}:null;
  // Only the local parent writes this pipe. Never accept device data from a client.
  let activity=null;
  if(accounts&&enabled&&process.env.STRATO_ACTIVITY_PIPE==="1"){

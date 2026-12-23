@@ -263,3 +263,76 @@ test("only authenticated ggml continuations share an opaque per-chat prefix",asy
  assert.equal(scope("one",""),"");
  assert.equal(scope("one",chat,"llama:hip:gfx1151:0"),"");
 });
+
+test("managed paired chats keep model selection, ownership, cancellation and storage separate",{timeout:12000},async t=>{
+ const {createInferenceProxy}=await import("./inference-proxy.mjs");
+ const gpu={model:"Qwen3-4B-Q4_K_M",device:"ggml:hip:gfx1151:0",threads:8};
+ const npu={model:"lemonade/qwen3-0.6b-FLM",device:"lemonade:npu",threads:0};
+ const streams=new Map(),saved=[];
+ function finish(id,reason){
+  const {res,profile}=streams.get(id);
+  res.end([JSON.stringify({type:"completion",generated_tokens:1,text:reason==="cancelled"?"":profile.model}),
+   JSON.stringify({type:"done",finish_reason:reason,generated_tokens:1,native_generated_tokens:1,prompt_tokens:5,seconds:.1}),""].join("\n"));
+  streams.delete(id);
+ }
+ const upstream=createServer(async(req,res)=>{
+  let raw="";for await(const chunk of req)raw+=chunk;
+  const {request_id:id,profile,action}=JSON.parse(raw);
+  if(req.url==="/v1/models"&&action==="chat-options")return json(res,{outputTokens:1});
+  if(req.url==="/v1/cancel"){finish(id,"cancelled");return json(res,{accepted:true},202);}
+  streams.set(id,{res,profile,headers:req.headers});
+  res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+  res.write(JSON.stringify({type:"start",request_id:id})+"\n");
+ });
+ const port=await listen(upstream);
+ const proxy=createInferenceProxy({port,token:upstreamToken,clientToken,pairedChat:true,timeout:6000});
+ const control=createServer((req,res)=>{
+  const owner=req.headers.owner;
+  proxy.handle(req,res,(status,data)=>json(res,data,status),owner,async text=>{saved.push([owner,text]);});
+ });
+ const base="http://127.0.0.1:"+await listen(control)+"/api/v1/inference/";
+ t.after(async()=>{await close(control);await close(upstream);});
+ const post=(path,owner,data,chat)=>fetch(base+path,{method:"POST",body:JSON.stringify(data),
+  headers:{owner,"Content-Type":"application/json","X-Strato-Pair":"forged",...(chat?{"X-Strato-Chat":chat}:{})}});
+ const start=(id,owner,profile,chat,extra={})=>post("stream",owner,{request_id:id,profile,max_new_tokens:1,
+  messages:[{role:"system",content:"Be brief"},{role:"user",content:"Test"}],...extra},chat);
+ const cancel=(id,owner)=>post("cancel",owner,{request_id:id});
+ const options=data=>proxy.models(data,status=>status);
+ const a="1".repeat(32),b="2".repeat(32),c="3".repeat(32),chat="d".repeat(32);
+ const read=()=>options({action:"chat-options"});
+ assert.deepEqual(await Promise.all([read(),read(),read()]),[200,200,429]);
+ const first=await start(a,"alice",gpu,chat);
+ assert.equal(first.status,200);
+ assert.equal(await options({action:"chat-options"}),200);
+ assert.equal(await options({action:"set-chat-options",outputTokens:2}),429);
+ assert.equal((await start(b,"bob",gpu)).status,429);
+ assert.equal((await start(b,"bob",npu,chat)).status,429);
+ assert.equal((await start(a,"bob",npu)).status,429);
+ assert.equal((await start(b,"bob",npu,undefined,{media:{}})).status,429);
+ assert.equal((await start(b,"bob",{...npu,device:"openai:gpu"})).status,429);
+ const second=await start(b,"bob",npu);
+ assert.equal(second.status,200);
+ const left=streams.get(a),right=streams.get(b);
+ assert.deepEqual([left.profile,right.profile],[gpu,npu]);
+ for(const {headers} of [left,right]){
+  assert.match(headers["x-strato-pair"],/^[a-f0-9]{64}$/);
+  assert.equal(headers["x-strato-chat"],undefined);
+  assert.equal(headers.owner,undefined);
+ }
+ assert.notEqual(left.headers["x-strato-pair"],right.headers["x-strato-pair"]);
+ assert.notEqual(left.headers["x-strato-pair"],left.headers["x-strato-prefix"]);
+ assert.equal(right.headers["x-strato-prefix"],undefined);
+ assert.equal((await start(c,"alice",gpu)).status,429);
+ assert.equal((await cancel(b,"alice")).status,409);
+ assert.equal((await cancel(a,"alice")).status,202);
+ assert.match(await first.text(),/"cancelled"/);
+ assert.equal(await options({action:"benchmark"}),429);
+ assert.equal((await cancel(a,"alice")).status,409);
+ const third=await start(c,"alice",gpu);
+ assert.equal(third.status,200);
+ finish(b,"length");
+ assert.match(await second.text(),/qwen3-0.6b-FLM/);
+ assert.equal((await cancel(c,"alice")).status,202);
+ assert.match(await third.text(),/"cancelled"/);
+ assert.deepEqual(saved,[["bob",npu.model]]);
+});

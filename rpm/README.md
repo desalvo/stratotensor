@@ -488,3 +488,13 @@ Il plugin NPU richiede il pacchetto Lemonade della stessa build o più recente. 
 After Unload, administrators can use Delete from disk on local FLM chat models. The daemon removes its own files. Studio checks the catalog again and reports an unconfirmed outcome if the downloaded flag does not change.
 
 Dopo Unload l’amministratore può usare Delete from disk sui modelli chat FLM locali. Il demone gestisce i propri file. Studio ricontrolla il catalogo e segnala se la cancellazione non è confermata.
+
+### Independent GPU and NPU chats / Chat indipendenti su GPU e NPU
+
+For throughput on Strix Halo, set `STRATO_PAIRED_CHAT=1` in `/etc/sysconfig/stratotensor-studio` and restart `stratotensor-studio` when idle. Leave it unset or use `0` and restart to restore single-request admission. This setting does not install plugins or change model selection. See [policy and measured trade-offs](../docs/accelerators.md#parallel-chat).
+
+Per privilegiare il numero di richieste completate su Strix Halo, aggiungere `STRATO_PAIRED_CHAT=1` in `/etc/sysconfig/stratotensor-studio`. Riavviare `stratotensor-studio` a servizio libero. Per tornare alla modalità seriale, togliere la variabile o impostarla a `0` e riavviare. L’opzione conserva i modelli selezionati. Vedere [criteri e misure](../docs/accelerators.md#parallel-chat).
+
+1. In Models → Manage AMD NPU, load `qwen3-0.6b-FLM` with the Lemonade plugin. Verify `lemonade:npu`. / Caricare il modello FLM dal plugin Lemonade e controllare il dispositivo indicato.
+2. Send a text turn with `Qwen3-4B-Q4_K_M` or `Qwen4-35B-A3B-Q4_K_M`, `ggml:hip:gfx1151:0` and eight threads. Refresh Models and check **Parallel GPU + NPU chat**. / Inviare un messaggio di testo con uno dei due modelli, il dispositivo indicato e otto thread. Aggiornare Models e verificare lo stato.
+3. In two separate Studio chats, start a long GPU response and send an FLM prompt before it finishes. Check that both start, stop one and verify that the other finishes. Use test prompts because normal chat storage applies. / In due chat Studio distinte avviare una risposta lunga sulla GPU e inviare un messaggio a FLM prima che finisca. Verificare che entrambe partano e che interrompendone una l’altra termini regolarmente. Usare messaggi di prova perché le chat vengono salvate.

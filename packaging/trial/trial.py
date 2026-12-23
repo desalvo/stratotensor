@@ -124,7 +124,7 @@ def studio(engine, node, store, port, observer=None, models=None):
                    STRATO_STUDIO="1", STRATO_ACCOUNTS="1", STRATO_ACTIVITY_PIPE="1", STRATO_KNOWLEDGE_PYTHON=sys.executable,
                    STRATO_KNOWLEDGE_STORE=str(store), STRATO_GRAVATAR="0",
                    STRATO_DEVICE_BINARY=str(BIN / "strato-devices"))
-        for name in ("STRATO_BIND", "STRATO_TRUSTED_PROXIES", "STRATO_ALLOWED_CLIENTS",
+        for name in ("STRATO_PAIRED_CHAT", "STRATO_BIND", "STRATO_TRUSTED_PROXIES", "STRATO_ALLOWED_CLIENTS",
                      "STRATO_EXTERNAL_URL", "STRATO_TLS_CERT", "STRATO_TLS_KEY"):
             if name in os.environ:
                 env[name] = os.environ[name]

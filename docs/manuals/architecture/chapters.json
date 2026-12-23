@@ -722,7 +722,7 @@
       "19.14 · Due richieste indipendenti su Strix Halo",
       "Il 23 dicembre 2026 un CT Proxmox ha eseguito Qwen3-4B con ggml HIP sulla Radeon 8060S e Qwen3-0.6B tramite FLM su XDNA2. Dopo il riscaldamento, quattro coppie in serie hanno richiesto una mediana di 4,511 s. Per quattro coppie parallele sono bastati 2,854 s. Il tempo per completare entrambi i lavori è sceso del 36,7%, mentre la singola chiamata HIP è durata il 5,3% in più e quella FLM il 38,3% in più. Con Early.67 e --sample la mediana scende da 4,509 a 2,849 s. Ogni modello ripete il proprio risultato. I 5.560 completamenti XDNA riguardano il dispositivo.",
       "19.15 · Qwen4 MoE su GPU e Qwen3 su NPU",
-      "Con 41 layer di Qwen4 sulla GPU e Qwen3-0.6B su FLM, la mediana scende da 6,570 a 4,789 s. La coppia termina il 27,11% prima, ma la richiesta GPU dura l’1,63% in più e quella NPU il 23,99% in più. Il lettore --analyze ricalcola le velocità sulle chiamate intere. Le quattro finestre parallele mostrano attività su entrambi i dispositivi. Il codice 2 segnala che mancano i tempi per processo."
+      "Con 41 layer di Qwen4 sulla GPU e Qwen3-0.6B su FLM, la mediana scende da 6,570 a 4,789 s. La coppia termina il 27,11% prima, ma la richiesta GPU dura l’1,63% in più e quella NPU il 23,99% in più. Mancano i tempi per processo. Di norma Studio accetta una chat alla volta. STRATO_PAIRED_CHAT=1 ammette due chat distinte con FLM caricato e ggml HIP già residente su gfx1151:0 con 8 thread. Verificare lo stato in Models."
     ],
     "en": [
       "XIX · Sparse models",
@@ -757,7 +757,7 @@
       "19.14 · Two independent requests on Strix Halo",
       "On 23 December 2026 a Proxmox container ran Qwen3-4B with ggml HIP on the Radeon 8060S and Qwen3-0.6B through FLM on XDNA2. After warm-up, four serial pairs took a median of 4.511 s. Four parallel pairs took 2.854 s. The time to finish both jobs fell by 36.7%, while each HIP request took 5.3% longer and each FLM request took 38.3% longer in the median. On Early.67 with --sample the medians were 4.509 and 2.849 s. Each model repeated its own output. The 5,560 XDNA command completions cover the device.",
       "19.15 · Qwen4 MoE on GPU and Qwen3 on NPU",
-      "With 41 Qwen4 layers on the GPU and Qwen3-0.6B on FLM the median fell from 6.570 to 4.789 s. The pair finished 27.11% sooner, while the GPU request took 1.63% longer and the NPU request 23.99% longer. The --analyze reader recomputes rates over whole calls. Both devices showed activity in all four parallel windows. Exit code 2 indicates missing per-process engine times."
+      "With 41 Qwen4 layers on the GPU and Qwen3-0.6B on FLM the median fell from 6.570 to 4.789 s. The pair finished 27.11% sooner, while the GPU request took 1.63% longer and the NPU request 23.99% longer. Per-process times are missing. Studio defaults to one chat at a time. STRATO_PAIRED_CHAT=1 allows two separate chats with FLM loaded and a warm ggml HIP worker on gfx1151:0 with 8 threads. Check Models after refresh."
     ],
     "eq": [
       "S=\\mathrm{TopK}(W_r x,k),\\quad g_i=\\frac{e^{z_i}}{\\sum_{j\\in S}e^{z_j}},\\quad z=W_r x",
@@ -773,6 +773,8 @@
       "benchmarks/studio_moe.py",
       "benchmarks/ggml_moe_probe.py",
       "benchmarks/xdna_pair.py",
+      "apps/control/inference-proxy.mjs",
+      "tools/reference_service.py",
       "apps/web/xdna-report.mjs",
       "tools/ggml_followup.py",
       "tools/moe_factor_probe.py",

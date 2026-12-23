@@ -526,8 +526,26 @@ def create_server(engine, token, port, models=None):
         raise ValueError("invalid port")
 
     state_lock = threading.Lock()
-    generation_lock = threading.Lock()
+    # One exclusive operation or two independent managed chats. Keep the
+    # cancellation event in the same reservation so no handler can clear a peer.
     active = {}
+
+    def claim(rid=None, event=None, profile=None, scope=None):
+        with state_lock:
+            if rid in active or len(active) >= 2:
+                return False
+            other, chat, _ = next(iter(active.values()), (None, None, None))
+            if active and (not other or not scope or scope == chat):
+                return False
+            lane = models.paired_lane(profile) if scope and profile and hasattr(models, "paired_lane") else None
+            if active and {other, lane} != {"gpu", "npu"}:
+                return False
+            active[rid] = (lane, scope, event)
+            return lane or "exclusive"
+
+    def release(rid=None):
+        with state_lock:
+            del active[rid]
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
@@ -573,7 +591,7 @@ def create_server(engine, token, port, models=None):
                 self.reply(404, {"error": "not found"})
                 return
             with state_lock:
-                busy = bool(active) or generation_lock.locked()
+                busy = bool(active)
             info = getattr(getattr(engine, "worker", None), "ready_info", {})
             backend = info.get("backend")
             status = {"ready": engine.alive and not busy, "mode": "resident-reference"}
@@ -668,13 +686,16 @@ def create_server(engine, token, port, models=None):
             if models is not None and self.path == "/v1/models":
                 try:
                     data = json.loads(self.read_body(), object_pairs_hook=unique_object)
-                    if not generation_lock.acquire(blocking=False):
+                    if data == {"action": "chat-options"} and os.environ.get("STRATO_PAIRED_CHAT") == "1":
+                        self.reply(200, models.options())
+                        return
+                    if not claim():
                         self.reply(429, {"error": "inference busy"})
                         return
                     try:
                         self.reply(200, models.run(data))
                     finally:
-                        generation_lock.release()
+                        release()
                 except (BadRequest, Unavailable) as error:
                     code = str(error)
                     if not isinstance(error, HipBenchmarkError) and code not in (
@@ -696,6 +717,7 @@ def create_server(engine, token, port, models=None):
                 return
             try:
                 raw = self.read_body()
+                rid = cancelled = profile = pair = None
                 if self.path == "/v1/generate":
                     args = parse_request(raw)
                 else:
@@ -704,7 +726,7 @@ def create_server(engine, token, port, models=None):
                         if data:
                             raise BadRequest("unknown cancellation fields")
                         with state_lock:
-                            event = active.get(rid)
+                            event = active[rid][2] if rid in active else None
                             if event is not None:
                                 event.set()
                         self.reply(202 if event is not None else 409,
@@ -722,7 +744,13 @@ def create_server(engine, token, port, models=None):
                             raise BadRequest("media requires provider")
                         from studio_providers import attach
                         attach(profile, data["messages"], media)
-                if not generation_lock.acquire(blocking=False):
+                    cancelled = threading.Event()
+                    scopes = self.headers.get_all("X-Strato-Pair") or []
+                    if (media is None and args[0] == "chatml" and len(scopes) == 1
+                            and re.fullmatch(r"[a-f0-9]{64}", scopes[0])):
+                        pair = scopes[0]
+                lane = claim(rid, cancelled, profile, pair)
+                if not lane:
                     self.reply(429, {"error": "inference busy"})
                     return
                 try:
@@ -730,11 +758,11 @@ def create_server(engine, token, port, models=None):
                         default = models.automatic() if models is not None and models.adaptive else engine
                         self.reply(200, default.generate(*args))
                     else:
-                        cancelled = threading.Event()
-                        with state_lock:
-                            active[rid] = cancelled
                         try:
-                            selected = models.select(profile, data.get("messages")) if profile is not None else engine
+                            if lane != "exclusive":
+                                selected = models.select(profile, data["messages"], resident_only=True)
+                            else:
+                                selected = models.select(profile, data.get("messages")) if profile is not None else engine
                             if profile and hasattr(selected, "prefix_scope"):
                                 scope = self.headers.get("X-Strato-Prefix", "")
                                 if re.fullmatch(r"[a-f0-9]{64}", scope):
@@ -746,11 +774,8 @@ def create_server(engine, token, port, models=None):
                             self.stream_response(rid, args, cancelled, selected)
                         except OSError:
                             cancelled.set()
-                        finally:
-                            with state_lock:
-                                active.pop(rid, None)
                 finally:
-                    generation_lock.release()
+                    release(rid)
             except BadRequest:
                 self.reply(400, {"error": "invalid or unsupported generation request"})
             except TimeoutError:

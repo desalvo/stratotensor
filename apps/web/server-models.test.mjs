@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {benchmarkAdmission} from "../shared/inference-stream.mjs";
-import {npuStatusMessage,npuGuidance,chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
+import {pairedChatMessage,npuStatusMessage,npuGuidance,chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("fused prefill distinguishes layer positions from prompt tokens",()=>{
  const metrics={gpuSyncs:5,gpuFused:2,gpuPipeline:4,gpuGraphRuns:1};
@@ -244,4 +244,12 @@ test("MoE field rates use per-call decisions and tokens, independently of report
                   ["40.75","40.10","35.73","28.82"]);
  data.gpu.layers=37;
  assert.throws(()=>replayPair(data));
+});
+
+test("paired chat shows catalog readiness only for explicit known states",()=>{
+ for(const value of [undefined,"off","constructor",["moe"],"other"])assert.equal(pairedChatMessage(value),"");
+ assert.match(pairedChatMessage("check-flm"),/load qwen3-0.6b-FLM/);
+ assert.match(pairedChatMessage("warm"),/8 threads/);
+ assert.match(pairedChatMessage("moe"),/Qwen4-35B-A3B.*at refresh/);
+ assert.match(pairedChatMessage("dense"),/Qwen3-4B.*at refresh/);
 });

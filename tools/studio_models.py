@@ -11,7 +11,7 @@ import benchmark_cases as cases
 import device_memory as memory
 import gpu_plugins
 import npu_plugins
-from studio_ggml import Direct, PAIRED_TARGET, paired_profile
+from studio_ggml import Direct, PAIRED_MOE, PAIRED_TARGET, paired_profile
 import shutil
 import subprocess
 import tempfile
@@ -87,6 +87,7 @@ def projection_metrics(report):
 
 
 NATIVE_QWEN = "Qwen3-4B-Q4_K_M"
+PAIRED_FLM = "lemonade/qwen3-0.6b-FLM"
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
 MODELS = {
     DEFAULT: ("135M", "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"),
@@ -355,7 +356,7 @@ class StudioModels:
             except Unavailable:
                 warnings.append(kind + " · unavailable")
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
-                    lemonadeConfigured="lemonade" in self.providers,
+                    pairedChat=self.paired_status(native), lemonadeConfigured="lemonade" in self.providers,
                     npuPlugins=sorted(self.npus), pluginRPM=(gpu_plugins.ROOT / "plugins").is_dir(),
                     pluginVendors=sorted({api for api, arch, _ in self.hardware.get("candidates", [])
                                           if arch in gpu_plugins.ARCHES.get(api, ())})
@@ -430,7 +431,44 @@ class StudioModels:
             self.downloads.job = {}
         return self.catalog()
 
-    def select(self, profile, messages=None, *, benchmark=False):
+    def paired_status(self, rows):
+        # Reuse the catalog snapshot. Never poll Lemonade under the admission lock.
+        if os.environ.get("STRATO_PAIRED_CHAT") != "1":
+            return "off"
+        if not isinstance(self.providers.get("lemonade"), npu_plugins.Worker):
+            return "plugin"
+        if self.npu_busy():
+            return "maintenance"
+        if not any(row["id"] == PAIRED_FLM and row["devices"] == ["lemonade:npu"] for row in rows):
+            return "check-flm"
+        device = "ggml:" + label(PAIRED_TARGET)
+        if cpu_limit() < 8 or not any(row["id"] in (NATIVE_QWEN, PAIRED_MOE) and row["installed"]
+                                      and device in row.get("ggmlDevices", ()) for row in rows):
+            return "check-hip"
+        for name, status in ((NATIVE_QWEN, "dense"), (PAIRED_MOE, "moe")):
+            if self.paired_lane(dict(model=name, device=device, threads=8)) == "gpu":
+                return status
+        return "warm"
+
+    def paired_lane(self, profile):
+        # Called under the server admission lock. Only a warm direct worker
+        # may share the machine with the independently isolated FLM adapter.
+        if (os.environ.get("STRATO_PAIRED_CHAT") != "1" or self.npu_busy()
+                or not isinstance(self.providers.get("lemonade"), npu_plugins.Worker)
+                or set(profile) != {"device", "model", "threads"} or type(profile["threads"]) is not int):
+            return None
+        if profile == dict(device="lemonade:npu", model=PAIRED_FLM, threads=0):
+            return "npu"
+        name = profile["model"]
+        device = "ggml:" + label(PAIRED_TARGET)
+        if (name in (NATIVE_QWEN, PAIRED_MOE) and profile["threads"] == 8 and profile["device"] == device
+                and self.key == (name, 8, device) and isinstance(self.extra, Direct)
+                and self.extra.alive and self.extra.sampling is None
+                and self.extra.layers == (37 if name == NATIVE_QWEN else 41)):
+            return "gpu"
+        return None
+
+    def select(self, profile, messages=None, *, benchmark=False, resident_only=False):
         sampling = None
         if benchmark and isinstance(profile, dict) and "ggmlMode" in profile:
             profile = profile.copy()
@@ -463,6 +501,8 @@ class StudioModels:
                 raise BadRequest("invalid llama.cpp GPU profile")
             if (self.key != (name, threads, device) or not self.extra.alive
                     or getattr(self.extra, "sampling", None) != sampling):
+                if resident_only:
+                    raise Unavailable("paired worker stopped")
                 self.close()
                 try:
                     payload = installed_bytes(self.state,name) if name in LARGE else (self.state / (name + ".gguf")).stat().st_size
@@ -542,7 +582,8 @@ class StudioModels:
         if kind=="lemonade" and self.npu_busy():
             raise Unavailable("NPU maintenance in progress")
         if kind in self.providers and device.startswith(kind + ":"):
-            self.current = None
+            if not resident_only:
+                self.current = None
             return ProviderModel(self.providers[kind], model, device, messages)
         if device not in self.devices:
             raise BadRequest("device unavailable")

@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`d26ffe05dc9c828222ae7fb3c5cf8dedb2735a78`](https://github.com/desalvo/stratotensor/commit/d26ffe05dc9c828222ae7fb3c5cf8dedb2735a78).
+Baseline source commit: [`b46c9c8adda02c6515bc25dfe985cecc3760636c`](https://github.com/desalvo/stratotensor/commit/b46c9c8adda02c6515bc25dfe985cecc3760636c).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,12 @@ Baseline source commit: [`d26ffe05dc9c828222ae7fb3c5cf8dedb2735a78`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-101 · Independent GPU and NPU chats in managed Studio
+
+STRATO_PAIRED_CHAT=1 opts into two independent managed text streams. One uses a warm Qwen3-4B or Qwen4-35B-A3B Q4_K_M ggml HIP worker on gfx1151:0 at eight threads. The other explicitly selects qwen3-0.6b-FLM through the local NPU plugin. The proxy scopes cancellation and conversation IDs. The resident service rechecks admission, keeps cold starts and model changes exclusive and never substitutes another model. The default stays serial to protect individual response times. Models shows readiness at refresh.
+
+Per la prova sul CT attendere l’RPM firmato che include questa modifica. Seguire rpm/README.md, caricare FLM e scaldare la GPU con un turno di chat. Verificare due conversazioni distinte e annullarne una. Le misure Early.67 sui lavori indipendenti precedono questa modifica. Restano aperte la prova reale del percorso Studio, l’attribuzione per processo e la qualifica RC.
 
 ## ST-99 · Measured Qwen4 MoE and Qwen3 FLM request times
 

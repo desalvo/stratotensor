@@ -45,7 +45,7 @@ const upstream=createServer(async(req,res)=>{
    assert.equal(data.model,"local");
    removed=true;
   }
-  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,moeExtraMiB:4096,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
+  return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,moeExtraMiB:4096,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,pairedChat:"warm",lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
     {id:"Qwen4-35B-A3B-Q4_K_M",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",ggmlDevices:["ggml:hip:gfx1151:0"],fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
@@ -312,6 +312,7 @@ try{
   await page.click("#chat-default-form button");
   await page.locator("#chat-default-status").filter({hasText:"640"}).waitFor();
   await nav("models");
+  await page.locator("#engine-list").filter({hasText:"Parallel GPU + NPU chat"}).waitFor();
   await page.locator("#npu-admin summary").click();
   const pairedFile=page.locator("#pair-report");
   await pairedFile.setInputFiles({name:"pair.json",mimeType:"application/json",

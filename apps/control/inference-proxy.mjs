@@ -15,12 +15,16 @@ export function prefixScope(key,session,chat,device){
  if(!session||typeof chat!=="string"||!/^[a-f0-9]{32}$/.test(chat)||typeof device!=="string"||!device.startsWith("ggml:"))return "";
  return createHmac("sha256",key).update(JSON.stringify([session,chat])).digest("hex");
 }
-export function createInferenceProxy({port,token,clientToken,timeout:configured}){
+export function createInferenceProxy({port,token,clientToken,timeout:configured,pairedChat=false}){
  const timeout=inferenceDeadline(null,configured);
  if(!Number.isInteger(port)||port<1024||port>65535||!secretPattern.test(token)||!secretPattern.test(clientToken)||token===clientToken||!Number.isInteger(timeout)||timeout<100||timeout>660000)throw Error("Invalid inference bridge configuration");
  const scopeKey=randomBytes(32);
  const expected=Buffer.from("Bearer "+clientToken);
- let busy=false,uncertain=false,activeStream=null;
+ let busy=false,uncertain=false,readingOptions=0;
+ // Count bounded body readers too. A pending reader has no right to start
+ // generation until it claims a lane synchronously below.
+ const tickets=new Set();
+ const conflict=reply=>reply(429,{error:"Inference busy; retry after the current request."});
  function authorized(req){
   const values=req.headersDistinct.authorization||[];
   if(values.length!==1)return false;
@@ -92,7 +96,7 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
   }
   return memory;
  }
- async function streaming(body,requestId,maxTokens,res,reply,save,memory,adapter,deadline,scope){
+ async function streaming(body,requestId,maxTokens,res,reply,save,memory,adapter,deadline,scope,pair){
   let call,timer;
   let abandoned=false;
   const disconnect=()=>{
@@ -107,6 +111,7 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
    const connect=payload=>new Promise((resolve,reject)=>{
     call=request({hostname:"127.0.0.1",port,path:"/v1/stream",method:"POST",agent:false,headers:{
      ...(scope?{"X-Strato-Prefix":scope}:{}),
+     ...(pair?{"X-Strato-Pair":pair}:{}),
      Authorization:"Bearer "+token,Connection:"close","Content-Type":"application/json","Content-Length":payload.length
     }},resolve);
     call.on("error",reject);
@@ -181,7 +186,10 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
    try{body=await collect(req);data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}
    catch{return reply(400,{error:"Invalid cancellation request"});}
    if(!data||Object.keys(data).length!==1||!validRequestId(data.request_id))return reply(400,{error:"Invalid cancellation request"});
-   if(activeStream!==session+data.request_id)return reply(409,{error:"No matching active stream"});
+   const ticket=[...tickets].find(t=>t.id===data.request_id&&t.session===session);
+   if(!ticket||ticket.cancelling)return reply(409,{error:"No matching active stream"});
+   // Reserve the ID until both terminal and cancel responses have drained.
+   ticket.cancelling=true;
    try{
     const result=await upstream("POST","/v1/cancel",body);
     if(result.status===202&&result.data?.accepted===true)return reply(202,{accepted:true});
@@ -189,9 +197,12 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
     if(result.status===409)return reply(409,{error:"Stream already finished or not active"});
     return reply(503,unavailable);
    }catch{return reply(503,unavailable);}
+   finally{ticket.cancelling=false;if(ticket.finished)tickets.delete(ticket);}
   }
-  if(busy)return reply(429,{error:"Inference busy; retry after the current request."});
-  busy=true;
+  const candidate=pairedChat===true&&session&&nativeStream&&!req.headers["x-strato-media"];
+  if(busy||tickets.size>=(candidate?2:1)||[...tickets].some(t=>t.exclusive))return conflict(reply);
+  const ticket={session,exclusive:!candidate};
+  tickets.add(ticket);
   try{
    let body,adapter,stream=nativeStream;
    if(external){
@@ -204,18 +215,35 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
     ({body,stream}=adapter);
     if(body.length>MAX_BODY)return reply(413,{error:"Request too large"});
    }else if(generate||stream){try{body=await collect(req,false,session&&stream&&req.headers["x-strato-media"]==="1"?6*1024*1024:MAX_BODY);}catch{return reply(400,{error:"Invalid request framing"});}}
+   let data,pair="";
+   if(stream){
+    try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
+    if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>1024)return reply(400,{error:"Invalid stream request"});
+    const chat=req.headers["x-strato-chat"],device=data.profile?.device;
+    if(candidate&&Array.isArray(data.messages)&&!("media" in data)&&(chat===undefined||validRequestId(chat))){
+     // Only the resident service decides whether a particular model is safe.
+     if(device==="ggml:hip:gfx1151:0"||device==="lemonade:npu"){
+      // A new conversation gets its storage ID after the first reply.
+      // Existing chat IDs must also conflict across different login sessions.
+      pair=createHmac("sha256",scopeKey).update(chat?"chat/"+chat:"new/"+data.request_id).digest("hex");
+     }
+    }
+    for(const other of tickets){
+     if(other===ticket||!other.id)continue;
+     if(!pair||!other.pair||other.id===data.request_id||other.device===device||other.pair===pair)return conflict(reply);
+    }
+    Object.assign(ticket,{id:data.request_id,device,pair,exclusive:!pair});
+   }
    let memory={};
    if(body&&recall){
     try{memory=await personalize(body,recall);}
     catch(e){return e instanceof SyntaxError||e instanceof TypeError?reply(400,{error:"Invalid conversation"}):reply(503,{error:"Personal memory unavailable"});}
     if(res.destroyed)return;
    }
+   if(uncertain)return reply(503,unavailable);
    if(stream){
-    let data;try{data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{return reply(400,{error:"Invalid stream request"});}
-    if(!data||!validRequestId(data.request_id)||!Number.isInteger(data.max_new_tokens)||data.max_new_tokens<1||data.max_new_tokens>1024)return reply(400,{error:"Invalid stream request"});
-    activeStream=session+data.request_id;
     const scope=nativeStream?prefixScope(scopeKey,session,req.headers["x-strato-chat"],data.profile?.device):"";
-    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter,inferenceDeadline(data.profile,configured),scope);
+    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter,inferenceDeadline(data.profile,configured),scope,pair);
    }
    let deadline=timeout;
    if(body&&generate){
@@ -248,11 +276,13 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
    // or queue another generation until the operator restarts both services.
    if(generate||external)uncertain=true;
    return reply(503,unavailable);
-  }finally{activeStream=null;busy=false;}
+  }finally{ticket.finished=true;if(!ticket.cancelling)tickets.delete(ticket);}
  }
  async function models(data,reply){
-  if(busy||uncertain)return reply(429,{error:uncertain?"benchmark-uncertain":"benchmark-busy"});
-  busy=true;
+  // Studio reads its default output limit immediately before submitting a chat.
+  const options=pairedChat===true&&data?.action==="chat-options"&&Object.keys(data).length===1;
+  if(uncertain||busy||tickets.size+readingOptions>=(options?2:1))return reply(429,{error:uncertain?"benchmark-uncertain":"benchmark-busy"});
+  if(options)readingOptions++;else busy=true;
   try{
    const r=await upstream("POST","/v1/models",Buffer.from(JSON.stringify(data)),data.action==="benchmark"?inferenceDeadline(data.profile,configured):timeout);
    if(data.action==="benchmark"&&[400,503].includes(r.status)&&benchmarkErrors.has(r.data?.error)){
@@ -261,7 +291,7 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured}
    }
    return r.status===200?reply(200,r.data):reply([400,429].includes(r.status)?r.status:503,unavailable);
   }catch{return reply(503,unavailable);}
-  finally{busy=false;}
+  finally{if(options)readingOptions--;else busy=false;}
  }
  return {handle,models};
 }

@@ -4,6 +4,18 @@ import {pairedPanel} from "./xdna-report.mjs";
 const $=id=>document.getElementById(id);
 const llamaName=d=>"llama.cpp "+(d.includes(":cuda:")?"CUDA":"HIP")+(d.startsWith("llama:fit:")?" · CPU + GPU auto-fit":d.startsWith("llama:experts:")?" · MoE expert cache (experimental)":"");
 const llamaChoices=m=>[...(m?.llamaDevices||[]),...(m?.fitDevices||[]),...(m?.expertDevices||[])];
+export function pairedChatMessage(state){
+ const messages={
+  plugin:"Enable the local Lemonade NPU plugin.",
+  maintenance:"Wait for NPU maintenance to finish.",
+  "check-flm":"Check Lemonade and load qwen3-0.6b-FLM on the NPU.",
+  "check-hip":"Check ggml HIP on gfx1151:0, the Q4_K_M weights and eight available CPUs.",
+  warm:"Send one chat to Qwen3-4B or Qwen4-35B-A3B Q4_K_M with ggml HIP on gfx1151:0 and 8 threads, then refresh.",
+  dense:"Qwen3-4B and Qwen3-0.6B FLM were ready at refresh. Use separate chats.",
+  moe:"Qwen4-35B-A3B and Qwen3-0.6B FLM were ready at refresh. Use separate chats."
+ };
+ return typeof state==="string"&&Object.hasOwn(messages,state)?"Parallel GPU + NPU chat · "+messages[state]:"";
+}
 export function npuStatusMessage(job){
  if(job.status==="responded"){
   const c=job.deviceCommands;
@@ -559,6 +571,12 @@ export function serverModels(show,reset,active){
   const note=document.createElement("p");
   note.textContent=["CPU · "+data.maxThreads+" available threads",...(data.detected||[]).map(d=>"Detected · "+d),...(data.warnings||[])].join(" | ");
   list.append(note);
+  const pairing=pairedChatMessage(data.pairedChat);
+  if(pairing){
+   const help=document.createElement("p");
+   help.textContent=pairing;
+   list.append(help);
+  }
   if(Array.isArray(data.gpuPlugins)){
    const plugins=document.createElement("p");
    plugins.textContent="GPU plugins · "+(data.gpuPlugins.join(" · ")||"None installed");

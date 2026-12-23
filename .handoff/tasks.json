@@ -1998,5 +1998,31 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51314003742",
       "https://github.com/desalvo/stratotensor/actions/runs/51314003795"
     ]
+  },
+  {
+    "id": "ST-101",
+    "title": "Validate opt-in managed GPU and NPU chats with independent cancellation on the installed Strix Halo server.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/reference_service.py",
+      "tools/studio_models.py",
+      "apps/control/inference-proxy.mjs",
+      "apps/control/server.mjs",
+      "apps/web/server-models.mjs",
+      "packaging/trial/trial.py",
+      "rpm/studio.conf",
+      "rpm/build.sh",
+      "tests/test_studio_bundled.py",
+      "apps/control/inference-proxy.test.mjs",
+      "apps/web/server-models.test.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "rpm/README.md",
+      "docs/accelerators.md",
+      "docs/manuals/architecture/chapters.json",
+      "https://github.com/desalvo/stratotensor/actions/runs/51321797825",
+      "https://github.com/desalvo/stratotensor/actions/runs/51321797655",
+      "https://github.com/desalvo/stratotensor/actions/runs/51321797809",
+      "https://github.com/desalvo/stratotensor/actions/runs/51314662968"
+    ]
   }
 ]

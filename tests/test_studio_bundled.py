@@ -8,7 +8,8 @@ import threading
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, sys.argv.pop(1) if __name__ == "__main__" and len(sys.argv)>1 and Path(sys.argv[1]).is_dir()
+                else str(Path(__file__).resolve().parents[1] / "tools"))
 from reference_service import BadRequest
 import studio_models
 import studio_bundled
@@ -1325,6 +1326,172 @@ for line in sys.stdin.buffer:
         with self.assertRaises(ValueError):
             self.runtime.select(self.profile)
         self.assertIsNone(self.runtime.extra)
+
+
+class PairedChat(unittest.TestCase):
+    gpu = dict(model="Qwen3-4B-Q4_K_M", device="ggml:hip:gfx1151:0", threads=8)
+    npu = dict(model="lemonade/qwen3-0.6b-FLM", device="lemonade:npu", threads=0)
+
+    def setUp(self):
+        from unittest.mock import Mock
+        import os
+        import reference_service
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for override in (patch.dict(os.environ, STRATO_PAIRED_CHAT="1"),
+                         patch.object(studio_models, "cpu_limit", return_value=8)):
+            override.start()
+            self.addCleanup(override.stop)
+        self.models = m = studio_models.StudioModels(Path(tmp.name), Mock(alive=True), None, 8)
+        m.extra = Mock(spec=studio_models.Direct, layers=37, sampling=None, alive=True,
+                       backend="stratotensor-ggml-hip", timings={})
+        m.key = (self.gpu["model"], 8, self.gpu["device"])
+        m.llama_devices = lambda: {self.gpu["device"]: studio_models.PAIRED_TARGET}
+        npu = Mock(spec=studio_models.npu_plugins.Worker)
+        m.providers = {"lemonade": npu}
+        self.hold = {}
+        def complete(name, device, messages, budget):
+            if not self.hold[name].wait(5):
+                raise AssertionError("stream did not drain")
+            return dict(text=name, native_generated_tokens=1, prompt_tokens=4, seconds=1, finish_reason="length")
+        for worker, name in ((m.extra, self.gpu["model"]), (npu, "qwen3-0.6b-FLM")):
+            worker.complete.side_effect = complete
+            self.hold[name] = threading.Event()
+        self.server = reference_service.create_server(m.primary, "a"*64, 0, m)
+        self.port = self.server.server_port
+        thread = threading.Thread(target=self.server.serve_forever, args=(.02,), daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        for event in self.hold.values():
+            self.addCleanup(event.set)
+
+    def post(self, path, body, scope=""):
+        import http.client
+        import json
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=4)
+        self.addCleanup(conn.close)
+        headers = {"Authorization": "Bearer " + "a"*64, "Content-Type": "application/json"}
+        if scope:
+            headers["X-Strato-Pair"] = scope
+        conn.request("POST", "/v1/"+path, json.dumps(body), headers)
+        response = conn.getresponse()
+        self.addCleanup(response.close)
+        return response
+
+    def stream(self, profile, rid, scope):
+        return self.post("stream", dict(profile=profile, request_id=rid*32, max_new_tokens=1,
+            messages=[dict(role="system", content="Be brief"), dict(role="user", content="Hello")]), scope*64)
+
+    def test_both_orders_and_cancel(self):
+        import json
+        for first, second in [(self.gpu, self.npu), (self.npu, self.gpu)]:
+            for event in self.hold.values():
+                event.clear()
+            a = self.stream(first, "a", "1")
+            self.assertEqual(a.status, 200)
+            for profile, rid, scope in [(first,"b","2"), (second,"a","2"), (second,"b","1"),
+                                        (second,"b",""), (second,"b","z"), (dict(second,threads=7),"b","2")]:
+                self.assertEqual(self.stream(profile,rid,scope).status, 429)
+            self.assertEqual(self.post("models", {"action":"chat-options"}).status, 200)
+            b = self.stream(second, "b", "2")
+            self.assertEqual(b.status, 200)
+            self.assertEqual(self.post("models", {"action":"list"}).status, 429)
+            self.assertEqual(self.post("generate", dict(prompt="Hello",max_new_tokens=1)).status, 429)
+            self.assertEqual(self.post("cancel", {"request_id":"a"*32}).status, 202)
+            self.hold[first["model"].split("/")[-1]].set()
+            rows = list(map(json.loads, a.read().splitlines()))
+            self.assertEqual((rows[-2]["text"],rows[-1]["finish_reason"]), ("","cancelled"))
+            self.assertEqual(self.post("cancel", {"request_id":"a"*32}).status, 409)
+            self.assertEqual(self.post("models", {"action":"list"}).status, 429)
+            name = second["model"].split("/")[-1]
+            self.hold[name].set()
+            rows = list(map(json.loads, b.read().splitlines()))
+            self.assertEqual((rows[-2]["text"],rows[-1]["finish_reason"]), (name,"length"))
+
+    def test_proxy_to_resident(self):
+        # Exercise the actual two HTTP hops, including the default chat limit.
+        # Only the authenticated session and the two accelerator calls are fixtures.
+        import json
+        import subprocess
+        import select
+        root = Path(studio_models.__file__).resolve().parents[1]
+        script = """
+import {createServer} from "node:http";
+import {createInferenceProxy} from "./apps/control/inference-proxy.mjs";
+const proxy=createInferenceProxy({port:Number(process.argv[1]),token:"a".repeat(64),
+ clientToken:"b".repeat(64),pairedChat:true});
+const server=createServer((req,res)=>{
+ const reply=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(data));};
+ if(req.url==="/v1/models")return proxy.models({action:"chat-options"},reply);
+ req.url="/api/v1/inference/"+req.url.split("/").pop();
+ proxy.handle(req,res,reply,"test-session");
+});
+server.listen(0,"127.0.0.1",()=>console.log(server.address().port));
+"""
+        proc = subprocess.Popen(["node","--input-type=module","-e",script,str(self.server.server_port)],
+                                cwd=root, stdout=subprocess.PIPE)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.wait, 5)
+        self.addCleanup(proc.terminate)
+        self.assertTrue(select.select([proc.stdout], [], [], 5)[0])
+        self.port = int(proc.stdout.readline())
+        left = self.stream(self.gpu, "a", "")
+        self.assertEqual(left.status, 200)
+        self.assertEqual(json.load(self.post("models", {"action":"chat-options"}))["outputTokens"], 512)
+        self.hold["qwen3-0.6b-FLM"].set()
+        right = self.stream(self.npu, "b", "")
+        self.assertEqual(right.status, 200)
+        self.assertEqual(json.loads(right.read().splitlines()[-2])["text"], "qwen3-0.6b-FLM")
+        self.assertEqual(self.post("cancel", {"request_id":"a"*32}).status, 202)
+        self.hold[self.gpu["model"]].set()
+        self.assertEqual(json.loads(left.read().splitlines()[-1])["finish_reason"], "cancelled")
+
+    def test_pair_catalog(self):
+        m = self.models
+        rows = [dict(id=self.npu["model"], devices=["lemonade:npu"])]
+        self.assertEqual(m.paired_status([]), "check-flm")
+        self.assertEqual(m.paired_status(rows), "check-hip")
+        rows.append(dict(id=self.gpu["model"], installed=True, ggmlDevices=[self.gpu["device"]]))
+        self.assertEqual(m.paired_status(rows), "dense")
+        m.extra.alive = False
+        self.assertEqual(m.paired_status(rows), "warm")
+        m.providers.clear()
+        self.assertEqual(m.paired_status(rows), "plugin")
+
+    def test_policy_requires_warm_worker_and_plugin(self):
+        m = self.models
+        self.assertEqual(m.paired_lane(self.gpu), "gpu")
+        self.assertEqual(m.paired_lane(self.npu), "npu")
+        for profile in (dict(self.npu,threads=False), dict(self.gpu, threads=8.0), dict(self.gpu, device="cpu"),
+                        dict(self.npu, model="lemonade/other"), dict(self.npu, extra=True)):
+            self.assertIsNone(m.paired_lane(profile))
+        moe = dict(self.gpu, model="Qwen4-35B-A3B-Q4_K_M")
+        self.assertIsNone(m.paired_lane(moe))
+        m.key = (moe["model"], 8, moe["device"])
+        self.assertIsNone(m.paired_lane(moe))
+        m.extra.layers = 41
+        self.assertEqual(m.paired_lane(moe), "gpu")
+        m.extra.alive = False
+        self.assertIsNone(m.paired_lane(moe))
+        with self.assertRaises(studio_models.Unavailable):
+            m.select(moe, ["hello"], resident_only=True)
+        m.extra.close.assert_not_called()
+        m.extra.alive = True
+        with patch.object(m,"npu_busy",return_value=True):
+            self.assertIsNone(m.paired_lane(moe))
+            self.assertIsNone(m.paired_lane(self.npu))
+        m.providers.clear()
+        self.assertIsNone(m.paired_lane(moe))
+
+    def test_serial_default(self):
+        import os
+        with patch.dict(os.environ, STRATO_PAIRED_CHAT="0"):
+            a = self.stream(self.npu, "a", "1")
+            self.assertEqual(a.status, 200)
+            self.assertEqual(self.stream(self.gpu, "b", "2").status, 429)
+            self.hold["qwen3-0.6b-FLM"].set()
+            self.assertIn(b'"done"', a.read())
 
 
 if __name__ == "__main__":
