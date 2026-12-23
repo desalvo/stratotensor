@@ -570,3 +570,39 @@ python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna
 ```
 
 Nel CT con Early.62 e i tre moduli di prova della revisione 1b1e92e, la durata mediana delle due richieste indipendenti scende da 4,511 s a 2,854 s. Il risparmio è del 36,74%. La singola richiesta Qwen3-4B su HIP richiede il 5,34% in più e Qwen3-0.6B su FLM il 38,33% in più. Il rapporto resta 1,58 anche eliminando le pause tra le chiamate seriali. Per ciascun modello gli otto risultati coincidono. I 5.560 completamenti XDNA si riferiscono a tutto accel0. In questa prova mancano sia i tempi motore DRM sia letture interne all’intervallo comune. Il risultato riguarda i tempi osservati dalle applicazioni e non giustifica una modifica all’instradamento automatico.
+
+### Early.67 sampled Qwen3 trial
+
+On 23 December 2026 the same EL10 CT ran the [packaged probe](https://github.com/desalvo/stratotensor/commit/44717e0ef69ff61e18a1585d5fd42c3efc56347f) with --pair --sample. The [eight recorded pairs](../benchmarks/field/strix-halo-xdna-sampled-20261223.json) have the same model IDs, tasks, lengths, stop conditions and per-model output hashes as the earlier trial. All four parallel pairs finished before the fastest serial pair. Analyze the trials separately because the second one sampled both devices.
+
+| Median over four pairs per mode | Serial | Parallel | Change |
+|---|---:|---:|---:|
+| Time to finish both jobs | 4,508.79 ms | 2,849.02 ms | −36.81% |
+| HIP request | 2,707.13 ms | 2,849.01 ms | +5.24% |
+| FLM request | 1,800.97 ms | 2,463.24 ms | +36.77% |
+
+The ratio of median times was 1.58258, or 1.58204 excluding serial gaps. The two blocks yielded 1.58278 and 1.58340. In all four parallel windows both card readings were positive and XDNA completed 148, 144, 148 and 147 commands respectively. There were 5,560 completions over the eight full FLM calls. Other clients can contribute to device counters. Neither service exposed usable DRM engine time. The analyzer returns 2 and preserves the request timings. Studio recomputes positive windows locally when opening the file.
+
+~~~bash
+python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna-sampled-20261223.json
+~~~
+
+Nel CT con Early.67 le quattro coppie parallele terminano tutte prima della coppia seriale più rapida. Il risparmio mediano è del 36,81% per due richieste indipendenti. La singola richiesta rallenta su entrambi i dispositivi. Le due letture della GPU sono positive e i comandi XDNA avanzano in ognuna delle quattro finestre parallele. I contatori comprendono eventuali altri client. Il codice 2 segnala che manca il tempo DRM per processo. I risultati riguardano il modello denso sulla GPU. La prova MoE si è fermata prima della prima coppia.
+
+### Checking MoE memory in a CT
+
+In the same CT, Early.67 reported 4 GiB effective MEMLOCK for lemond and the vendor unit requested 4 GiB. A matching runtime override was still present. The Studio test returned 32 tokens in 1.382 s and 599 submissions and completions on accel0. Delete from disk was visible. Cold boot and destructive deletion were not tested.
+
+The separate Qwen4-35B-A3B-Q4_K_M probe found a supported plugin and 32,897,838,496 bytes of model parts. HIP reported 114,679 MiB free, while the host/CT probe saw 30,366 MiB available. The shared-memory check took the smaller reading, subtracted 4,352 MiB and applied the 40,960 MiB probe ceiling. This left 26,014 MiB for 31,374 MiB of weights, a 5,360 MiB shortfall. No MoE timing was collected. The later CT snapshot reported 40,000 MiB total and approximately 8.12 GiB charged to lemond. The root cgroup reported max. Check the actual host reservation and available memory before changing the CT allocation.
+
+With the updated probe, run this check as root on the Studio server. It uses stratostudio, checks for model parts and queries the HIP worker without loading weights, starting FLM or generating text. A budget-ok result is a snapshot. The real trial rechecks admission and verifies the weights. A refusal returns 2 and gpu.reason. For budget, gpu.admission lists the values in MiB. The web reader also recognizes the older generic startup failure without inventing a cause.
+
+~~~bash
+probe=/usr/libexec/stratotensor-studio/tools/xdna_pair.py
+umask 077
+python3 -IB "$probe" --check-moe && python3 -IB "$probe" --pair-moe --sample > xdna-moe-sampled.json
+~~~
+
+Con Early.67 la prova della GUI ha restituito 32 token in 1,382 s con 599 comandi inviati e completati sul dispositivo. Il limite di lemond era 4 GiB. Il pulsante di eliminazione era visibile. Restano da verificare un avvio completo senza override temporaneo e la rimozione effettiva di un modello sacrificabile.
+
+Per il MoE sono necessari almeno 35.726 MiB disponibili sia per HIP sia nel CT con la riserva rilevata. Il CT ne mostrava 30.366. Alzare il limite del worker non aumenta la RAM disponibile. Verificare la capacità dell’host prima di assegnare più memoria al CT. Con il nuovo comando --check-moe si può controllare il margine senza caricare i pesi. Il test vero ripete il controllo e verifica i file. Il risultato budget-ok non garantisce il caricamento.

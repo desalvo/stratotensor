@@ -355,3 +355,9 @@ Su Strix Halo le richieste indipendenti in parallelo terminano prima in tutte e 
 Bootstrap and hosted benchmarks passed at 44717e0. The Chrome test read the eight-pair report using a synthetic service. Document the first physical HIP and FLM request comparison and offline replay in chapter 19, with the original measurements and scope limits. Per-service hardware timing remains open.
 
 Il rapporto con otto coppie è stato verificato anche nel browser. Il capitolo 19 descrive ora il risparmio di tempo complessivo e il rallentamento individuale. Verificare su hardware la modalità --sample e poi il caso MoE. Il confronto non modifica la scelta automatica del motore.
+
+### ST-99 · Early.67 sampled Qwen3 and MoE admission
+
+Early.67 returned 32 tokens in Studio and 599 XDNA completions. All four parallel Qwen3 windows contained device activity, with median pair time falling from 4.509 to 2.849 seconds and stable per-model outputs. Neither engine exposed DRM times. MoE admission was short by 5,360 MiB. Add --check-moe without loading weights, fixed startup reasons, memory diagnostics, local window replay and tests. Preserve the shared-memory limit.
+
+Nel CT il limite effettivo di lemond è 4 GiB con override temporaneo ancora presente. La GUI mostra il comando di eliminazione. Verificare al prossimo avvio e provare la rimozione solo su un modello sacrificabile. Con FLM caricato, verificare la capacità dell’host prima di aumentare la RAM del CT. Ripetere --pair-moe --sample quando sono disponibili almeno 35.726 MiB con la riserva rilevata. Restano aperti i tempi per processo e la qualifica RC.

@@ -9,6 +9,16 @@ const middle=values=>{
  return (sorted[1]+sorted[2])/2;
 };
 
+function activeWindow({gpu:g,npu:n}){
+ const a=g.window,b=n.window,lo=Math.max(g.start,n.start),hi=Math.min(g.end,n.end);
+ if(![a,b].every(v=>v&&Number.isSafeInteger(v.begin)&&Number.isSafeInteger(v.finish)&&
+    lo<=v.begin&&v.begin<v.finish&&v.finish<=hi)||Math.max(a.begin,b.begin)>=Math.min(a.finish,b.finish))return false;
+ const busy=a.gpuBusy,d=b.deviceCommands;
+ return Array.isArray(busy)&&busy.length===2&&busy.every(v=>typeof v?.scope==="string"&&
+  /^renderD[0-9]+$/.test(v.scope)&&v.scope===busy[0].scope&&count(v.percent,100))&&
+  d?.scope==="accel0"&&count(d.submitted,Number.MAX_SAFE_INTEGER)&&count(d.completed,Number.MAX_SAFE_INTEGER);
+}
+
 export function replayPair(data){
  const {gpu,npu,rows}=data;
  valid(data.schema==="studio-xdna-pair-1"&&typeof data.source==="string"&&/^[a-f0-9]{40}$/.test(data.source)&&
@@ -39,7 +49,36 @@ export function replayPair(data){
   return {serial:median("serial"),parallel:median("parallel")};
  };
  const engine=k=>rows.filter(r=>Number.isFinite(r[k].engineMs)&&r[k].engineMs>0&&r[k].engineMs<1e12).length;
- return {pair:metric("pair"),gpu:metric("gpu"),npu:metric("npu"),gpuSamples:engine("gpu"),npuSamples:engine("npu")};
+ const deviceWindows=rows.every(r=>"window" in r.gpu&&"window" in r.npu)?
+  rows.filter(r=>r.mode==="parallel"&&activeWindow(r)).length:null;
+ return {deviceWindows,pair:metric("pair"),gpu:metric("gpu"),npu:metric("npu"),gpuSamples:engine("gpu"),npuSamples:engine("npu")};
+}
+
+// A failed admission carries no timing evidence. Recompute the deficit
+// and validate the gfx1151 shared-memory bound before displaying numbers.
+export function gpuDiagnostic(data){
+ if(data?.schema!=="studio-xdna-pair-1"||data.stage!=="gpu-ready"||data.status!=="incomplete"||
+    !Array.isArray(data.rows)||data.rows.length!==0||typeof data.source!=="string"||
+    !/^[a-f0-9]{40}$/.test(data.source))return null;
+ const gpu=data.gpu;
+ if(!gpu&&data.error==="ValueError"&&data.npu?.ready===true)
+  return "GPU startup failed before any pair was measured. This report has no specific GPU error.";
+ if(gpu?.ready!==false||!layers.has(gpu.model))return null;
+ const reasons=new Map([
+  ["binary","Check the installed ggml HIP plugin for gfx1151."],
+  ["moeplugin","The ggml HIP plugin needs Qwen4 MoE support."],
+  ["missing-weights","Check that all model parts are installed."],
+  ["weights","Model verification failed."],
+  ["policy","Check the saved GPU limit and the server memory settings."],
+  ["placement","The expected GPU layers were not confirmed."]]);
+ if(gpu.reason!=="budget")return reasons.has(gpu.reason)?"GPU startup failed. "+reasons.get(gpu.reason):null;
+ const {weightsMiB:w,budgetMiB:b,capMiB:c,reserveMiB:r,gpuFreeMiB:f,hostAvailableMiB:h}=gpu.admission;
+ valid([w,b,c,r,f].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=2**31)&&
+  (h===null||Number.isSafeInteger(h)&&h>=0&&h<=2**31)&&w>b&&c>0&&
+  b===Math.max(0,Math.min(c,Math.min(f,h??f)-r)));
+ return "GPU load refused before measurement. Weights "+w+" MiB · budget "+b+" MiB · shortfall "+(w-b)+
+  " MiB. HIP free "+f+" MiB · host/CT available "+(h===null?"unknown":h+" MiB")+
+  " · reserve "+r+" MiB · cap "+c+" MiB.";
 }
 
 export function pairedPanel(input,output,active){
@@ -52,8 +91,11 @@ export function pairedPanel(input,output,active){
   const id=epoch;
   try{
    valid(count(file.size,262144));
-   const data=replayPair(JSON.parse(await file.text()));
+   const report=JSON.parse(await file.text());
+   const diagnostic=gpuDiagnostic(report);
    if(id!==epoch||!active())return;
+   if(diagnostic){output.textContent=diagnostic;return;}
+   const data=replayPair(report);
    const title=document.createElement("h4");
    title.textContent="Four serial and four parallel pairs · median request times";
    output.append(title);
@@ -64,6 +106,12 @@ export function pairedPanel(input,output,active){
     value.textContent=serial.toFixed(3)+" s serial → "+parallel.toFixed(3)+" s parallel ("+
      (change>0?"+":"")+change.toFixed(1)+"%)";
     line.append(name,value);output.append(line);
+   }
+   if(data.deviceWindows!==null){
+    const evidence=document.createElement("p");
+    evidence.textContent="GPU busy and XDNA command activity in "+data.deviceWindows+
+     "/4 parallel windows. Device readings can include other clients.";
+    output.append(evidence);
    }
    const note=document.createElement("p");
    note.textContent="Positive engine-time samples · GPU "+data.gpuSamples+"/8 · NPU "+data.npuSamples+

@@ -1,0 +1,454 @@
+{
+  "schema": "studio-xdna-pair-1",
+  "source": "44717e0ef69ff61e18a1585d5fd42c3efc56347f",
+  "sampled": true,
+  "gpu": {
+    "ready": true,
+    "model": "Qwen3-4B-Q4_K_M",
+    "workload": "analysis",
+    "layers": 37,
+    "threads": 8
+  },
+  "date": "2026-12-23",
+  "platform": "AMD Ryzen AI Max+ 395 / EL10 Proxmox CT",
+  "clock": "monotonic ns relative to one second before first call",
+  "rawSha256": "4f7cdcf3da10681b6b414a3af65b91fb1d6ba953177ba78efe5bb6d935af8a37",
+  "npu": {
+    "ready": true,
+    "available": true,
+    "family": "XDNA2",
+    "model": "qwen3-0.6b-FLM",
+    "loaded": [
+      {
+        "id": "qwen3-0.6b-FLM",
+        "recipe": "flm",
+        "downloaded": true,
+        "placement": "lemonade:npu"
+      }
+    ],
+    "memlock": {
+      "soft": 4294967296,
+      "hard": 4294967296,
+      "low": false
+    },
+    "workload": "italian"
+  },
+  "rows": [
+    {
+      "mode": "serial",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 94
+            },
+            {
+              "scope": "renderD128",
+              "percent": 96
+            }
+          ],
+          "begin": 1125066790,
+          "finish": 1632857179,
+          "engineMs": null
+        },
+        "start": 1000000000,
+        "end": 3710217975,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 542.9820367159587,
+        "decodeTps": 58.24912239505829,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 3836785520,
+          "finish": 4337971629,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 222,
+            "completed": 221
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 3711696680,
+        "end": 5509397166,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 26
+            },
+            {
+              "scope": "renderD128",
+              "percent": 55
+            }
+          ],
+          "begin": 5635905242,
+          "finish": 6140684554,
+          "engineMs": null
+        },
+        "start": 5510811263,
+        "end": 8361608763,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 382.85377266105075,
+        "decodeTps": 43.51536126248942,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 5635806852,
+          "finish": 6137061387,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 148,
+            "completed": 148
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 5510763305,
+        "end": 7936638897,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 95
+            },
+            {
+              "scope": "renderD128",
+              "percent": 97
+            }
+          ],
+          "begin": 8487513566,
+          "finish": 8994775719,
+          "engineMs": null
+        },
+        "start": 8362430957,
+        "end": 11208876496,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 378.37093832591165,
+        "decodeTps": 42.32342370045597,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 8488463673,
+          "finish": 8990448153,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 145,
+            "completed": 144
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 8363383339,
+        "end": 10857271418,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "serial",
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 544.4474834770568,
+        "decodeTps": 58.09973909585913,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 11336336694,
+          "finish": 11837416369,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 227,
+            "completed": 226
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 11211265957,
+        "end": 13003892673,
+        "engineMs": null
+      },
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 26
+            },
+            {
+              "scope": "renderD128",
+              "percent": 55
+            }
+          ],
+          "begin": 13130519607,
+          "finish": 13632732584,
+          "engineMs": null
+        },
+        "start": 13005447257,
+        "end": 15719454433,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 95
+            },
+            {
+              "scope": "renderD128",
+              "percent": 96
+            }
+          ],
+          "begin": 15845361289,
+          "finish": 16359625651,
+          "engineMs": null
+        },
+        "start": 15720285353,
+        "end": 18567902014,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 374.0586133183321,
+        "decodeTps": 41.8762387024124,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 15846047033,
+          "finish": 16347659973,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 148,
+            "completed": 148
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 15720960297,
+        "end": 18224594784,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "serial",
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 536.724939030919,
+        "decodeTps": 58.06890056517373,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 18697966866,
+          "finish": 19199008291,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 219,
+            "completed": 218
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 18572891992,
+        "end": 20383294954,
+        "engineMs": null
+      },
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 26
+            },
+            {
+              "scope": "renderD128",
+              "percent": 55
+            }
+          ],
+          "begin": 20509866426,
+          "finish": 21011798870,
+          "engineMs": null
+        },
+        "start": 20384771875,
+        "end": 23088822519,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "serial",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 94
+            },
+            {
+              "scope": "renderD128",
+              "percent": 96
+            }
+          ],
+          "begin": 23215069227,
+          "finish": 23719561664,
+          "engineMs": null
+        },
+        "start": 23090010472,
+        "end": 25790392966,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 541.6767779665221,
+        "decodeTps": 58.03020109278122,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 25917216749,
+          "finish": 26418180492,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 221,
+            "completed": 220
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 25792139851,
+        "end": 27596384118,
+        "engineMs": null
+      }
+    },
+    {
+      "mode": "parallel",
+      "gpu": {
+        "input": 276,
+        "generated": 192,
+        "digest": "276f71da7507da96d84178cb5dd1cb787199d2b7658b9d14c50bfa28a6aa7b90",
+        "stop": "length",
+        "window": {
+          "gpuBusy": [
+            {
+              "scope": "renderD128",
+              "percent": 26
+            },
+            {
+              "scope": "renderD128",
+              "percent": 55
+            }
+          ],
+          "begin": 27722801698,
+          "finish": 28225744220,
+          "engineMs": null
+        },
+        "start": 27597703611,
+        "end": 30448097513,
+        "engineMs": null
+      },
+      "npu": {
+        "input": 299,
+        "generated": 64,
+        "promptTps": 379.28445812748294,
+        "decodeTps": 43.63647272754546,
+        "digest": "3d1dba05a9d675efa448c2dc04ff8fd525c69ea35636bf8fa185571661e37944",
+        "stop": "length",
+        "window": {
+          "begin": 27722779498,
+          "finish": 28225867506,
+          "deviceCommands": {
+            "scope": "accel0",
+            "submitted": 148,
+            "completed": 147
+          }
+        },
+        "deviceCommands": {
+          "scope": "accel0",
+          "submitted": 695,
+          "completed": 695
+        },
+        "start": 27597668237,
+        "end": 30030266926,
+        "engineMs": null
+      }
+    }
+  ]
+}

@@ -273,3 +273,7 @@ Il [manuale amministratore](manuals/it/admin-guide.md#xdna2-in-un-ct-proxmox-per
 dev3: /dev/accel/accel0,uid=0,gid=105,mode=0660
 lxc.prlimit.memlock: 8388608:4294967296
 ```
+
+The Early.67 field check found LimitMEMLOCK=4G both in the packaged unit and in a temporary override under /run. The daemon reported 4294967296 in both columns. Leave the generic LXC service settings in place. At the next planned CT stop/start, inspect systemctl cat lemond and the live limits again before attributing the result solely to the packaged unit. [GPU admission](benchmarks-gfx1151.md#checking-moe-memory-in-a-ct) is a separate check.
+
+Con Early.67 il limite di 4 GiB era presente sia nell’unità RPM sia nell’override temporaneo in /run. Il processo riportava 4294967296 in entrambe le colonne. Conservare le impostazioni generali LXC. Al prossimo arresto e avvio programmato del CT ricontrollare l’unità e i limiti del processo senza l’override temporaneo. Il limite non determina il budget di memoria per i pesi MoE.

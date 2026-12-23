@@ -162,7 +162,7 @@ test("XDNA counts retain device scope and distinguish unavailable from zero",()=
 });
 
 import {readFileSync} from "node:fs";
-import {replayPair} from "./xdna-report.mjs";
+import {replayPair,gpuDiagnostic} from "./xdna-report.mjs";
 const field=()=>JSON.parse(readFileSync(new URL("../../benchmarks/field/strix-halo-xdna-20261223.json",import.meta.url)));
 test("local paired report recalculates the eight field trials without trusting summaries",()=>{
  const data=field();
@@ -184,4 +184,37 @@ test("local replay rejects mismatched placement, order, calls and results",()=>{
   const data=field();change(data);
   assert.throws(()=>replayPair(data));
  }
+});
+
+test("local GPU refusal separates host memory from HIP and never echoes logs",()=>{
+ const data={schema:"studio-xdna-pair-1",source:"a".repeat(40),stage:"gpu-ready",rows:[],
+  status:"incomplete",npu:{ready:true},error:"ValueError"};
+ assert.match(gpuDiagnostic(data),/no specific GPU error/);
+ delete data.error;
+ data.gpu={ready:false,model:"Qwen4-35B-A3B-Q4_K_M",reason:"budget",log:"private",
+  admission:{weightsMiB:31374,budgetMiB:26014,capMiB:40960,reserveMiB:4352,
+   gpuFreeMiB:114679,hostAvailableMiB:30366,shortfallMiB:9999}};
+ const text=gpuDiagnostic(data);
+ assert.match(text,/shortfall 5360 MiB/);
+ assert.doesNotMatch(text,/private|9999/);
+ assert.throws(()=>replayPair(data));
+ data.gpu.admission.budgetMiB++;
+ assert.throws(()=>gpuDiagnostic(data));
+ data.gpu.reason="private";assert.equal(gpuDiagnostic(data),null);
+ data.gpu.reason="missing-weights";assert.match(gpuDiagnostic(data),/parts/);
+ data.rows.push({});assert.equal(gpuDiagnostic(data),null);
+});
+test("local sampled replay verifies both devices within the parallel intervals",()=>{
+ const data=JSON.parse(readFileSync(new URL("../../benchmarks/field/strix-halo-xdna-sampled-20261223.json",import.meta.url)));
+ data.parallelWindowsWithDeviceActivity=17;
+ const r=replayPair(data);
+ assert.equal(r.deviceWindows,4);
+ assert.equal(r.gpuSamples+r.npuSamples,0);
+ assert.equal(r.pair.parallel.toFixed(6),"2.849023");
+ assert.equal(replayPair(field()).deviceWindows,null);
+ data.rows[1].gpu.window.gpuBusy[0].percent=true;
+ data.rows[2].npu.window.deviceCommands.completed=0;
+ data.rows[4].gpu.window.finish=data.rows[4].npu.end+1;
+ data.rows[7].npu.window.begin=data.rows[7].gpu.window.finish;
+ assert.equal(replayPair(data).deviceWindows,0);
 });

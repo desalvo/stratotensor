@@ -293,3 +293,87 @@ class XdnaPair(unittest.TestCase):
             self.assertEqual(r["status"],"observed")
             self.assertEqual(events[6:12],["go-gpu","done-gpu","go-npu","done-npu","go-npu","go-gpu"])
             self.assertEqual(len(events),38)
+
+    def test_budget_probe_and_real_load_share_ct_admission(self):
+        import subprocess
+        from contextlib import ExitStack
+        with patch.object(sys,"path",[str(Path(__file__).resolve().parents[1]/"tools"),*sys.path]):
+            import ggml_field as g
+            import hip_field
+            real=hip_field.options
+        with tempfile.TemporaryDirectory() as tmp, patch.object(x,"STATE",Path(tmp)), \
+                patch.object(g.gpu_plugins,"discover",return_value={("ggml","hip","gfx1151"):Path(tmp)}), \
+                patch.object(g.gpu_plugins,"qwen4_capable",return_value=True), \
+                patch.object(g,"installed_bytes",return_value=32897838496), \
+                patch.object(hip_field,"options",side_effect=lambda *a,**kw:real(False,8,Path(tmp)/"absent",ceiling=kw["ceiling"])), \
+                patch.dict(x.os.environ,{},clear=True),patch("studio_bundled.subprocess.run") as run, \
+                patch("device_memory.available") as room,patch("studio_ggml.verified_path") as verify:
+            run.return_value=subprocess.CompletedProcess([],0,b"ROCm0: ggml (114688 MiB, 114679 MiB free)")
+            for check,host,cap,budget in [(False,30366,0,26014),(True,30366,0,26014),
+                                          (True,4352,0,0),(True,35726,0,31374),(True,50000,9000,9000)]:
+                room.return_value=host*1048576
+                (Path(tmp)/"gpu-limit-mib").write_text(str(cap))
+                with ExitStack() as stack:
+                    gpu,r=x.open_gpu(stack,True,check)
+                self.assertIsNone(gpu)
+                self.assertFalse(r["ready"])
+                self.assertEqual(r["admission"],dict(weightsMiB=31374,budgetMiB=budget,capMiB=cap or 40960,
+                    reserveMiB=4352,gpuFreeMiB=114679,hostAvailableMiB=host,shortfallMiB=31374-budget))
+                if budget<31374:
+                    self.assertEqual(r["reason"],"budget")
+                else:
+                    self.assertTrue(r["budgetOK"])
+                verify.assert_not_called()
+            self.assertEqual(run.call_count,5)
+
+    def test_gpu_refusals_do_not_forward_worker_messages(self):
+        from contextlib import ExitStack
+        with patch.object(sys,"path",[str(Path(__file__).resolve().parents[1]/"tools"),*sys.path]):
+            import ggml_field as g
+        with ExitStack() as stack, patch.object(g.gpu_plugins,"discover") as find, \
+                patch.object(g.gpu_plugins,"qwen4_capable") as capable, \
+                patch.object(g,"installed_bytes",side_effect=FileNotFoundError("/private/weights")), \
+                patch.object(g,"Direct") as load:
+            find.return_value={}
+            self.assertEqual(x.open_gpu(stack,True)[1]["reason"],"binary")
+            find.return_value={("ggml","hip","gfx1151"):Path("/private")}
+            capable.return_value=False
+            self.assertEqual(x.open_gpu(stack,True)[1]["reason"],"moeplugin")
+            capable.return_value=True
+            r=x.open_gpu(stack,True)[1]
+            self.assertEqual(r["reason"],"missing-weights")
+            self.assertNotIn("private",str(r))
+            load.assert_not_called()
+
+    @unittest.skipUnless(sys.platform=="linux","Linux users")
+    def test_check_moe_never_starts_npu_or_generation(self):
+        import pwd
+        with tempfile.TemporaryDirectory() as tmp, patch.object(x,"ROOT",Path(tmp)), \
+                patch.object(pwd,"getpwnam"), patch.object(x,"child") as child, \
+                patch.object(x,"start") as start, patch.object(x,"receive") as read:
+            (Path(tmp)/"COMMIT").write_text("a"*40)
+            for ok in (True,False):
+                read.return_value=dict(ready=False,budgetOK=ok)
+                r=x.trial(False,True,check_gpu=True)
+                self.assertEqual(r["status"],"budget-ok" if ok else "incomplete")
+                self.assertNotIn("npu",r)
+                self.assertEqual(r["rows"],[])
+                start.assert_not_called()
+                child.assert_called_once_with("gpu",True,check=True)
+                child.reset_mock()
+
+    def test_strix_halo_sampled_field(self):
+        path=Path(__file__).parent/"field"/"strix-halo-xdna-sampled-20261223.json"
+        with path.open("rb") as stream:
+            result=x.analyze(stream)
+        self.assertEqual(result["status"],"inconclusive")
+        self.assertNotIn("pairThroughputRatio",result)
+        self.assertEqual(result["engineSamples"],dict(gpu=0,npu=0))
+        self.assertEqual(result["deviceActivity"]["completed"],5560)
+        self.assertEqual(result["parallelWindowsWithDeviceActivity"],4)
+        self.assertEqual(result["parallelWindowsWithActivity"],0)
+        timing=result["requestTiming"]
+        self.assertAlmostEqual(timing["serial"]["pairMs"],4508.792821)
+        self.assertAlmostEqual(timing["parallel"]["pairMs"],2849.0229685)
+        self.assertAlmostEqual(timing["serialOverParallel"],1.582575,places=6)
+        self.assertTrue(all(v>1.58 for v in timing["blockRatios"]))

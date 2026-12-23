@@ -268,7 +268,56 @@ def emit(record):
     print(json.dumps(record,allow_nan=False),flush=True)
 
 
-def worker(kind, moe=False):
+def open_gpu(stack,moe,check=False):
+    """Run only as the GPU account. Do not copy exception messages or paths."""
+    import ggml_field as g
+    import hip_field
+    from reference_service import Unavailable
+    threads = min(8,hip_field.cpu_limit())
+    name = g.MOE if moe else g.DENSE
+    info = dict(ready=False,model=name,workload="analysis",threads=threads)
+    folder = g.gpu_plugins.discover(ROOT).get(("ggml",*g.TARGET[:2]))
+    if not folder or (moe and not g.gpu_plugins.qwen4_capable(folder)):
+        return None,dict(info,reason="moeplugin" if folder else "binary")
+    config = Path("/etc/sysconfig/stratotensor-studio")
+    try:
+        stack.enter_context(hip_field.options(False,threads,config,ceiling=40960 if moe else 4096))
+    except (OSError,ValueError):
+        return None,dict(info,reason="policy")
+    try:
+        payload = g.installed_bytes(STATE,name)
+    except FileNotFoundError:
+        return None,dict(info,reason="missing-weights")
+    except OSError:
+        return None,dict(info,reason="storage")
+    admission = info["admission"] = {}
+    binary = folder/"strato-ggml"
+    try:
+        if check:
+            import tempfile
+            from studio_bundled import hip_device,hip_environment
+            with tempfile.TemporaryDirectory() as tmp:
+                hip_device(tmp,hip_environment(tmp,g.TARGET[2]),payload=payload,state=STATE,
+                           arch=g.TARGET[1],moe=moe,binary=binary,diagnostics=admission)
+            return None,dict(info,budgetOK=True)
+        gpu = g.Direct(STATE,name,threads,target=g.TARGET,binary=binary,digest=None,
+                       payload=payload,sampling="graph",audit=(512,False),diagnostics=admission)
+    except g.HipBenchmarkError as exc:
+        reason = str(exc).removeprefix("benchmark-hip-")
+        return None,dict(info,reason=reason if reason in exc.reasons else "startup")
+    except ValueError:
+        return None,dict(info,reason="policy")
+    except Unavailable:
+        return None,dict(info,reason="weights")
+    except OSError:
+        return None,dict(info,reason="storage")
+    stack.callback(gpu.close)
+    if gpu.layers!=(41 if moe else 37) or not 0<gpu.buffer_mib<=1048576:
+        return None,dict(info,reason="placement")
+    return gpu,dict(info,ready=True,layers=gpu.layers)
+
+
+def worker(kind, moe=False, check=False):
     import pwd
     if os.getuid()==0 or pwd.getpwuid(os.getuid()).pw_name != USERS[kind] or not sys.flags.isolated:
         raise ValueError("account")
@@ -311,20 +360,11 @@ def worker(kind, moe=False):
                             digest=hashlib.sha256(reply["text"].encode()).hexdigest(),stop=reply["finish_reason"])
             emit(dict(ready=True,model=name,workload="italian",**report))
         else:
+            gpu,info = open_gpu(stack,moe,check)
+            emit(info)
+            if gpu is None:
+                return
             import ggml_field as g
-            import hip_field
-            threads = min(8,hip_field.cpu_limit())
-            name = g.MOE if moe else g.DENSE
-            config = Path("/etc/sysconfig/stratotensor-studio")
-            stack.enter_context(hip_field.options(False,threads,config,ceiling=40960 if moe else 4096))
-            folder = g.gpu_plugins.discover(ROOT)[("ggml","hip","gfx1151")]
-            if moe and not g.gpu_plugins.qwen4_capable(folder):
-                raise ValueError("plugin")
-            gpu = g.Direct(STATE,name,threads,target=g.TARGET,binary=folder/"strato-ggml",
-                           digest=None,payload=g.installed_bytes(STATE,name),sampling="graph",audit=(512,False))
-            stack.callback(gpu.close)
-            if gpu.layers!=(41 if moe else 37) or not 0<gpu.buffer_mib<=1048576:
-                raise ValueError("placement")
             def sample():
                 try:
                     clients=activity.counters(gpu.process.pid)[2]
@@ -335,7 +375,6 @@ def worker(kind, moe=False):
                 _,row = g.direct(gpu,"analysis")
                 return dict(input=row["promptTokens"],generated=row["decisions"],
                             digest=row["output"],stop=row["stop"])
-            emit(dict(ready=True,model=name,workload="analysis",layers=gpu.layers,threads=threads))
         for line in sys.stdin:
             if line not in ("go\n","sample\n"):
                 break
@@ -371,12 +410,12 @@ def receive(proc):
 
 
 @contextmanager
-def child(kind,moe=False):
+def child(kind,moe=False,*,check=False):
     # The supervisor never loads a model, imports plugin code or contacts a daemon.
     source=Path(__file__).read_text()
     command=["/usr/sbin/runuser","-u",USERS[kind],"--","/usr/bin/python3","-IB","-c",source,"--worker",kind]
     if moe and kind=="gpu":
-        command.append("--moe")
+        command.append("--check-moe" if check else "--moe")
     proc=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                           cwd="/",env=dict(PATH="/usr/sbin:/usr/bin",LC_ALL="C.UTF-8"),start_new_session=True)
     try:
@@ -403,7 +442,7 @@ def start(proc, sampled=False):
     proc.stdin.flush()
 
 
-def trial(pair,moe=False,*,preflight=False,sampled=False):
+def trial(pair,moe=False,*,preflight=False,sampled=False,check_gpu=False):
     import pwd
     report=dict(schema="studio-xdna-pair-1",stage="installation",status="incomplete",rows=[])
     try:
@@ -414,17 +453,24 @@ def trial(pair,moe=False,*,preflight=False,sampled=False):
             raise ValueError("invalid source")
         with ExitStack() as stack:
             agents={}
-            for kind in (("npu","gpu") if pair else ("npu",)):
+            kinds = ("gpu",) if check_gpu else ("npu","gpu") if pair else ("npu",)
+            for kind in kinds:
                 report["stage"]=kind+"-account"
                 if pwd.getpwnam(USERS[kind]).pw_uid==0:
                     raise ValueError("account")
                 report["stage"]=kind+"-ready"
-                proc=agents[kind]=stack.enter_context(child(kind,moe))
+                agent=child(kind,moe,check=True) if check_gpu else child(kind,moe)
+                proc=agents[kind]=stack.enter_context(agent)
                 info=report[kind]=receive(proc)
+                if check_gpu:
+                    if info.get("budgetOK") is True:
+                        report["status"]="budget-ok"
+                        report.pop("stage")
+                    return report
                 if info.get("ready") is not True:
                     return report
                 if preflight:
-                    # Report the catalog state only. The worker exits on stdin EOF.
+                    # No generation. The worker exits on stdin EOF.
                     report["status"]="catalog-ready"
                     report.pop("stage")
                     return report
@@ -463,18 +509,22 @@ if __name__=="__main__":
         result=analyze(sys.stdin.buffer)
         emit(result)
         sys.exit(0 if result["status"]=="observed" else 2)
-    if sys.argv[1:] in (["--worker","npu"],["--worker","gpu"],["--worker","gpu","--moe"]):
+    if sys.argv[1:] in (["--worker","npu"],["--worker","gpu"],["--worker","gpu","--moe"],
+                       ["--worker","gpu","--check-moe"]):
         try:
-            worker(sys.argv[2],"--moe" in sys.argv)
+            check = "--check-moe" in sys.argv
+            worker(sys.argv[2],check or "--moe" in sys.argv,check)
         except Exception as exc:
             emit(dict(failed=type(exc).__name__))
             sys.exit(1)
     else:
         if os.getuid()!=0 or not sys.flags.isolated or sys.argv[1:] not in (
-                [],["--preflight"],["--pair"],["--pair-moe"],["--pair","--sample"],["--pair-moe","--sample"]):
-            raise SystemExit("Use /usr/bin/python3 -IB xdna_pair.py [--preflight|--pair|--pair-moe] [--sample] as root")
+                [],["--preflight"],["--check-moe"],["--pair"],["--pair-moe"],["--pair","--sample"],["--pair-moe","--sample"]):
+            raise SystemExit("Use /usr/bin/python3 -IB xdna_pair.py [--preflight|--check-moe|--pair|--pair-moe] [--sample] as root")
         os.umask(0o077)
-        result=trial("--pair" in sys.argv or "--pair-moe" in sys.argv,"--pair-moe" in sys.argv,
+        check = sys.argv[1:]==["--check-moe"]
+        result=trial("--pair" in sys.argv or "--pair-moe" in sys.argv,check or "--pair-moe" in sys.argv,
+                     check_gpu=check,
                      preflight="--preflight" in sys.argv,sampled="--sample" in sys.argv)
         emit(result)
-        sys.exit(0 if result["status"] in ("catalog-ready","observed") else 2)
+        sys.exit(0 if result["status"] in ("catalog-ready","budget-ok","observed") else 2)

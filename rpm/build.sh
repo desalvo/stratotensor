@@ -94,6 +94,16 @@ python3 -IB -c 'import json,sys
 r=json.load(sys.stdin)
 assert r["status"]=="incomplete" and r["npu"]["reason"]=="daemon-or-catalog"
 assert not r["rows"] and "gpu" not in r' < /tmp/xdna-preflight.json
+# No weights are installed in the image. Verify GPU-only diagnostics as
+# stratostudio even without lemond or an AMD device on the build runner.
+status=0
+python3 -IB "$root/tools/xdna_pair.py" --check-moe > /tmp/xdna-budget.json || status=$?
+test "$status" = 2
+python3 -IB -c 'import json,sys
+r=json.load(sys.stdin)
+assert r["status"]=="incomplete" and r["stage"]=="gpu-ready"
+assert r["gpu"]["reason"]=="missing-weights" and not r["gpu"]["ready"]
+assert "npu" not in r and not r["rows"]' < /tmp/xdna-budget.json
 echo "Verified isolated XDNA preflight without a running daemon"
 runuser -u stratostudio -- python3 -IB rpm/verify.py < "$secret"
 rm "$secret"

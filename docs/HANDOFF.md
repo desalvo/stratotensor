@@ -1004,3 +1004,11 @@ Bootstrap and hosted benchmarks passed at 44717e0. The Chrome test read the eigh
 Il rapporto con otto coppie è stato verificato anche nel browser. Il capitolo 19 descrive ora il risparmio di tempo complessivo e il rallentamento individuale. Verificare su hardware la modalità --sample e poi il caso MoE. Il confronto non modifica la scelta automatica del motore.
 
 44717e0 passed the required Bootstrap jobs including both macOS jobs and the Studio browser run. The separate comparative suite passed. The illustrated handbook failed pagination on page 42. The revised chapter and references passed local checks for both languages with prior screenshot fixtures and without screenshots. Early.66 was blocked by the cancelled macOS parser. Early.67 is building from 44717e0. Verify Rocky packaging, signed DNF and the live CT before release claims. No tag or RC.
+
+### ST-99 · Early.67 sampled Qwen3 and MoE admission
+
+Early.67 returned 32 tokens in Studio and 599 XDNA completions. All four parallel Qwen3 windows contained device activity, with median pair time falling from 4.509 to 2.849 seconds and stable per-model outputs. Neither engine exposed DRM times. MoE admission was short by 5,360 MiB. Add --check-moe without loading weights, fixed startup reasons, memory diagnostics, local window replay and tests. Preserve the shared-memory limit.
+
+Nel CT il limite effettivo di lemond è 4 GiB con override temporaneo ancora presente. La GUI mostra il comando di eliminazione. Verificare al prossimo avvio e provare la rimozione solo su un modello sacrificabile. Con FLM caricato, verificare la capacità dell’host prima di aumentare la RAM del CT. Ripetere --pair-moe --sample quando sono disponibili almeno 35.726 MiB con la riserva rilevata. Restano aperti i tempi per processo e la qualifica RC.
+
+44717e0 passed Bootstrap, comparative performance, Rocky RPM, signed Early.67 DNF and public verification. The handbook correction at f9ca396 passed CI and merged as c3da400. New local checks passed 61 benchmark tests, 93 Node tests, 11 NPU tests and both handbook renders without screenshots. Three of the 44 Studio tests require Unix sockets denied locally. Verify hosted Studio, browser, documentation and Rocky jobs on the new revision. No RC.

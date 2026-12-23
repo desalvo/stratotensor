@@ -319,6 +319,16 @@ try{
   const resultPanel=page.locator("#pair-result");
   await resultPanel.filter({hasText:"4.511 s serial → 2.854 s parallel (-36.7%)"}).waitFor();
   assert.match(await resultPanel.textContent(),/GPU 0\/8 · NPU 0\/8/);
+  await pairedFile.setInputFiles({name:"sampled.json",mimeType:"application/json",
+   buffer:readFileSync(new URL("../benchmarks/field/strix-halo-xdna-sampled-20261223.json",import.meta.url))});
+  await resultPanel.filter({hasText:"4/4 parallel windows"}).waitFor();
+  assert.match(await resultPanel.textContent(),/4\.509 s serial → 2\.849 s parallel/);
+  await pairedFile.setInputFiles({name:"budget.json",mimeType:"application/json",
+   buffer:Buffer.from(JSON.stringify({schema:"studio-xdna-pair-1",source:"a".repeat(40),stage:"gpu-ready",
+    status:"incomplete",rows:[],gpu:{ready:false,model:"Qwen4-35B-A3B-Q4_K_M",reason:"budget",
+     admission:{weightsMiB:31374,budgetMiB:26014,capMiB:40960,reserveMiB:4352,gpuFreeMiB:114679,hostAvailableMiB:30366}}}))});
+  await resultPanel.filter({hasText:"shortfall 5360 MiB"}).waitFor();
+  assert.doesNotMatch(await resultPanel.textContent(),/parallel windows|4\.509/);
   await pairedFile.setInputFiles({name:"bad.json",mimeType:"application/json",buffer:Buffer.from("<invalid>")});
   await resultPanel.filter({hasText:"Cannot compare"}).waitFor();
   assert.doesNotMatch(await resultPanel.textContent(),/4.511|<invalid>/);

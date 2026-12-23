@@ -28,7 +28,8 @@ def paired_profile(name, target, threads):
 
 
 class Direct(Worker):
-    def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None):
+    def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None,
+                 diagnostics=None):
         self.name = name
         self.moe = name in QWEN_MOE
         self.routing = {}
@@ -79,7 +80,8 @@ class Direct(Worker):
                 env.update(STRATO_GGML_AUDIT="1",STRATO_GGML_WARMUP="0")
             env.update(STRATO_GGML_TILE=str(tile),STRATO_GGML_VECTOR=str(int(vector)))
             self.selection = {"0":"host", "1":"graph", "verify":"verify"}[mode]
-            device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1], moe=self.moe, binary=binary)
+            device = hip_device(folder, env, api=api, payload=payload, state=state, arch=target[1],
+                                moe=self.moe, binary=binary, diagnostics=diagnostics)
             if name in LARGE:
                 before_hash = time.perf_counter()
                 model = verified_path(state, name)

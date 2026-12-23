@@ -714,7 +714,7 @@
       "19.10 · Memoria e distribuzione",
       "In Settings → Server · GPU memory lo zero usa il minimo tra GPU, sistema e cgroup per Strix Halo, Phoenix e GB10 o la VRAM libera su GPU dedicate. Se la memoria non basta, il benchmark indica budget, riserva, pesi e deficit in MiB. Gli esperti distribuiti scambiano attivazioni all-to-all. Qui il training CPU usa un solo host. Qualità e scalabilità restano da verificare.",
       "19.11 · Prova locale su Strix Halo",
-      "Sul server Studio eseguire python3 -I studio_moe.py --user admin --field > strix.json. Con MFA aggiungere --otp. Lasciare libere le altre sessioni. Prima di condividere il JSON controllare i dati raccolti. xdna_pair.py confronta due richieste indipendenti in serie e in parallelo. Con risultati stabili per motore, requestTiming misura la latenza anche se mancano i tempi DRM. --sample legge GPU e XDNA durante le richieste. I comandi XDNA coprono tutto il dispositivo. Open paired report ricalcola le mediane nel browser. Per la qualifica servono entrambi i tempi motore.",
+      "Sul server Studio eseguire python3 -I studio_moe.py --user admin --field > strix.json. Con MFA aggiungere --otp. Lasciare libere le altre sessioni. xdna_pair.py --check-moe verifica la memoria prima del caricamento. Con --pair confronta due richieste in serie e in parallelo. Con risultati stabili per motore, requestTiming misura la latenza anche se mancano i tempi DRM. --sample legge GPU e XDNA durante le richieste. I comandi XDNA coprono tutto il dispositivo. Open paired report ricalcola le mediane nel browser. Per la qualifica servono entrambi i tempi motore.",
       "19.12 · Interpretare i risultati",
       "Il client confronta i token CPU e GPU su SmolLM2 e Qwen3. Conserva separatamente la prima chiamata, che può trovare pesi già caricati. Sulle tre successive calcola la mediana dei token al secondo. A parità di token, 30 token/s su GPU e 20 su CPU danno un rapporto di 1,5. Se cambia una sequenza o mancano i contatori GPU, il rapporto viene omesso. Una risposta breve può misurare soprattutto la preparazione del prompt. Per Qwen4 si confrontano separatamente i motori MoE con llama.cpp. Il codice di uscita 2 indica una prova incompleta. Verificare i profili disponibili e i motivi di esclusione prima di ripetere il test.",
       "19.13 · Verifica delle fonti",
@@ -722,7 +722,7 @@
       "19.14 · Due richieste indipendenti su Strix Halo",
       "Il 23 dicembre 2026 un CT Proxmox ha eseguito Qwen3-4B con ggml HIP sulla Radeon 8060S e Qwen3-0.6B tramite FLM su XDNA2. Dopo il riscaldamento, quattro coppie in serie hanno richiesto una mediana di 4,511 s. Per quattro coppie parallele sono bastati 2,854 s. Il tempo per completare entrambi i lavori è sceso del 36,7%, mentre la singola chiamata HIP è durata il 5,3% in più e quella FLM il 38,3% in più. Il parallelismo può quindi favorire una coda di lavori indipendenti e al tempo stesso aumentare l’attesa di chi interroga un solo modello. I 5.560 comandi XDNA completati riguardano il dispositivo. I dati non misurano il tempo dei singoli motori.",
       "19.15 · Verifica del confronto",
-      "Dalla radice del progetto eseguire python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna-20261223.json. Il programma ricalcola le mediane dagli intervalli delle otto prove. Il rapporto tra serie e parallelo è 1,58 anche sottraendo le pause tra le due richieste in serie, inclusa una di 157 ms. Per ogni modello coincidono gli hash degli otto risultati. Il codice di uscita 2 segnala che manca la conferma dai tempi motore."
+      "Dalla radice del progetto eseguire python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna-20261223.json. Il rapporto resta 1,58 anche escludendo le pause. In una seconda prova con Early.67 e --sample la mediana scende da 4,509 a 2,849 s. In tutte e quattro le finestre parallele la GPU risulta attiva e i comandi XDNA avanzano. Il codice 2 segnala che mancano i tempi per processo."
     ],
     "en": [
       "XIX · Sparse models",
@@ -749,7 +749,7 @@
       "19.10 · Memory and distribution",
       "In Settings → Server · GPU memory, zero uses the minimum of device, system and cgroup headroom for Strix Halo, Phoenix and GB10 or free VRAM on dedicated devices. Memory refusals can show the budget, reserve, weights and shortfall in MiB. Distributed experts exchange activations all-to-all. CPU training here uses one host. Quality and scale still need validation.",
       "19.11 · Local Strix Halo trial",
-      "On the Studio server run python3 -I studio_moe.py --user admin --field > strix.json. Add --otp for MFA. Keep other sessions idle. Review the JSON before sharing it. xdna_pair.py compares two independent requests in series and in parallel. With matching results per engine, requestTiming records latency even without DRM times. --sample reads GPU and XDNA counters during calls. XDNA commands cover the whole device. Open paired report recalculates medians locally in the browser. Qualification requires both engine times.",
+      "On the Studio server run python3 -I studio_moe.py --user admin --field > strix.json. Add --otp for MFA. Keep other sessions idle. xdna_pair.py --check-moe checks memory before loading. Use --pair to compare two independent requests in series and in parallel. With matching results per engine, requestTiming records latency even without DRM times. --sample reads GPU and XDNA counters during calls. XDNA commands cover the whole device. Open paired report recalculates medians locally in the browser. Qualification requires both engine times.",
       "19.12 · Reading the results",
       "The client compares CPU and GPU token sequences on SmolLM2 and Qwen3. It records the initial call separately, since weights might already be loaded. It takes the median token rate of the next three calls. With identical tokens, 30 tokens/s on the GPU and 20 on the CPU yield a ratio of 1.5. If any sequence changes or GPU counters are missing the client omits the ratio. A short answer can mostly measure prompt processing. Qwen4 compares MoE engines separately against llama.cpp. Exit code 2 means incomplete evidence. Check available profiles and exclusion reasons before repeating the test.",
       "19.13 · Source checks",
@@ -757,7 +757,7 @@
       "19.14 · Two independent requests on Strix Halo",
       "On 23 December 2026 a Proxmox container ran Qwen3-4B with ggml HIP on the Radeon 8060S and Qwen3-0.6B through FLM on XDNA2. After warm-up, four serial pairs took a median of 4.511 s. Four parallel pairs took 2.854 s. The time to finish both jobs fell by 36.7%, while each HIP request took 5.3% longer and each FLM request took 38.3% longer in the median. Running independent jobs in parallel can help a queue while increasing the wait for someone using one model. Each model repeated its own output across all eight requests. The 5,560 XDNA command completions cover the device. Per-engine time was unavailable.",
       "19.15 · Replaying the comparison",
-      "From the repository root run python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna-20261223.json. The program recomputes median times from the eight recorded intervals. Dividing the median serial time by the parallel median gives 1.58 even after subtracting the gaps between serial requests, including one gap of 157 ms. Exit code 2 indicates missing engine-time evidence."
+      "From the repository root run python3 -IB benchmarks/xdna_pair.py --analyze < benchmarks/field/strix-halo-xdna-20261223.json. The ratio stays at 1.58 excluding gaps. A second trial on Early.67 with --sample took 4.509 s in series and 2.849 s in parallel. GPU busy readings and XDNA command activity appeared in all four parallel windows. Exit code 2 indicates missing per-process engine times."
     ],
     "eq": [
       "S=\\mathrm{TopK}(W_r x,k),\\quad g_i=\\frac{e^{z_i}}{\\sum_{j\\in S}e^{z_j}},\\quad z=W_r x",
@@ -780,6 +780,7 @@
       "apps/control/knowledge-proxy.mjs",
       "docs/moe.md",
       "benchmarks/field/strix-halo-xdna-20261223.json",
+      "benchmarks/field/strix-halo-xdna-sampled-20261223.json",
       "docs/benchmarks-gfx1151.md"
     ]
   }

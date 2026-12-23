@@ -63,7 +63,8 @@ def hip_environment(folder, ordinal):
                 LD_LIBRARY_PATH=":".join(dict.fromkeys(libraries)), HIP_VISIBLE_DEVICES=str(ordinal))
 
 
-def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, moe=False, binary=None, fit=None):
+def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, moe=False, binary=None, fit=None,
+               diagnostics=None):
     # Query the same binary under the exact device mask used for inference.
     try:
         binary = binary or (CUDA_BINARY if api == "cuda" else HIP_BINARY)
@@ -94,10 +95,20 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
         try:
             host = memory.available()
             budget = memory.budget(free, total, host, config, shared=shared)
-        except memory.ReserveExhausted as exc:
-            raise HipBenchmarkError("budget", memory.admission(payload, config, pool, 0)) from exc
+        except memory.ReserveExhausted:
+            budget = 0
         except ValueError as exc:
             raise HipBenchmarkError("probe") from exc
+        if diagnostics is not None:
+            # Snapshot from this admission decision. No second probe or user data.
+            weights = (payload + memory.MIB - 1) // memory.MIB
+            diagnostics.update(weightsMiB=weights, budgetMiB=budget,
+                               capMiB=config["capMiB"], reserveMiB=config["reserveMiB"],
+                               gpuFreeMiB=free//memory.MIB,
+                               hostAvailableMiB=host//memory.MIB if host is not None else None,
+                               shortfallMiB=max(0,weights-budget))
+        if not budget:
+            raise HipBenchmarkError("budget", memory.admission(payload, config, pool, 0))
         if fit is not None:
             # llama.cpp optimizes GPU residency. Allow room for the entire
             # model on the host as well, including on cgroup-limited UMA.
