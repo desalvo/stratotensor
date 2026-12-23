@@ -1020,3 +1020,11 @@ The Early.68 build at 9a4d0b3 stopped while resolving systemd build packages. Le
 La build Early.68 si è fermata prima della compilazione per versioni diverse delle macro in BaseOS e dei file di sviluppo in AppStream. La correzione riguarda soltanto il container di build. Controllare la nuova compilazione, i test Rocky e la firma prima di proporre aggiornamenti. Early.67 resta l’ultima versione verificata sul CT.
 
 At 9a4d0b3 the comparative job, 44 Studio tests, 93 Node tests and Chrome smoke passed. The PDF merge 421b2d7 changed only publications and all eight hashes checked. The macOS build was queued at checkpoint time. Rocky job 158520176501 rejected the conflicting systemd macro versions before compilation. The corrected build script passed bash -n and isolated checks for matching, mismatched and missing packages and a failed transaction. Verify actual dependency resolution, compilation, Bootstrap and the full signed channel on the next CI run.
+
+### ST-99 · Report an unloaded NPU model before GPU startup
+
+The resized CT reported 62,668 MiB available against a 35,726 MiB minimum. Early.67 stopped at npu-ready with load-model and no measured pairs. The downloaded FLM model was absent from the loaded list. Preserve known interruption reasons during offline analysis and guide the operator to Load in Studio without exposing the catalog or reporting timings.
+
+Il CT vede 64.000 MiB totali e il limite effettivo di lemond resta 4 GiB. Nel file della prova interrotta compare load-model. Usare Load sul modello FLM presente su disco e controllare --preflight prima della prova MoE. Il comando non carica automaticamente i modelli.
+
+Bootstrap, Studio, native package preview, documentation and the Rocky Lemonade job passed on 1449744. Early.69 is still building. The new reader passed 62 benchmark tests, 94 Node tests and both local handbook renders. Verify Chrome and hosted jobs on this revision. The reader change is for a subsequent package.

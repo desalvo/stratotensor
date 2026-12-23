@@ -377,3 +377,21 @@ class XdnaPair(unittest.TestCase):
         self.assertAlmostEqual(timing["parallel"]["pairMs"],2849.0229685)
         self.assertAlmostEqual(timing["serialOverParallel"],1.582575,places=6)
         self.assertTrue(all(v>1.58 for v in timing["blockRatios"]))
+
+    def test_interrupted_replay_preserves_only_public_diagnostics(self):
+        import json
+        report=dict(schema="studio-xdna-pair-1",source="c"*40,rows=[],status="incomplete",
+                    stage="npu-ready",npu=dict(ready=False,reason="load-model",downloaded=["private"]),
+                    requestTiming={"serialOverParallel":123})
+        def replay(**changes):
+            return x.analyze(io.BytesIO(json.dumps(dict(report,**changes)).encode()))
+        self.assertEqual(replay(),dict(status="incomplete",stage="npu-ready",reason="load-model",rowsRecorded=0))
+        self.assertEqual(replay(stage="gpu-ready",error="ValueError",npu={"ready":True}),
+                         dict(status="incomplete",stage="gpu-ready",error="ValueError",rowsRecorded=0))
+        self.assertEqual(replay(stage="gpu-ready",gpu=dict(ready=False,reason="budget"))["reason"],"budget")
+        self.assertEqual(replay(stage="paired",rows=records()[:3],error="TimeoutError"),
+                         dict(status="incomplete",stage="paired",rowsRecorded=3,error="TimeoutError"))
+        for changes in (dict(stage="private"),dict(error="private"),dict(rows=records()),dict(status="observed"),
+                        dict(npu=dict(ready=False,reason="private")),dict(npu=dict(ready=True,reason="load-model")),
+                        dict(stage="paired",rows=records()[1:3],error="TimeoutError")):
+            self.assertEqual(replay(**changes),dict(status="invalid-report"))

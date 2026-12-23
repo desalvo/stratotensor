@@ -206,6 +206,37 @@ def summary(rows):
                 gpuCallRatio=timing["gpuCallRatio"],**result)
 
 
+def interruption(data):
+    """Recognize stopped probes without publishing worker strings or timings."""
+    stage,rows=data["stage"],data["rows"]
+    limits={"npu-account":0,"npu-ready":0,"npu-warm":0,"npu-activity":2,
+            "gpu-account":0,"gpu-ready":0,"gpu-warm":0,"paired":len(ORDER)-1}
+    if data.get("status")!="incomplete" or len(rows)>limits[stage]:
+        raise ValueError("inconsistent stage")
+    if stage=="paired" and any(row["mode"]!=ORDER[i] for i,row in enumerate(rows)):
+        raise ValueError("schedule")
+    result=dict(status="incomplete",stage=stage,rowsRecorded=len(rows))
+    if "error" in data:
+        if data["error"] not in ("ValueError","RuntimeError","KeyError","OSError","PermissionError",
+                                 "FileNotFoundError","TimeoutError","BrokenPipeError","JSONDecodeError",
+                                 "SubprocessError","TimeoutExpired","ProcessLookupError"):
+            raise ValueError("unknown error")
+        return dict(result,error=data["error"])
+    reasons={
+        "npu-ready":("plugin","daemon-or-catalog","npu-unavailable","need-xdna2","install-flm",
+                     "update-flm","flm-action-required","no-eligible-model","download-model",
+                     "load-model","need-one-local-xdna2-npu-model"),
+        "gpu-ready":("binary","moeplugin","missing-weights","storage","weights","policy",
+                     "probe","budget","cache","runtime","hipblas","rocblas","hipblaslt",
+                     "device","allocation","placement","timeout","startup","generation")}
+    if stage=="npu-ready" and "gpu" in data:
+        raise ValueError("unexpected GPU record")
+    agent=data[stage.split("-",1)[0]]
+    if agent["ready"] is not False or agent["reason"] not in reasons[stage]:
+        raise ValueError("unknown refusal")
+    return dict(result,reason=agent["reason"])
+
+
 def analyze(stream):
     """Recompute a saved field report offline, ignoring claimed aggregates."""
     def unique(items):
@@ -219,8 +250,12 @@ def analyze(stream):
             raise ValueError("oversized")
         data=json.loads(raw,object_pairs_hook=unique)
         if (data["schema"]!="studio-xdna-pair-1" or not re.fullmatch("[a-f0-9]{40}",data["source"])
-                or "stage" in data or "error" in data or not isinstance(data["rows"],list)):
+                or not isinstance(data["rows"],list)):
             raise ValueError("report")
+        if "stage" in data:
+            return interruption(data)
+        if "error" in data or data.get("status")=="incomplete":
+            raise ValueError("missing stage")
         npu=data["npu"]
         if (npu["ready"] is not True or npu["workload"]!="italian"
                 or not isinstance(npu["loaded"],list) or not isinstance(npu["model"],str)

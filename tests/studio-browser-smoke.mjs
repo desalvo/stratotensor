@@ -329,6 +329,11 @@ try{
      admission:{weightsMiB:31374,budgetMiB:26014,capMiB:40960,reserveMiB:4352,gpuFreeMiB:114679,hostAvailableMiB:30366}}}))});
   await resultPanel.filter({hasText:"shortfall 5360 MiB"}).waitFor();
   assert.doesNotMatch(await resultPanel.textContent(),/parallel windows|4\.509/);
+  await pairedFile.setInputFiles({name:"unloaded.json",mimeType:"application/json",
+   buffer:Buffer.from(JSON.stringify({schema:"studio-xdna-pair-1",source:"a".repeat(40),stage:"npu-ready",
+    status:"incomplete",rows:[],npu:{ready:false,reason:"load-model",downloaded:["private"],loaded:[]}}))});
+  await resultPanel.filter({hasText:"Load one downloaded chat model"}).waitFor();
+  assert.doesNotMatch(await resultPanel.textContent(),/private|shortfall/);
   await pairedFile.setInputFiles({name:"bad.json",mimeType:"application/json",buffer:Buffer.from("<invalid>")});
   await resultPanel.filter({hasText:"Cannot compare"}).waitFor();
   assert.doesNotMatch(await resultPanel.textContent(),/4.511|<invalid>/);

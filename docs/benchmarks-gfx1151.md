@@ -486,6 +486,20 @@ Il secondo comando richiede un solo modello chat locale caricato su NPU in Studi
 
 ### XDNA2 standalone verification
 
+After a CT restart, run --preflight before allocating a GPU worker. On Early.67 a 64,000 MiB CT reported 62,668 MiB available against a 35,726 MiB minimum. The paired trial still stopped at npu-ready with zero rows. The model was downloaded and the loaded list was empty. In Models → Manage AMD NPU, choose Load for qwen3-0.6b-FLM and wait for lemonade:npu. No new download is needed. A 4 GiB MEMLOCK limit alone does not load a model.
+
+The updated offline reader returns incomplete with the recorded stage and a known reason or error class, without timing results. On earlier builds --analyze can return invalid-report for a stopped trial. In that case inspect the original file. The following command prints only the relevant fields.
+
+~~~bash
+python3 -IB -c 'import json,sys
+d=json.load(sys.stdin)
+print(d.get("stage"),d.get("error"),len(d.get("rows",[])))
+for k in ("npu","gpu"):
+    print(k,d.get(k,{}).get("reason"))' < xdna.json
+~~~
+
+Dopo il riavvio del CT eseguire --preflight. Se il file indica npu-ready con load-model e zero righe, la prova si è fermata prima dell’avvio della GPU. In Models → Manage AMD NPU usare Load per il modello già scaricato. Attendere lemonade:npu e verificare che --preflight restituisca catalog-ready. In Early.67 --analyze può riportare invalid-report anche in questo caso. Il lettore aggiornato distingue le prove interrotte dai file non validi, senza produrre tempi per quelle interrotte.
+
 Check [LXC limits](accelerators.md#fastflowlm-1015-in-proxmox-lxc) first. Run the new packaged probe as root on an idle host. An incomplete report can identify an absent daemon, missing backend, pending download or unloaded model. The probe leaves all configuration unchanged. With --preflight it only inspects the catalog and service. The status catalog-ready means a single eligible model is loaded. It gives no inference or counter evidence.
 
 ```bash

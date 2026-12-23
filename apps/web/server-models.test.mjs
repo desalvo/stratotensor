@@ -162,7 +162,7 @@ test("XDNA counts retain device scope and distinguish unavailable from zero",()=
 });
 
 import {readFileSync} from "node:fs";
-import {replayPair,gpuDiagnostic} from "./xdna-report.mjs";
+import {replayPair,gpuDiagnostic,npuDiagnostic} from "./xdna-report.mjs";
 const field=()=>JSON.parse(readFileSync(new URL("../../benchmarks/field/strix-halo-xdna-20261223.json",import.meta.url)));
 test("local paired report recalculates the eight field trials without trusting summaries",()=>{
  const data=field();
@@ -217,4 +217,15 @@ test("local sampled replay verifies both devices within the parallel intervals",
  data.rows[4].gpu.window.finish=data.rows[4].npu.end+1;
  data.rows[7].npu.window.begin=data.rows[7].gpu.window.finish;
  assert.equal(replayPair(data).deviceWindows,0);
+});
+
+test("an unloaded FLM report gives a local load instruction without exposing the catalog",()=>{
+ const data={schema:"studio-xdna-pair-1",source:"a".repeat(40),stage:"npu-ready",
+  status:"incomplete",rows:[],npu:{ready:false,reason:"load-model",downloaded:["private"],loaded:[]}};
+ assert.match(npuDiagnostic(data),/Load one downloaded.*lemonade:npu/);
+ assert.doesNotMatch(npuDiagnostic(data),/private|Download and load/);
+ assert.throws(()=>replayPair(data));
+ for(const bad of [{rows:[{}]},{gpu:{}},{status:"observed"},{source:"bad"},{stage:"gpu-ready"},
+  {npu:{ready:false,reason:"private"}},{npu:{ready:true,reason:"load-model"}}])
+  assert.equal(npuDiagnostic({...data,...bad}),null);
 });

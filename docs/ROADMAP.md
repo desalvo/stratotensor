@@ -367,3 +367,9 @@ Nel CT il limite effettivo di lemond è 4 GiB con override temporaneo ancora pre
 The Early.68 build at 9a4d0b3 stopped while resolving systemd build packages. Let systemd-devel select matching macros through its conditional dependency on EL10 and compare both installed versions before downloading sources. The RPM spec, service limits, checksums and signing requirements are unchanged.
 
 La build Early.68 si è fermata prima della compilazione per versioni diverse delle macro in BaseOS e dei file di sviluppo in AppStream. La correzione riguarda soltanto il container di build. Controllare la nuova compilazione, i test Rocky e la firma prima di proporre aggiornamenti. Early.67 resta l’ultima versione verificata sul CT.
+
+### ST-99 · Report an unloaded NPU model before GPU startup
+
+The resized CT reported 62,668 MiB available against a 35,726 MiB minimum. Early.67 stopped at npu-ready with load-model and no measured pairs. The downloaded FLM model was absent from the loaded list. Preserve known interruption reasons during offline analysis and guide the operator to Load in Studio without exposing the catalog or reporting timings.
+
+Il CT vede 64.000 MiB totali e il limite effettivo di lemond resta 4 GiB. Nel file della prova interrotta compare load-model. Usare Load sul modello FLM presente su disco e controllare --preflight prima della prova MoE. Il comando non carica automaticamente i modelli.

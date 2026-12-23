@@ -22,7 +22,7 @@ function activeWindow({gpu:g,npu:n}){
 export function replayPair(data){
  const {gpu,npu,rows}=data;
  valid(data.schema==="studio-xdna-pair-1"&&typeof data.source==="string"&&/^[a-f0-9]{40}$/.test(data.source)&&
-  !("stage" in data)&&!("error" in data)&&Array.isArray(rows)&&rows.length===8);
+  !("stage" in data)&&!("error" in data)&&data.status!=="incomplete"&&Array.isArray(rows)&&rows.length===8);
  valid(gpu.ready===true&&gpu.workload==="analysis"&&layers.has(gpu.model)&&gpu.layers===layers.get(gpu.model));
  valid(npu.ready===true&&npu.available===true&&npu.family==="XDNA2"&&npu.workload==="italian"&&
   typeof npu.model==="string"&&npu.model.length>0&&Array.isArray(npu.loaded));
@@ -52,6 +52,28 @@ export function replayPair(data){
  const deviceWindows=rows.every(r=>"window" in r.gpu&&"window" in r.npu)?
   rows.filter(r=>r.mode==="parallel"&&activeWindow(r)).length:null;
  return {deviceWindows,pair:metric("pair"),gpu:metric("gpu"),npu:metric("npu"),gpuSamples:engine("gpu"),npuSamples:engine("npu")};
+}
+
+const npuReasons=new Map([
+ ["load-model","Load one downloaded chat model in Manage AMD NPU. Wait for lemonade:npu before retrying."],
+ ["download-model","Download and load one chat model in Manage AMD NPU."],
+ ["need-one-local-xdna2-npu-model","Check that exactly one downloaded model is running on lemonade:npu."],
+ ["daemon-or-catalog","Check lemond and refresh the local catalog."],
+ ["plugin","Check the installed Lemonade plugin."],
+ ["npu-unavailable","Check NPU device access in the service account."],
+ ["need-xdna2","The trial requires XDNA2."],
+ ["install-flm","Install FastFlowLM in Manage AMD NPU."],
+ ["update-flm","Update FastFlowLM in Manage AMD NPU."],
+ ["flm-action-required","Check FastFlowLM setup in Lemonade."],
+ ["no-eligible-model","Check the local catalog for a compatible chat model."]
+]);
+
+export function npuDiagnostic(data){
+ if(data?.schema!=="studio-xdna-pair-1"||data.stage!=="npu-ready"||data.status!=="incomplete"||
+    !Array.isArray(data.rows)||data.rows.length!==0||typeof data.source!=="string"||
+    !/^[a-f0-9]{40}$/.test(data.source)||"gpu" in data||"error" in data||data.npu?.ready!==false)return null;
+ const advice=npuReasons.get(data.npu.reason);
+ return advice?"NPU not ready. "+advice:null;
 }
 
 // A failed admission carries no timing evidence. Recompute the deficit
@@ -92,7 +114,7 @@ export function pairedPanel(input,output,active){
   try{
    valid(count(file.size,262144));
    const report=JSON.parse(await file.text());
-   const diagnostic=gpuDiagnostic(report);
+   const diagnostic=npuDiagnostic(report)??gpuDiagnostic(report);
    if(id!==epoch||!active())return;
    if(diagnostic){output.textContent=diagnostic;return;}
    const data=replayPair(report);
