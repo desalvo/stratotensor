@@ -212,7 +212,7 @@ class Direct(Worker):
                             draft(None)
                             remaining=deadline-time.monotonic()
                             if remaining<=0:
-                                raise ValueError("draft deadline")
+                                raise HipBenchmarkError("timeout")
                             response=self.read(remaining)
                             break
                         if "poll" not in response:
@@ -239,7 +239,7 @@ class Direct(Worker):
                         arrived = arrived or last
                     remaining = deadline-time.monotonic()
                     if remaining <= 0:
-                        raise Unavailable("draft deadline")
+                        raise HipBenchmarkError("timeout")
                     response = self.read(remaining,frame)
                     if not polling:
                         break

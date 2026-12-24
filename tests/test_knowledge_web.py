@@ -47,10 +47,24 @@ class WebTests(unittest.TestCase):
         self.assertEqual(checked_url("https://example.org:443/a?b=1#anchor",ALLOWED),"https://example.org/a?b=1")
         authority=f"fixture:{secrets.token_hex(16)}@example.org"
         userinfo_url=urlunsplit(("http",authority,"/","",""))
-        for value in ["file:///etc/passwd","http://127.0.0.1","http://[::1]","http://example.org.evil.test","http://example.org@evil.test",userinfo_url,"http://example.org:8080/","http://example.org\\@evil.test","http://example.org/\nabc","https://example.org./"]:
-            with self.subTest(value=value),self.assertRaises(ValueError):checked_url(value,ALLOWED)
+        for index,value in enumerate(["file:///etc/passwd","http://127.0.0.1","http://[::1]","http://example.org.evil.test","http://example.org@evil.test",userinfo_url,"http://example.org:8080/","http://example.org\\@evil.test","http://example.org/\nabc","https://example.org./"]):
+            with self.subTest(case=index),self.assertRaises(ValueError):checked_url(value,ALLOWED)
         for value in ["*.example.org","127.0.0.1","EXAMPLE.ORG","example.org,","localhost","example.org:8080"]:
             with self.assertRaises(ValueError):hosts(value)
+
+    def test_credential_parameters_blocked_on_initial_request_and_redirect(self):
+        # A redirect back to the same approved origin still needs a fresh check.
+        private="/docs?lang=it;access%5ftoken="+secrets.token_hex(16)
+        with patch("knowledge_web.pinned_connection") as connect:
+            with self.assertRaises(ValueError):
+                fetch_page("https://example.org"+private,ALLOWED)
+            connect.assert_not_called()
+            response=connect.return_value.getresponse.return_value.__enter__.return_value
+            response.status=302
+            response.headers.get_all.return_value=[private]
+            with self.assertRaisesRegex(ValueError,"^URL not allowed$"):
+                fetch_page("https://example.org/start",ALLOWED)
+            self.assertEqual(connect.call_count,1)
 
     def test_dns_blocks_mixed_private_and_pins_literal(self):
         def answer(ip): return (socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,"",(ip,80))

@@ -175,7 +175,7 @@ Unset STRATO_STUDIO_TOKEN and STRATO_KNOWLEDGE_TOKEN. Start the loopback server 
 
 The admin role grants management privileges. The initial admin and user groups are editable and independent of roles. Users can belong to several groups. In Knowledge administrators can share their own documents with everyone or selected users and groups. Replacing content clears sharing and activation.
 
-The CLI uses strato account and strato knowledge with JSON on stdin and STRATO_SESSION. For LDAP and multiple SSO providers set STRATO_IDENTITY_PROVIDERS to the absolute path of the private JSON file (0600). LDAP requires ldapwhoami and TLS. Local and LDAP accounts support TOTP MFA. Protect disk and backups because MFA keys and documents are unencrypted. See [configuration, CLI examples and limits](../../accounts.md).
+The CLI uses strato account and strato knowledge with JSON on stdin and STRATO_SESSION. For LDAP and multiple SSO providers set STRATO_IDENTITY_PROVIDERS to the absolute path of the private JSON file (0600). LDAP requires ldapwhoami and TLS. Local and LDAP accounts support TOTP MFA. Protect disk and backups because MFA keys and documents are unencrypted. See [configuration, CLI examples and limits](../../accounts.md). For OAuth and OIDC, remove unused providers and enter each registered client ID and secret in the private file. Blank values or the old REPLACE marker stop startup.
 
 The protected admin account cannot be removed, disabled or demoted. To upgrade a schema 4 account store, stop the service and run strato account migrate NAME with an active local administrator. Credentials and documents remain intact, the login becomes admin and all sessions end. Administrators may edit names and email, and reset other local users’ passwords.
 
@@ -315,3 +315,9 @@ Interpret the report in stages. A catalog-ready result confirms model selection.
 If engine times are missing, check the device command counters separately. They cover all hardware contexts on accel0, so keep other workloads idle. A command count has no direct conversion to milliseconds, utilization or tokens. Changes in the set of contexts invalidate a comparison.
 
 In Models → Manage AMD NPU select Open paired report and choose a --pair or --pair-moe JSON file up to 256 KiB. Studio recomputes median times locally in the browser without uploading the file. The first row shows how long both jobs took together. The next rows show each request. Device counts cannot replace missing engine times.
+
+### Checking web sources and GPU assistance
+
+Use public URLs for search sites and Knowledge imports. Studio checks redirect targets as well. Links with user credentials or recognized query fields such as `access_token`, `key` or `code` can be refused even if the host is approved. A sensitive link blocks the other direct links in the same automatic request. Treat Dropbox sharing links as private.
+
+For XDNA2 trials, run `--check-stream` before `--bench-moe`. If a case fails, read `failure.phase`, `mode`, `step` and the optional trial number. A failure at `flm-drain` means Studio was still waiting for the helper after the GPU returned. Discard incomplete runs when comparing timings.

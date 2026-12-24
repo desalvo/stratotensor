@@ -17,7 +17,7 @@ test("only explicit local test or authenticated gateway",()=>{
 });
 test("reject arbitrary payloads, unbounded resources and effectful tools before I/O",async()=>{
   const api=coordinator(deny,"alpha");
-  for(const extra of [{token:"x"},{id:"x/y"},{allowedNodes:[]},{model:"/usr/bin"},
+  for(const extra of [{token:randomBytes(32).toString("hex")},{id:"x/y"},{allowedNodes:[]},{model:"/usr/bin"},
       {memoryBytes:Infinity},{capability:"mcp-write"},{command:"x"}])
     await assert.rejects(api.submit({...task,...extra}),/Invalid|Unexpected field/);
   await assert.rejects(api.claim("test",[],0),/duration/);

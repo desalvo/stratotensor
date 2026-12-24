@@ -87,7 +87,7 @@ test -r "$root/tools/chat_weather.py" && test -r "$root/tools/chat_search.py" &&
 runuser -u stratostudio -- python3 -IB /src/tests/test_chat_web.py "$root/tools"
 runuser -u stratostudio -- python3 -IB /src/tests/test_training.py "$root/tools"
 # Exercise both scheduling orders against the installed HTTP service without accelerators.
-runuser -u stratostudio -- python3 -IB /src/tests/test_studio_bundled.py "$root/tools" -k PairedChat
+runuser -u stratostudio -- python3 -IB /src/tests/test_studio_bundled.py "$root/tools" -k PairedChat -k draft_deadline
 runuser -u stratostudio -- env LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 python3 -IB tests/ggml_direct.py "$gpu/ggml-hip/strato-ggml" "$root/tools"
 runuser -u stratostudio -- env LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 python3 -IB rpm/check_qwen4.py "$gpu/ggml-hip/strato-ggml" "$root/tools"
 # Daemon is deliberately absent in this image. The packaged supervisor

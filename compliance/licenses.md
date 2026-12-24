@@ -24,3 +24,7 @@ The first-party CPU CLI uses an operator-installed NumPy (tested with 2.3.5, BSD
 ## External consensus lab
 
 The cluster test extracts Ubuntu 24.04's authenticated etcd-server package on a disposable runner. It executes the upstream [etcd](https://github.com/etcd-io/etcd/blob/main/LICENSE) service (Apache-2.0) as separate processes over its JSON gateway. No server, client library or package source is vendored or included in Studio. Review distribution notices, transitive software inventory, patch level and support status independently before deployment.
+
+## CI secret scanning
+
+Bootstrap downloads the standalone [Gitleaks 8.30.1 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) for Linux x86-64 and verifies its archive SHA-256 before extraction. It runs in a separate process under the upstream [MIT license](https://github.com/gitleaks/gitleaks/blob/v8.30.1/LICENSE). No scanner binary or linked dependency is included in Studio, installers or published source archives. Recheck the license, upstream release and checksum together when updating the tool.

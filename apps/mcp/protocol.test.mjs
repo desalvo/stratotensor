@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {randomBytes} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
@@ -31,17 +32,18 @@ test("actual stdio JSON-RPC framing",()=>{
   assert.equal(messages.length,2);assert.equal(messages[1].id,2);assert.equal(messages[1].result.tools.length,3);
 });
 test("managed counts bind exact integer spans to unique approved lines",async()=>{
+  const reader=randomBytes(32).toString("hex");
   const digest="e".repeat(64),pattern={prefix:"🔭 Aster keeps",suffix:"snapshots."};
   let calls=0;
   let records=[];
   const d=createSession(async()=>{},async(credential,queries)=>{
-    assert.equal(credential,"reader");calls++;
+    assert.ok(credential===reader,"Unexpected reader credential");calls++;
     assert.deepEqual(queries,records.map(()=>"🔭 Aster keeps snapshots."));
     return {mode:"literal-lines-v1",generated_tokens:0,results:records};
   });
   d(init);d(notification);
   const tool="strato_read_counts";
-  const call=async patterns=>(await d(req("tools/call",{name:tool,arguments:{patterns}}),"reader")).result;
+  const call=async patterns=>(await d(req("tools/call",{name:tool,arguments:{patterns}}),reader)).result;
   const hit=raw=>{
     const text=pattern.prefix+" "+raw+" "+pattern.suffix;
     return {status:"unique",text,source_id:"B",sha256:digest,original_sha256:digest,

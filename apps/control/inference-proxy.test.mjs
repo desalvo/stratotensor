@@ -26,7 +26,7 @@ test("explicit bridge, separated bearer credentials, same origin, bounded forwar
  let count=0;
  const {base,call,generate}=await fixture(t,async(req,res)=>{
   count++;
-  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
+  assert.ok(req.headers.authorization==="Bearer "+upstreamToken,"Unexpected upstream credential");
   assert.equal(req.headers.origin,undefined);
   if(req.url==="/health")return json(res,{ready:true,mode:"resident-reference"});
   assert.equal(req.url,"/v1/generate");
@@ -71,7 +71,7 @@ test("invalid configuration refuses shared credentials",()=>{
 
 test("headless CLI forwards stdin using the Studio credential",async t=>{
  const {base}=await fixture(t,async(req,res)=>{
-  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
+  assert.ok(req.headers.authorization==="Bearer "+upstreamToken,"Unexpected upstream credential");
   if(req.url==="/health")return json(res,{ready:true,mode:"resident-reference"});
   let body="";for await(const chunk of req)body+=chunk;
   assert.deepEqual(JSON.parse(body),{prompt:"Test",max_new_tokens:2});
@@ -88,7 +88,7 @@ test("headless CLI forwards stdin using the Studio credential",async t=>{
 test("stream events, scoped cancellation, reuse and credential separation",async t=>{
  const id="1".repeat(32);let active=null,release;
  const {base,call,generate}=await fixture(t,async(req,res)=>{
-  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
+  assert.ok(req.headers.authorization==="Bearer "+upstreamToken,"Unexpected upstream credential");
   if(req.url==="/health")return json(res,{ready:true,mode:"resident-reference"});
   let body="";for await(const chunk of req)body+=chunk;
   const data=JSON.parse(body);
@@ -253,13 +253,13 @@ test("Ollama disconnect cancels only the active stream and the worker can be reu
 });
 test("only authenticated ggml continuations share an opaque per-chat prefix",async()=>{
  const {prefixScope}=await import("./inference-proxy.mjs");
- const key=Buffer.alloc(32,1),device="ggml:hip:gfx1151:0",chat="1".repeat(32);
+ const key=randomBytes(32),device="ggml:hip:gfx1151:0",chat="1".repeat(32);
  const scope=(session,id=chat,target=device)=>prefixScope(key,session,id,target);
  assert.match(scope("one"),/^[a-f0-9]{64}$/);
  assert.equal(scope("one"),scope("one"));
  assert.notEqual(scope("one"),scope("two"));
  assert.notEqual(scope("one"),scope("one","2".repeat(32)));
- assert.notEqual(scope("one"),prefixScope(Buffer.alloc(32,2),"one",chat,device));
+ assert.notEqual(scope("one"),prefixScope(randomBytes(32),"one",chat,device));
  assert.equal(scope(""),"");
  assert.equal(scope("one",""),"");
  assert.equal(scope("one",chat,"llama:hip:gfx1151:0"),"");

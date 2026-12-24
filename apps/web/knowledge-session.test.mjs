@@ -45,7 +45,7 @@ test("web source provenance is carried as inert metadata and invalid URL schemes
 });
 
 test("scoped retrieval refuses mixed sources and refresh reports a version conflict",async t=>{
- const token="a".repeat(64);
+ const token=randomBytes(32).toString("hex");
  const request=t.mock.method(globalThis,"fetch",async()=>Response.json({hits:[hit()]}));
  assert.equal((await knowledgeCall("search",token,{query:"caffe",source_id:"doc"})).length,1);
  await assert.rejects(knowledgeCall("search",token,{query:"caffe",source_id:"web"}),/Unexpected source/);
@@ -68,7 +68,7 @@ test("workbook payload omits the local filename and keeps cell provenance",async
 });
 
 test("managed vector responses preserve scores and reject misleading metadata",async t=>{
- const token="c".repeat(64),match={...hit(),bm25:null,cosine:.8};
+ const token=randomBytes(32).toString("hex"),match={...hit(),bm25:null,cosine:.8};
  const payload={mode:"semantic",encoder:"it-en-v1",covered:true,hits:[match]};
  const mock=t.mock.method(globalThis,"fetch",async()=>Response.json(payload));
  const search=()=>knowledgeCall("rag-search",token,{query:"luce",mode:"semantic"});

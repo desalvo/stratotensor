@@ -16,7 +16,7 @@ const upstreamToken=randomBytes(32).toString("hex"),clientToken=randomBytes(32).
 const turns=[];let benchmarkCalls=0,npuDeletes=0;
 let active=null,stop,removed=false,outputTokens=512,limitMiB=0;
 const upstream=createServer(async(req,res)=>{
- assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
+ assert.ok(req.headers.authorization==="Bearer "+upstreamToken,"Unexpected upstream credential");
  if(req.url==="/health"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({ready:true,mode:"resident-reference"}));}
  let body="";for await(const chunk of req)body+=chunk;
  const data=JSON.parse(body);
@@ -175,7 +175,7 @@ try{
  await page.locator("#native-send").click();
  await turnsReady(6);
  assert.ok(!JSON.stringify(turns[3]).includes("Cancel this question"));
- assert.equal(await page.locator("#native-credential").inputValue(),"");
+ assert.ok((await page.locator("#native-credential").inputValue())==="","Credential field was not cleared");
  await page.locator('#nav [data-page="knowledge"]').click();
  await page.locator("#persistent-knowledge").waitFor({state:"visible"});
  await page.locator("#index-credential").fill(knowledgeToken);

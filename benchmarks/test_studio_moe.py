@@ -127,7 +127,7 @@ class Evidence(unittest.TestCase):
                 def post(path,body):
                     calls.append(path)
                     if path=="/api/v1/account/login":
-                        self.assertEqual(body,dict(name="user",password=password,otp=otp))
+                        self.assertTrue(body==dict(name="user",password=password,otp=otp),"Unexpected login fields")
                         return {"token":session}
                     if path=="/api/v1/account/logout":
                         return {}
@@ -149,7 +149,7 @@ class Evidence(unittest.TestCase):
                         self.assertEqual(json.loads(output.getvalue())["profiles"]["ggml"]["moe"]["relativeToLlama"],2)
                     self.assertEqual(calls[-1],"/api/v1/account/logout")
                     for value in (password,otp,session):
-                        self.assertNotIn(value,output.getvalue())
+                        self.assertFalse(value in output.getvalue(),"Credential in report")
                     self.assertNotIn("private",output.getvalue())
 
     def test_no_redirect_or_credentials_in_report(self):

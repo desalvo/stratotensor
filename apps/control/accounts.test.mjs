@@ -40,6 +40,15 @@ test("avatar lookup is fixed-host, normalized, bounded and optional",async()=>{
 });
 const config={type:"oidc",issuer:"https://login.example.org",authorization:"https://login.example.org/start",
  token:"https://login.example.org/token",jwks:"https://login.example.org/keys",clientId:"studio",clientSecret:randomBytes(32).toString("hex")};
+test("SSO rejects blank values and the old documentation placeholder before use",()=>{
+ for(const type of ["oidc","github","facebook"]){
+  const valid={...config,type};
+  assert.deepEqual(validateProviders({campus:valid}).campus,{type});
+  for(const field of ["clientId","clientSecret"])for(const value of [undefined,null,"","  ","REPLACE"," replace "]){
+   assert.throws(()=>validateProviders({campus:{...valid,[field]:value}}),/Invalid identity/);
+  }
+ }
+});
 const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
 const keys=[{kid:"one",...publicKey.export({format:"jwk"})}];
 function jwt(nonce,extra={}){
@@ -95,14 +104,14 @@ test("browser sessions survive a control restart and require both proofs, origin
  await request("resume",body,{cookie:proof,Origin:"https://other.example.org"},403);
  await request("resume",body,{cookie:proof,"X-Studio-Tab":"0"},401);
  const [again]=await request("resume",body,{cookie:proof});
- assert.equal(again.token,first.token);
+ assert.ok(again.token===first.token,"Unexpected session after reload");
  assert.equal(again.expires,first.expires);
  assert.ok(again.remaining<=first.remaining);
  const [,expired]=await request("logout",{},{"X-Studio-Handle":first.tab,Authorization:"Bearer "+first.token});
  assert.match(expired,/Max-Age=0/);
  await request("resume",body,{cookie:proof},401);
  const [restored]=await request("resume",{tab:standard.tab},{cookie:temporary.split(";")[0]});
- assert.equal(restored.token,standard.token);
+ assert.ok(restored.token===standard.token,"Unexpected session after restart");
 });
 
 test("account CLI, session gates and browser SSO with simulated provider",async t=>{
@@ -116,7 +125,7 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const upstreamToken=randomBytes(32).toString("hex"),otherToken=randomBytes(32).toString("hex");
  let fixtureCalls=0,generated=0;
  const model=createServer(async(req,res)=>{
-  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
+  assert.ok(req.headers.authorization==="Bearer "+upstreamToken,"Unexpected upstream credential");
   res.setHeader("Content-Type","application/json");
   if(req.url==="/v1/models"){
    let raw="";for await(const chunk of req)raw+=chunk;
@@ -189,11 +198,12 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  const start=await http(base+"account/start/uni",{redirect:"manual"});
  const target=new URL(start.headers.get("location")),cookie=start.headers.get("set-cookie").split(";")[0];
  assert.equal(target.searchParams.get("code_challenge_method"),"S256");
- const callback=target.searchParams.get("redirect_uri")+"?code=valid&state="+target.searchParams.get("state");
+ const authorizationCode=randomBytes(32).toString("hex");
+ const callback=target.searchParams.get("redirect_uri")+"?code="+authorizationCode+"&state="+target.searchParams.get("state");
  t.mock.method(globalThis,"fetch",async(url,options)=>{
   assert.equal(options.redirect,"error");
   if(url===config.jwks)return Response.json({keys});
-  assert.equal(url,config.token);assert.equal(options.body.get("code"),"valid");
+  assert.equal(url,config.token);assert.ok(options.body.get("code")===authorizationCode,"Unexpected authorization code");
   return Response.json({id_token:jwt(target.searchParams.get("nonce"))});
  });
  const page=await http(callback,{headers:{cookie}});

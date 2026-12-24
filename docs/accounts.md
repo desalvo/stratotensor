@@ -93,14 +93,14 @@ For strato knowledge, list takes an empty object. sharing, delete take id. share
 
 ## Identity plugins
 
-Leave STRATO_IDENTITY_PROVIDERS unset for local accounts only. Otherwise point it to an absolute path to a service-owned JSON file (0600). Restart after configuration changes. The following example shows distinct identifiers. Replace examples with registered values. Never reuse a provider ID for a different issuer, directory or client. Remove old bindings before changing identity realms.
+Leave STRATO_IDENTITY_PROVIDERS unset for local accounts only. Otherwise point it to an absolute path to a service-owned JSON file (0600). Restart after configuration changes. The following example shows distinct identifiers. Remove unused entries. Fill in the registered client ID and secret for each OAuth or OIDC provider only in the private file. Empty, whitespace-only and legacy REPLACE fields prevent startup. Never reuse a provider ID for a different issuer, directory or client. Remove old bindings before changing identity realms.
 
 ```json
 {
   "campus": {"type":"ldap","url":"ldaps://directory.example.org","dn":"uid={uid},ou=people,dc=example,dc=org","ca":"/etc/ssl/certs/campus.pem"},
-  "research": {"type":"oidc","issuer":"https://login.example.org","authorization":"https://login.example.org/authorize","token":"https://login.example.org/token","jwks":"https://login.example.org/keys","clientId":"REPLACE","clientSecret":"REPLACE"},
-  "code": {"type":"github","clientId":"REPLACE","clientSecret":"REPLACE"},
-  "social": {"type":"facebook","clientId":"REPLACE","clientSecret":"REPLACE"}
+  "research": {"type":"oidc","issuer":"https://login.example.org","authorization":"https://login.example.org/authorize","token":"https://login.example.org/token","jwks":"https://login.example.org/keys","clientId":"","clientSecret":""},
+  "code": {"type":"github","clientId":"","clientSecret":""},
+  "social": {"type":"facebook","clientId":"","clientSecret":""}
 }
 ```
 

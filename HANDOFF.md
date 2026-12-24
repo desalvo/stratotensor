@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`4ee6e0227d57616340545251c800d270c083b9b0`](https://github.com/desalvo/stratotensor/commit/4ee6e0227d57616340545251c800d270c083b9b0).
+Baseline source commit: [`40c0bc9796b59d90d2be38d38f35cc9f8519d06d`](https://github.com/desalvo/stratotensor/commit/40c0bc9796b59d90d2be38d38f35cc9f8519d06d).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`4ee6e0227d57616340545251c800d270c083b9b0`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-111 / ST-106 · Credential checks and XDNA trial diagnostics
+
+Generate remaining test credentials at runtime, redact sensitive assertions and reject blank or legacy template SSO values. Check fixed credentials and run pinned Gitleaks in Bootstrap. Reject authenticated or credential-bearing URLs before page retrieval, including redirects. Diagnose incomplete XDNA trials by phase and operation. Close expired draft workers with a bounded timeout code.
+
+On d1b39af [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51602400203) passed all 50 bundled tests, 99 Node tests and Chromium. Native packaging, cluster, performance and documentation passed. The macOS job was cancelled. On f74132b [Early.79](https://github.com/desalvo/stratotensor/actions/runs/51594640716) produced nine RPMs. [DNF signing and the Rocky upgrade and rollback](https://github.com/desalvo/stratotensor/actions/runs/51605708339) passed. This checkout passed five credential tests, 30 Chat web tests, seven transport tests, 14 account tests, seven reference tests and 99 benchmark tests on rerun after one FLM timeout. The local pattern check reproduced both authenticated URLs at fe44ebf lines 78 and 117 and reported no findings in 427 current text files. Four candidate matches in the documentation inventory were verified source digests. The private GitGuardian incident is unverified. Local bundled tests passed 48 of 51, including both deadline branches. The sandbox rejects Unix sockets. Local Chromium lacks its executable. Hosted checks on this change are pending.
+
+Check the exact Bootstrap, macOS, Rocky and public DNF runs. Match private alerts to their detector, commit, file and line before disposition. On an idle CT with matching packages run --check-stream and then --bench-moe only after stream-ready. Inspect failure.step on incomplete runs. No new physical result or RC qualification.
 
 ## ST-110 · Disposable test credentials
 

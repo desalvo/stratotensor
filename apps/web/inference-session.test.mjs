@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {randomBytes} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {turnSpeed,conversationRequest,localCredential} from "./inference-session.mjs";
@@ -13,7 +14,8 @@ test("bounded requests and reserved marker checks",()=>{
  for(const n of [0,1025,1.5])assert.throws(()=>conversationRequest([],"x",n));
  assert.throws(()=>conversationRequest([{role:"assistant",content:"bad"}],"x",4));
  assert.throws(()=>conversationRequest(Array.from({length:32},(_,i)=>({role:i%2?"assistant":"user",content:"x"})),"x",4));
- assert.equal(localCredential("b".repeat(64)),true);assert.equal(localCredential("B".repeat(64)),false);
+ const token=randomBytes(32).toString("hex");
+ assert.equal(localCredential(token),true);assert.equal(localCredential("B"+token.slice(1)),false);
 });
 
 import {readInferenceStream,inferenceDeadline} from "../shared/inference-stream.mjs";

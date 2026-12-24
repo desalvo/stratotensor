@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 from datetime import datetime, timezone, timedelta
 import secrets
-from urllib.parse import urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 import json
 from pathlib import Path
 import sys
@@ -32,7 +32,7 @@ class WebTests(unittest.TestCase):
         p=web.Policy(web.DEFAULT)
         self.assertEqual(p.target("GitHub","user/repo"),"https://github.com/user/repo")
         link_key=secrets.token_hex(16)
-        self.assertEqual(p.target("Dropbox",f"s/a?dl=0&rlkey={link_key}"),f"https://www.dropbox.com/s/a?rlkey={link_key}&raw=1")
+        self.assertTrue(p.target("Dropbox",f"s/a?dl=0&rlkey={link_key}")==f"https://www.dropbox.com/s/a?rlkey={link_key}&raw=1","Dropbox path changed")
         with self.assertRaises(ValueError):
             web.Policy(dict(web.DEFAULT,plugins={"bad":"file:///tmp/{path}"}))
 
@@ -75,14 +75,14 @@ class WebTests(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertEqual(router.plan(q,p)[0],"discover")
         with patch.object(web,"discover",side_effect=AssertionError), patch.object(web,"page",side_effect=AssertionError):
-            for q in ["Ciao", "Quanto fa 2+2?", "Traduci: cerca su Internet", "Non aprire https://example.org/",
+            for index,q in enumerate(["Ciao", "Quanto fa 2+2?", "Traduci: cerca su Internet", "Non aprire https://example.org/",
                       "Who sent my messages yesterday?", f"Leggi https://example.org/?token={secrets.token_hex(16)}", "Scrivi una poesia sul meteo", "Translate: latest news",
                       "Senza web cerca le notizie", "Non cercare online Python", "No web. Latest news?",
                       "Don't browse https://example.org", "Cerca pippo@example.org", f"Search API key {secrets.token_hex(16)}",
                       "Meteo per 192.168.0.10", "Cerca nei miei documenti", "Cerca nel mio Dropbox",
                       f"Nuovi prezzi\npassword: {secrets.token_hex(16)}", "Cerca su intranet",
-                      "Cerca su Internet \x60\x60\x60x=pi\x60\x60\x60"]:
-                with self.subTest(q=q):
+                      "Cerca su Internet \x60\x60\x60x=pi\x60\x60\x60"]):
+                with self.subTest(case=index):
                     self.assertFalse(web.automatic(p,q)["hits"])
 
     def test_url_credentials_blocked_before_network(self):
@@ -99,6 +99,20 @@ class WebTests(unittest.TestCase):
                 web.Policy(dict(web.DEFAULT,search=dict(router.OPTIONS,engine="searxng",endpoint=url)))
             for call in (dns,connect,page,fetch):
                 call.assert_not_called()
+
+    def test_mixed_links_and_encoded_credentials_stay_local(self):
+        p=web.Policy(web.DEFAULT)
+        with patch.object(web,"page",side_effect=AssertionError), patch.object(web,"discover",side_effect=AssertionError), \
+                patch("socket.getaddrinfo",side_effect=AssertionError):
+            for name in ("To%4Ben","API-Key","client%5Fsecret","x-amz-signature","refresh_token","sig","code"):
+                with self.subTest(field=name):
+                    url="https://example.org/a?q=ok&"+name+"="+secrets.token_urlsafe(16)
+                    self.assertEqual(web.automatic(p,"Leggi https://example.net/ e "+url)["status"],"blocked")
+                    with self.assertRaises(ValueError):
+                        web.Policy(dict(web.DEFAULT,seeds=[url]))
+                    with self.assertRaises(ValueError):
+                        p.target("GitHub",urlsplit(url).path+"?"+urlsplit(url).query)
+            self.assertEqual(router.plan("Cerca https://example.org/?q=token%3D",p)[0],"direct")
 
     def test_private_context_and_short_followups_never_leave_the_server(self):
         p=web.Policy(web.DEFAULT)
@@ -159,13 +173,13 @@ class WebTests(unittest.TestCase):
         link_key=secrets.token_hex(16)
         p=web.Policy(web.DEFAULT)
         with patch.object(web,"discover",side_effect=AssertionError):
-            for q,url in [("Riassumi https://example.org/article.","https://example.org/article"),
+            for index,(q,url) in enumerate([("Riassumi https://example.org/article.","https://example.org/article"),
                           ("Ultima release del repo owner/name","https://github.com/owner/name/releases"),
                           (f"Leggi https://www.dropbox.com/s/test?dl=0&rlkey={link_key}",f"https://www.dropbox.com/s/test?rlkey={link_key}&raw=1"),
-                          ("GitHubRaw: owner/repo/main/readme","https://raw.githubusercontent.com/owner/repo/main/readme")]:
-                with self.subTest(q=q), patch.object(web,"fetch_page",return_value=(b"content","",url)) as req:
-                    self.assertEqual(web.automatic(p,q)["hits"][0]["url"],url)
-                    self.assertEqual(req.call_args.args[0],url)
+                          ("GitHubRaw: owner/repo/main/readme","https://raw.githubusercontent.com/owner/repo/main/readme")]):
+                with self.subTest(case=index), patch.object(web,"fetch_page",return_value=(b"content","",url)) as req:
+                    self.assertTrue(web.automatic(p,q)["hits"][0]["url"]==url,"Wrong result URL")
+                    self.assertTrue(req.call_args.args[0]==url,"Wrong target URL")
         off=web.Policy(dict(web.DEFAULT,search=dict(router.OPTIONS,links=False,disabled=["Dropbox","GitHub"])))
         with patch.object(web,"page",side_effect=AssertionError):
             for q in ["https://example.org/", "https://github.com/owner/name", "https://dropbox.com/s/a",
@@ -247,7 +261,7 @@ class SearchOrder(unittest.TestCase):
                 patch.object(router,"fetch_page",return_value=(raw,None,None)) as get:
             self.assertEqual(router.discover(p,"Linux"),["https://example.org/"])
             self.assertEqual(get.call_args.args[0],"https://api.search.brave.com/res/v1/web/search?q=Linux&count=10")
-            self.assertEqual(get.call_args.kwargs["brave_token"],key)
+            self.assertTrue(get.call_args.kwargs["brave_token"]==key,"Wrong Brave header")
         for host in ("example.org","api.search.brave.com.example.org","api.search.brave.com"):
             with self.assertRaises(ValueError):
                 router.fetch_page("https://"+host+"/other",{host},search_media="application/json",

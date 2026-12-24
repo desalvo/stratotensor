@@ -40,7 +40,7 @@ def preflight(provider):
     return None
 
 
-def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None):
+def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failure=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
     pack_messages(messages)
@@ -85,6 +85,16 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None):
 
     future = pool.submit(propose) if mode == "draft" and not bypass else None
 
+    def receive(step, timeout=None):
+        # Only the caller records the failing operation. The FLM thread can
+        # finish after a GPU error and must never overwrite that diagnosis.
+        try:
+            return future.result(timeout=timeout)
+        except Exception:
+            if failure is not None:
+                failure["step"] = step
+            raise
+
     def available(pos=None):
         nonlocal sent
         if streaming:
@@ -92,7 +102,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None):
                 stop.set()
                 return
             if future.done():
-                future.result()
+                receive("flm-poll")
             with lock:
                 if latest==sent:
                     return None
@@ -100,8 +110,10 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None):
                 return sent
         if policy == "opportunistic" and not future.done():
             return None
-        return future.result(timeout=200)
+        return receive("flm-poll", 200)
 
+    if failure is not None:
+        failure.update(step="target", bypassed=bypass)
     try:
         result = gpu.complete(gpu.name, gpu.backend, messages, budget,
                               draft=available if future else None,
@@ -112,10 +124,12 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None):
     if future:
         # Drain even a late reply. This validates placement, isolates the next
         # turn and charges the entire tail to the cooperative measurement.
-        future.result(timeout=200)
+        receive("flm-drain", 200)
         if streaming:
             gpu.stream_estimate=(metrics["firstContentMs"],time.perf_counter())
     elapsed = time.perf_counter()-start
+    if failure is not None:
+        failure["step"] = "evidence"
     inputs, outputs = gpu.audit_ids
     gpu.audit_ids = None
     info = gpu.timings
@@ -125,6 +139,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None):
         raise ValueError("unmatched evidence")
     row = g.sample(inputs,outputs,result["finish_reason"],budget,elapsed,
                    info["firstMs"],1000*result["seconds"]-info["firstMs"])
+    if failure is not None:
+        failure["step"] = "metrics"
     if future:
         metrics.update(retokenized=info["draftTokens"], waitMs=info["draftWaitMs"],
                        proposed=info["ggmlProposed"], accepted=info["ggmlAccepted"],
@@ -187,14 +203,25 @@ class CheckedChat:
         return result
 
 
-def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None):
+def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None, failure=None):
+    def run(mode, trial=None, control_ms=None):
+        if failure is not None:
+            failure.clear()
+            failure.update(phase="warmup" if trial is None else "measured", mode=mode, step="prepare")
+            if trial is not None:
+                failure["trial"] = trial
+        result = turn(gpu,provider,pool,messages,budget,mode,control_ms=control_ms,failure=failure)
+        if failure is not None:
+            failure["step"] = "parity"
+        return result
+
     # Verify a full target-only answer first, including its terminal decision.
-    reference, text, ids = turn(gpu,provider,pool,messages,budget,"gpu")
+    reference, text, ids = run("gpu")
     summary = dict(input=reference["promptTokens"],finish=reference["stop"],
                    generated=reference["decisions"]-int(reference["stop"]=="eos"))
     if cancelled is not None and cancelled.is_set():
         return dict(status="cancelled",**summary), None
-    probe, candidate, candidate_ids = turn(gpu,provider,pool,messages,budget,"draft",control_ms=reference["callMs"])
+    probe, candidate, candidate_ids = run("draft",control_ms=reference["callMs"])
     if candidate_ids != ids or not same(reference,probe) or candidate != text:
         return dict(status="different-output",stage="initial"), None
     if chat:
@@ -203,11 +230,14 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
                     gpuMs=reference["callMs"], draftMs=probe["callMs"],
                     expired=probe.get("outcome")=="expired",bypassed=probe.get("outcome")=="bypassed",**summary), candidate
     rows = []
-    for mode in ORDER:
-        row, answer, trial_ids = turn(gpu,provider,pool,messages,budget,mode,control_ms=reference["callMs"])
+    for trial, mode in enumerate(ORDER, 1):
+        row, answer, trial_ids = run(mode,trial,reference["callMs"])
         rows.append(row)
         if trial_ids != ids or not same(reference,row) or answer != text:
             return dict(status="different-output",stage="trial",rows=rows), None
+    if failure is not None:
+        failure.clear()
+        failure["step"] = "case-summary"
     base = [r for r in rows if r["mode"]=="gpu"]
     both = [r for r in rows if r["mode"]=="draft"]
     before, after = (median(r["callMs"] for r in group) for group in (base,both))
@@ -293,10 +323,11 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False):
                     report[key]=receipt
                     if receipt["transport"]!="sse" or receipt["stopped"] is not stop:
                         return dict(report,reason="need-sse")
-                report.pop("stage")
-                return dict(report,status="stream-ready")
+                report["stage"]="stream-close"
             finally:
                 client.close()
+            report.pop("stage")
+            return dict(report,status="stream-ready")
         if chat:
             report["stage"]="input"
             raw = sys.stdin.buffer.read(16385)
@@ -327,16 +358,27 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False):
             for task in (TASKS+("moe",) if moe else TASKS):
                 print(task,file=sys.stderr,flush=True)
                 report["stage"]=task
-                result,_ = compare(gpu,provider,pool,*benchmark_cases.task(task,None))
+                # All fields are fixed labels, a bounded index or a flag.
+                # Never store a traceback, worker message or generated text.
+                report["failure"] = dict(step="prepare")
+                result,_ = compare(gpu,provider,pool,*benchmark_cases.task(task,None),failure=report["failure"])
                 report["cases"][task]=result
                 if result["status"]!="matched":
                     return dict(report,status="different-output")
-            report["summary"] = aggregate(report["cases"])
-            report.pop("stage")
-            report["status"]="matched"
+                report.pop("failure")
+            report["stage"]="cleanup"
+        # A failed worker shutdown invalidates the run even after all rows
+        # matched. Publish a successful summary only after closing the stack.
+        report["stage"]="summary"
+        report["summary"] = aggregate(report["cases"])
+        report.pop("stage")
+        report["status"]="matched"
     except npu_plugins.DraftFailure as exc:
         report["reason"]=exc.code
-    except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,OSError,subprocess.SubprocessError):
+    except g.HipBenchmarkError as exc:
+        reason = str(exc).removeprefix("benchmark-hip-")
+        report["reason"] = "benchmark-hip-" + reason if reason in g.HipBenchmarkError.reasons else "trial-unavailable"
+    except (ValueError,TypeError,RuntimeError,LookupError,ArithmeticError,AttributeError,OSError,subprocess.SubprocessError):
         report["reason"]="trial-unavailable"
     return report
 

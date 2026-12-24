@@ -175,7 +175,7 @@ Rimuovere STRATO_STUDIO_TOKEN e STRATO_KNOWLEDGE_TOKEN. Avviare il server su loo
 
 Il ruolo admin abilita la gestione. I gruppi iniziali admin e user sono modificabili e indipendenti dai ruoli. Un utente può appartenere a più gruppi. In Knowledge l’amministratore può condividere i propri documenti con tutti o con singole persone e gruppi. Una sostituzione con contenuto diverso azzera condivisione e attivazioni.
 
-La CLI usa strato account e strato knowledge con JSON su stdin e STRATO_SESSION. Per LDAP e più provider SSO impostare STRATO_IDENTITY_PROVIDERS sul percorso assoluto del file JSON privato (0600). LDAP richiede ldapwhoami e TLS. Per account locali e LDAP è disponibile MFA con TOTP. Proteggere disco e backup perché le chiavi MFA e i documenti sono in chiaro. Vedere [configurazione, esempi CLI e limiti](../../accounts.md).
+La CLI usa strato account e strato knowledge con JSON su stdin e STRATO_SESSION. Per LDAP e più provider SSO impostare STRATO_IDENTITY_PROVIDERS sul percorso assoluto del file JSON privato (0600). LDAP richiede ldapwhoami e TLS. Per account locali e LDAP è disponibile MFA con TOTP. Proteggere disco e backup perché le chiavi MFA e i documenti sono in chiaro. Vedere [configurazione, esempi CLI e limiti](../../accounts.md). Per OAuth e OIDC rimuovere i provider inutilizzati e inserire nel file privato ID e segreto registrati per ciascun client. Campi vuoti o il vecchio segnaposto REPLACE impediscono l’avvio.
 
 L’account iniziale admin è protetto da cancellazione, disattivazione e cambio di ruolo. Per un indice multiutente schema 4, a servizio fermo, eseguire strato account migrate NOME indicando un amministratore locale attivo. Mantiene credenziali e documenti, assume il nome admin e tutte le sessioni scadono. Gli amministratori modificano nome, cognome ed email e possono reimpostare la password degli altri utenti locali.
 
@@ -315,3 +315,9 @@ Lo stato catalog-ready conferma la selezione del modello. Il successo HTTP confe
 Se mancano i tempi motore, verificare separatamente i comandi su accel0 a macchina libera. Comprendono tutti i contesti hardware. Il conteggio non si può convertire direttamente in millisecondi, utilizzo o token. Un cambio dei contesti invalida il confronto.
 
 In Models → Manage AMD NPU aprire Open paired report. Selezionare il JSON di --pair o --pair-moe, fino a 256 KiB. Studio ricalcola le mediane nel browser senza inviare il file al server. Il primo valore misura la durata della coppia, gli altri le singole richieste. Se mancano tempi motore, i contatori di scheda restano separati.
+
+### Verificare fonti web e assistenza alla GPU
+
+Usare URL pubblici per i siti di ricerca e le importazioni di Knowledge. Studio verifica anche le destinazioni dei reindirizzamenti. I collegamenti con credenziali o parametri come `access_token`, `key` e `code` possono essere rifiutati anche se l’host è autorizzato. Un link sensibile blocca gli altri link diretti della stessa richiesta automatica. Trattare i link condivisi di Dropbox come privati.
+
+Per le prove XDNA2 eseguire `--check-stream` prima di `--bench-moe`. In caso di errore leggere `failure.phase`, `mode`, `step` e l’eventuale numero della prova. Un errore in `flm-drain` significa che Studio attendeva ancora la NPU dopo la risposta della GPU. Escludere le prove incomplete dai confronti dei tempi.

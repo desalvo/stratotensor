@@ -7,7 +7,7 @@ import stat
 import re
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-from knowledge_web import checked_url, fetch_page
+from knowledge_web import checked_url, credential_url, fetch_page
 
 DDG = "https://html.duckduckgo.com/html/"
 META = ("searxng","google","bing")
@@ -77,9 +77,7 @@ def plan(question, policy):
             return "local", []
     if urls:
         # A supplied URL is never sent as a query to a third party.
-        if PRIVATE.search(URL.sub("", text)) or any(re.search(
-                r"[?&](?:access_token|token|key|api_key|password|signature|x-amz-signature|auth|code)=",
-                url,re.I) for url in urls):
+        if PRIVATE.search(URL.sub("", text)) or any(credential_url(url) for url in urls):
             return "blocked", []
         return "direct", list(dict.fromkeys(urls))[:3]
     if PRIVATE.search(text) or len(q) > 512 or not q.isprintable():

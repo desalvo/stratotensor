@@ -14,7 +14,7 @@ import socket
 import sqlite3
 import ssl
 import sys
-from urllib.parse import urlsplit, urljoin, urlunsplit
+from urllib.parse import unquote_plus, urlsplit, urljoin, urlunsplit
 
 from knowledge_index import KnowledgeIndex, MAX_SOURCE, decode, checked_id, checked_name
 
@@ -33,12 +33,36 @@ def hosts(value):
     return frozenset(items)
 
 
+# Only inspect parameter names. Do not decode or reconstruct the resource,
+# including public search terms or Dropbox's explicit shared link selector.
+CREDENTIAL_FIELDS = frozenset({
+    "access_token", "refresh_token", "id_token", "token", "key", "api_key",
+    "apikey", "client_secret", "password", "passwd", "signature", "sig",
+    "x_amz_signature", "x_amz_security_token", "x_goog_signature", "auth",
+    "authorization", "code", "private_token", "oauth_token", "api_token",
+})
+
+
+def credential_url(value):
+    try:
+        url = urlsplit(value)
+        if url.username is not None or url.password is not None:
+            return True
+        for field in re.split(r"[&;]", url.query):
+            name, sep, _ = field.partition("=")
+            if sep and unquote_plus(name).strip().lower().replace("-", "_") in CREDENTIAL_FIELDS:
+                return True
+    except ValueError:
+        return True
+    return False
+
+
 def checked_url(value, allowed):
     if not isinstance(value, str) or not 1 <= len(value) <= 2048 or not URI.fullmatch(value) or re.search(r"%(?![0-9a-fA-F]{2})",value):
         raise ValueError("invalid URL")
     u = urlsplit(value)
     if (u.scheme not in ("http", "https") or not u.hostname or not HOST.fullmatch(u.hostname)
-            or u.hostname not in allowed or u.username is not None or u.password is not None
+            or u.hostname not in allowed or credential_url(value)
             or u.port not in (None, 443 if u.scheme == "https" else 80)
             or u.netloc.lower() not in (u.hostname, u.hostname+(":443" if u.scheme == "https" else ":80"))):
         raise ValueError("URL not allowed")

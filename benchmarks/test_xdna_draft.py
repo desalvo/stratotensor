@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+sys.path[:0]=[str(Path(__file__).resolve().parents[1]/"tools"),str(Path(__file__).resolve().parent)]
 import studio_models as models
 import xdna_draft as trial
 
@@ -91,26 +91,109 @@ class Draft(unittest.TestCase):
         for marker in ("private","verified response","outputIds","inputIds"):
             self.assertNotIn(marker,json.dumps(report))
 
-    def test_moe_workloads(self):
+    def benchmark(self,policy="sync"):
         self.target.name = trial.g.MOE
+        def open_gpu(stack,moe,*,text_draft):
+            self.assertTrue(moe and text_draft)
+            if hasattr(self.target,"close"):
+                stack.callback(self.target.close)
+            return self.target,dict(ready=True,layers=41)
         with patch("pwd.getpwuid",return_value=Mock(pw_name="stratostudio")), \
-                patch.object(trial.sys,"flags",Mock(isolated=1)), \
+                patch.object(trial,"sys",Mock(flags=Mock(isolated=1))), \
                 patch.object(trial.npu_plugins,"discover",return_value={"lemonade":"fixture"}), \
                 patch.object(trial.npu_plugins,"Worker",return_value=self.provider), \
-                patch("xdna_pair.open_gpu",return_value=(self.target,dict(ready=True,layers=41))) as gpu:
-            report=trial.execute(False,True,"sync")
+                patch("xdna_pair.open_gpu",side_effect=open_gpu) as gpu:
+            report=trial.execute(False,True,policy)
+        gpu.assert_called_once()
+        for marker in ("private","verified response","outputIds","inputIds"):
+            self.assertNotIn(marker,json.dumps(report))
+        return report
+
+    def test_moe_workloads(self):
+        report=self.benchmark()
         self.assertEqual(report["status"],"matched")
+        self.assertNotIn("failure",report)
+        self.assertNotIn("stage",report)
         totals=report["summary"]
         self.assertEqual((totals["measured"],totals["tokensPerMode"],totals["replays"]),(48,72,24))
         self.assertEqual((totals["replayTokens"],totals["replayMs"]),(96,3))
         self.assertEqual(report["target"],trial.g.MOE)
-        self.assertEqual(gpu.call_args.args[1],True)
         self.assertEqual(list(report["cases"]),list(trial.TASKS)+["moe"])
         for case in report["cases"].values():
             self.assertEqual((len(case["rows"]),case["replays"],case["replayMs"]),(8,4,.5))
         self.assertEqual(self.provider.complete.call_count,30)
-        for marker in ("private","verified response","outputIds","inputIds"):
-            self.assertNotIn(marker,json.dumps(report))
+
+    def test_gpu_failure_after_completed_case(self):
+        complete=self.target.complete
+        def fail(*args,**kwargs):
+            if self.target.complete.call_count==11:
+                raise trial.g.HipBenchmarkError("generation")
+            return complete(*args,**kwargs)
+        self.target.complete=Mock(side_effect=fail)
+        report=self.benchmark()
+        self.assertEqual((report["status"],report["stage"],report["reason"]),
+                         ("incomplete","analysis","benchmark-hip-generation"))
+        self.assertEqual(list(report["cases"]),["count"])
+        self.assertNotIn("summary",report)
+        self.assertEqual(report["failure"],dict(phase="warmup",mode="gpu",step="target",bypassed=False))
+
+    def test_measured_helper_error_does_not_publish_partial_samples(self):
+        self.provider.complete.side_effect=[self.provider.complete.return_value,trial.Unavailable("private error")]
+        report=self.benchmark()
+        self.assertEqual((report["status"],report["stage"],report["reason"]),
+                         ("incomplete","count","trial-unavailable"))
+        self.assertEqual(report["cases"],{})
+        self.assertEqual(report["failure"],dict(phase="measured",mode="draft",trial=2,step="flm-poll",bypassed=False))
+
+    def test_late_stream_failure_reports_warmup_and_code(self):
+        self.target.draft_protocol=3
+        self.target.moe=True
+        self.target.helper=Mock()
+        self.target.helper.return_value.stream.side_effect=trial.npu_plugins.DraftFailure("flm-stop-timeout")
+        complete=self.target.complete
+        self.target.complete=lambda *args,draft,policy=None: complete(*args,draft=None)
+        report=self.benchmark("stream")
+        self.assertEqual((report["status"],report["stage"],report["reason"]),
+                         ("incomplete","count","flm-stop-timeout"))
+        self.assertEqual(report["failure"],dict(phase="warmup",mode="draft",step="flm-drain",bypassed=False))
+        self.target.helper.return_value.stream.assert_called_once()
+
+    def test_bypassed_target_mismatch_is_still_checked(self):
+        import time
+        self.target.draft_protocol=3
+        self.target.moe=True
+        self.target.stream_estimate=(100000,time.perf_counter())
+        complete=self.target.complete
+        def mismatch(*args,draft):
+            self.assertIsNone(draft)
+            result=complete(*args,draft=None)
+            if self.target.complete.call_count==2:
+                self.target.audit_ids[1][-1]+=1
+            return result
+        self.target.complete=Mock(side_effect=mismatch)
+        report=self.benchmark("stream")
+        self.assertEqual((report["status"],report["stage"]),("different-output","count"))
+        self.assertEqual(report["failure"],dict(phase="warmup",mode="draft",step="parity",bypassed=True))
+        self.assertNotIn("summary",report)
+
+    def test_bad_evidence_is_separate_from_generation(self):
+        complete=self.target.complete
+        def reused(*args,**kwargs):
+            return dict(complete(*args,**kwargs),reused_tokens=1)
+        self.target.complete=reused
+        report=self.benchmark()
+        self.assertEqual(report["failure"]["step"],"evidence")
+        self.assertEqual(report["status"],"incomplete")
+        self.provider.complete.assert_not_called()
+
+    def test_worker_close_failure_invalidates_summary(self):
+        self.target.close=Mock(side_effect=OSError("private path"))
+        report=self.benchmark()
+        self.assertEqual((report["status"],report["stage"]),("incomplete","cleanup"))
+        self.assertEqual(len(report["cases"]),6)
+        self.assertNotIn("summary",report)
+        self.assertNotIn("failure",report)
+        self.target.close.assert_called_once()
 
     def test_manifest(self):
         with tempfile.TemporaryDirectory() as work:

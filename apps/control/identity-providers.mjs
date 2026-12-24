@@ -35,7 +35,8 @@ export function validateProviders(config){
    plugins[id]={type:p.type,url:p.url,dn:p.dn,ca:p.ca};
    continue;
   }
-  check(["oidc","github","facebook"].includes(p.type)&&[p.clientId,p.clientSecret].every(x=>typeof x==="string"&&x.length));
+  check(["oidc","github","facebook"].includes(p.type)&&
+        [p.clientId,p.clientSecret].every(x=>typeof x==="string"&&x.trim()&&!/^replace$/i.test(x.trim())));
   if(p.type==="oidc")for(const key of ["authorization","issuer","token","jwks"])endpoint(p[key]);
   plugins[id]={type:p.type};
  }

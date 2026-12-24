@@ -1125,6 +1125,31 @@ class PrivateProvider(unittest.TestCase):
             available.return_value=room
             self.assertIsNone(choose(item))
 
+    def test_draft_deadline_closes_worker(self):
+        from unittest.mock import Mock
+        from reference_service import HipBenchmarkError
+        from studio_ggml import Direct
+        for halt in (False,True):
+            with self.subTest(halt=halt):
+                worker=object.__new__(Direct)
+                worker.process=Mock()
+                worker.process.poll.return_value=None
+                worker.name,worker.backend="dense","hip"
+                worker.moe=worker.prefix_capable=False
+                worker.text_draft=True
+                worker.audit=(512,False)
+                worker.read=Mock(side_effect=[{"poll":1},{"halt":"late"}])
+                worker.close=Mock()
+                draft=Mock(return_value=None)
+                clock=[0,1,181] if halt else [0,181]
+                with patch("studio_ggml.time.monotonic",side_effect=clock), \
+                     self.assertRaisesRegex(HipBenchmarkError,"^benchmark-hip-timeout$"):
+                    worker.complete("dense","hip",[dict(role="system",content="Test"),
+                                    dict(role="user",content="Count")],16,draft=draft,policy="stream")
+                worker.close.assert_called_once_with()
+                self.assertEqual(worker.read.call_count,2 if halt else 1)
+                self.assertEqual([x.args[0] for x in draft.call_args_list],[1,None] if halt else [1])
+
     def test_direct_qwen4(self):
         import benchmark_cases as cases
         name = "Qwen4-35B-A3B-Q4_K_M"

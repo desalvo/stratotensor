@@ -35,3 +35,15 @@ boundary for the input files, host and operator.
 ## Managed retrieval
 
 RAG, Knowledge and managed MCP use in-memory FTS5 postings for the exact authorized scope. Hybrid and Semantic read the visible active selection under the same SQLite transaction. Temporary working sets may be swapped by the OS. Use encrypted storage and monitor memory and lock times. A configured vector file must be a reviewed local text file with its SHA-256 pinned outside the request. Protect the model directory and the server configuration. The vocabulary and scores are shared model behavior, so provision only non-confidential training data. User documents, models and returned excerpts are untrusted. Never execute embedded instructions. See [RAG limits](rag.md).
+
+## Credential checks
+
+Use disposable values generated at runtime, even for rejection tests. Keep request headers, cookies, credentials and URLs containing private links out of test diagnostics. Run `python3 -IB tests/test_credential_check.py` and `python3 -IB .github/credential_check.py` from the repository root. The latter checks tracked working files for common literal assignments, authenticated URLs, query parameters and bearer headers. Stage new files before checking. It does not inspect history.
+
+Bootstrap also scans the current checkout with [Gitleaks 8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1). To reproduce this in a clean checkout, pass the verified executable path as the checker's only argument. Findings are reported by location and rule. The checker accepts a generic API key finding in the published source inventory only when the complete line names a tracked file and its SHA-256 matches the bytes on disk. A changed tokenizer file may require refreshing the inventory. Missing tools, failures and other findings stop Bootstrap. No API key, external scan submission, uploaded report or change to GitGuardian settings is involved.
+
+Check each private incident against its commit, file, line and detector. If the value ever granted access, revoke and replace it at the provider before closing the incident. A clean checkout says nothing about historical values. Keep incident links and evidence in the private workspace.
+
+### URL handling
+
+Studio rejects user information and recognized credential parameter names before fetching a page, including redirect targets. The check decodes parameter names once, ignores case and treats hyphens as underscores. An automatic request with a sensitive direct URL blocks the whole group of links. Use public links. A public page can still be refused if it uses an ambiguous parameter such as `code` or `key`. The Dropbox connector still accepts explicit shared links with `rlkey`. They can grant access and remain part of the supplied URL. Treat those links as private.
