@@ -21,7 +21,14 @@ GIT_URL = "https://github.com/searxng/searxng"
 GIT_BRANCH = "83df62b08fba75f8bc54de31e44a105291cbd125"
 PY
 python3 -m pip install --no-cache-dir --no-compile --disable-pip-version-check \
-  --only-binary=:all: --target "$stage/vendor" -r "$stage/requirements.txt" --report "$stage/dependencies.json"
+  --only-binary=:all: --target "$stage/vendor" -c constraints.txt -r "$stage/requirements.txt" --report "$stage/dependencies.json"
+python3 -IB - "$stage/dependencies.json" <<'PYTHON'
+import json,sys
+report=json.load(open(sys.argv[1]))
+for pkg in report["install"]:
+    info=pkg["download_info"]
+    print("wheel",pkg["metadata"]["name"],pkg["metadata"]["version"],info["archive_info"]["hashes"]["sha256"])
+PYTHON
 rm -rf "$stage/vendor/bin"
 find "$stage/vendor" -type f ! -name '*.so*' -exec chmod a-x {} +
 tar -C /upstream --exclude=.git -czf "$stage/source.tar.gz" .

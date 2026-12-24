@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`7efce0de5b81a4fc5022117b02cdd4e5a5924545`](https://github.com/desalvo/stratotensor/commit/7efce0de5b81a4fc5022117b02cdd4e5a5924545).
+Baseline source commit: [`97a668afda084505b9c29954869d2fd2286b1c50`](https://github.com/desalvo/stratotensor/commit/97a668afda084505b9c29954869d2fd2286b1c50).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`7efce0de5b81a4fc5022117b02cdd4e5a5924545`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-119 · Rocky runtime installation
+
+Pin 35 Python dependencies for the embedded worker and provision CPython 3.12 before switching the disposable installation test offline. The plugin needs no listening service.
+
+On 69b8e0b, [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51685041255), native package preview and comparative tests passed. The PDF-only merge is 97a668a. The [first plugin build](https://github.com/desalvo/stratotensor/actions/runs/51685041275) produced the RPM but installation rejected the Python dependency. Recheck offline engine startup and both request paths. Apple runner pending.
+
+IT · Il test isolato installa prima Python di sistema e disabilita la rete durante la verifica. Resta da controllare il plugin installato.
 
 ## ST-119–120 · Embedded search and Early.82 evidence
 

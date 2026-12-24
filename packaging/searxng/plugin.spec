@@ -7,7 +7,8 @@ License: AGPL-3.0-or-later AND EUPL-1.2 AND MIT AND BSD-3-Clause AND Apache-2.0
 URL: https://github.com/desalvo/stratotensor
 Source0: engine.tar.gz
 ExclusiveArch: x86_64
-Requires: python3(abi) = 3.12
+Requires: python3 >= 3.12
+Requires: python3 < 3.13
 Requires: ca-certificates
 Provides: bundled(searxng) = 2026.12.23
 %global debug_package %{nil}

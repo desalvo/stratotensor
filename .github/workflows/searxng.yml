@@ -35,8 +35,9 @@ jobs:
         run: |
           set -euo pipefail
           (cd result && sha256sum --strict -c SHA256SUMS)
+          printf '%s\n' 'FROM quay.io/rockylinux/rockylinux:10' 'RUN dnf -qy install python3 ca-certificates' | docker build -t search-runtime -
           docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/result:/result:ro" \
-            quay.io/rockylinux/rockylinux:10 bash -ec '
+            search-runtime bash -ec '
               rpm -Uvh /result/*.rpm
               rpm -V stratotensor-plugin-searxng
               python3 -IB -c "import os,runpy; os.setgroups([]); os.setgid(65534); os.setuid(65534); runpy.run_path(\"/src/packaging/searxng/verify.py\",run_name=\"__main__\")"

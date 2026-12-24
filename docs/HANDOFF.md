@@ -1194,3 +1194,11 @@ ST-114–118 · Hosted verification
 The worker tests unavailable in the local sandbox passed on Linux. Chromium exercised the managed exports. The fixed credential check and Gitleaks passed. Both x86_64 and ARM64 verified eight packages per format (DEB and RPM) plus OCI. Each exercised all 12 exports, byte-identical recovery and authorized MCP queries. The three-voter lab verified reading and backing up after leader loss, refused minority operations and restored the encrypted ledger. These are native preview artifacts. Early.82 is still the signed Studio channel build.
 
 IT · Le prove dei worker sono riuscite su Linux. Confermati i pacchetti di anteprima per entrambe le architetture, il ripristino dei dodici formati e il recupero del registro con tre processi etcd su un host. La qualifica fisica su più macchine e le prove specifiche per la RC rimangono aperte. Stima invariata.
+
+### ST-119 · Rocky runtime installation
+
+Pin 35 Python dependencies for the embedded worker and provision CPython 3.12 before switching the disposable installation test offline. The plugin needs no listening service.
+
+On 69b8e0b, [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51685041255), native package preview and comparative tests passed. The PDF-only merge is 97a668a. The [first plugin build](https://github.com/desalvo/stratotensor/actions/runs/51685041275) produced the RPM but installation rejected the Python dependency. Recheck offline engine startup and both request paths. Apple runner pending.
+
+IT · Il test isolato installa prima Python di sistema e disabilita la rete durante la verifica. Resta da controllare il plugin installato.
