@@ -16,7 +16,8 @@ else:
     sys.path[:0]=[str(Path(__file__).resolve().parents[1]/"tools"),str(Path(__file__).resolve().parent)]
 import xdna_context as ctx
 import xdna_draft as draft
-from studio_ggml import snapshot_receipt
+from studio_ggml import snapshot_receipt, snapshot_budget, prefix_receipt, Direct
+from reference_service import HipBenchmarkError
 
 MESSAGES=[dict(role="system",content="Rules"),dict(role="user",content="Request")]
 
@@ -36,6 +37,65 @@ class DraftTests(unittest.TestCase):
             receipt=snapshot_receipt(dict(row,restoreStatus=status,restoreSeconds=1),3,200,
                                      100 if status=="restored" else 0,123,5)
             self.assertEqual(receipt["restoreMs"],1000)
+
+    def test_budget_and_receipt(self):
+        mib=1024**2
+        with patch("device_memory.worker_policy",return_value={"reserveMiB":4352}), \
+             patch("device_memory.available",side_effect=[None,0,4100*mib,4432*mib,5000*mib]):
+            self.assertEqual([snapshot_budget() for _ in range(5)],[0,0,0,80*mib,128*mib])
+        size=92987564
+        r=dict(requiredBytes=size,writtenBytes=size,saveStatus="saved",restoreStatus="restored",
+               restoreSeconds=.001,snapshotLimitBytes=128*mib)
+        self.assertEqual(snapshot_receipt(r,7,128,100,size,1,128*mib)["restoreMs"],1)
+        for limit in [None,True,0,64*mib,129*mib]:
+            with self.assertRaises(ValueError):
+                snapshot_receipt(r,7,128,100,size,1,limit)
+        r.update(writtenBytes=0,saveStatus="allocation-failed",restoreStatus="no-checkpoint",restoreSeconds=0)
+        self.assertEqual(snapshot_receipt(r,7,128,0,0,1,128*mib)["saveStatus"],"allocation-failed")
+
+    def test_delayed_divergence(self):
+        # Reproduce the two shapes observed on the CT with synthetic IDs.
+        for start,count in ((63,1),(69,2)):
+            anchor=start+2
+            row=dict(firstAt=start,rebaseCompared=5,rebaseCommon=4)
+            self.assertEqual(prefix_receipt(row,start,anchor,6,count,count,anchor)["firstAt"],start)
+            for change in (dict(firstAt=anchor),dict(rebaseCommon=5),dict(rebaseCompared=6),
+                           dict(firstAt=0),dict(firstAt=True),dict(rebaseCommon=-1)):
+                with self.assertRaises(ValueError):
+                    prefix_receipt(dict(row,**change),start,anchor,6,count,count,anchor)
+            reply=dict(generated=192,prompt=288,first=.12,seconds=4.75,stop=False,selection="graph",
+                decisions=192,lookahead=False,passes=191,proposed=0,accepted=0,regular=0,copied=0,
+                draftTokens=6,draftWait=.001,draftAfter=start,halted="late",specPasses=0,windows=[],
+                tokenize=.01,prepare=.001,prefillCall=.1,draftTime=0,specTime=0,plainTime=4.62,
+                costStops=0,firstCompared=count,firstCommon=count,rebasedAt=anchor,replayTokens=0,
+                replaySeconds=0,vectorDispatched=False,prefillBlocks=1,inputIds=[1]*288,
+                outputIds=[2]*192,hex="41"*192,**row)
+            polls=list(range(5,15,2))+list(range(15,start+1,6))+[anchor]
+            frames=[dict(poll=i) for i in polls]+[dict(at=anchor,rebase="41"*anchor)]
+            pos=anchor+2
+            while pos<127:
+                frames.append(dict(poll=pos))
+                pos+=6
+            frames.extend([dict(poll=pos),dict(halt="late")])
+            def offer(pos,prefix=None):
+                if prefix is None and pos in (start,anchor):
+                    return "A"*(count+1) if pos==start else "AAAABC"
+            for bad in (False,True):
+                gpu=object.__new__(Direct)
+                gpu.__dict__.update(name=draft.g.MOE,backend="test",moe=True,prefix_capable=False,
+                    draft_diagnostics=True,draft_v2=True,text_draft=True,audit=(512,False),kv="default",
+                    selection="graph",lookahead=False,warmup=0,routing={},process=Mock(),tile=512)
+                gpu.process.poll.return_value=None
+                gpu.close=Mock()
+                gpu.read=Mock(side_effect=frames+[dict(reply,rebaseCommon=5) if bad else reply])
+                if bad:
+                    with self.assertRaises(HipBenchmarkError):
+                        gpu.complete(gpu.name,gpu.backend,MESSAGES,192,draft=offer,policy="realign")
+                    gpu.close.assert_called_once()
+                else:
+                    result=gpu.complete(gpu.name,gpu.backend,MESSAGES,192,draft=offer,policy="realign")
+                    self.assertEqual(result["text"],"A"*192)
+                    self.assertEqual(gpu.timings["rebasedAt"],anchor)
 
     def test_adaptive_cost_and_retry(self):
         gpu=SimpleNamespace(moe=True,draft_policy="stream")
@@ -111,6 +171,16 @@ class DraftTests(unittest.TestCase):
         with patch.object(draft,"execute",side_effect=results[:3]+[dict(status="matched")]):
             self.assertEqual(draft.suite()["reason"],"need-draft-diagnostics")
 
+    def test_recovery_suite(self):
+        results=[dict(status="stream-ready"),dict(status="context-complete",factsPassed=False,rankingValid=True)]
+        with patch.object(draft,"execute",side_effect=results+[dict(status="matched",tokenAudit=True,draftRevision=2)]*2):
+            report=draft.suite(focused=True)
+            self.assertEqual(list(report["runs"]),["stream-stop","context","snapshot","realign"])
+            self.assertFalse(report["contextFacts"])
+            self.assertTrue(report["rankingValid"])
+        with patch.object(draft,"execute",side_effect=results+[dict(status="matched",tokenAudit=True)]):
+            self.assertEqual(draft.suite(focused=True)["reason"],"need-draft-revision-2")
+
     def test_template_fallback(self):
         client=Mock()
         client.stream.return_value=dict(stopped=False,transport="fallback",firstContentMs=10)
@@ -131,7 +201,7 @@ class ContextTests(unittest.TestCase):
         def complete(name,device,turns,budget):
             if budget!=192:
                 barrier.wait()
-            return dict(text={24:"compare 4 2",32:"storm secret",192:"answer"}[budget])
+            return dict(text={64:'{"intent":"compare","sources":[4,2]} ',32:"storm secret",192:"answer"}[budget])
         self.gpu.complete.side_effect=self.provider.complete.side_effect=complete
         report,answer=ctx.assist(self.gpu,self.provider,self.question,self.hits)
         self.assertEqual(answer,"answer")
@@ -152,6 +222,22 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(report["fallback"],"unavailable" if value is None else "invalid-selection")
             self.assertEqual(report["chosen"][0],3)
 
+    def test_ranking_schema(self):
+        valid='{"intent":"summary","sources":[2,1]}'
+        self.assertEqual(ctx.selection(valid,2),("summary",[2,1]))
+        for source in ([],[0],[1,1],[9],[True],[1.0],["1"],[1,2,3,4],None):
+            with self.assertRaises(ValueError):
+                ctx.selection(json.dumps(dict(intent="fact",sources=source)),4)
+        for value in (valid+" trailing",valid[:-1]+',"intent":"fact"}',valid[:-1]+',"url":"x"}',
+                      " "*513+valid,'{"intent":[],"sources":[1]}'):
+            with self.assertRaises(ValueError):
+                ctx.selection(value,3)
+        self.gpu.complete.return_value=dict(text="local")
+        self.provider.complete.return_value=dict(text=valid,finish_reason="length")
+        report,_=ctx.assist(self.gpu,self.provider,"confronta gli estratti",self.hits)
+        self.assertEqual(report["intent"],"compare")
+        self.assertFalse(report["rankingValid"])
+
     def test_input_boundaries(self):
         for data in (b'{"question":"a","question":"b","excerpts":["x"]}',b"[]"*9000,
                      b'{"question":"a","excerpts":[]}',b'{"question":"a","excerpts":[3]}'):
@@ -165,10 +251,16 @@ class ContextTests(unittest.TestCase):
     def test_public_fixture(self):
         cases=draft.benchmark_cases
         hits=cases.retrieve("rag",cases.QUERY)["hits"]
-        self.provider.complete.return_value=dict(text="fact 1")
+        self.provider.complete.return_value=dict(text='{"intent":"fact","sources":[1]}')
         self.gpu.complete.return_value=dict(text="source")
         report,_=ctx.assist(self.gpu,self.provider,cases.QUESTION,hits)
-        self.assertIn("north",[hits[i-1]["id"] for i in report["chosen"]])
+        self.assertEqual(["north"],[hits[i-1]["id"] for i in report["chosen"]])
+        self.assertTrue(report["rankingValid"])
+        self.provider.complete.return_value=dict(text="invalid")
+        report,_=ctx.assist(self.gpu,self.provider,cases.QUESTION,hits)
+        self.assertEqual(report["fallback"],"invalid-selection")
+        self.assertEqual(["north"],[hits[i-1]["id"] for i in report["chosen"]])
+        self.assertNotIn("training console",self.gpu.complete.call_args.args[2][1]["content"])
 
 
 if __name__=="__main__":

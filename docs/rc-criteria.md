@@ -31,6 +31,12 @@ Per ogni RC eseguire manualmente **Bootstrap CI**. Dopo il successo avviare **ma
 
 Verify isolation across accounts and shared links, consent changes, deletion during inference, backup recovery, prompt budgets and response quality on a trained model. [Personal memory](personal-memory.md) documents the local rules and their limits.
 
+## macOS recovery · 24 December 2026
+
+[Attempt 2 on ff1b83f](https://github.com/desalvo/stratotensor/actions/runs/51649003020/job/159704959123) passed the macOS 26 ARM64 build, CTest and offline Rust parser tests. [Bootstrap CI](https://github.com/desalvo/stratotensor/actions/runs/51649002905) passed on the same Early.81 SHA. Both runs originated from a push. The manually dispatched candidate checks and physical Metal evidence remain open.
+
+La seconda esecuzione su ff1b83f ha superato compilazione macOS 26 ARM64, CTest e prove Rust offline. Bootstrap ha superato i controlli sulla stessa revisione Early.81. Servono ancora i controlli manuali sulla revisione candidata e la prova fisica Metal.
+
 ## Current evidence · 22 December 2026
 
 All requirements above remain in force. The [handoff](../HANDOFF.md) uses a historical 100-point implementation estimate. A green run applies only to its own workload, environment and source revision.

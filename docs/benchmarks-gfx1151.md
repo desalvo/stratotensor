@@ -704,7 +704,7 @@ Install matching server, HIP and Lemonade plugin builds, restart Studio when idl
 
 The `studio-xdna-draft-2` report aggregates measured calls only in `summary`. Positive `latencyChangePct` means slower. Per assisted call, `after` counts target tokens before receipt. `too-short` means no eligible poll, `expired` means no reply at the last poll and `no-offer` means no usable continuation. A partial match is `rejected` if any offered token failed. `targetMs` plus `tailMs` gives `callMs`. The helper's HTTP time (`requestMs`), placement checks and adapter overhead overlap GPU work. Poll time includes retokenization. Verification includes any state save and recovery. Do not add these intervals. No timing here proves physical engine overlap.
 
-For separate blocking controls use `--bench-moe --sync` and `--bench-moe --snapshot`. Both wait after prefill using the same persistent adapter. The latter saves one request-local hybrid state in RAM before the first offer, capped at 64 MiB. Compare `savedBytes`, `saveMs`, `restoredTokens` and replay cost against the synchronous control. A missing or unusable checkpoint falls back to full reconstruction. Studio never enables this experiment.
+For separate blocking controls use `--bench-moe --sync` and `--bench-moe --snapshot`. Both wait after prefill using the same persistent adapter. The latter saves one request-local hybrid state in RAM before the first offer, capped at 64 MiB through Early.81. See [Early.82](#early82-recovery) for the dynamic cap. Compare `savedBytes`, `saveMs`, `restoredTokens` and replay cost against the synchronous control. A missing or unusable checkpoint falls back to full reconstruction. Studio never enables this experiment.
 
 Aggiornare insieme il server e i plugin HIP e Lemonade. Riavviare Studio a macchina libera e ripetere la prova con `--bench-moe`. La GPU procede mentre FLM prepara la bozza. Con Qwen4 la prima verifica avviene dopo cinque token. Se FLM arriva tardi la GPU prosegue da sola. Il tempo finale include l’attesa residua e il controllo della NPU. In `summary` un valore positivo di `latencyChangePct` indica un rallentamento. Per misurare il costo del salvataggio in RAM confrontare separatamente `--bench-moe --sync` e `--bench-moe --snapshot`. Entrambi attendono la bozza dopo il prefill. Il salvataggio resta escluso dalla chat.
 
@@ -789,3 +789,41 @@ printf 'exit=%s report=%s\n' "$rc" "$out"
 The verifier retokenizes the new continuation with the target vocabulary. A rejected proposal cannot be reused. No future target tokens or control text are provided to FLM. Compare firstCommon with firstCompared on each row. This measures prefix agreement across different models, not identity of their vocabularies. Check factsPassed, comparable, fallback and timings separately even when the suite completes.
 
 La GPU tokenizza di nuovo la continuazione. Una proposta respinta viene abbandonata. FLM non riceve token futuri né testo del controllo. Confrontare firstCommon e firstCompared per ogni misura. Indicano la concordanza dei prefissi tra modelli diversi. Anche a prova completata verificare separatamente factsPassed, comparable, fallback e tempi.
+
+### Early.81 CT results / Risultati sul CT
+
+Qwen4-35B-A3B-Q4_K_M on gfx1151 with 41 GPU layers, eight threads and qwen3-0.6b-FLM on XDNA2. Each completed policy covered six cases, 48 measured rows and 3968 generated tokens per mode. All 144 rows plus the eight completed counting rows for realignment matched the corresponding reference digests, stop and counts.
+
+Qwen4 con 41 strati sulla GPU, otto thread e Qwen3 FLM su XDNA2. Ogni modalità completata copre sei casi, 48 misure e 3968 token per lato. Le 144 misure e le otto righe di conteggio completate nel riallineamento coincidono con i riferimenti per impronte, arresto e conteggi.
+
+| Policy | GPU tok/s | Assisted tok/s | Latency / Latenza | Accepted / Offered |
+| --- | ---: | ---: | ---: | ---: |
+| Snapshot | 39.34 | 29.55 | +33.10% | 68/140 |
+| Adaptive stream | 39.34 | 39.34 | +0.016% | 0/0 |
+| Fast stream | 39.48 | 38.62 | +2.24% | 0/0 |
+
+All 16 attempted snapshots required 64.12–88.68 MiB, above 64 MiB. Twelve replays took 6.48 s in total. The adaptive path skipped 17 of 24 calls. The four template measurements had identical output and median first content of 1134 vs 1141 ms. The RAG trial fell back to local ranking, passed three literal checks and repeated a distractor. Realignment stopped at analysis trial 2 with benchmark-hip-generation. The failed frame was unavailable. Two observed prefix patterns reproduced the old validator error with synthetic replies.
+
+I 16 snapshot richiedevano 64,12–88,68 MiB, oltre il limite di 64 MiB. Dodici ricalcoli hanno richiesto 6,48 s complessivi. Il percorso adattivo ha saltato 17 chiamate su 24. I quattro campioni del template hanno prodotto la stessa risposta, con mediana al primo contenuto di 1134 e 1141 ms. La prova RAG ha usato la selezione locale e ha superato tre controlli, ripetendo un dato estraneo. Il riallineamento si è fermato alla seconda misura di analysis. Mancava il messaggio esatto dell'errore. Due sequenze osservate hanno riprodotto il difetto con risposte sintetiche.
+
+### Early.82 recovery
+
+Use matching Studio, HIP and Lemonade packages, an idle GPU, installed MoE weights and only qwen3-0.6b-FLM loaded in Lemonade. Run as root. The shorter check uses the public cases and runs stop/reuse, RAG, snapshot and realignment in that order. Keep the report even on failure.
+
+Con Studio e plugin HIP e Lemonade aggiornati, GPU libera, pesi MoE installati e solo qwen3-0.6b-FLM caricato, eseguire come root. La prova breve usa i casi pubblici ed esegue arresto e riuso, RAG, snapshot e riallineamento. Conservare il file anche in caso di errore.
+
+```bash
+draft=/usr/libexec/stratotensor-studio/tools/xdna_draft.py
+out=$(mktemp /tmp/xdna-82-XXXXXX.json) || exit 1
+runuser -u stratostudio -- python3 -IB "$draft" --check-moe-recovery >"$out"
+rc=$?
+printf 'exit=%s report=%s\n' "$rc" "$out"
+```
+
+- `suite-complete` confirms execution. Inspect `rankingValid` and `contextFacts` independently. The NPU must return exactly one JSON object with intent and one to three distinct in-range integer source positions. Truncation or malformed output activates local ranking. Only original excerpts reach the GPU as evidence.
+- `snapshotLimitBytes` is sampled per request after loading the model. The cap is the remaining visible host and cgroup headroom after the configured reserve and 4096 MiB MoE margin, bounded to 0–128 MiB. Missing headroom disables saving. An over-limit or failed allocation preserves full replay. Compare saved bytes, restored tokens and total time before judging the benefit.
+- `firstAt` and `firstCompared` describe the initial stable prefix. `rebasedAt`, `rebaseCompared` and `rebaseCommon` describe the actual divergence. A complete initial match can precede a later mismatch. No answer is accepted on that observation alone. Compare all GPU decisions and decoded output.
+
+- `suite-complete` conferma l'esecuzione. Verificare a parte `rankingValid` e `contextFacts`. La NPU deve produrre un solo oggetto JSON con intento e da una a tre posizioni intere distinte e valide. In caso di troncamento o formato errato interviene la ricerca locale. Solo gli estratti originali costituiscono le fonti della GPU.
+- `snapshotLimitBytes` viene calcolato a ogni richiesta dopo il caricamento. Dal minimo della memoria disponibile visibile su host e cgroup si tolgono la riserva configurata e 4096 MiB per MoE. Il limite è compreso fra 0 e 128 MiB. Se manca la misura si salta il salvataggio. Se lo spazio è insufficiente o l'allocazione fallisce resta il ricalcolo completo.
+- `firstAt` e `firstCompared` descrivono il primo prefisso stabile. `rebasedAt`, `rebaseCompared` e `rebaseCommon` descrivono la divergenza effettiva. Dopo una prima concordanza può comparire una differenza. Restano obbligatori i confronti delle decisioni GPU e della risposta completa.

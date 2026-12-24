@@ -97,7 +97,8 @@ def bridge(worker, model, env):
     try:
         ready = target.read(30)
         assert ready["draftReplay"] and ready["draftProtocol"]==3 and ready["draftDiagnostics"]==1
-        target.draft_diagnostics=True
+        assert ready["draftRevision"]==2
+        target.draft_diagnostics=target.draft_v2=True
         messages = [dict(role="system",content="Be brief"),dict(role="user",content="What is the next integer after 73?")]
         def run(draft=None, policy="sync"):
             return target.complete(PAIRED_MOE,target.backend,messages,24,draft=draft,policy=policy)
@@ -131,7 +132,16 @@ def bridge(worker, model, env):
         assert run(lambda pos:text[:min(pos+4,24)] if pos else None,"stream")["text"]==text
         assert target.audit_ids==ids and len(target.timings["streamWindows"])>=2
         print("Verified streamed proposals, delayed admission and exact hybrid recovery",flush=True)
-        assert run(wrong,"snapshot")["text"]==text and target.audit_ids==ids
+        # Force both memory bounds on this tiny synthetic CPU model. The real
+        # service uses the minimum of live host and cgroup headroom.
+        from unittest.mock import patch
+        with patch("studio_ggml.snapshot_budget",return_value=0):
+            assert run(wrong,"snapshot")["text"]==text and target.audit_ids==ids
+            assert target.timings["snapshotLimitBytes"]==0 and target.timings["saveStatus"]=="over-limit"
+            assert target.timings["replayTokens"]==len(ids[0])+4
+        with patch("studio_ggml.snapshot_budget",return_value=128*1024**2):
+            assert run(wrong,"snapshot")["text"]==text and target.audit_ids==ids
+            assert target.timings["snapshotLimitBytes"]==128*1024**2
         assert target.timings["savedBytes"]>0 and target.timings["restoredTokens"]==len(ids[0])
         assert target.timings["replayTokens"]==4
         assert target.timings["saveStatus"]=="saved" and target.timings["restoreStatus"]=="restored"
@@ -151,6 +161,22 @@ def bridge(worker, model, env):
         assert result["text"]==ref and target.audit_ids==expected and prefixes==[5]
         assert target.timings["rebasedAt"]==5 and target.timings["firstCommon"]==0
         assert target.timings["ggmlAccepted"]>0
+        # First chunk agrees. A later one diverges before any offer.
+        def delayed(pos,prefix=None):
+            if prefix is not None:
+                assert pos==7 and prefix==ref[:7].encode()
+            elif pos==5:
+                return ref[:3]
+            elif pos==7:
+                return ref[:4]+("Z" if ref[4]!="Z" else "Y")+ref[5:10]
+            elif pos==9:
+                return ref
+        result=target.complete(PAIRED_MOE,target.backend,messages,64,draft=delayed,policy="realign")
+        assert result["text"]==ref and target.audit_ids==expected
+        t=target.timings
+        assert (t["firstAt"],t["firstCommon"],t["firstCompared"])==(5,2,2)
+        assert (t["rebasedAt"],t["rebaseCommon"],t["rebaseCompared"])==(7,4,7)
+        assert t["ggmlAccepted"]>0
         assert run()["text"]==text and target.audit_ids==ids
         print("Verified late drafts, prefix admission, hybrid snapshot restore and subsequent clean request",flush=True)
         original = target.read

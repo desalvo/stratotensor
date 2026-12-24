@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 
+import device_memory
 from chat_messages import pack_messages
 from reference_service import BadRequest, HipBenchmarkError, Worker, snapshot_model
 from studio_bundled import WEIGHTS, hip_device, hip_environment
@@ -27,22 +28,50 @@ def paired_profile(name, target, threads):
             and os.environ.get("STRATO_GGML_GREEDY", "1") == "1")
 
 
-def snapshot_receipt(row, proposed, replay, restored, saved, elapsed):
+def snapshot_budget():
+    """Use current host/cgroup headroom after loading the resident MoE."""
+    room = device_memory.available()
+    if type(room) is not int or room <= 0:
+        return 0
+    reserve = device_memory.worker_policy(moe=True)["reserveMiB"] * device_memory.MIB
+    return min(128 * device_memory.MIB, max(0, room - reserve))
+
+
+def snapshot_receipt(row, proposed, replay, restored, saved, elapsed, limit=64*1024**2):
+    if (type(limit) is not int or not 0 <= limit <= 128*1024**2 or
+            type(row.get("snapshotLimitBytes",limit)) is not int or row.get("snapshotLimitBytes",limit)!=limit):
+        raise ValueError("invalid checkpoint budget")
     required, written = row["requiredBytes"], row["writtenBytes"]
     action, recovery, seconds = row["saveStatus"], row["restoreStatus"], row["restoreSeconds"]
     if (any(type(n) is not int or not 0 <= n < 2**64 for n in (required, written))
             or type(seconds) not in (int,float) or not 0 <= seconds <= elapsed):
         raise ValueError("invalid checkpoint size or time")
     expected = ("not-attempted" if not proposed else "zero-size" if not required else
-                "over-limit" if required > 64*1024**2 else "saved" if written == required else "short-write")
+                "over-limit" if required > limit else "saved" if written == required else
+                "allocation-failed" if action=="allocation-failed" and not written else "short-write")
     reasons = (("not-needed",) if not replay else ("no-checkpoint",) if not saved else
                ("restored",) if restored else ("short-read","invalid-position","position-mismatch"))
     if (action != expected or recovery not in reasons or saved != (required if action == "saved" else 0)
             or written>required or not proposed and required or written and action not in ("saved","short-write")
             or seconds and (not saved or not replay)):
         raise ValueError("inconsistent checkpoint")
-    return dict(requiredBytes=required,writtenBytes=written,saveStatus=action,
+    return dict(snapshotLimitBytes=limit,requiredBytes=required,writtenBytes=written,saveStatus=action,
                 restoreStatus=recovery,restoreMs=seconds*1000)
+
+
+def prefix_receipt(row, arrived, last, size, checked, common, anchor):
+    # A rebase describes the poll that actually diverged, not necessarily
+    # the first one with stable tokens. Validate both observations separately.
+    first, width, kept = (row[k] for k in ("firstAt","rebaseCompared","rebaseCommon"))
+    if (any(type(n) is not int or n<0 for n in (first,width,kept))
+            or bool(first)!=bool(checked)
+            or first and not (0<arrived<=first<=last and checked<=first and checked<size)
+            or not anchor and (width or kept)
+            or anchor and not (0<first<=anchor and kept<width<=anchor and width<size)
+            or anchor and first==anchor and (width,kept)!=(checked,common)
+            or anchor and first<anchor and common!=checked):
+        raise ValueError("invalid prefix evidence")
+    return dict(firstAt=first,rebaseCompared=width,rebaseCommon=kept)
 
 
 class Direct(Worker):
@@ -128,6 +157,7 @@ class Direct(Worker):
             self.draft_protocol = reply.get("draftProtocol",0)
             self.draft_policy = "stream"
             self.draft_diagnostics = reply.get("draftDiagnostics")==1
+            self.draft_v2 = self.draft_diagnostics and reply.get("draftRevision")==2
             if text_draft and self.draft_protocol != 3:
                 raise HipBenchmarkError("startup")
             if reply.get("textDraft",False) is not text_draft:
@@ -210,6 +240,8 @@ class Direct(Worker):
             raise BadRequest("invalid draft policy")
         streaming = policy in ("stream","realign")
         rebased = 0
+        v2 = getattr(self,"draft_v2",False) is True
+        snapshot_limit = 64*device_memory.MIB
         polling = streaming or policy=="opportunistic"
         halted = None
         anchors = []
@@ -219,6 +251,9 @@ class Direct(Worker):
             if not self.text_draft or scope or self.audit is None:
                 raise BadRequest("text draft requires an isolated audit process")
             key = {"sync":" D","opportunistic":" A","snapshot":" S","stream":" T","realign":" R"}[policy]
+            if policy=="snapshot" and v2:
+                snapshot_limit=snapshot_budget()
+                key=f" B {snapshot_limit}"
         response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
         if draft is not None and response.get("error") != "context":
             # Never reuse a process left waiting for the second half of a frame.
@@ -373,9 +408,12 @@ class Direct(Worker):
                 checked, common, anchor = (response[k] for k in ("firstCompared","firstCommon","rebasedAt"))
                 if (any(type(v) is not int for v in (checked,common,anchor))
                         or not 0 <= common <= checked <= min(count,size) or anchor!=rebased
-                        or anchor and (common==checked or budget-anchor<32)
-                        or anchor and not arrived <= anchor <= last):
+                        or anchor and (not checked or budget-anchor<32 or not arrived <= anchor <= last)
+                        or anchor and common==checked and anchor==arrived
+                        or anchor and anchors and anchors[0][0]<=anchor):
                     raise ValueError("invalid token comparison")
+                if streaming and v2:
+                    split.update(prefix_receipt(response,arrived,last,size,checked,common,anchor))
                 split.update(firstCompared=checked,firstCommon=common,rebasedAt=anchor)
             if draft is not None and self.moe:
                 replay, elapsed = response["replayTokens"], response["replaySeconds"]
@@ -389,14 +427,15 @@ class Direct(Worker):
                 restored = 0
                 if policy == "snapshot":
                     saved, save, restored = (response[k] for k in ("savedBytes","saveSeconds","restoredTokens"))
-                    if (type(saved) is not int or not 0 <= saved <= 64*1024**2
+                    if (v2 and "snapshotLimitBytes" not in response or
+                            type(saved) is not int or not 0 <= saved <= snapshot_limit
                             or type(save) not in (int,float) or not 0 <= save <= duration
                             or type(restored) is not int or restored not in (0,n)
                             or (restored and (not saved or not expected)) or (not proposed and (saved or save))):
                         raise ValueError
                     split.update(savedBytes=saved,saveMs=1000*save,restoredTokens=restored)
                     if getattr(self,"draft_diagnostics",False) or "saveStatus" in response:
-                        split.update(snapshot_receipt(response,proposed,expected,restored,saved,elapsed))
+                        split.update(snapshot_receipt(response,proposed,expected,restored,saved,elapsed,snapshot_limit))
                 if (type(replay) is not int or replay+restored != expected or not 0 <= replay <= n+count
                         or type(elapsed) not in (int,float) or not 0 <= elapsed <= response["specTime"]
                         or (not replay and elapsed)):

@@ -19,6 +19,7 @@ extern "C" bool strato_vector_dispatched();
 #include "../include/strato/ggml_protocol.hpp"
 #include <iostream>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -324,16 +325,29 @@ int run(int argc, char** argv) {
         if (budget < 1 || budget > 1024 || len < 1 || len > 16640) return 8;
         std::string scope;
         bool request_draft = false, opportunistic = false, snapshot = false, streaming = false, realign = false;
+        size_t snapshot_cap = 64u*1024*1024; // Legacy S frame.
         if (std::cin.peek() == ' ') {
             std::cin.get();
             const int kind = std::cin.peek();
-            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || ((kind == 'S' || kind == 'R') && replay))) {
+            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || ((kind == 'S' || kind == 'B' || kind == 'R') && replay))) {
                 std::cin.get();
                 request_draft = true;
                 realign = kind == 'R';
                 streaming = kind == 'T' || realign;
                 opportunistic = kind == 'A' || streaming;
-                snapshot = kind == 'S';
+                snapshot = kind == 'S' || kind == 'B';
+                if (kind == 'B') {
+                    // Host-side memory only. Never accept more than 128 MiB.
+                    if (std::cin.get() != ' ') return 8;
+                    snapshot_cap = 0;
+                    int digits = 0;
+                    while (std::cin.peek() >= '0' && std::cin.peek() <= '9') {
+                        if (++digits > 9) return 8;
+                        snapshot_cap = snapshot_cap*10 + size_t(std::cin.get()-'0');
+                        if (snapshot_cap > 128u*1024*1024) return 8;
+                    }
+                    if (!digits) return 8;
+                }
             } else {
                 if (external) return 8;
                 scope.resize(64);
@@ -398,7 +412,8 @@ int run(int argc, char** argv) {
         int replay_tokens = 0;
         int arrival = 0;
         size_t draft_size = 0, compared = 0, common_prefix = 0;
-        int rebased_at = 0;
+        int rebased_at = 0, first_at = 0;
+        size_t rebase_compared = 0, rebase_common = 0;
         bool first_comparison = true;
         // T accepts cumulative, untrusted text on a private pipe. Retokenize
         // every revision from byte zero. A chunk can change the last BPE token.
@@ -589,12 +604,16 @@ int run(int argc, char** argv) {
                     next_poll = at + (draft.empty() && at >= 15 ? 6 : 2);
                     // Ignore the unsettled final token while the helper is behind.
                     const size_t stable = draft.empty() ? 0 : std::min(out.size(),draft.size()-1);
+                    const size_t common = stable ? size_t(std::mismatch(
+                        out.begin(),out.begin()+stable,draft.begin()).first-out.begin()) : 0;
                     if (stable && first_comparison) {
                         first_comparison = false;
+                        first_at = at;
                         compared = stable;
-                        common_prefix = size_t(std::mismatch(out.begin(),out.begin()+stable,draft.begin()).first-out.begin());
+                        common_prefix = common;
                     }
-                    if (stable && !std::equal(out.begin(),out.begin()+stable,draft.begin())) {
+                    // Agreement on a short initial chunk can precede a later divergence.
+                    if (common < stable) {
                         // One fresh continuation from the live target only. Never reuse
                         // a rejected suffix or consult the other benchmark pass.
                         const int bytes = realign && !rebased_at && !planner.proposed && remaining >= 32
@@ -608,6 +627,8 @@ int run(int argc, char** argv) {
                             }
                             std::cout << "\"}" << std::endl;
                             rebased_at = at;
+                            rebase_compared = stable;
+                            rebase_common = common;
                             draft.clear();
                             lag_checks = 0;
                         } else halt("prefix");
@@ -638,8 +659,8 @@ int run(int argc, char** argv) {
                     const auto before = Clock::now();
                     required = llama_state_seq_get_size(ctx.get(),0);
                     if (!required) save_status = "zero-size";
-                    else if (required > 64u*1024*1024) save_status = "over-limit";
-                    else {
+                    else if (required > snapshot_cap) save_status = "over-limit";
+                    else try {
                         saved.resize(required);
                         written = llama_state_seq_get_data(ctx.get(),saved.data(),required,0);
                         if (written == required) {
@@ -649,6 +670,9 @@ int run(int argc, char** argv) {
                             saved.clear();
                             save_status = "short-write";
                         }
+                    } catch (const std::bad_alloc &) {
+                        saved.clear();
+                        save_status = "allocation-failed";
                     }
                     save_time = std::chrono::duration<double>(Clock::now()-before).count();
                 }
@@ -699,10 +723,13 @@ int run(int argc, char** argv) {
                       << R"(,"rebasedAt":)" << rebased_at;
             if (opportunistic) std::cout << R"(,"draftAfter":)" << arrival;
             if (streaming) {
+                std::cout << R"(,"firstAt":)" << first_at << R"(,"rebaseCompared":)" << rebase_compared
+                          << R"(,"rebaseCommon":)" << rebase_common;
                 std::cout << R"(,"windows":[)" << windows << ']';
                 if (halted) std::cout << R"(,"halted":")" << halted << '"';
             }
             if (snapshot) {
+                std::cout << R"(,"snapshotLimitBytes":)" << snapshot_cap;
                 std::cout << R"(,"savedBytes":)" << saved.size() << R"(,"saveSeconds":)" << save_time
                           << R"(,"restoredTokens":)" << restored
                           << R"(,"requiredBytes":)" << required << R"(,"writtenBytes":)" << written

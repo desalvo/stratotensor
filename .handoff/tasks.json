@@ -2035,8 +2035,12 @@
   {
     "id": "ST-102",
     "title": "Measure same-answer FLM draft acceptance, target parity and total cost on physical Strix Halo before considering single-pass use.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/51649002987",
+      "https://github.com/desalvo/stratotensor/actions/runs/51658065185",
+      "https://github.com/desalvo/stratotensor/actions/runs/51659497413",
       "tools/xdna_draft.py",
       "benchmarks/test_xdna_draft.py",
       "benchmarks/xdna_pair.py",
@@ -2057,7 +2061,6 @@
       "rpm/build.sh",
       "rpm/studio.conf",
       "docs/accelerators.md",
-      "docs/benchmarks-gfx1151.md",
       "docs/manuals/architecture/chapters.json",
       "https://github.com/desalvo/stratotensor/actions/runs/51325393549/job/158558950712",
       "https://github.com/desalvo/stratotensor/actions/runs/51325393549/job/158568501200",
@@ -2134,6 +2137,8 @@
     "title": "Verify the independent macOS 26 ARM64 job, portable trial and same-revision RC evidence on hosted runners.",
     "status": "in_progress",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51649002905",
+      "https://github.com/desalvo/stratotensor/actions/runs/51649003020/job/159704959123",
       ".github/workflows/ci.yml",
       ".github/workflows/macos.yml",
       ".github/workflows/trial.yml",
@@ -2320,9 +2325,12 @@
   {
     "id": "ST-112",
     "title": "Verify packaged Early.81 parity, snapshot diagnostics, timing, realignment and independent RAG on XDNA2. NPU throughput is not an RC blocker.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/51649002987",
+      "https://github.com/desalvo/stratotensor/actions/runs/51658065185",
+      "https://github.com/desalvo/stratotensor/actions/runs/51659497413",
       "docs/rc-criteria.md",
       "tools/xdna_draft.py",
       "tools/xdna_context.py",
@@ -2337,6 +2345,28 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51618618607",
       "https://github.com/desalvo/stratotensor/actions/runs/51611085664",
       "https://github.com/desalvo/stratotensor/actions/runs/51611085498"
+    ]
+  },
+  {
+    "id": "ST-113",
+    "title": "Verify Early.82 realignment and bounded snapshots on the CT, confirm valid context rankings, citations and distractor exclusion. Keep speed evaluation independent of RC.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "docs/rc-criteria.md",
+      "tools/studio_ggml.py",
+      "tools/xdna_draft.py",
+      "tools/xdna_context.py",
+      "src/ggml_worker.cpp",
+      "include/strato/ggml_protocol.hpp",
+      "benchmarks/test_xdna_early81.py",
+      "rpm/check_qwen4.py",
+      "apps/web/server-models.test.mjs",
+      "https://github.com/desalvo/stratotensor/actions/runs/51649002987",
+      "https://github.com/desalvo/stratotensor/actions/runs/51658065185",
+      "https://github.com/desalvo/stratotensor/actions/runs/51659497413",
+      "https://github.com/desalvo/stratotensor/actions/runs/51649002905",
+      "https://github.com/desalvo/stratotensor/actions/runs/51649003020/job/159704959123"
     ]
   }
 ]

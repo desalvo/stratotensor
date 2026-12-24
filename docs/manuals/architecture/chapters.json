@@ -154,7 +154,7 @@
       "Resident decoder",
       "On gfx1151 FP64 remains the default. In one Early.59 run, staging the input saved 4.09 s to first token on long. Quad reused registers for four rows and led decode on all three requests. The opt-in hybrid combines staged prompt tiles with quad on single positions. Check complete answers.",
       "Verified single answer",
-      "STRATO_XDNA_DRAFT_CHAT=1 verifies FLM proposals in blocks of up to seven against a GPU control. After two ineffective trials Studio can reuse the control alone for four turns. Early.80 found 20 divergent stream prefixes. Early.81 can request one fresh continuation from the live target in a separate experiment. The 64 MiB snapshot limit and replay fallback stay in force. Run --suite-moe to measure costs, template effects and independent source ranking. NPU speed is optional for RC."
+      "On a qualified gfx1151 host a fresh Qwen4 MoE chat prefers ggml HIP. FLM assistance requires opt-in. The GPU checks each proposal against its own vocabulary and compares the answer to an independent control. Early.82 records initial agreement and later divergence separately. The snapshot test can use up to 128 MiB of spare host memory after reserves. Recovery replays inputs if no usable snapshot exists. Run --check-moe-recovery for context selection and recovery. NPU speed is optional for RC."
     ],
     "it": [
       "V · Hardware",
@@ -169,7 +169,7 @@
       "Decoder residente",
       "Su gfx1151 resta predefinito FP64. In una prova Early.59 la copia degli ingressi sulla GPU ha risparmiato 4,09 s al primo token sul lungo. Quad riusa i registri su quattro righe e ha vinto in generazione sulle tre richieste. Hybrid combina copia sui blocchi e quad sulle singole posizioni. Verificare le risposte intere.",
       "Una risposta verificata",
-      "STRATO_XDNA_DRAFT_CHAT=1 verifica le proposte FLM in blocchi fino a sette token con un controllo GPU. Dopo due prove inefficaci Studio può usare il solo controllo per quattro turni. Early.80 ha rilevato 20 prefissi divergenti. Early.81 può chiedere una nuova continuazione dal prefisso corrente della GPU in una prova separata. Restano il limite di 64 MiB e il ripristino tramite ricalcolo. --suite-moe misura costi, effetto del template e selezione delle fonti. La RC non richiede un guadagno NPU."
+      "Su gfx1151 idoneo una nuova chat Qwen4 MoE preferisce ggml HIP. FLM richiede una scelta esplicita. La GPU verifica ogni proposta nel proprio vocabolario e confronta la risposta con un controllo indipendente. Early.82 separa la prima concordanza dalla divergenza successiva. La prova snapshot usa fino a 128 MiB di RAM oltre le riserve. Se manca uno stato utilizzabile, il motore ricalcola gli ingressi. --check-moe-recovery prova selezione delle fonti e recupero. La RC non richiede un guadagno NPU."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",

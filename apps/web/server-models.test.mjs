@@ -18,6 +18,11 @@ test("only a fresh chat takes a supported server preference",()=>{
  assert.equal(chatPreference("chat",m,null,choices,4),null);
  assert.equal(chatPreference("chat",m,null,["cpu"],8),null);
  assert.equal(chatPreference("chat",{...m,installed:false},null,choices,8),null);
+ const draft="draft:hip:gfx1151:0";
+ const both={...m,draftDevice:draft,ggmlDevices:[p.device,draft]};
+ assert.deepEqual(chatPreference("chat",both,null,[draft,...choices],8),p);
+ assert.equal(chatPreference("chat",both,draft,[draft,...choices],8),null);
+ assert.equal(chatPreference("chat",{...both,chatPreference:{...p,device:draft}},null,[draft,...choices],8),null);
 });
 test("compare one local GGUF, exclude provider and auto",()=>{
  const m={installed:true,devices:["cpu","auto",device],llamaDevices:["llama:"+device],

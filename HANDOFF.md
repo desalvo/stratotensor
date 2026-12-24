@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`da9c6a25e56429232321aa9057b4b2c2dd3071e6`](https://github.com/desalvo/stratotensor/commit/da9c6a25e56429232321aa9057b4b2c2dd3071e6).
+Baseline source commit: [`7a1260456f26ea24b5f8cb030f8464582bd3ef24`](https://github.com/desalvo/stratotensor/commit/7a1260456f26ea24b5f8cb030f8464582bd3ef24).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`da9c6a25e56429232321aa9057b4b2c2dd3071e6`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-113 · Early.82 MoE recovery and source selection
+
+Validate initial prefix agreement and subsequent divergence independently. Bound MoE snapshots by available host and cgroup memory up to 128 MiB. Require structured RAG selections, retain the HIP chat preference and keep NPU assistance optional.
+
+Early.81 on ff1b83f passed [Rocky packaging](https://github.com/desalvo/stratotensor/actions/runs/51649002987), [DNF signing](https://github.com/desalvo/stratotensor/actions/runs/51658065185), [public installation](https://github.com/desalvo/stratotensor/actions/runs/51659497413), [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51649002905) and [macOS 26 ARM64 on retry](https://github.com/desalvo/stratotensor/actions/runs/51649003020/job/159704959123). The 7a12604 merge changed only publication files. Local Early.82 checks passed 115 benchmark, 100 Node, ten RAG and six credential tests. Both C++ modes passed strict syntax checks with the pinned headers. The worker loop passed a simulated protocol exercise. Hosted tests and signed packages for this change still require verification.
+
+The Early.81 CT report matched 152 completed rows. All 16 snapshots exceeded 64 MiB. Context ranking fell back and one of four fact checks failed. Realignment stopped on analysis trial 2. Synthetic tests reproduce a validator fault consistent with that failure. After signed publication, run [--check-moe-recovery](docs/benchmarks-gfx1151.md#early82-recovery) with matching packages. Check saved state, GPU parity, rankingValid and contextFacts independently. No performance gain or physical Early.82 validation claimed. RC still requires candidate-specific manual CI, physical platforms and remaining product criteria. NPU speed is tracked separately.
 
 ## ST-112 · Early.81 optional XDNA2 assistance
 

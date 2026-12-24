@@ -215,7 +215,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
                        blocks=info["specPasses"], passes=info["ggmlPasses"])
         metrics.update(targetMs=1000*(target_done-start), tailMs=1000*max(0,elapsed-(target_done-start)),
                        verifyMs=info.get("specTimeMs",0),after=info.get("draftAfter",0))
-        for key in ("firstCompared","firstCommon","rebasedAt"):
+        for key in ("firstCompared","firstCommon","rebasedAt","firstAt","rebaseCompared","rebaseCommon","snapshotLimitBytes"):
             if key in info:
                 metrics[key]=info[key]
         if streaming:
@@ -370,6 +370,12 @@ def aggregate(cases):
         result.update(prefixChecks=len(checked),firstMismatch=sum(r["firstCommon"]<r["firstCompared"] for r in checked),
                       initialCommonTokens=sum(r["firstCommon"] for r in checked),
                       initialComparedTokens=sum(r["firstCompared"] for r in checked))
+    if all("snapshotLimitBytes" in r for r in both):
+        result.update(minLimitBytes=min(r["snapshotLimitBytes"] for r in both),
+                      maxLimitBytes=max(r["snapshotLimitBytes"] for r in both))
+    if any("firstAt" in r for r in both):
+        result.update(realigned=sum(bool(r.get("rebasedAt")) for r in both),
+                      delayedMismatch=sum(r.get("rebasedAt",0)>r.get("firstAt",0) for r in both))
     if all("saveStatus" in r for r in both):
         result.update(saveReasons={v:sum(r["saveStatus"]==v for r in both) for v in sorted({r["saveStatus"] for r in both})},
                       restoreReasons={v:sum(r["restoreStatus"]==v for r in both) for v in sorted({r["restoreStatus"] for r in both})},
@@ -496,6 +502,7 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None
                 gpu.force_stream = force
                 gpu.fast_stream = fast
                 report["tokenAudit"]=getattr(gpu,"draft_diagnostics",False) is True
+                report["draftRevision"]=2 if getattr(gpu,"draft_v2",False) is True else 1
             pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             report["stage"]="verification"
             if chat:
@@ -533,7 +540,7 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None
     return report
 
 
-def suite():
+def suite(*, focused=False):
     """Fixed public cases, fresh worker per policy, no management operations."""
     report=dict(schema="studio-xdna-suite-1",status="incomplete",runs={})
     for key,options,expected in (
@@ -544,6 +551,8 @@ def suite():
             ("stream",dict(policy="stream"),"matched"),
             ("fast-stream",dict(policy="fast-stream"),"matched"),
             ("realign",dict(policy="realign"),"matched")):
+        if focused and key in ("template","stream","fast-stream"):
+            continue
         print(key,file=sys.stderr,flush=True)
         result=execute(False,True,**options)
         report["runs"][key]=result
@@ -553,17 +562,22 @@ def suite():
         if expected=="matched" and not result.get("tokenAudit"):
             report.update(failed=key,reason="need-draft-diagnostics")
             return report
-    return dict(report,status="suite-complete")
+        if expected=="matched" and focused and result.get("draftRevision")!=2:
+            report.update(failed=key,reason="need-draft-revision-2")
+            return report
+    context=report["runs"]["context"]
+    return dict(report,status="suite-complete",contextFacts=context.get("factsPassed") is True,
+                rankingValid=context.get("rankingValid") is True)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:]==["--suite-moe"]:
-        result=suite()
+    if sys.argv[1:] in (["--suite-moe"],["--check-moe-recovery"]):
+        result=suite(focused=sys.argv[1]=="--check-moe-recovery")
         print(json.dumps(result,allow_nan=False))
         raise SystemExit(0 if result["status"]=="suite-complete" else 2)
     if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--check-stream","--check-template","--bench","--chat","--bench-moe","--chat-moe","--assist-moe","--check-assist")
             or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot","--opportunistic","--force-stream","--realign","--fast-stream"))):
-        raise SystemExit("Use --suite-moe for the full check, --check-stream or --check-template for FLM, --check-assist or --assist-moe for context, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot|--fast-stream|--realign], or --chat[-moe] for BOTH local models.")
+        raise SystemExit("Use --check-moe-recovery for context and recovery, --suite-moe for the full check, --check-stream or --check-template for FLM, --check-assist or --assist-moe for context, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot|--fast-stream|--realign], or --chat[-moe] for BOTH local models.")
     assist={"--check-assist":"check","--assist-moe":"input"}.get(sys.argv[1])
     chat = sys.argv[1].startswith("--chat") or assist=="input"
     report = execute(chat,sys.argv[1].endswith("-moe") or bool(assist),sys.argv[2][2:] if len(sys.argv)==3 else "stream",
