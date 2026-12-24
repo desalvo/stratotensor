@@ -1,5 +1,5 @@
 {
-  "commit": "69b8e0b01b1a26a873cf400ab844922f5c09824f",
+  "commit": "bc96a811ab4813d0ca226594e1314269ac61de8c",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -187,8 +187,9 @@
     "packaging/preview.cmake": "b91865c2b831aeb07584311a77c158a77addf9d0c8ed433efcf6b12da40520d3",
     "packaging/proxmox/README.md": "50bdc1c76ab6c71ec49ad10f487543e56c801b551e98299e223a8ca3c2a29676",
     "packaging/repositories/stage.sh": "6f484abacc0e05c26066ee9674ae7e06611e99744b3ed6249f62fb3b6d153c3c",
-    "packaging/searxng/build.sh": "3eca54d6c9f036cecfcc56ca41a2a57715ab5732415e00cf138c15c6c10ae7b6",
-    "packaging/searxng/plugin.spec": "1b23d35509a795398e31a32c11a888379366fc7643410949d2359b279b4c59f9",
+    "packaging/searxng/build.sh": "f00c7c97fb91b05031d940346d8c0080a85d0e53f2478e6b35dabcc59eec8e2d",
+    "packaging/searxng/constraints.txt": "2ac4a3a93c0380424e7beb24db2100a25914564f87b7baf54fc9029651a7cf31",
+    "packaging/searxng/plugin.spec": "1437aa9e9c12265185db33ecf1c6ff2b392e8c5ca7e0450584b146c55ec630ab",
     "packaging/searxng/settings.yml": "a58275062c48c910a18629b0230cd1482fece17f44246b8c2e871ce291b48b3c",
     "packaging/searxng/verify.py": "4799fee762c9923cd8102f5ecad4a369342661cb3293176f1c7efd7e9edc1875",
     "packaging/searxng/worker.py": "3bfa182d08029f2c003ba00cfacb2b04eaa79e2dc584df939404f95f3f464688",
@@ -298,92 +299,29 @@
     "tools/xdna_draft.py": "a6da7bcf2941c50d8386530c03c925dc8a13418488d06ce01445b25b24e47760"
   },
   "changed_since_previous_publication": [
-    "apps/cluster/coordinator.mjs",
-    "apps/cluster/gateway.test.mjs",
-    "apps/cluster/ledger-cli.mjs",
-    "apps/cluster/quorum.mjs",
-    "apps/control/accounts.test.mjs",
-    "apps/control/cli.mjs",
-    "apps/control/knowledge-proxy.mjs",
-    "apps/mcp/client.mjs",
-    "apps/mcp/client.test.mjs",
-    "apps/mcp/protocol.mjs",
-    "apps/web/app.mjs",
-    "apps/web/index.html",
-    "apps/web/server-models.mjs",
-    "apps/web/workspace.mjs",
-    "benchmarks/README.md",
-    "benchmarks/compare.py",
-    "benchmarks/test_compare.py",
-    "benchmarks/test_xdna_early81.py",
-    "docs/benchmarks-gfx1151.md",
-    "docs/cluster.md",
-    "docs/manuals/architecture/chapters.json",
-    "docs/multimodal-studio.md",
-    "packaging/preview.cmake",
     "packaging/searxng/build.sh",
-    "packaging/searxng/plugin.spec",
-    "packaging/searxng/settings.yml",
-    "packaging/searxng/verify.py",
-    "packaging/searxng/worker.py",
-    "tools/chat_search.py",
-    "tools/chat_web.py",
-    "tools/document_plugin.py",
-    "tools/internal_search.py",
-    "tools/knowledge_web.py",
-    "tools/xdna_context.py"
+    "packaging/searxng/constraints.txt",
+    "packaging/searxng/plugin.spec"
   ],
   "chapter_review": {
     "foundations": [],
-    "math": [
-      "benchmarks/README.md"
-    ],
+    "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "tools/xdna_context.py",
-      "benchmarks/test_xdna_early81.py"
-    ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
-    "rag": [
-      "tools/chat_web.py",
-      "tools/chat_search.py",
-      "tools/internal_search.py",
-      "packaging/searxng/worker.py"
-    ],
-    "mcp": [
-      "apps/mcp/client.mjs",
-      "apps/mcp/protocol.mjs",
-      "apps/control/knowledge-proxy.mjs",
-      "docs/multimodal-studio.md"
-    ],
+    "rag": [],
+    "mcp": [],
     "memory": [],
-    "multimodal": [
-      "docs/multimodal-studio.md",
-      "tools/document_plugin.py"
-    ],
-    "cluster": [
-      "apps/cluster/coordinator.mjs",
-      "apps/cluster/ledger-cli.mjs",
-      "docs/cluster.md"
-    ],
+    "multimodal": [],
+    "cluster": [],
     "innovation": [],
-    "benchmark": [
-      "benchmarks/README.md"
-    ],
+    "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/preview.cmake",
-      "apps/control/cli.mjs"
-    ],
-    "engineering": [
-      "apps/control/cli.mjs"
-    ],
-    "moe": [
-      "apps/control/knowledge-proxy.mjs",
-      "docs/benchmarks-gfx1151.md"
-    ]
+    "deployment": [],
+    "engineering": [],
+    "moe": []
   }
 }
