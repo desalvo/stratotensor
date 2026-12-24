@@ -260,7 +260,7 @@ def aggregate(cases):
     return result
 
 
-def execute(chat, moe=False, policy="stream"):
+def execute(chat, moe=False, policy="stream", *, check_stream=False):
     import pwd
     import xdna_pair as pair
     force=policy=="force-stream"
@@ -268,6 +268,8 @@ def execute(chat, moe=False, policy="stream"):
         policy="stream"
     report = dict(schema="studio-xdna-draft-3",policy=policy,forceStream=force,status="incomplete",stage="account",
                   target=g.MOE if moe else g.DENSE,helper=HELPER,draftBudget=256 if policy=="stream" else LIMIT)
+    if check_stream:
+        report=dict(schema="studio-xdna-stream-1",helper=HELPER,status="incomplete",stage="account")
     try:
         if not sys.flags.isolated or pwd.getpwuid(os.getuid()).pw_name != pair.USERS["gpu"]:
             return report
@@ -280,6 +282,21 @@ def execute(chat, moe=False, policy="stream"):
         reason = preflight(provider)
         if reason:
             return dict(report,reason=reason)
+        if check_stream:
+            report["stage"]="stream-stop"
+            client=npu_plugins.DraftSession(provider)
+            try:
+                messages,budget=benchmark_cases.task("count",None)
+                for key,stop in (("interrupt",True),("reuse",False)):
+                    report["stage"]="stream-"+key
+                    receipt=client.stream(messages,budget,lambda piece: not stop)
+                    report[key]=receipt
+                    if receipt["transport"]!="sse" or receipt["stopped"] is not stop:
+                        return dict(report,reason="need-sse")
+                report.pop("stage")
+                return dict(report,status="stream-ready")
+            finally:
+                client.close()
         if chat:
             report["stage"]="input"
             raw = sys.stdin.buffer.read(16385)
@@ -317,16 +334,19 @@ def execute(chat, moe=False, policy="stream"):
             report["summary"] = aggregate(report["cases"])
             report.pop("stage")
             report["status"]="matched"
+    except npu_plugins.DraftFailure as exc:
+        report["reason"]=exc.code
     except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,OSError,subprocess.SubprocessError):
         report["reason"]="trial-unavailable"
     return report
 
 
 if __name__ == "__main__":
-    if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--bench","--chat","--bench-moe","--chat-moe")
+    if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--check-stream","--bench","--chat","--bench-moe","--chat-moe")
             or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot","--opportunistic","--force-stream"))):
-        raise SystemExit("Use --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot], or --chat[-moe] for BOTH local models.")
+        raise SystemExit("Use --check-stream for FLM, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot], or --chat[-moe] for BOTH local models.")
     chat = sys.argv[1].startswith("--chat")
-    report = execute(chat,sys.argv[1].endswith("-moe"),sys.argv[2][2:] if len(sys.argv)==3 else "stream")
+    report = execute(chat,sys.argv[1].endswith("-moe"),sys.argv[2][2:] if len(sys.argv)==3 else "stream",
+                     check_stream=sys.argv[1]=="--check-stream")
     print(json.dumps(report,allow_nan=False),file=sys.stderr if chat else sys.stdout)
-    raise SystemExit(0 if report["status"]=="matched" else 2)
+    raise SystemExit(0 if report["status"] in ("matched","stream-ready") else 2)

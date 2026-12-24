@@ -59,7 +59,7 @@ export function sourceRequest(history,rag,n,web=[],webUnavailable=false){
   const prefix=ragPrefix+"\nWeb evidence:\n"+lines;
   prompt=rag.citations.length?prefix+"\n"+prompt.slice(ragPrefix.length).trimStart():
    prefix+"\nQuestion: "+prompt;
-  policy+=" Cite web passages using their [Web N] labels.";
+  policy+=" Cite web passages using their [Web N] labels. If the question has several plausible meanings, list the supported alternatives or ask which one the user means. Keep their facts separate.";
  }
  return conversationRequest(history,prompt,n,policy+caution);
 }

@@ -214,8 +214,11 @@
 <section id="plugins" hidden><p class="kicker">EXTENSIONS</p><h1>Plugin Manager</h1><article id="web-admin" hidden>
 <div class="card-title"><h2>Web search</h2><label><input type="checkbox" id="web-enabled"> Automatic in chat</label></div>
 <p>Studio can look up current facts and open public links. Search terms come from the current message. Avoid confidential details. Say “without web” to keep a question local.</p>
-<label>Internet search
-<select id="web-engine"><option value="duckduckgo">DuckDuckGo · HTML</option><option value="searxng">SearXNG · JSON</option><option value="off">Off · configured sites and links only</option></select></label>
+<h3>Search order</h3>
+<p id="web-order-help">Drag the handles or use the arrows. Studio tries checked sources from top to bottom until it finds readable results. Each source tried receives search terms. Open-Meteo only handles daily forecasts.</p>
+<ol id="web-order" aria-label="Search order" aria-describedby="web-order-help"></ol>
+<span id="web-move" class="web-move" role="status"></span>
+<p id="web-brave-info" hidden>Brave requires a server key in /etc/stratotensor-brave.key</p>
 <label id="web-endpoint-row" hidden>Public SearXNG endpoint<input id="web-endpoint" type="url" placeholder="https://search.example.org/search"></label>
 <h3>Sources</h3>
 <div class="web-choices">

@@ -2,13 +2,17 @@
 """Route one current Studio question locally. Never accept model tool calls."""
 from html.parser import HTMLParser
 import json
+import os
+import stat
 import re
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from knowledge_web import checked_url, fetch_page
 
 DDG = "https://html.duckduckgo.com/html/"
-OPTIONS = dict(engine="duckduckgo", endpoint="", sites=True, links=True, disabled=[])
+META = ("searxng","google","bing")
+ENGINES = ("duckduckgo","brave","wikipedia",*META)
+OPTIONS = dict(engine="duckduckgo", fallbacks=[], endpoint="", weather=True, sites=True, links=True, disabled=[])
 URL = re.compile(r"""https?://[^\s<>"']+""", re.I)
 OFFLINE = re.compile(
     r"\b(?:offline|senza (?:fare |usare |consultare |cercare (?:su )?)?(?:il |la )?(?:web|internet|rete|ricerche|fonti esterne)|"
@@ -124,23 +128,56 @@ class ResultLinks(HTMLParser):
             pass
 
 
-def discover(policy, terms):
+def brave_key():
+    # Server-only file outside Studio settings, exports and chat storage.
+    path="/etc/stratotensor-brave.key"
+    flags=os.O_RDONLY | getattr(os,"O_NOFOLLOW",0) | getattr(os,"O_NONBLOCK",0)
+    with os.fdopen(os.open(path,flags),"rb") as f:
+        info=os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_mode & 0o037 or info.st_size>258:
+            raise ValueError("invalid Brave key file")
+        return f.read(259).decode("ascii").strip()
+
+
+def discover(policy, terms, *, engine=None, language="en"):
     """Only links from the search engine. Read the underlying pages separately."""
-    if policy.engine == "off":
+    engine=engine or policy.engine
+    if engine=="off":
         return []
-    if policy.engine == "searxng":
-        url = policy.endpoint + "?" + urlencode(dict(q=terms, format="json"))
-        raw = fetch_page(url, policy, search_media="application/json")[0]
-        rows = json.loads(raw)["results"]
-        if not isinstance(rows, list):
+    if engine in META or engine=="brave":
+        if engine=="brave":
+            url="https://api.search.brave.com/res/v1/web/search?"+urlencode(dict(q=terms,count=10))
+            checked_url(url,policy)
+            raw=fetch_page(url,policy,search_media="application/json",brave_token=brave_key())[0]
+            data=json.loads(raw)["web"]
+        else:
+            params=dict(q=terms,format="json")
+            if engine!="searxng":
+                params["engines"]=engine
+            url=policy.endpoint+"?"+urlencode(params)
+            data=json.loads(fetch_page(url,policy,search_media="application/json")[0])
+        rows=data["results"]
+        if not isinstance(rows,list):
             raise ValueError("invalid results")
-        links = [row.get("url") for row in rows[:20] if isinstance(row, dict)]
-    else:
+        links=[row.get("url") for row in rows[:20] if isinstance(row,dict)
+               and (engine not in ("google","bing") or row.get("engine")==engine)]
+    elif engine=="wikipedia":
+        site="https://"+("it" if language=="it" else "en")+".wikipedia.org"
+        url=site+"/w/rest.php/v1/search/page?"+urlencode(dict(q=terms,limit=5))
+        rows=json.loads(fetch_page(url,policy,search_media="application/json")[0])["pages"]
+        if not isinstance(rows,list):
+            raise ValueError("invalid pages")
+        links=[site+"/wiki/"+quote(row["key"],safe="") for row in rows[:5]
+               if isinstance(row,dict) and isinstance(row.get("key"),str) and 0<len(row["key"])<=256
+               and row["key"] not in (".","..")]
+    elif engine=="duckduckgo":
         raw = fetch_page(DDG + "?" + urlencode(dict(q=terms)), policy, search_media="text/html")[0]
         parser = ResultLinks()
         parser.feed(raw.decode("utf-8"))
         parser.close()
         links = parser.urls
+    else:
+        raise ValueError("unknown engine")
     urls = []
     for link in links:
         try:

@@ -149,19 +149,27 @@ class PageText(bytes):
     """Keep the original response body bound to the exact extraction."""
 
 
-def fetch_page(value, allowed, *, search_media=None):
+def fetch_page(value, allowed, *, search_media=None, brave_token=None):
     # A configured query endpoint must answer directly. Never forward a
     # search query on redirect or enable JSON for ordinary knowledge imports.
     if search_media not in (None, "application/json", "text/html"):
         raise ValueError("invalid search type")
     url = checked_url(value, allowed)
+    headers={"Accept":search_media or "text/html, text/plain", "Accept-Encoding":"identity",
+             "User-Agent":"StratoTensor-Knowledge/0.1 (https://github.com/desalvo/stratotensor)",
+             "Connection":"close"}
+    if brave_token is not None:
+        # Never attach credentials to a result, redirect or configurable endpoint.
+        if (search_media!="application/json" or not url.startswith("https://api.search.brave.com/res/v1/web/search?")
+                or not re.fullmatch(r"[A-Za-z0-9._~-]{12,256}",brave_token)):
+            raise ValueError("invalid credential destination")
+        headers["X-Subscription-Token"]=brave_token
     for hop in range(MAX_REDIRECTS + 1):
         conn = pinned_connection(url)
         try:
             u = urlsplit(url)
             target = u.path + ("?" + u.query if u.query else "")
-            conn.request("GET", target, headers={"Accept": search_media or "text/html, text/plain", "Accept-Encoding": "identity",
-                                                  "User-Agent": "StratoTensor-Knowledge/0.1", "Connection": "close"})
+            conn.request("GET",target,headers=headers)
             with conn.getresponse() as r:
                 if r.status in (301, 302, 303, 307, 308):
                     locations = r.headers.get_all("Location", [])

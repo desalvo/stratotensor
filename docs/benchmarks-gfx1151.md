@@ -721,3 +721,21 @@ Use the same CT command with `--bench-moe`. The default opens one local SSE stre
 `summary.helperCalls` and `bypassed` distinguish measured NPU calls from second GPU-only passes. A previous first-content measurement on the same worker expires after 60 seconds. If the control is faster, the default can skip FLM. Total times include those passes. For an unconditional streaming comparison use `--bench-moe --force-stream`. To reproduce the original 16-token window use `--bench-moe --opportunistic`. Blocking controls are unchanged. `firstContentMs` measures HTTP time to the first nonempty text delta, including server overhead. `chunks` is a frame count. Missing stream usage gives null helper tokens. `windows` lists the target position, proposed count and accepted count per block. `stops` gives the reasons for ending proposals. `transport` records SSE, a buffered JSON reply or a bounded non-streaming retry on explicit request rejection. No hardware gain is assumed.
 
 Sul CT eseguire `--bench-moe` con i pacchetti allineati. La GPU continua a generare durante lo streaming e ritokenizza ogni aggiornamento. Verifica blocchi da due a sette token solo se tutto il prefisso coincide. In caso di ritardo, divergenza o costo eccessivo interrompe le proposte. Il confronto integrale con la GPU resta obbligatorio. `helperCalls` conta le richieste effettive e `bypassed` le prove concluse con la sola GPU. La stima del primo contenuto scade dopo 60 secondi. Per forzare lo streaming usare `--bench-moe --force-stream`. Per ripetere la politica Early.74 usare `--bench-moe --opportunistic`. I frammenti ricevuti non equivalgono a token. Occorre una nuova misura fisica.
+
+#### FLM after an interrupted stream
+
+On Early.77 the GPU control completed with 41 layers. FLM returned a valid first content delta and the verifier stopped the stream. At 1 ms after the stop the same live NPU binding reported `in_use`. At 51 ms it reported `ready`. The original immediate check failed before the first case was recorded. Those two samples bound the transition in that observation only.
+
+Studio now retries the health read only after an interrupted SSE response and only for that same live FLM binding while it reports `in_use`. It allows seven retries within a 500 ms window. Each HTTP read retains the local transport timeout. The time is included in `placementMs`. It never repeats the completion. Changed identity or placement, watchdog resets and persistent occupation still fail. The adapter reports bounded error categories such as `flm-stop-timeout`, `flm-placement` and `flm-invalid-stream`.
+
+With compatible Studio and NPU plugin packages installed and only the Qwen3 helper loaded, first run
+
+```bash
+runuser -u stratostudio -- python3 -IB /usr/libexec/stratotensor-studio/tools/xdna_draft.py --check-stream
+```
+
+Look for `stream-ready`, one interrupted content chunk and a complete second SSE call on the same adapter. The report excludes generated text. Only then run `--bench-moe` with a free GPU. The check cannot establish a speedup or output parity.
+
+Con Early.77 il controllo GPU ha completato la prova con 41 layer. Dopo il primo frammento valido, lo stesso modello FLM sulla NPU risultava `in_use` a 1 ms dallo stop e `ready` a 51 ms. Il controllo immediato interrompeva il test. Ora Studio può ripetere soltanto la lettura dello stato dopo uno stop SSE, fino a sette volte nella finestra di 500 ms. Ogni lettura conserva il timeout del trasporto. Il tempo rientra in `placementMs`. Se cambiano modello o dispositivo, se interviene il watchdog o se il modello resta occupato, la prova fallisce.
+
+Con Studio e plugin aggiornati e solo Qwen3 sulla NPU, usare il comando precedente. `stream-ready` indica una prima risposta interrotta e una seconda completa sulla stessa sessione. Il JSON esclude il testo generato. Per misurare prestazioni ed equivalenza eseguire poi `--bench-moe` a GPU libera.

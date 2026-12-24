@@ -227,7 +227,9 @@ class Lemonade(LocalProvider):
         return self.bindings().get(name, (None, ()))
 
     def bindings(self):
-        rows = self.request("/health").get("all_models_loaded")
+        return Lemonade._bindings(self, self.request("/health").get("all_models_loaded"))
+
+    def _bindings(self, rows, *, occupied=None):
         if not isinstance(rows, list) or len(rows)>128:
             raise Unavailable("invalid Lemonade inventory")
         result = {}
@@ -235,7 +237,8 @@ class Lemonade(LocalProvider):
             if not isinstance(row, dict):
                 continue
             name, device = row.get("model_name"), row.get("device")
-            if (row.get("status","ready") != "ready" or row.get("watchdog_reset") is True
+            expected = "in_use" if row is occupied else "ready"
+            if (row.get("status","ready") != expected or row.get("watchdog_reset") is True
                     or row.get("type") != "llm" or row.get("loaded") is not True or row.get("backend_alive") is not True
                     or not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/+-]{0,159}", name)
                     or not isinstance(device, str) or not re.fullmatch(r"(cpu|gpu|npu)(\|(cpu|gpu|npu)){0,2}", device)):
@@ -488,6 +491,42 @@ def resume_cli(action):
     return 0
 
 
+class _StreamFailure(Unavailable):
+    """Only fixed protocol codes may cross the draft pipe."""
+
+
+def confirm_stop(agent, model, binding):
+    """FLM can still be releasing an interrupted request after socket close."""
+    import time
+    deadline=time.monotonic()+.5
+    waited=False
+    for delay in (.01,.02,.04,.08,.1,.1,.1,None):
+        rows=agent.request("/health").get("all_models_loaded")
+        if not isinstance(rows,list) or len(rows)>128:
+            raise _StreamFailure("flm-placement")
+        matches=[row for row in rows if isinstance(row,dict) and row.get("model_name")==model]
+        if len(matches)!=1:
+            raise _StreamFailure("flm-placement")
+        row=matches[0]
+        # Keep the existing default for older providers on the first read.
+        # Once busy, require an explicit transition back to ready.
+        status=row.get("status",None if waited else "ready")
+        if status=="ready":
+            if agent._bindings(rows).get(model)!=binding:
+                raise _StreamFailure("flm-placement")
+            if waited and time.monotonic()>deadline:
+                raise _StreamFailure("flm-stop-timeout")
+            return
+        # Compare identity privately. Never expose in_use through inventory.
+        if (status!="in_use" or len(binding[1])!=2 or row.get("watchdog_reset",False) is not False
+                or agent._bindings(rows,occupied=row).get(model)!=binding):
+            raise _StreamFailure("flm-placement")
+        if delay is None or time.monotonic()+delay>deadline:
+            raise _StreamFailure("flm-stop-timeout")
+        time.sleep(delay)
+        waited=True
+
+
 def stream_draft(agent, messages, budget, deliver):
     """Restricted FLM chat. Only nonempty content deltas reach the private verifier."""
     import http.client
@@ -606,9 +645,14 @@ def stream_draft(agent, messages, budget, deliver):
             response.close()
         link.close()
     end=time.monotonic()
-    if (first is None or agent.binding(model)!=binding
-            or tokens is not None and (type(tokens) is not int or not 1<=tokens<=budget)):
-        raise Unavailable("invalid stream or placement")
+    if first is None:
+        raise _StreamFailure("flm-empty")
+    if tokens is not None and (type(tokens) is not int or not 1<=tokens<=budget):
+        raise _StreamFailure("flm-invalid-stream")
+    if stopped and transport=="sse":
+        confirm_stop(agent,model,binding)
+    elif agent.binding(model)!=binding:
+        raise _StreamFailure("flm-placement")
     return dict(transport=transport,firstContentMs=1000*first,chunks=chunks,
                 requestMs=1000*(end-begin),placementMs=1000*((begin-start)+(time.monotonic()-end)),
                 stopped=stopped,helperTokens=tokens)
@@ -632,7 +676,17 @@ def draft_session():
         messages = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
         if isinstance(messages,dict) and set(messages)=={"stream","messages"}:
             pack_messages(messages["messages"])
-            result=stream_draft(agent,messages["messages"],messages["stream"],emit)
+            try:
+                result=stream_draft(agent,messages["messages"],messages["stream"],emit)
+            except _StreamFailure as exc:
+                print(json.dumps({"failure":exc.args[0]}),flush=True)
+                raise
+            except (Unavailable,OSError):
+                print('{"failure":"flm-unavailable"}',flush=True)
+                raise
+            except (ValueError,TypeError,KeyError,AttributeError,IndexError,RecursionError):
+                print('{"failure":"flm-invalid-stream"}',flush=True)
+                raise
             print(json.dumps(result,allow_nan=False),flush=True)
             return
         pack_messages(messages)

@@ -881,7 +881,88 @@ export function serverModels(show,reset,active){
   catch(e){$("engine-message").textContent=e.message;}finally{lock(false);}
  }
  $("engine-reload").onclick=refresh;
- $("web-engine").onchange=()=>{$("web-endpoint-row").hidden=$("web-engine").value!=="searxng";};
+ const order=$("web-order");
+ const names={"open-meteo":"Open-Meteo · daily forecasts, non-commercial API",
+  duckduckgo:"DuckDuckGo",brave:"Brave Search",wikipedia:"Wikipedia · IT / EN",
+  searxng:"SearXNG · instance defaults",google:"Google via SearXNG",bing:"Bing via SearXNG"};
+ function enabledEngines(){
+  return [...order.querySelectorAll("input:checked")].map(box=>box.value);
+ }
+ function updateOrder(){
+  const selected=enabledEngines();
+  $("web-endpoint-row").hidden=!selected.some(k=>["google","bing","searxng"].includes(k));
+  $("web-brave-info").hidden=!selected.includes("brave");
+  for(const row of order.children){
+   const [up,down]=row.querySelectorAll("button");
+   up.disabled=!row.previousElementSibling;
+   down.disabled=!row.nextElementSibling;
+  }
+ }
+ function move(row,target){
+  if(!target||target===row)return;
+  const rows=[...order.children],down=rows.indexOf(row)<rows.indexOf(target);
+  order.insertBefore(row,down?target.nextElementSibling:target);
+  updateOrder();
+  $("web-move").textContent=names[row.dataset.engine]+" · position "+([...order.children].indexOf(row)+1);
+  $("web-status").textContent="Save to apply changes.";
+ }
+ function renderEngines(settings){
+  order.replaceChildren();
+  $("web-move").textContent="";
+  let dragging=null,target=null;
+  function clear(){
+   for(const row of order.children)row.classList.remove("moving","above","below");
+   dragging=target=null;
+  }
+  function hover(row){
+   if(!dragging)return;
+   target?.classList.remove("above","below");
+   target=row;
+   if(row&&row!==dragging)row.classList.add(dragging.compareDocumentPosition(row)&4?"below":"above");
+  }
+  function commitMove(){if(dragging)move(dragging,target);clear();}
+  for(const id of settings.order){
+   const row=document.createElement("li"),label=document.createElement("label");
+   const box=document.createElement("input"),grip=document.createElement("span");
+   row.dataset.engine=id;
+   box.type="checkbox";box.value=id;box.id="web-"+(id==="open-meteo"?"weather":"use-"+id);
+   box.checked=id==="open-meteo"?settings.weather:[settings.engine,...settings.fallbacks].includes(id);
+   box.onchange=()=>{updateOrder();$("web-status").textContent="Save to apply changes.";};
+   label.append(box,document.createTextNode(names[id]));
+   grip.textContent="⠿";grip.className="grip";grip.draggable=true;grip.title="Drag to reorder";
+   grip.ondragstart=e=>{
+    dragging=row;row.classList.add("moving");
+    e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",id);
+   };
+   grip.ondragend=clear;
+   row.ondragover=e=>{if(dragging){e.preventDefault();hover(row);}};
+   row.ondrop=e=>{if(dragging){e.preventDefault();hover(row);commitMove();}};
+   grip.onpointerdown=e=>{
+    if(e.pointerType==="mouse")return;
+    e.preventDefault();grip.setPointerCapture(e.pointerId);
+    dragging=row;row.classList.add("moving");
+   };
+   grip.onpointermove=e=>{
+    if(!grip.hasPointerCapture(e.pointerId)||e.pointerType==="mouse")return;
+    hover(document.elementFromPoint(e.clientX,e.clientY)?.closest("#web-order li"));
+   };
+   grip.onpointerup=e=>{if(grip.hasPointerCapture(e.pointerId)&&e.pointerType!=="mouse")commitMove();};
+   grip.onpointercancel=e=>{if(e.pointerType!=="mouse")clear();};
+   row.append(grip,label);
+   for(const up of [true,false]){
+    const button=document.createElement("button");
+    button.type="button";button.textContent=up?"↑":"↓";
+    button.setAttribute("aria-label","Move "+names[id]+(up?" up":" down"));
+    button.onclick=()=>{
+     move(row,up?row.previousElementSibling:row.nextElementSibling);
+     (button.disabled?row.querySelector("button:not(:disabled)"):button).focus();
+    };
+    row.append(button);
+   }
+   order.append(row);
+  }
+  updateOrder();
+ }
  async function webOptions(){
   const session=token;
   $("web-hint").hidden=$("web-admin").hidden=$("web-shortcut").hidden=true;
@@ -895,9 +976,9 @@ export function serverModels(show,reset,active){
   for(const name of ["allow","deny"])$("web-"+name).value=config[name];
   $("web-seeds").value=config.seeds.join("\n");
   $("web-plugins").value=JSON.stringify(config.plugins,null,2);
-  for(const name of ["engine","endpoint"])$("web-"+name).value=config.search[name];
+  $("web-endpoint").value=config.search.endpoint;
   for(const name of ["sites","links"])$("web-"+name).checked=config.search[name];
-  $("web-engine").onchange();
+  renderEngines(config.search);
   $("web-connectors").replaceChildren();
   for(const name of Object.keys(config.plugins)){
    const label=document.createElement("label"),box=document.createElement("input");
@@ -910,8 +991,11 @@ export function serverModels(show,reset,active){
   try{
    const plugins=JSON.parse($("web-plugins").value);
    const disabled=[...$("web-connectors").querySelectorAll("input:not(:checked)")].map(box=>box.value).filter(k=>Object.hasOwn(plugins,k));
-   const search={engine:$("web-engine").value,endpoint:$("web-endpoint").value.trim(),
-    sites:$("web-sites").checked,links:$("web-links").checked,disabled};
+   const [engine="off",...fallbacks]=enabledEngines().filter(k=>k!=="open-meteo");
+   const endpoint=$("web-endpoint").value.trim();
+   if(!$("web-endpoint-row").hidden&&!endpoint)throw Error("Enter a public HTTPS SearXNG endpoint for the selected engines.");
+   const search={engine,fallbacks,order:[...order.children].map(row=>row.dataset.engine),endpoint,
+    weather:$("web-weather").checked,sites:$("web-sites").checked,links:$("web-links").checked,disabled};
    const config={enabled:$("web-enabled").checked,allow:$("web-allow").value.trim(),deny:$("web-deny").value.trim(),
     seeds:$("web-seeds").value.split("\n").map(v=>v.trim()).filter(Boolean),plugins,search};
    await call({action:"web-save",config});await webOptions();$("web-status").textContent="Saved.";
@@ -929,10 +1013,10 @@ export function serverModels(show,reset,active){
     if(!catalog)await refresh();
    }
   },
-  async web(query){
+  async web(query,choice){
    // The server reads current policy for each turn, even on a long-lived tab.
    try{
-    const result=await call({action:"web-auto",query});
+    const result=await call({action:"web-auto",query,choice});
     if(Array.isArray(result.hits)&&result.hits.length<=3)return result;
    }catch{}
    return {status:"unavailable",hits:[]};

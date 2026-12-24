@@ -87,6 +87,20 @@ const root=await mkdtemp(join(tmpdir(),"strato-browser-"));
 // URL policy, response parsing, SQLite, authenticated bridge and UI real.
 let article="Original";
 const fixture=createServer((req,res)=>{
+ if(req.url.startsWith("/v1/search?")){
+  res.writeHead(200,{"Content-Type":"application/json"});
+  return res.end(JSON.stringify({results:[
+   {name:"Borgoverde",admin3:"Rivabella",longitude:12,latitude:42},
+   {name:"Borgoverde",admin3:"Altrove",longitude:11,latitude:45}]}));
+ }
+ if(req.url.startsWith("/v1/forecast?")){
+  assert.equal(new URL(req.url,"http://fixture").searchParams.get("latitude"),"42");
+  res.writeHead(200,{"Content-Type":"application/json"});
+  return res.end(JSON.stringify({utc_offset_seconds:0,daily_units:{weather_code:"wmo code",
+   temperature_2m_min:"°C",temperature_2m_max:"°C",precipitation_probability_max:"%"},
+   daily:{time:[new Date().toISOString().slice(0,10)],weather_code:[2],
+    temperature_2m_min:[6],temperature_2m_max:[13],precipitation_probability_max:[20]}}));
+ }
  if(req.url.startsWith("/html/?q=")){
   assert.equal(new URL(req.url,"http://fixture").searchParams.get("q"),"notizie Galactica");
   res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
@@ -286,7 +300,8 @@ sys.argv=sys.argv[2:]
 sys.path.insert(0,os.path.dirname(sys.argv[0]))
 import knowledge_web
 def connection(url):
-    if url!="http://example.org/article" and not url.startswith("https://html.duckduckgo.com/html/?q="):
+    if url!="http://example.org/article" and not url.startswith(("https://html.duckduckgo.com/html/?q=",
+            "https://geocoding-api.open-meteo.com/v1/search?","https://api.open-meteo.com/v1/forecast?")):
         raise ValueError("unexpected test URL")
     return http.client.HTTPConnection("127.0.0.1",${fixturePort},timeout=3)
 knowledge_web.pinned_connection=connection
@@ -335,10 +350,27 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   await page.click("#web-shortcut");
   assert.equal(await page.locator("#web-enabled").isChecked(),true);
   assert.equal(await page.locator("#web-source,#web-target").count(),0);
+  assert.equal(await page.locator("#web-weather").isChecked(),true);
+  await page.locator("#web-weather").uncheck();
+  const providers=()=>page.locator("#web-order li").evaluateAll(rows=>rows.map(r=>r.dataset.engine));
+  const bing=page.locator('#web-order [data-engine="bing"]');
+  await bing.locator(".grip").dragTo(page.locator('#web-order [data-engine="duckduckgo"]'));
+  assert.equal((await providers())[1],"bing");
+  await bing.locator("button").first().click();
+  assert.equal((await providers())[0],"bing");
+  await page.locator("#web-use-bing").check();
+  assert.equal(await page.locator("#web-endpoint").isVisible(),true);
+  await page.locator("#web-use-bing").uncheck();
   await page.getByLabel("Dropbox",{exact:true}).uncheck();
   await page.click("#web-save");
   await page.locator("#web-status").filter({hasText:"Saved."}).waitFor();
   assert.equal(await page.getByLabel("Dropbox",{exact:true}).isChecked(),false);
+  assert.equal(await page.locator("#web-weather").isChecked(),false);
+  assert.equal((await providers())[0],"bing");
+  assert.equal(await page.locator("#web-use-bing").isChecked(),false);
+  await page.locator("#web-weather").check();
+  await page.click("#web-save");
+  await page.locator("#web-status").filter({hasText:"Saved."}).waitFor();
   await nav("settings");
   await page.locator("#gpu-pools").filter({hasText:"unified memory"}).waitFor();
   assert.match(await page.locator("#gpu-pools").textContent(),/MoE reserve 4352 MiB/);
@@ -783,7 +815,14 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   assert.equal(await page.locator(".web-evidence a").getAttribute("href"),"http://example.org/article");
   assert.doesNotMatch(await sendFresh("Senza web, cerca notizie Galactica"),/\[Web 1\]/);
   assert.equal(await page.locator(".web-evidence").count(),0);
-  console.log("Automatic search, source controls, mobile link and local opt-out passed.");
+  await page.locator("#native-reset").click();
+  await page.locator("#native-prompt").fill("Meteo oggi a Borgoverde");
+  await page.locator("#native-send").click();
+  await page.locator(".web-options").getByRole("button",{name:/Rivabella/}).click();
+  await turnsReady(2);
+  assert.match(turns.at(-1).messages.at(-1).content,/Rivabella/);
+  assert.doesNotMatch(turns.at(-1).messages.at(-1).content,/Altrove/);
+  console.log("Ordered search, mobile location clarification, source controls and local opt-out passed.");
   console.log("Personal memory smoke passed across new chats, pause, edit, deletion, RAG and mobile sharing.");
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
   await page.click("#native-reset");

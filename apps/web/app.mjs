@@ -152,6 +152,25 @@ speed.addEventListener("change",()=>{
  showSpeed();
  try{localStorage.setItem("strato.chatSpeed",speed.checked?"1":"0");}catch{}
 });
+function chooseWeather(row,lookup){
+ const it=lookup.language==="it",options=el("div",undefined,"web-options");
+ const message=it?"Quale località intendi?":"Which location do you mean?";
+ $("native-status").textContent=message;
+ row.lastChild.textContent=message;
+ return new Promise(resolve=>{
+  function add(name,value){
+   const button=el("button",name);
+   button.type="button";
+   button.onclick=()=>{options.remove();resolve(value);};
+   options.append(button);
+  }
+  for(const item of lookup.choices)add(item.label,item.id);
+  add(it?"Modifica domanda":"Edit question",null);
+  row.append(options);
+  options.firstElementChild.focus();
+  row.scrollIntoView({block:"nearest"});
+ });
+}
 $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
  const file=$("message-file").files[0];
@@ -187,27 +206,58 @@ $("native-send").addEventListener("click",async()=>{
   }
   if(managed&&question){
    $("native-status").textContent="Checking whether sources are needed…";
-   const lookup=await engines.web(question);
+   let lookup=await engines.web(question);
    if(epoch!==nativeEpoch)return;
+   while(lookup.status==="clarify"&&lookup.choices?.length){
+    const choice=await chooseWeather(answerRow,lookup);
+    if(epoch!==nativeEpoch)return;
+    if(!choice){
+     $("native-status").textContent="";
+     requestAnimationFrame(()=>$("native-prompt").focus());
+     return;
+    }
+    $("native-status").textContent=answerRow.lastChild.textContent="Checking the selected location…";
+    lookup=await engines.web(question,choice);
+    if(epoch!==nativeEpoch)return;
+   }
    if(lookup.hits.length){
     const details=el("details",undefined,"web-evidence"),excerpts=[];
+    const others=[...(lookup.alternatives||[])];
     for(const {url,text} of lookup.hits){
      const u=new URL(url);
      if(!["https:","http:"].includes(u.protocol)||u.username||u.password)continue;
      try{
       const enriched=sourceRequest(nativeHistory,rag,1,[...excerpts,text]);
       body=selected?{...enriched,profile:selected}:enriched;
-     }catch{continue;} // Keep the original question if the context is full.
+     }catch{others.unshift({url,text});continue;} // Keep oversized matches visible outside model context.
      excerpts.push(text);
      const anchor=link("[Web "+excerpts.length+"] "+u.hostname,u);
      details.append(anchor,el("p",text));
     }
     if(excerpts.length){
-     details.prepend(el("summary","Web sources · "+excerpts.length));
-     userRow.append(details);
-    }else lookup.status="context";
+     const via={google:"Google via SearXNG",bing:"Bing via SearXNG",searxng:"SearXNG",
+      duckduckgo:"DuckDuckGo",brave:"Brave Search",wikipedia:"Wikipedia","open-meteo":"Open-Meteo"}[lookup.engine];
+     details.prepend(el("summary","Web sources · "+excerpts.length+(via?" · "+via:"")));
+    }else{
+     lookup.status="context";
+     details.prepend(el("summary","Web matches"));
+    }
+    if(others.length){
+     details.append(el("strong","Other matches outside the model context"));
+     for(const {url,text} of others){
+      const u=new URL(url);
+      if(["https:","http:"].includes(u.protocol)&&!u.username&&!u.password)
+       details.append(link(u.hostname,u),el("p",text));
+     }
+    }
+    details.open=excerpts.length>1||others.length>0;
+    userRow.append(details);
    }
-   const warning={blocked:"Web lookup skipped for privacy or source restrictions.",
+   const detail={forecast:"The weather service returned no verified forecast.",
+    place:"Weather location unclear. Include the municipality or a nearby city.",
+    provider:"The search provider declined the request.",timeout:"The web request timed out.",
+    dns:"The server could not resolve the search provider.",tls:"A secure connection to the search provider failed."};
+   const warning=detail[lookup.reason]||{blocked:"Web lookup skipped for privacy or source restrictions.",
     empty:"No matching public pages were readable.",unavailable:"Web search unavailable.",
     context:"No web excerpts fit this conversation."}[lookup.status];
    if(warning){

@@ -11,6 +11,13 @@ import unittest
 from unittest.mock import patch, Mock
 
 TOOLS=Path(__file__).resolve().parents[1]/"tools"
+WORKER=TOOLS/"lemonade_worker.py"
+if __name__=="__main__" and len(sys.argv)>1 and Path(sys.argv[1]).is_dir():
+    # Exercise the actual installed RPM files in the Rocky build container.
+    TOOLS=Path(sys.argv.pop(1)).resolve()
+    WORKER=TOOLS.parent/"plugins/npu-lemonade/worker.py"
+else:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path.insert(0,str(TOOLS))
 import npu_plugins
 import xdna_draft as trial
@@ -32,8 +39,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.calls.append(self.path)
-        self.send(dict(all_models_loaded=[dict(model_name=trial.HELPER,recipe="flm",type="llm",
-            checkpoint="qwen3:0.6b",device=self.server.device,loaded=True,backend_alive=True)]))
+        row=dict(model_name=trial.HELPER,recipe="flm",type="llm",checkpoint="qwen3:0.6b",
+                 device=self.server.device,loaded=True,backend_alive=True,watchdog_reset=False,status="ready")
+        if self.server.states:
+            row.update(self.server.states.pop(0))
+        self.send(dict(all_models_loaded=[row]))
 
     def do_POST(self):
         self.server.calls.append(self.path)
@@ -61,6 +71,7 @@ class DraftPipe(unittest.TestCase):
     def setUp(self):
         server=self.server=HTTPServer(("127.0.0.1",0),Handler)
         server.device,server.change,server.calls="npu",False,[]
+        server.states=[]
         thread=threading.Thread(target=server.serve_forever,args=(.01,),daemon=True)
         thread.start()
         self.addCleanup(server.server_close)
@@ -75,12 +86,12 @@ class DraftPipe(unittest.TestCase):
 sys.path.insert(0,{str(TOOLS)!r})
 from studio_providers import LocalProvider
 LocalProvider.connection=lambda self,t:http.client.HTTPConnection('127.0.0.1',{server.server_port},timeout=t)
-runpy.run_path({str(TOOLS/'lemonade_worker.py')!r},run_name='__main__')
+runpy.run_path({str(WORKER)!r},run_name='__main__')
 """)
         discover=patch.object(npu_plugins,"discover",return_value={"lemonade":worker})
         self.discover=discover.start()
         self.addCleanup(discover.stop)
-        provider=npu_plugins.Worker("lemonade","http://127.0.0.1:13305/v1",worker)
+        self.provider=provider=npu_plugins.Worker("lemonade","http://127.0.0.1:13305/v1",worker)
         self.pipe=npu_plugins.DraftSession(provider)
         self.addCleanup(self.pipe.close)
 
@@ -126,6 +137,75 @@ runpy.run_path({str(TOOLS/'lemonade_worker.py')!r},run_name='__main__')
         self.assertTrue(r["stopped"])
         self.assertEqual(r["chunks"],1)
         self.assertEqual(self.ask()["text"],"candidate")
+
+    def test_releasing_after_stop(self):
+        self.server.stream=self.chunks()
+        self.server.states=[{}]+[dict(status="in_use")]*3+[{}]
+        r=self.pipe.stream(MESSAGES,32,lambda t:False)
+        self.assertEqual((r["chunks"],r["stopped"],r["helperTokens"]),(1,True,None))
+        self.assertGreaterEqual(r["placementMs"],65)
+        self.assertFalse(self.server.states)
+        self.assertEqual(self.server.calls.count("/v1/chat/completions"),1)
+        self.assertFalse(self.pipe.stream(MESSAGES,32,lambda t:True)["stopped"])
+
+    def test_occupied_never_ready(self):
+        self.server.stream=self.chunks()
+        self.server.states=[{}]+[dict(status="in_use")]*20
+        with self.assertRaisesRegex(npu_plugins.DraftFailure,"flm-stop-timeout"):
+            self.pipe.stream(MESSAGES,32,lambda t:False)
+        self.assertLessEqual(self.server.calls.count("/v1/health"),9)
+        self.assertFalse(self.pipe.alive)
+
+    def test_reject_change_during_stop(self):
+        self.server.stream=self.chunks()
+        for change in (dict(device="cpu"),dict(checkpoint="other"),dict(recipe="other"),
+                       dict(loaded=False),dict(backend_alive=False),dict(watchdog_reset=True),
+                       dict(status="loading"),dict(model_name="other"),dict(status="ready",device="gpu")):
+            with self.subTest(change=change):
+                self.server.states=[{},dict(dict(status="in_use"),**change),{}]
+                with self.assertRaisesRegex(npu_plugins.DraftFailure,"flm-placement"):
+                    self.pipe.stream(MESSAGES,32,lambda t:False)
+                self.assertEqual(self.server.states,[{}])
+                self.pipe=npu_plugins.DraftSession(self.provider)
+                self.addCleanup(self.pipe.close)
+
+    def test_busy_before_request_or_after_done_fails(self):
+        self.server.stream=self.chunks()
+        self.server.states=[dict(status="in_use"),{}]
+        with self.assertRaisesRegex(npu_plugins.DraftFailure,"flm-unavailable"):
+            self.pipe.stream(MESSAGES,32,lambda t:False)
+        self.assertEqual(self.server.calls,["/v1/health"])
+        self.pipe=npu_plugins.DraftSession(self.provider)
+        self.addCleanup(self.pipe.close)
+        self.server.states=[{},dict(status="in_use"),{}]
+        with self.assertRaisesRegex(npu_plugins.DraftFailure,"flm-placement"):
+            self.pipe.stream(MESSAGES,32,lambda t:True)
+        self.assertEqual(self.server.states,[{}])
+
+    def check_stream(self):
+        with patch("pwd.getpwuid",return_value=Mock(pw_name="stratostudio")), \
+                patch.object(trial,"sys",Mock(flags=Mock(isolated=1))), \
+                patch.object(trial,"preflight",return_value=None), \
+                patch("xdna_pair.open_gpu",side_effect=AssertionError):
+            return trial.execute(False,check_stream=True)
+
+    def test_probe_reuse_without_gpu(self):
+        self.server.stream=self.chunks()
+        self.server.states=[{},dict(status="in_use"),{}]
+        report=self.check_stream()
+        self.assertEqual(report["status"],"stream-ready")
+        self.assertEqual(report["interrupt"]["chunks"],1)
+        self.assertEqual(report["reuse"]["chunks"],2)
+        self.assertNotIn("pronto",json.dumps(report))
+        self.assertEqual(self.server.calls.count("/v1/chat/completions"),2)
+
+    def test_probe_reports_sanitized_failure(self):
+        self.server.stream=self.chunks()
+        self.server.stream[1]["model"]="SECRET"
+        report=self.check_stream()
+        self.assertEqual((report["stage"],report["reason"]),("stream-interrupt","flm-invalid-stream"))
+        self.assertNotIn("SECRET",json.dumps(report))
+        self.assertEqual(npu_plugins.DraftFailure("SECRET").code,"flm-pipe")
 
     def test_stream_binding_change(self):
         self.server.stream=self.chunks()
@@ -248,3 +328,7 @@ class Overlap(unittest.TestCase):
                     self.assertEqual((row["outcome"],answer),("expired" if polls else "too-short","answer"))
                     self.assertAlmostEqual(row["targetMs"]+row["tailMs"],row["callMs"])
                     self.assertNotIn("late",json.dumps(row))
+
+
+if __name__=="__main__":
+    unittest.main()

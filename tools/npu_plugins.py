@@ -97,6 +97,14 @@ class Worker:
         return reply
 
 
+class DraftFailure(Unavailable):
+    def __init__(self, code):
+        if code not in ("flm-stop-timeout","flm-placement","flm-empty","flm-invalid-stream","flm-unavailable"):
+            code="flm-pipe"
+        super().__init__(code)
+        self.code=code
+
+
 class DraftSession(PipeWorker):
     """Exclusive to a single resident audit target. Never multiplex users."""
     def __init__(self, provider):
@@ -155,7 +163,12 @@ class DraftSession(PipeWorker):
                 left=deadline-time.monotonic()
                 if left<=0:
                     raise Unavailable("draft deadline")
-                record=self.read(left,frame,limit=32768)
+                try:
+                    record=self.read(left,frame,limit=32768)
+                except Unavailable as exc:
+                    raise DraftFailure("flm-pipe") from exc
+                if set(record)=={"failure"}:
+                    raise DraftFailure(record["failure"])
                 if set(record)!={"piece"}:
                     break
                 piece=record["piece"]

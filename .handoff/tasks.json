@@ -2147,7 +2147,7 @@
   },
   {
     "id": "ST-106",
-    "title": "Measure streaming FLM timing, proposal acceptance and GPU output parity on the CT.",
+    "title": "Verify FLM stop recovery and adapter reuse on the CT, then measure MoE parity, acceptance and total streaming latency.",
     "status": "in_progress",
     "evidence": [
       "apps/shared/inference-stream.mjs",
@@ -2189,7 +2189,7 @@
   },
   {
     "id": "ST-108",
-    "title": "Verify automatic public lookups, provider availability and administrator source restrictions on deployed Studio.",
+    "title": "Check managed search order, ambiguity handling and real enabled providers in the deployed CT.",
     "status": "in_progress",
     "evidence": [
       "apps/control/accounts.test.mjs",
@@ -2211,7 +2211,8 @@
       "tools/chat_search.py",
       "tools/chat_web.py",
       "tools/knowledge_web.py",
-      "https://github.com/desalvo/stratotensor/actions/runs/51571277516"
+      "https://github.com/desalvo/stratotensor/actions/runs/51571277516",
+      "tools/chat_weather.py"
     ]
   }
 ]

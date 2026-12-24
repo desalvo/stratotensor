@@ -130,11 +130,24 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 #native-history .turn-speed{display:none}
 #native-history.show-speed .turn-speed{display:block;font-variant-numeric:tabular-nums;opacity:.82;margin-top:.35rem}
 #web-hint{font-size:.8rem;color:var(--muted);padding:0 .45rem}
+#web-order{list-style:none;padding:0;display:grid;gap:.45rem;counter-reset:provider}
+#web-order li{display:flex;align-items:center;gap:.35rem;border:1px solid var(--line);border-radius:.7rem;background:var(--panel);padding:.35rem .5rem;counter-increment:provider}
+#web-order li::before{content:counter(provider);color:var(--muted);font-variant-numeric:tabular-nums}
+#web-order .grip{cursor:grab;user-select:none;touch-action:none;padding:.35rem;color:var(--accent);font-size:1.3rem}
+#web-order li.moving{opacity:.55}
+#web-order li.above{box-shadow:0 -3px var(--accent)}
+#web-order li.below{box-shadow:0 3px var(--accent)}
+#web-order label{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+#web-order button{width:2.4rem;min-height:2.5rem;padding:.2rem}
+#web-order li:not(:has(:checked)) label{color:var(--muted)}
+.web-move{color:var(--accent);font-size:.9rem}
 #web-admin .web-choices{display:flex;flex-wrap:wrap;gap:.45rem 1rem}
 #web-admin label:has(input[type=checkbox]){display:flex;align-items:center;gap:.4rem}
 #web-admin input[type=checkbox]{width:auto;margin:0}
 #web-admin details{margin:1rem 0}
 #web-admin summary,.web-evidence summary{cursor:pointer}
+.web-options{display:grid;gap:.45rem;margin-top:.6rem}
+.web-options button{text-align:left;justify-content:flex-start;overflow-wrap:anywhere;white-space:normal}
 .web-evidence{margin-top:.65rem;font-size:.9rem;white-space:normal}
 .web-evidence summary,.web-evidence a{color:var(--accent)}
 .web-evidence p{margin:.25rem 0 .75rem}

@@ -7,11 +7,15 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
+import ssl
 import sys
 import tempfile
+import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
-from chat_search import OPTIONS, discover, plan
+import chat_weather
+from chat_search import ENGINES, META, OPTIONS, discover, plan
 from knowledge_web import checked_url, fetch_page, hosts
 
 DEFAULT = dict(enabled=True, allow="", deny="", seeds=[], plugins={
@@ -31,15 +35,37 @@ class Policy:
         if not isinstance(self.plugins, dict) or len(self.plugins)>16 or not isinstance(self.seeds,list) or len(self.seeds)>6:
             raise ValueError("limits")
         options = config.get("search", OPTIONS)
+        if isinstance(options,dict):
+            options={"weather":options.get("engine")=="duckduckgo","fallbacks":[],**options}
+        order=options.pop("order",None) if isinstance(options,dict) else None
         if (not isinstance(options, dict) or set(options) != set(OPTIONS)
-                or options["engine"] not in ("duckduckgo", "searxng", "off")
+                or type(options["weather"]) is not bool
+                or options["engine"] not in (*ENGINES,"off")
+                or not isinstance(options["fallbacks"],list) or len(options["fallbacks"])>=len(ENGINES)
+                or any(item not in ENGINES for item in options["fallbacks"])
+                or len(set(options["fallbacks"]))!=len(options["fallbacks"])
+                or options["engine"] in options["fallbacks"]
+                or (options["engine"]=="off" and options["fallbacks"])
                 or type(options["sites"]) is not bool or type(options["links"]) is not bool
                 or not isinstance(options["disabled"], list) or len(options["disabled"]) > 16
                 or any(k not in self.plugins for k in options["disabled"])
                 or not isinstance(options["endpoint"], str)):
             raise ValueError("search settings")
-        self.engine, self.endpoint = options["engine"], options["endpoint"]
-        if self.endpoint or self.engine == "searxng":
+        self.engine,self.endpoint=options["engine"],options["endpoint"]
+        self.fallbacks=options["fallbacks"]
+        active=[] if self.engine=="off" else [self.engine,*self.fallbacks]
+        self.weather=options["weather"] and (order is not None or self.engine!="off")
+        # Migrate single-engine settings in memory. An explicit permutation also
+        # preserves disabled rows across saves and changes of administrator.
+        known=("open-meteo",*ENGINES)
+        if order is None:
+            order=list(dict.fromkeys(["open-meteo",*active,*ENGINES]))
+        if (not isinstance(order,list) or len(order)!=len(known) or any(k not in known for k in order)
+                or len(set(order))!=len(known) or [k for k in order if k in active]!=active):
+            raise ValueError("invalid engine order")
+        self.order=order
+        self.providers=[k for k in order if k in active or (k=="open-meteo" and self.weather)]
+        if self.endpoint or any(k in META for k in active):
             host = urlsplit(self.endpoint).hostname
             checked_url(self.endpoint, {host})
             if not self.endpoint.startswith("https://") or "?" in self.endpoint or "#" in self.endpoint:
@@ -159,16 +185,70 @@ def search(policy, source, target, query, *, urls=None, direct=False):
             best=max(passages,key=score)
             if direct or target or score(best):
                 hits.append(dict(url=url,text=best,score=score(best)))
-    return sorted(hits,key=lambda h:-h["score"])[:3]
+    return sorted(hits,key=lambda h:-h["score"])[:5 if urls is not None else 3]
 
 
-def automatic(policy, question):
+def public_lookup(policy, terms, question, choice=None):
+    # Alternatives are opt-in. Failure of an existing private search
+    # configuration must never silently send its query to another provider.
+    deadline=time.monotonic()+10
+    last_error=None
+    weather_error=None
+    for engine in policy.providers:
+        if choice and engine!="open-meteo":
+            continue
+        if time.monotonic()>=deadline:
+            raise TimeoutError
+        try:
+            if engine=="open-meteo":
+                if chat_weather.GEO not in policy or chat_weather.API not in policy:
+                    continue
+                request=chat_weather.request_place(question)
+                if request:
+                    result=chat_weather.forecast(policy,request,choice)
+                    if result:
+                        return result
+                    weather_error=dict(status="empty",reason="place",hits=[])
+                continue
+            if engine=="wikipedia":
+                language="it" if re.search(
+                    r"\b(?:cerca|trova|chi|che|oggi|ultim[oaie]|notizie|come|per|il|di|della|sul|la|le|gli|fonti)\b",
+                    question,re.I) else "en"
+                urls=discover(policy,terms,engine=engine,language=language)
+            else:
+                urls=discover(policy,terms,engine=engine) if engine!=policy.engine else discover(policy,terms)
+            if urls:
+                hits=search(policy,"","",terms,urls=urls)
+                if hits:
+                    # Keep the model budget at three. Other readable matches
+                    # remain visible to the user as alternatives in this turn.
+                    result=dict(status="found",engine=engine,hits=hits[:3])
+                    if len(hits)>3:
+                        result["alternatives"]=hits[3:]
+                    return result
+        except (ValueError,KeyError,IndexError,TypeError,RecursionError,OSError,http.client.HTTPException) as exc:
+            if engine=="open-meteo":
+                weather_error=dict(status="unavailable",reason="forecast",hits=[])
+            last_error=exc
+    if weather_error:
+        return weather_error
+    if last_error:
+        raise last_error
+    return dict(status="empty",hits=[])
+
+
+def automatic(policy, question, choice=None):
     if not isinstance(question, str) or len(question)>16000:
         raise ValueError("question")
     if not policy.enabled:
         return dict(status="disabled", hits=[])
     try:
         mode, value = plan(question, policy)
+        if choice is not None:
+            if (not isinstance(choice,str) or not re.fullmatch("[0-9a-f]{24}",choice)
+                    or mode!="discover" or "open-meteo" not in policy.providers):
+                return dict(status="blocked",hits=[])
+            return public_lookup(policy,value,question,choice)
         if mode in ("local", "blocked"):
             return dict(status=mode, hits=[])
         if mode == "direct":
@@ -185,13 +265,21 @@ def automatic(policy, question):
             # Prefer operator-selected sites. Never send their content or
             # addresses to a public discovery engine.
             hits = search(policy, "", "", value) if policy.sites and policy.seeds else []
-            if not hits and policy.engine != "off":
-                urls = discover(policy, value)
-                if urls:
-                    hits = search(policy, "", "", value, urls=urls)
+            if not hits and policy.providers:
+                return public_lookup(policy,value,question)
         return dict(status="found" if hits else "empty", hits=hits)
-    except (ValueError, KeyError, TypeError, RecursionError, OSError, http.client.HTTPException):
-        return dict(status="unavailable", hits=[])
+    except (ValueError, KeyError, TypeError, RecursionError, OSError, http.client.HTTPException) as exc:
+        # Fixed categories only. No URLs, queries or remote body in diagnostics.
+        reason=None
+        if isinstance(exc,socket.gaierror):
+            reason="dns"
+        elif isinstance(exc,ssl.SSLError):
+            reason="tls"
+        elif isinstance(exc,TimeoutError):
+            reason="timeout"
+        elif isinstance(exc,ValueError) and str(exc)=="web response status":
+            reason="provider"
+        return dict(status="unavailable", hits=[], **({"reason":reason} if reason else {}))
 
 
 def run(store,data):
@@ -208,12 +296,12 @@ def run(store,data):
     cfg=json.loads(path.read_text()) if path.exists() else DEFAULT
     policy=Policy(cfg)
     if data["action"]=="web-auto":
-        return automatic(policy, data["query"])
+        return automatic(policy, data["query"],data.get("choice"))
     if data["action"]=="web-search":
         return dict(hits=search(policy,data["source"],data["target"],data["query"]))
     if data["action"]=="web-list":
         return dict(enabled=policy.enabled,plugins=[k for k in policy.plugins if k not in policy.disabled],seeded=bool(policy.sites and policy.seeds),engine=policy.engine)
-    return {**cfg, "search": cfg.get("search", OPTIONS)}
+    return {**cfg, "search": dict(cfg.get("search", OPTIONS),weather=policy.weather,fallbacks=policy.fallbacks,order=policy.order)}
 
 
 if __name__=="__main__":

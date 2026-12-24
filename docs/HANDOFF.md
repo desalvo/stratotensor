@@ -1106,3 +1106,11 @@ Check the managed browser smoke and the new signed Early build. Verify search te
 Keep questions about personal messages and chat history on the server. Suppress ambiguous date-only follow-ups and preserve single-digit version and model numbers during public search. Prefer the updated build over Early.76.
 
 All 12 chat search tests passed in isolation and the authenticated HTTP fixture verified automatic source selection, an offline turn and denial of a disabled connector. At fe44ebf, the Studio Node and browser tests passed on GitHub. Hosted validation on the new revision, signed RPM verification and real provider availability from the CT remain open.
+
+### ST-106 / ST-108 · FLM stop recovery, ordered web sources and clarification
+
+After an interrupted FLM stream, retry only the same healthy in_use NPU binding until ready and expose a text-free --check-stream probe. Managed Chat supports drag ordering and keyboard controls for search providers, Google and Bing via SearXNG, Brave, Wikipedia and Open-Meteo. Clarify duplicate locations before fetching a forecast and show alternative web matches separately.
+
+Prior ef274cb passed Bootstrap, signed Early.77 packaging and public DNF verification. Its independent macOS job was cancelled. On Early.77 the CT reported in_use 1 ms after FLM stop and ready at 51 ms. DuckDuckGo returned 202 and both weather services returned 200. Local checks passed 93 benchmark tests, 17 overlapping pipe tests in a staged install layout, 11 bundled NPU checks, seven reference tests, 28 Chat web tests, six web transport tests and 45 web UI unit tests. Simulated target comparisons matched across four policies. An authenticated HTTP fixture exercised place selection and offline handling. Local Chromium was missing. Hosted browser, signed packages, real provider responses and physical stream parity on this change still need verification.
+
+Check the new CI and signed feed. Install matching packages on a free CT, run --check-stream with only Qwen3 FLM loaded, then --bench-moe if stream-ready. Verify search order persistence and location choice in managed Chat. See rpm/README.md for provider prerequisites.
