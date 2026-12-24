@@ -83,5 +83,13 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        sys.exit(1)
+    except Exception as exc:
+        # Studio discards stderr. Offline tests need a stage without payloads.
+        import traceback
+        for frame in traceback.extract_tb(exc.__traceback__):
+            print(Path(frame.filename).name, frame.lineno, file=sys.stderr, flush=True)
+        print(type(exc).__name__, file=sys.stderr, flush=True)
+        os._exit(1)
+    # The complete socket frame is sent and closed. Terminate any outstanding
+    # network threads rather than carrying work into another request.
+    os._exit(0)

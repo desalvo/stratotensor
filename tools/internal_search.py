@@ -37,8 +37,8 @@ def exchange(pair, home, raw):
     with client, child:
         client.settimeout(8)
         fd = child.fileno()
-        with subprocess.Popen(["/usr/bin/python3", "-ISB", str(WORKER), str(fd)],
-                              env={"HOME":home, "TMPDIR":home, "XDG_CACHE_HOME":home, "LANG":"C.UTF-8"},
+        with subprocess.Popen(["/usr/bin/python3", "-IB", str(WORKER), str(fd)],
+                              env={"PATH":"/usr/bin:/bin", "HOME":home, "TMPDIR":home, "XDG_CACHE_HOME":home, "LANG":"C.UTF-8"},
                               cwd=home, pass_fds=(fd,), stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
             try:
@@ -47,7 +47,7 @@ def exchange(pair, home, raw):
                 client.shutdown(socket.SHUT_WR)
                 with client.makefile("rb") as stream:
                     response = stream.read(65537)
-                if proc.wait(timeout=1) or not 0 < len(response) <= 65536:
+                if proc.wait(timeout=2) or not 0 < len(response) <= 65536:
                     raise ValueError("internal provider failed")
                 result = json.loads(response)
                 if not isinstance(result, dict):

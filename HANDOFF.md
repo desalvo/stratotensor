@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`97a668afda084505b9c29954869d2fd2286b1c50`](https://github.com/desalvo/stratotensor/commit/97a668afda084505b9c29954869d2fd2286b1c50).
+Baseline source commit: [`bf9151f8d914f980d9587831dd2c42f7f550ca9e`](https://github.com/desalvo/stratotensor/commit/bf9151f8d914f980d9587831dd2c42f7f550ca9e).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`97a668afda084505b9c29954869d2fd2286b1c50`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-119 · Isolated worker readiness
+
+Verify all 35 wheel digests, cross-check upstream requirements and terminate the one-shot engine after closing its response socket. Exercise both live worker readiness and offline dispatch in the RPM test.
+
+On bc96a81, native package preview passed. The [EL10 test](https://github.com/desalvo/stratotensor/actions/runs/51685511318) installed the RPM and built and scored Google and Bing requests with simulated responses. The separate process readiness check failed. The bf9151f merge changed publications only. Local web tests passed 32 chat and eight import cases. Recheck the installed plugin and external provider availability separately.
+
+IT · La verifica delle richieste simulate ha superato i controlli in processo. Ripetere la verifica del processo isolato prima di proporre il pacchetto.
 
 ## ST-119 · Rocky runtime installation
 

@@ -33,6 +33,13 @@ with tempfile.TemporaryDirectory() as d:
             url=urlsplit(send.call_args.args[0]["url"])
             assert url.scheme=="https" and name in url.hostname.split(".")
             assert reply=={"results":[{"engine":name,"url":link}]},reply
+    import subprocess
+    launch=subprocess.Popen
+    def diagnostic(*args,**kwargs):
+        kwargs["stderr"]=None
+        return launch(*args,**kwargs)
+    with patch.object(subprocess,"Popen",diagnostic):
+        assert internal_search.invoke({"action":"check"})=={"ready":True,"engines":["google","bing"]}
     assert internal_search.status()=={"installed":True,"ready":True}
     try:
         internal_search.invoke({"engine":"other","terms":"fixture"})

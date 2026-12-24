@@ -21,10 +21,17 @@ GIT_URL = "https://github.com/searxng/searxng"
 GIT_BRANCH = "83df62b08fba75f8bc54de31e44a105291cbd125"
 PY
 python3 -m pip install --no-cache-dir --no-compile --disable-pip-version-check \
-  --only-binary=:all: --target "$stage/vendor" -c constraints.txt -r "$stage/requirements.txt" --report "$stage/dependencies.json"
-python3 -IB - "$stage/dependencies.json" <<'PYTHON'
-import json,sys
+  --only-binary=:all: --target "$stage/vendor" --require-hashes -r constraints.txt --report "$stage/dependencies.json"
+python3 -IB - "$stage/dependencies.json" "$stage/requirements.txt" <<'PYTHON'
+import json,sys,re
+def normalized(name):
+    return re.sub(r"[-_.]+","-",name).lower()
 report=json.load(open(sys.argv[1]))
+installed={normalized(p["metadata"]["name"]):p["metadata"]["version"] for p in report["install"]}
+for entry in open(sys.argv[2]):
+    if entry.strip() and not entry.startswith("#"):
+        name,version=entry.strip().split("==")
+        assert installed.get(normalized(name))==version,name
 for pkg in report["install"]:
     info=pkg["download_info"]
     print("wheel",pkg["metadata"]["name"],pkg["metadata"]["version"],info["archive_info"]["hashes"]["sha256"])
