@@ -1,5 +1,5 @@
 {
-  "commit": "e3cc48150c53a34bb9dd5123e4a154bae9f85c81",
+  "commit": "65839d328c4969faa00e2123489bfce8cf968da4",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -110,11 +110,11 @@
     "benchmarks/test_prefix_groups.py": "8b8aadc7a76a047ffb8e17314315b29358ebb2c5bc190abec48bec0f7c114744",
     "benchmarks/test_studio_moe.py": "8cab7691703897b5d73328508cef8bfcb899270ca90deb356b9db58506e8a947",
     "benchmarks/test_xdna_draft.py": "d85c320ccca858600820c18613e37239e5b0ae6148a3e69c36b7d997f8ec35f8",
-    "benchmarks/test_xdna_pair.py": "ec6efca58581c35c7dd98cc59f45bc56d35a5a01042c2d20a535108acd2023e7",
+    "benchmarks/test_xdna_pair.py": "755908cb7ca96244262680fa173ab379ac648338ee01faf10430241f5638f1cf",
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "benchmarks/xdna_pair.py": "753cf2f489d0c1794c5d568fd3e0359a3f5952c26a6dc189ab494c2a8cf94543",
-    "docs/SECURITY.md": "10da921676ec566c07ae67e78a5e8428b6d7725a27a67c2419a94d24042d2351",
+    "docs/SECURITY.md": "2fe4605b8024a2b6df56f7a9537b524c8e0d247e0265263e3170f4f72cdd6ce7",
     "docs/accelerators.md": "61e00c87e3416eac414ea2bb2dd386e7a21e49a718f35cdbbd03aaf031ba4ae4",
     "docs/accounts.md": "2c20a9e6ddcbe969c54af34a53d222e742524da40b6b9ef238f2d2eb0b14cecd",
     "docs/benchmarks-gfx1151.md": "f4a75ed9580646f92df30825e0dca641d32002e42658d74906a6977e42dbb7ba",
@@ -287,45 +287,19 @@
     "tools/xdna_draft.py": "d2f6da2191dc63630457bd1e9f23987ab705d656ab6a381fac001e6add50b3c7"
   },
   "changed_since_previous_publication": [
-    "apps/cluster/coordinator.test.mjs",
-    "apps/control/accounts.test.mjs",
-    "apps/control/identity-providers.mjs",
-    "apps/control/inference-proxy.test.mjs",
-    "apps/mcp/protocol.test.mjs",
-    "apps/web/index.html",
-    "apps/web/inference-session.test.mjs",
-    "apps/web/knowledge-session.test.mjs",
-    "apps/web/login.mjs",
-    "benchmarks/test_studio_moe.py",
-    "benchmarks/test_xdna_draft.py",
-    "docs/SECURITY.md",
-    "docs/accounts.md",
-    "docs/benchmarks-gfx1151.md",
-    "docs/manuals/architecture/chapters.json",
-    "tools/chat_search.py",
-    "tools/knowledge_web.py",
-    "tools/render-manuals.py",
-    "tools/studio_ggml.py",
-    "tools/xdna_draft.py"
+    "benchmarks/test_xdna_pair.py",
+    "docs/SECURITY.md"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "tools/studio_ggml.py",
-      "tools/xdna_draft.py",
-      "benchmarks/test_xdna_draft.py"
-    ],
-    "inference": [
-      "apps/control/inference-proxy.test.mjs"
-    ],
+    "hardware": [],
+    "inference": [],
     "quant": [],
     "training": [],
-    "rag": [
-      "tools/chat_search.py"
-    ],
+    "rag": [],
     "mcp": [],
     "memory": [],
     "multimodal": [],
@@ -333,13 +307,10 @@
     "innovation": [],
     "benchmark": [],
     "security": [
-      "docs/SECURITY.md",
-      "docs/accounts.md"
+      "docs/SECURITY.md"
     ],
     "deployment": [],
     "engineering": [],
-    "moe": [
-      "docs/benchmarks-gfx1151.md"
-    ]
+    "moe": []
   }
 }
