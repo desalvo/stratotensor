@@ -1,5 +1,5 @@
 {
-  "commit": "8651c02f345884987a85fb7449dd7a1456790db9",
+  "commit": "875e4f43e5d0fb8c63c0ed96b088dd6935633ce8",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -132,7 +132,7 @@
     "docs/personal-memory.md": "33cad766d947df5a44d87a12846f6f0a1455746674ab5561ef7fa2442a642b5b",
     "docs/plugins-and-updates.md": "eddf6e6da87ef3dc3ca971161e6ca1ce318b256bbad4224ddae2b435e1f583c9",
     "docs/rag.md": "65e87a9229d0fac7a6fa632d6517dde06324305bbefe6a0e08d2ca168f553b0a",
-    "docs/rc-criteria.md": "e07915b617f801988bc94cc0cc1c4c10f094ee4d92bb54ff1e23041c392e8164",
+    "docs/rc-criteria.md": "49ed4cabdadc33046fcc241a59c48cabd5de2e7b8cd22eee7b2200346622d13a",
     "docs/recovery.md": "b1a18cad1d81846ee09c3ce00c1251e7d05a89414265f87f2d335f8dbf006245",
     "docs/verified-decoding.md": "61203d7b73bc26873b0c4ba0ba92b446882421df80dea57bfd4ff30da4a4e73b",
     "include/strato/abi.h": "431c751c2a0b38eae0f4fdf0c4256ab1c58cd22b239dc88eaa7e1a4de7978afd",
@@ -284,38 +284,15 @@
     "tools/xdna_draft.py": "0295d6c2a7fbc63d737973217a16196cec855290b67a3d55bc781095ebb5d1d0"
   },
   "changed_since_previous_publication": [
-    "apps/shared/inference-stream.mjs",
-    "apps/web/app.mjs",
-    "apps/web/inference-session.test.mjs",
-    "benchmarks/test_draft_pipe.py",
-    "benchmarks/test_xdna_draft.py",
-    "docs/accelerators.md",
-    "docs/benchmarks-gfx1151.md",
-    "docs/manuals/architecture/chapters.json",
-    "include/strato/ggml_protocol.hpp",
-    "src/ggml_worker.cpp",
-    "tools/lemonade_worker.py",
-    "tools/npu_plugins.py",
-    "tools/studio_ggml.py",
-    "tools/xdna_draft.py"
+    "docs/rc-criteria.md"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "tools/lemonade_worker.py",
-      "src/ggml_worker.cpp",
-      "include/strato/ggml_protocol.hpp",
-      "tools/studio_ggml.py",
-      "tools/xdna_draft.py",
-      "benchmarks/test_xdna_draft.py",
-      "docs/accelerators.md"
-    ],
-    "inference": [
-      "apps/shared/inference-stream.mjs"
-    ],
+    "hardware": [],
+    "inference": [],
     "quant": [],
     "training": [],
     "rag": [],
@@ -327,9 +304,9 @@
     "benchmark": [],
     "security": [],
     "deployment": [],
-    "engineering": [],
-    "moe": [
-      "docs/benchmarks-gfx1151.md"
-    ]
+    "engineering": [
+      "docs/rc-criteria.md"
+    ],
+    "moe": []
   }
 }
