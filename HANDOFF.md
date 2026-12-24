@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`3cd84eb46e9fe00b15bf9f0828619efbe402032f`](https://github.com/desalvo/stratotensor/commit/3cd84eb46e9fe00b15bf9f0828619efbe402032f).
+Baseline source commit: [`519b39f2647b710dc134e55ddce068c32ec5de95`](https://github.com/desalvo/stratotensor/commit/519b39f2647b710dc134e55ddce068c32ec5de95).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,12 @@ Baseline source commit: [`3cd84eb46e9fe00b15bf9f0828619efbe402032f`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-108 · Private follow-ups and product numbers
+
+Keep questions about personal messages and chat history on the server. Suppress ambiguous date-only follow-ups and preserve single-digit version and model numbers during public search. Prefer the updated build over Early.76.
+
+All 12 chat search tests passed in isolation and the authenticated HTTP fixture verified automatic source selection, an offline turn and denial of a disabled connector. At fe44ebf, the Studio Node and browser tests passed on GitHub. Hosted validation on the new revision, signed RPM verification and real provider availability from the CT remain open.
 
 ## ST-108 · Automatic web search in managed Chat
 

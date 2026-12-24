@@ -2210,7 +2210,8 @@
       "tests/test_knowledge_web.py",
       "tools/chat_search.py",
       "tools/chat_web.py",
-      "tools/knowledge_web.py"
+      "tools/knowledge_web.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51571277516"
     ]
   }
 ]

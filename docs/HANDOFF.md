@@ -1100,3 +1100,9 @@ Managed Studio Chat now routes public lookups from the current question. Local I
 Prior c6158fa passed Bootstrap, independent macOS, performance, preview and documentation. Early.75 packaging was in progress at the last check. This change passed 11 chat web tests, six knowledge web tests and an authenticated loopback search with a simulated provider. Local Node tests passed across runs after correcting a test identifier and rerunning a transport timeout test separately. Both handbook languages rendered with 43 pages. The local browser launcher lacked its binary. Hosted browser, Rocky package and real public provider validation are pending.
 
 Check the managed browser smoke and the new signed Early build. Verify search terms and public network policy from the CT, then inspect Web sources and repeat with senza web and a blocked connector. DuckDuckGo may throttle HTML requests. Check ST-106 and ST-107 independently on physical hardware. No RC designation.
+
+### ST-108 · Private follow-ups and product numbers
+
+Keep questions about personal messages and chat history on the server. Suppress ambiguous date-only follow-ups and preserve single-digit version and model numbers during public search. Prefer the updated build over Early.76.
+
+All 12 chat search tests passed in isolation and the authenticated HTTP fixture verified automatic source selection, an offline turn and denial of a disabled connector. At fe44ebf, the Studio Node and browser tests passed on GitHub. Hosted validation on the new revision, signed RPM verification and real provider availability from the CT remain open.

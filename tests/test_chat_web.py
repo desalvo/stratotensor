@@ -80,6 +80,22 @@ class WebTests(unittest.TestCase):
                 with self.subTest(q=q):
                     self.assertFalse(web.automatic(p,q)["hits"])
 
+    def test_private_context_and_short_followups_never_leave_the_server(self):
+        p=web.Policy(web.DEFAULT)
+        with patch.object(web,"discover",side_effect=AssertionError), patch.object(web,"page",side_effect=AssertionError):
+            for q in ["Che cosa ho detto nella mia ultima chat?", "Trova il mio ultimo messaggio",
+                      "Quando è arrivata la mia ultima email?", "Search my last conversation",
+                      "Che cosa ti ho chiesto ieri?", "What did we discuss yesterday?",
+                      "Cerca la conversazione precedente nella mia cronologia", "E domani?", "And today?",
+                      "Latest news in our private messages", "Search my files for https://example.org"]:
+                with self.subTest(q=q):
+                    self.assertFalse(web.automatic(p,q)["hits"])
+        for question,number in [("Is the Raspberry Pi 5 available?", "5"),
+                                ("Ultima release Python 3", "3"), ("Prezzo iPhone 17", "17")]:
+            mode,terms=router.plan(question,p)
+            self.assertEqual(mode,"discover")
+            self.assertIn(number,terms.split())
+
     def test_legacy_config_and_automatic_lookup(self):
         with tempfile.TemporaryDirectory() as d:
             store=Path(d)

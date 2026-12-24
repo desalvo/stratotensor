@@ -80,6 +80,8 @@ done
 LD_LIBRARY_PATH=/opt/rocm/lib:/opt/rocm/lib64 "$gpu/llamacpp-hip/llama-server-hip" --version
 python3 -IB rpm/test_activation.py
 runuser -u stratostudio -- /usr/bin/stratotensor-studio --detect
+# Prove the policy and the adapter both come from the installed Studio kit.
+test -r "$root/tools/chat_search.py" && test -r "$root/tools/chat_web.py"
 runuser -u stratostudio -- python3 -IB /src/tests/test_chat_web.py "$root/tools"
 runuser -u stratostudio -- python3 -IB /src/tests/test_training.py "$root/tools"
 # Exercise both scheduling orders against the installed HTTP service without accelerators.

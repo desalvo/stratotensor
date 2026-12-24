@@ -21,7 +21,13 @@ PRIVATE = re.compile(
     r"@|(?:\d{1,3}\.){3}\d{1,3}|\d{8,}|[\w-]{32,}|[A-Za-z0-9_-]{18,}\.[A-Za-z0-9_-]{10,}|"
     r"\b(?:password|passwd|secret|segreto|credenziali|token di accesso|bearer|access token|api[ _-]?key|"
     r"chiave (?:privata|api)|private key|codice fiscale|iban|otp|localhost|intranet|confidential|riservato|"
-    r"my (?:email|messages?|chats?|files?|documents?|account|dropbox|mail|notes?|server)|(?:mio|mia|miei|mie) (?:email|messaggi|chat|file|document[oi]|account|dropbox|posta|note|server))\b|"
+    r"my|our|mine|mio|mia|miei|mie|nostr[oaie]|personale|personal|privat[oaie]|private|"
+    r"questa (?:chat|conversazione|email)|this (?:chat|conversation|email)|"
+    r"(?:last|previous|earlier) (?:chat|conversation|message|email|reply|question|answer)|"
+    r"(?:ultim[oaie]|precedent[ei]) (?:chat|conversazion[ei]|messaggi?o?|email|rispost[ae]|domand[ae])|"
+    r"allegat[oi]|attachments?|cronologia|history of (?:this|the) chat|inbox|rubrica|"
+    r"ho (?:detto|chiesto|scritto|ricevuto|inviato)|i (?:said|asked|wrote|sent|received)|"
+    r"(?:did|have) (?:i|we) (?:say|ask|send|receive|discuss|write)|mi hai (?:detto|risposto|scritto))\b|"
     r"\.(?:local|lan|internal|corp)\b")
 LOCAL = re.compile(
     r"^(?:per favore[, ]+|please )?(?:traduc\w*|riscrivi|correggi|riformula|riassumi|scrivi|componi|"
@@ -72,7 +78,7 @@ def plan(question, policy):
                 url,re.I) for url in urls):
             return "blocked", []
         return "direct", list(dict.fromkeys(urls))[:3]
-    if PRIVATE.search(text) or len(q) > 512 or "\n" in q:
+    if PRIVATE.search(text) or len(q) > 512 or not q.isprintable():
         return ("blocked" if explicit or FRESH.search(text) else "local"), []
     for name in policy.plugins:
         match = re.search(r"\b"+re.escape(name)+r"\s*:\s*([^\s<>]+)", q, re.I)
@@ -87,7 +93,12 @@ def plan(question, policy):
     if re.search(r"[/\\={}@]|://|\b(?:dropbox|allegat[oi]|attachments?|documenti personali)\b", text):
         return "blocked", []
     words = [w for w in re.findall(r"\w+(?:[.+#-]\w+)*[+#]*", q)
-             if w.casefold() not in STOP and len(w)>1]
+             if w.casefold() not in STOP and (len(w)>1 or w.isdecimal() or w.isupper())]
+    # Short follow-ups have no independently usable public subject. Never
+    # expand them from chat history, even when they mention a recent date.
+    if not any(len(w) > 1 and not FRESH.fullmatch(w.casefold()) for w in words):
+        if not re.search(r"\b(?:meteo|notizie|weather|news)\b",text):
+            return "local", []
     terms = " ".join(words[:16])[:160]
     return ("discover", terms) if terms else ("blocked", [])
 

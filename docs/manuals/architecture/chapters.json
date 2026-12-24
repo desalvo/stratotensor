@@ -363,7 +363,7 @@
       "9.3 · Batch contract",
       "POST /api/v1/knowledge/rag-quotes with {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} as properly quoted JSON. Independent statuses are returned in request order. Sixteen fields can require one read instead of sixteen, while their matching still consumes CPU. Tests assert one records iterator invocation, Unicode provenance, conflicting values, absent fields and denial across accounts. Duplicate frames in the same or different documents invalidate uniqueness.",
       "9.4 · Web sources in chat",
-      "Managed Chat applies local Italian and English rules to the current message. It can read public links, rank configured pages or send short search terms to DuckDuckGo HTML or SearXNG. The search provider receives no prior turns, memory or files. Avoid sensitive terms. Say “without web” to skip a lookup. Plugin Manager controls engines, connectors and domain filters. Studio shows up to three untrusted excerpts and their links. If retrieval fails it warns before relying on the local model."
+      "Managed Chat applies local Italian and English rules to the current message. It can read public links, rank configured pages or send short search terms to DuckDuckGo HTML or SearXNG. The search provider receives no prior turns, memory or files. Rules filter common personal chat references and short date-only follow-ups. Avoid sensitive terms. Say “without web” to skip a lookup. Plugin Manager controls engines, connectors and domain filters. Studio shows up to three untrusted excerpts and their links. If retrieval fails it warns before relying on the local model."
     ],
     "it": [
       "IX · Conoscenza e recupero",
@@ -376,7 +376,7 @@
       "9.3 · Contratto batch",
       "Inviare POST /api/v1/knowledge/rag-quotes con {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} in JSON correttamente quotato. Stati indipendenti in ordine di richiesta. Sedici campi possono richiedere una lettura invece di sedici, mentre il matching consuma ancora CPU. I test verificano una sola invocazione dell'iteratore, provenienza Unicode, valori conflittuali, assenti e isolamento account. Frasi duplicate nello stesso o in diversi documenti invalidano l'unicità.",
       "9.4 · Fonti web in chat",
-      "La chat con account applica regole locali in italiano e inglese al messaggio corrente. Può aprire link pubblici, cercare nelle pagine configurate o inviare termini a DuckDuckGo HTML o SearXNG. La ricerca esclude cronologia, memoria e file. Evitare dati riservati. Scrivere «senza web» per saltare la ricerca. Plugin Manager controlla motori, connettori e domini. Studio mostra fino a tre estratti da verificare con i relativi link. Se la ricerca fallisce avvisa che la risposta usa soltanto il modello locale."
+      "La chat con account applica regole locali in italiano e inglese al messaggio corrente. Può aprire link pubblici, cercare nelle pagine configurate o inviare termini a DuckDuckGo HTML o SearXNG. La ricerca esclude cronologia, memoria e file. Le regole filtrano riferimenti comuni a chat personali e brevi domande con sole date. Evitare dati riservati. Scrivere «senza web» per saltare la ricerca. Plugin Manager controlla motori, connettori e domini. Studio mostra fino a tre estratti da verificare con i relativi link. Se la ricerca fallisce avvisa che la risposta usa soltanto il modello locale."
     ],
     "eq": [
       "\\cos(q,d)=\\frac{q\\cdot d}{\\|q\\|_2\\|d\\|_2}",
