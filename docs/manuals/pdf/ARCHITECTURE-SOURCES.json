@@ -1,5 +1,5 @@
 {
-  "commit": "501d886d116624d798f1cd7add1a1cacaf2c49c5",
+  "commit": "f74132b52f80a6d0440185ca75daef7eda7daea7",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -17,7 +17,7 @@
     "apps/cluster/quorum.mjs": "2a203aaac2e9b371ac1c73b1bf6ff9e921eb52d9950b9793e7d7c3722b835c31",
     "apps/cluster/snapshot.mjs": "4edab6e9ec682844086e76b35d6f445daf19b876619f934f7180389071db37ca",
     "apps/cluster/snapshot.test.mjs": "4f977227f748ed3fe5f7c159f0bb1687a74908e06be3df2528ae9742a0fc0994",
-    "apps/control/accounts.test.mjs": "2153c2b6cdd47390e954603de3275fa5c10bb555eb0cea2d604a5ea344971642",
+    "apps/control/accounts.test.mjs": "9fafa9f7d0a6c93ea01767c3e3fb1d7e221ad14e1f750bfbd1b741dac3fad3e3",
     "apps/control/auto-update.mjs": "7dbceb8d802d20b5ebc019c4e66ce860cf7d344c109fce457a47607c8fa88d2d",
     "apps/control/auto-update.test.mjs": "16e814835cbe9941ae7767a0bdd66eafd13782c5ebad404a85c9db6227904c63",
     "apps/control/avatar.mjs": "fbe48aa319dc09db9399ab514c975de44280b150f5aee60543edd0be5d48da83",
@@ -25,7 +25,7 @@
     "apps/control/identity-providers.mjs": "6123b93fe375803a9ab01ab447d7b83cb48c98b0f420a0a57441d3bfd9c39362",
     "apps/control/inference-proxy.mjs": "eb75a66ebbf1d016a5f852a2d4dca035f16c67f504f1febfc54861e58d85557e",
     "apps/control/inference-proxy.test.mjs": "b1060fbd50ac0b4c989b1d3a06c6280a377eeb566c452bfc6c439dfeb7dc48da",
-    "apps/control/knowledge-proxy.mjs": "18cc6a308d6cbdf1cefa241809f1ced1348388364af117a0c760d5f9534573e7",
+    "apps/control/knowledge-proxy.mjs": "c6bbc2c95b2df897680a281cd0ea4c6287d4c6ad113f65f012c5df317316b6d0",
     "apps/control/knowledge-proxy.test.mjs": "70380df8c1e618c7af225d10cb6877fb289f258f64b18d860ce3376327a2cb99",
     "apps/control/memory.test.mjs": "cf2894878877c184e96ef26d6676d765f9d54f42e1c024a0cd89ae8277a29677",
     "apps/control/network.mjs": "c2bff13820cd08fc0df16fdf37d22ba48887dd850f909ba82ce6bfd4e6713a73",
@@ -50,8 +50,8 @@
     "apps/shared/inference-stream.mjs": "703cb75ec8b9e229906cfeae3ec0b46ba0d16630cb3ee84ee8a8a7cbcd88ae8b",
     "apps/shared/workflows.mjs": "8f8399bbe00def56fc399b30798437d1e6523cf083e9544b73f3630a192f4bd2",
     "apps/web/README.md": "708be19a151875699379e41d04d6a4f6740e77e44e73012408512924bbfe94d5",
-    "apps/web/accounts.mjs": "ee85d17a85832dd55a03f2dee033532c26c15250f7cb5fd6cd8589fd5531ba78",
-    "apps/web/app.mjs": "9ef3a66903edd56cb05ca6d1c74db0ef7c568f9fef414158ca9284f12668a5b9",
+    "apps/web/accounts.mjs": "125a13519d099504f0b72272c9fb2dee5b3e3820922218893c182d5c6af60898",
+    "apps/web/app.mjs": "a05e4e7197f01fa1192e591075dac0601ed3ea1533c6fda0991d48f71c064f1f",
     "apps/web/artifact-export.mjs": "0d839a697161bda26ba6913f98549db7ae0bfe582b93822697d549551a2c1c05",
     "apps/web/artifact-export.test.mjs": "0cdde955d748898e0bbc5c89761e80ff2a59929a8ed2c52615464e534a040007",
     "apps/web/assets/hero.svg": "1fd6cd76c6684aa83f28f79e9f13122760438e01fb35baff6ba541794b2de152",
@@ -59,14 +59,14 @@
     "apps/web/assets/topology.svg": "0a5c85465f63d382d3ebcb2fb3311dbb0c4510d0d8500edcaacfcea57d6c1c65",
     "apps/web/catalog.mjs": "336143da491c91bf8ad8b1d29e705237e3eb0e0375f89f6aa2ec333b59dbd802",
     "apps/web/catalog.test.mjs": "f47f92a253e14a2b965c4a4774177a10273346e17eb1cba0cf83873fe84b2918",
-    "apps/web/index.html": "cd5db47e8b3c59509efc78b258327e8a6d204cb90496a676586eb8c7fd422b37",
+    "apps/web/index.html": "70e92bfaf3d638863f7cdf452bd0b09b06c08340eb208e335c17d93bf6de80e4",
     "apps/web/inference-session.mjs": "4fb926b25fd014b5d7950b20a966dd504d0c4bf28300364d0a6683cc89c61f29",
     "apps/web/inference-session.test.mjs": "04e092840811ae112776ec692a7509522a47e0cef43dc5c7c9335a640f811245",
     "apps/web/knowledge-session.mjs": "92d995fd4e018d7f4367c3733aa501a4d17f23bb4d9205f39d14854b2e91593d",
     "apps/web/knowledge-session.test.mjs": "62bd4c9cece547e0a1f9f0539826e7ec0b419f929e6c00a26ee9211cc708d0ee",
-    "apps/web/login.css": "d819a5c41727fc317266095f1a9013b3bc22e4672591fc97b53ed1bc8004984b",
-    "apps/web/login.mjs": "ec335ced90847cddf9cf3406ca6c6ca3600277674082712a469205fd2e09c859",
-    "apps/web/policies.html": "cb1e38ca856c66bc4ce40ded29868dd5057114fcdf8b28313d1f2a848e36f78e",
+    "apps/web/login.css": "7b47cde66a837df9538da502774f611cb8015d24aad605bda225954ba8c8f186",
+    "apps/web/login.mjs": "7feec83ab1f7ad2c747bf320486407a0766dcc4eed998023b221ef82749af176",
+    "apps/web/policies.html": "19691ca8db070159e4d6ca97e773c29dbf18368e853af914901408cee0814fb9",
     "apps/web/server-models.mjs": "8d1502d0f9ea792f649d061e86dea18af0966c58c783be70236ae6f1e67afafb",
     "apps/web/server-models.test.mjs": "4906edcc9209824cc160a0dd406642e6771b81d1dfd7c3ca0a153893b8d4d133",
     "apps/web/style.css": "44ad1f15c3e3dd000cd426dc8c0bcd15ed9cef297ceb8e38735aa3959378cb67",
@@ -116,7 +116,7 @@
     "benchmarks/xdna_pair.py": "753cf2f489d0c1794c5d568fd3e0359a3f5952c26a6dc189ab494c2a8cf94543",
     "docs/SECURITY.md": "2e383cc9cad60882294501babbf004a6de19a7374548f7a0dc06faa6fbc13cb1",
     "docs/accelerators.md": "61e00c87e3416eac414ea2bb2dd386e7a21e49a718f35cdbbd03aaf031ba4ae4",
-    "docs/accounts.md": "461ae7829632f5026505e1bcff39cb512e8f60b5aca2e21ba67d7764876f4921",
+    "docs/accounts.md": "6cc0f8fae8cff9fb682f02f910d56551e09885beb3a0eed17695922fe6830cc0",
     "docs/benchmarks-gfx1151.md": "718c6645a5a5e73c410442bc134c2ccacefbbca018cba694b7ef39a81261b7d6",
     "docs/cluster.md": "b839f796cae660c56c2d3ac1557f2eabf123521b4b9db19ba0c309bfa11c3713",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
@@ -125,7 +125,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "715dc67b2a9f42b4377f87370a685fc39c6b15975bd08b395c736a60b05b27e4",
-    "docs/manuals/architecture/chapters.json": "2f6f163a29a414034d42fbdefc33dcbaeb7d03fca4390c9d5b4864d0bf8f2727",
+    "docs/manuals/architecture/chapters.json": "f3517ea0fecf42b1ee5dc7e84f66df9b0592aa8d0cb55b764c107e20897d12b2",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -230,7 +230,7 @@
     "src/packed_bench.cpp": "2cec7a0e027bd987b41e57491c213cffde287813d5c03b53b3e4f20232561690",
     "src/quant_bench.cpp": "1cb2c2bcd5b19552f9a072099565135c1d7ec0feaeabbb7977ead5c4d4ea8cf8",
     "tools/account_audit.py": "5950ea8243906281574425bfc0f65997d32baa7be02323772eedb0e1e90753f5",
-    "tools/accounts.py": "4568cd064a0f7de9ed0d7e31075af5ddadcc5ab46e49d26bcd45c2df8c872615",
+    "tools/accounts.py": "9340608264007e4e59e8da5dafe45b94ebe6574ec74d0c2f29520e35eb74f711",
     "tools/activity.py": "bfb4f3ddd4976584eec1a5d00cfafb5dc9cec8c203f3a12c36b434e3db97d161",
     "tools/architecture-index.py": "404a2c311fe699e6ea6527ed8171af0d69b2c96a6b1e41ab695bd5257b9a9879",
     "tools/autodetect.py": "80c89a5b64fe9fe081c252dd60fa27d9e595f8a30e22e69353e7d3731d02885e",
@@ -287,53 +287,44 @@
     "tools/xdna_draft.py": "caac1e6737aec148848423bc165039a27d900f005b5403cc2f9ada00dc10e56a"
   },
   "changed_since_previous_publication": [
+    "apps/control/accounts.test.mjs",
+    "apps/control/knowledge-proxy.mjs",
+    "apps/web/accounts.mjs",
     "apps/web/app.mjs",
     "apps/web/index.html",
-    "apps/web/knowledge-session.mjs",
-    "apps/web/server-models.mjs",
-    "apps/web/style.css",
-    "benchmarks/test_draft_pipe.py",
-    "docs/benchmarks-gfx1151.md",
+    "apps/web/login.css",
+    "apps/web/login.mjs",
+    "apps/web/policies.html",
+    "docs/accounts.md",
     "docs/manuals/architecture/chapters.json",
-    "packaging/preview.cmake",
-    "tools/chat_search.py",
-    "tools/chat_weather.py",
-    "tools/chat_web.py",
-    "tools/knowledge_web.py",
-    "tools/lemonade_worker.py",
-    "tools/npu_plugins.py",
-    "tools/xdna_draft.py"
+    "tools/accounts.py"
   ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [
-      "tools/lemonade_worker.py",
-      "tools/xdna_draft.py"
-    ],
+    "hardware": [],
     "inference": [],
     "quant": [],
     "training": [],
-    "rag": [
-      "tools/chat_web.py",
-      "tools/chat_search.py",
-      "tools/chat_weather.py"
+    "rag": [],
+    "mcp": [
+      "apps/control/knowledge-proxy.mjs"
     ],
-    "mcp": [],
     "memory": [],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
     "benchmark": [],
-    "security": [],
-    "deployment": [
-      "packaging/preview.cmake"
+    "security": [
+      "docs/accounts.md",
+      "tools/accounts.py"
     ],
+    "deployment": [],
     "engineering": [],
     "moe": [
-      "docs/benchmarks-gfx1151.md"
+      "apps/control/knowledge-proxy.mjs"
     ]
   }
 }
