@@ -21,6 +21,13 @@ async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size
 async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
 async function atomic(path,value){const tmp=path+"."+randomUUID()+".tmp";try{await writeFile(tmp,JSON.stringify(value),{flag:"wx",mode:0o600});await rename(tmp,path);}finally{await unlink(tmp).catch(()=>{});}}
 async function main(){
+  if(cmd==="mcp"){
+    if(!existsSync(fileURLToPath(new URL("../mcp/client.mjs",import.meta.url))))
+      throw Error("Install stratotensor-mcp first");
+    const {clientCommand}=await import("../mcp/client.mjs");
+    await clientCommand(args.slice(1));
+    return;
+  }
   if(cmd==="rag"&&(sub==="fit"||sub==="check")){
     if(args.length!==(sub==="fit"?4:3))throw Error("Expected rag fit CORPUS NEW_MODEL or rag check MODEL");
     const tool=fileURLToPath(new URL("../../tools/rag_vectors.py",import.meta.url));

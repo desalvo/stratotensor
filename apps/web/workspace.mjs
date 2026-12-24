@@ -155,14 +155,17 @@ export function workspace(show,changed){
   const name=tag("label","Document title"),type=tag("label","Format");
   name.append(title);type.append(format);
   for(const [id,label] of [["pdf","PDF · Print"],["docx","DOCX · Word"],["odt","ODT · Writer"],
-    ["xlsx","XLSX · Excel"],["ods","ODS · Calc"],["pptx","PPTX · PowerPoint"],["odp","ODP · Impress"]]){
+    ["xlsx","XLSX · Excel"],["ods","ODS · Calc"],["pptx","PPTX · PowerPoint"],["odp","ODP · Impress"],
+    ["txt","TXT · Plain text"],["md","Markdown · Literal transcript"],["html","HTML · Offline page"],
+    ["json","JSON · Messages"],["csv","CSV · Table"]]){
    format.append(new Option(label,id));
   }
   const hint=tag("small"),feedback=tag("p");feedback.setAttribute("role","status");
   format.onchange=()=>{
-   hint.textContent=["xlsx","ods"].includes(format.value)?
+   hint.textContent=["xlsx","ods","csv"].includes(format.value)?
     (turn?"Pipe tables and tab-separated rows become text cells. Other text is split by line.":"One row per message. All cells contain literal text."):
     ["pptx","odp"].includes(format.value)?"Headings start new slides. Maximum 40 slides.":
+    ["txt","md","html","json"].includes(format.value)?"UTF-8 · Text only, without attachments.":
     format.value==="pdf"?"A4 · For unsupported characters choose DOCX or ODT.":"Editable paragraphs and headings.";
   };
   format.onchange();

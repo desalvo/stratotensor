@@ -49,6 +49,10 @@ The optional **stratotensor-documents** package starts disabled. An administrato
 | Format | Contents |
 | --- | --- |
 | PDF | A4 pages with selectable text and page numbers. Western European text works with the bundled renderer. Additional Latin, Greek, Cyrillic and some symbols require system Pycairo and suitable fonts. Choose an editable format for unsupported scripts. |
+| TXT, MD | UTF-8 transcript. Markdown uses indented literal text to keep links and embedded markup inert. |
+| HTML | Standalone offline transcript with escaped text and a restrictive content security policy. |
+| JSON | Title and ordered messages with relative turn, role and text. A single reply contains only assistant text. |
+| CSV | Same grid as XLSX, with quoted fields. An apostrophe protects formula-like prefixes, even after whitespace. Use JSON for the unmodified text. |
 | DOCX, ODT | Editable paragraphs and headings. |
 | XLSX, ODS | Conversation messages become rows. A single reply containing a pipe table with outer bars or tab-separated rows becomes a grid. Ordinary replies use line numbers. All cells are text, including formulas, codes and dates. |
 | PPTX, ODP | Editable text frames. One to four leading hash marks followed by a space introduce a section. Longer sections continue on further slides. |

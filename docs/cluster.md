@@ -18,7 +18,11 @@ Three-node real test, arbitrary healthy gateway gives same global view, leader l
 
 ## Experimental job ledger
 
-A trusted scheduler constructs coordinator(gateway(endpoint, {ca, cert, key}), scope) from apps/cluster/coordinator.mjs. Use dedicated etcd v3 endpoints with mandatory client certificate verification, restricted network access and scope-specific access controls. The scope prefix alone is not authorization. Keep configuration out of user requests. The gateway makes one attempt per RPC. On timeout, check the same job ID after quorum returns. A missing reply does not rule out a committed write. No automatic retries of external effects are safe.
+A trusted scheduler constructs coordinator(gateway(endpoint, {ca, cert, key}), scope) from apps/cluster/coordinator.mjs. Use dedicated etcd v3 endpoints with mandatory client certificate verification, restricted network access and scope-specific access controls. The scope prefix alone is not authorization. Keep configuration out of user requests. A single endpoint receives one attempt per RPC. On timeout, check the same job ID after quorum returns. A missing reply does not rule out a committed write. No automatic retries of external effects are safe.
+
+For failover, set `endpoint` to an array of two to five distinct HTTPS origins from the same etcd cluster. Set `clusterId` to its verified decimal ID as a JSON string. Use the same keys in the ledger CLI configuration, or pass the ID in the gateway options. Each status probe or linearizable read can visit each member once on transient connection errors or HTTP 502, 503 or 504. The last successful member is preferred. Authentication failures, unexpected replies and mismatched cluster IDs stop the operation. Before a transaction or lease request the client checks the selected member's cluster ID. It sends the mutation once. Check any uncertain result against the ledger before resubmission.
+
+Italiano · Per il failover indicare in `endpoint` da due a cinque origini HTTPS dello stesso cluster etcd e in `clusterId` il suo ID decimale verificato come stringa. Il passaggio automatico riguarda le letture coerenti e le verifiche di stato. Una scrittura con esito incerto richiede un controllo del registro prima di ogni nuovo tentativo.
 
 submit records immutable resource constraints and opaque IDs. claim selects an eligible worker with the planner, then atomically acquires a short exclusive lease. The job remains pending while leased. finish records only a SHA-256 digest if the job revision, scope, lease revision and owner still match. Cancellation invalidates prior receipts. Workers can duplicate computation after expiry, so keep external effects disabled. No device reservation, lease renewal, user data or executable payload is supported. Long tasks require explicit checkpoints outside this prototype.
 
@@ -30,7 +34,7 @@ Italiano · Il laboratorio CI usa tre processi sullo stesso host. Verifica conco
 
 ## Scheduled POSIX job archives
 
-Use apps/cluster/ledger-cli.mjs with a dedicated private directory owned by the operator. Supply a mode 0600 JSON configuration with endpoint (HTTPS origin), scope, ca, cert, clientKey and archiveKey. The last four fields are absolute paths to the CA certificate, client certificate, private client key and separate 32-byte random archive key. Private keys and archives must be owner-only. Keep keys outside the backup directory in protected storage. Use a fresh target scope and an explicitly authorized certificate for recovery.
+Use apps/cluster/ledger-cli.mjs with a dedicated private directory owned by the operator. Supply a mode 0600 JSON configuration with endpoint (HTTPS origin or group with clusterId), scope, ca, cert, clientKey and archiveKey. The last four fields are absolute paths to the CA certificate, client certificate, private client key and separate 32-byte random archive key. Private keys and archives must be owner-only. Keep keys outside the backup directory in protected storage. Use a fresh target scope and an explicitly authorized certificate for recovery.
 
 ```sh
 node apps/cluster/ledger-cli.mjs backup "$HOME/.config/stratotensor/ledger.json" "$HOME/.local/state/stratotensor/ledger"

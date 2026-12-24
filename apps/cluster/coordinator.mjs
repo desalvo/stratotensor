@@ -45,7 +45,8 @@ const remove = key => ({request_delete_range:{key}});
 
 // Use a dedicated authenticated gateway. Plaintext is reserved for loopback tests.
 // A transport error leaves the outcome unknown. Never replay a mutation here.
-export function gateway(endpoint,{ca,cert,key,localTest=false,timeout=5000}={}){
+class TemporaryFailure extends Error {}
+function member(endpoint,{ca,cert,key,localTest=false,timeout=5000}={}){
   const url=new URL(endpoint);
   const local=localTest && url.protocol==="http:" && url.hostname==="127.0.0.1";
   if(url.origin+"/"!==url.href || (!local && (url.protocol!=="https:" || !ca || !cert || !key)) ||
@@ -70,10 +71,49 @@ export function gateway(endpoint,{ca,cert,key,localTest=false,timeout=5000}={}){
       if(size>1024*1024)throw Error("Reply too large");
       chunks.push(chunk);
     }
+    if([502,503,504].includes(response.statusCode))throw new TemporaryFailure("Gateway offline");
     if(response.statusCode!==200)throw Error("Coordinator unavailable");
     const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if(data.error || !data.header?.revision)throw Error("Invalid gateway response");
     return data;
+  };
+}
+
+// Fail over only reads. When configured as a group, verify cluster identity
+// before sending any mutation, including first-use restore or submission.
+export function gateway(endpoint,options={}){
+  if(typeof endpoint==="string")return member(endpoint,options);
+  const {clusterId}=options;
+  if(!Array.isArray(endpoint)||endpoint.length<2||endpoint.length>5||
+     endpoint.some(x=>typeof x!=="string")||new Set(endpoint.map(x=>new URL(x).origin)).size!==endpoint.length||
+     typeof clusterId!=="string"||!(/^[1-9][0-9]{0,19}$/).test(clusterId)||BigInt(clusterId)>18446744073709551615n)
+    throw Error("Invalid gateway group");
+  const peers=endpoint.map(address=>member(address,options));
+  let preferred=0;
+  async function select(path,body){
+    const start=preferred;
+    for(let i=0;i<peers.length;i++){
+      const index=(start+i)%peers.length;
+      try{
+        const data=await peers[index](path,body);
+        if(data.header.cluster_id!==clusterId)throw Error("Wrong cluster");
+        preferred=index;
+        return {data,index};
+      }catch(err){
+        if(i+1===peers.length||(!(err instanceof TemporaryFailure)&&
+           !["ECONNREFUSED","ECONNRESET","ETIMEDOUT","EHOSTUNREACH","ENETUNREACH","EAI_AGAIN","ABORT_ERR"].includes(err.code)))
+          throw err;
+      }
+    }
+  }
+  return async (path,body)=>{
+    if(path==="maintenance/status"||path==="kv/range"&&[undefined,false].includes(body.serializable))
+      return (await select(path,body)).data;
+    if(path!=="kv/txn"&&path!=="lease/grant")throw Error("Unsupported group RPC");
+    const {index}=await select("maintenance/status",{});
+    const reply=await peers[index](path,body);
+    if(reply.header.cluster_id!==clusterId)throw Error("Uncertain write, cluster changed");
+    return reply;
   };
 }
 

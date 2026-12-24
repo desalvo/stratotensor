@@ -355,6 +355,17 @@ class Workspace(unittest.TestCase):
             for table in ("library","parts","quotas","turns","chats","outputs"):
                 self.assertEqual(db.execute("SELECT count(*) FROM "+table).fetchone()[0],0)
 
+    def test_private_text_exports(self):
+        self.call(self.a,"sandbox-plugin-set",name="documents",enabled=True)
+        turn=self.reply(self.b,answer="reusable text")
+        for fmt in ("txt","md","json","csv","html"):
+            args=dict(id=turn["chat"],title="Transcript",format=fmt)
+            self.fail(self.a,"sandbox-export",**args)
+            out=self.call(self.b,"sandbox-export",**args)
+            self.fail(self.a,"sandbox-download",id=out["id"])
+            saved=self.call(self.b,"sandbox-lib-save",id=out["id"])["id"]
+            self.assertIn("reusable text",self.call(self.b,"sandbox-lib-context",id=saved)["text"])
+
     def test_export_isolation_and_expiry(self):
         one=self.reply(self.b, answer="first confidential reply")
         chat=one["chat"]

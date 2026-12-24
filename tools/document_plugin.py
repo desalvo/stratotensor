@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded text-to-document layouts. All data comes from stored conversation turns."""
+import csv
+import html
 import io
+import json
 import re
 import textwrap
 import unicodedata
@@ -8,7 +11,8 @@ import zipfile
 import zlib
 
 API = 1
-FORMATS = ("pdf", "docx", "odt", "xlsx", "ods", "pptx", "odp")
+TEXT_FORMATS = ("txt", "md", "html", "json", "csv")
+FORMATS = TEXT_FORMATS + ("pdf", "docx", "odt", "xlsx", "ods", "pptx", "odp")
 MAX_INPUT = 48 * 1024
 MAX_TURNS = 100
 MAX_OUTPUT = 1024 * 1024
@@ -137,13 +141,64 @@ def package(parts):
     return buf.getvalue()
 
 
+def csv_literal(value):
+    # Check compatibility equivalents and invisible prefixes without altering benign content.
+    for char in unicodedata.normalize("NFKC", value):
+        if char.isspace() or unicodedata.category(char) == "Cf":
+            continue
+        if char in "=+-@":
+            return "'" + value
+        break
+    return value
+
+
+def text_export(kind, title, sections):
+    if kind == "json":
+        messages = [{"turn": i // 2 + 1, "role": "user" if label and i % 2 == 0 else "assistant",
+                     "text": text} for i, (label, text) in enumerate(sections)]
+        return json.dumps({"title": title, "messages": messages}, ensure_ascii=False, indent=2) + "\n"
+    if kind == "csv":
+        output = io.StringIO(newline="")
+        writer = csv.writer(output, quoting=csv.QUOTE_ALL)
+        for row in grid(sections)[0]:
+            writer.writerow(map(csv_literal, row))
+        return output.getvalue()
+    if kind == "html":
+        safe = html.escape(title)
+        lines = ['<!doctype html><meta charset="utf-8">',
+                 """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'">""",
+                 f"<title>{safe}</title><h1>{safe}</h1>"]
+        for label, text in sections:
+            if label:
+                lines.append(f"<h2>{label}</h2>")
+            lines.append(f"<pre><span>{html.escape(text)}</span></pre>")
+        return "\n".join(lines) + "\n"
+    # Indentation keeps embedded HTML, fences and image links inert in Markdown.
+    if kind == "md":
+        heading = "".join(c if c.isalnum() or c.isspace() else f"&#{ord(c)};" for c in title)
+        lines = ["# " + heading]
+        for label, text in sections:
+            if label:
+                lines.append("## " + label)
+            lines.append("    " + text.replace("\n", "\n    "))
+    else:
+        lines = [title]
+        for label, text in sections:
+            if label:
+                lines.append(label)
+            lines.append(text)
+    return "\n\n".join(lines) + "\n"
+
+
 def render(kind, title, turns, single):
     if kind not in FORMATS:
         raise ValueError("invalid format")
     title, sections = document(title, turns, single)
     if sum(t.count("\n")+1 for _, t in sections) > 1500:
         raise ValueError("line limit")
-    if kind == "pdf":
+    if kind in TEXT_FORMATS:
+        data = text_export(kind, title, sections).encode()
+    elif kind == "pdf":
         from document_pdf import pdf
         data = pdf(title, list(paragraphs(sections)))
     else:

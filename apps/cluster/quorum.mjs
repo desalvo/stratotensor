@@ -97,20 +97,29 @@ try{
   const old=owners[0].value;
   assert.equal(old.node,"edge");
   console.log("Three gateways, isolated scope, one owner, low-bandwidth placement OK");
+  const clusterId=statuses[leader].header.cluster_id;
+  const group=gateway([leader,a,b].map(url),{...credentials,timeout:2500,clusterId});
+  const routed=coordinator(group,"alpha");
+  assert.equal((await routed.read(task.id)).state,"pending");
   await kill(leader);
   await eventually(async()=>assert.equal((await view[a].read(task.id)).state,"pending"));
+  assert.equal((await routed.read(task.id)).state,"pending");
+  await routed.backup(randomBytes(32));
+  console.log("Pinned multi-endpoint read and encrypted backup after leader loss OK");
   await sleep(5500);
   const owner=await view[b].claim(task.id,[{...remote,cachedModels:["tiny"]},edge]);
   assert.equal(owner.node,"fast");
   assert.ok(BigInt(owner.fence)>BigInt(old.fence));
   await assert.rejects(view[a].finish(old,hash("stale")),/Conflict/);
   await assert.rejects(view[a].finish({...owner,node:"edge"},hash("wrong")),/Conflict/);
-  await view[a].finish(owner,hash("valid"));
+  await routed.finish(owner,hash("valid"));
   assert.equal((await view[b].read(task.id)).digest,hash("valid"));
   await assert.rejects(view[b].finish(owner,hash("duplicate")),/Stale/);
   console.log("Leader loss, lease expiry, migration and stale owner rejection OK");
   await kill(b);
   await assert.rejects(view[a].read(task.id));
+  await assert.rejects(routed.read(task.id));
+  await assert.rejects(routed.backup(randomBytes(32)));
   await assert.rejects(view[a].submit({...task,id:"minority"}));
   console.log("Minority did not acknowledge reads or writes");
   // A timed-out proposal may commit after recovery. Reconcile by ID.
@@ -152,7 +161,7 @@ try{
   await assert.rejects(restored.finish(active,hash("old")),/scope/);
   await assert.rejects(restored.restore(archive,key,"alpha",{apply:true}),/Conflict/);
   await writeFile(path("archive.key"),key,{mode:0o600});
-  const config={endpoint:url(b),ca:path("ca.crt"),cert:path("scheduler.crt"),
+  const config={endpoint:[b,a,leader].map(url),clusterId,ca:path("ca.crt"),cert:path("scheduler.crt"),
     clientKey:path("scheduler.key"),archiveKey:path("archive.key")};
   for(const scope of ["alpha","fresh"]){
     await writeFile(path(scope+".json"),JSON.stringify({...config,scope}),{mode:0o600});

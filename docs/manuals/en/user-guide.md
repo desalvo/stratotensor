@@ -54,7 +54,7 @@ This small CPU model learns short sequences independently of Chat. Large model c
 To read a number without generation, enable the relevant RAG sources in Chat options and save the selection. Under Read a number directly from active documents, enter the surrounding words as written, for example Station 11 has {value} sensors. Read the matched phrase and location. Refine the phrase if there are multiple matches.
 
 ## 7. Artifacts and agents
-With Documents enabled, choose Export reply under an answer or open Artifacts and select Export chat. Enter a title and format, then choose Create document. Choose PDF for printing, DOCX or ODT for text, PPTX or ODP for slides, XLSX or ODS for spreadsheets. Pipe tables or tab-separated rows in a reply become text cells. Formulas remain literal text.
+With Documents enabled, choose Export reply under an answer or open Artifacts and select Export chat. Enter a title and format, then choose Create document. Choose PDF for printing, DOCX or ODT for text, PPTX or ODP for slides, XLSX or ODS for spreadsheets. Pipe tables or tab-separated rows in a reply become text cells. Formulas remain literal text. Choose TXT or Markdown for a transcript, HTML for offline reading, JSON for ordered messages and CSV for tables. CSV adds an apostrophe to protect formula-like cells.
 
 Choose Download to get the file or Save to Library to keep a copy. Share file creates a separate link. A chat link does not grant access to exported documents. Each export restarts the retention period for the conversation’s temporary files. Export individual replies for conversations larger than 48 KiB.
 

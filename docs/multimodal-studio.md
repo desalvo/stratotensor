@@ -1,7 +1,7 @@
 # Multimodal Studio, artifacts, knowledge bases and agents
 
 ## Status
-In managed Studio, the [Documents plugin](workspaces.md#export-a-reply-or-conversation) renders stored text replies or entire conversations as PDF and six editable Office and OpenDocument formats. The account service stores private conversations, downloads and Library files. RAG and MCP use explicit per-user source selection. Knowledge accepts reviewed documents, plain text and approved HTTP(S) sources. The separate static Studio can prepare drafts and export local text. Image, audio and video synthesis and general agent execution remain open.
+In managed Studio, the [Documents plugin](workspaces.md#export-a-reply-or-conversation) renders stored text replies or entire conversations as PDF, six editable Office and OpenDocument formats, TXT, Markdown, HTML, JSON and CSV. The account service stores private conversations, downloads and Library files. RAG and MCP use explicit per-user source selection. Knowledge accepts reviewed documents, plain text and approved HTTP(S) sources. The separate static Studio can prepare drafts and export local text. Image, audio and video synthesis and general agent execution remain open.
 
 ## Target architecture
 - Model manifests declare architecture, task, input/output modalities, tokenizer/processor, weight/license provenance, backend and memory requirements. Do not infer verified execution capability from an untrusted Hub tag. Route an explicitly selected task or a validated planner result only to installed, qualified model/backend combinations; ask the user before switching to an external server.
@@ -14,6 +14,19 @@ In managed Studio, the [Documents plugin](workspaces.md#export-a-reply-or-conver
 ## Managed MCP and RAG
 
 Both plugins are disabled by default. See [workspaces](workspaces.md) for runtime activation and the account-bound MCP endpoint. Standalone MCP processes also need an explicit STRATO_MCP=1 environment setting.
+
+## Read-only MCP client
+
+Install the MCP package and set `STRATO_MCP=1` in the operator shell. Run `strato mcp stdio list` to start the bundled server with its own minimal environment. Try `strato mcp stdio guide` for evidence handling or `strato mcp stdio prompt` for the citation prompt. The CLI treats the response as data. It never follows instructions in the result.
+
+```sh
+printf '%s' '{"query":"elm","sources":[{"name":"notes","text":"elm tree"}]}' | strato mcp stdio strato_search_text
+strato mcp http list https://mcp.example.org/mcp
+```
+
+For HTTP, supply a dedicated bearer through `STRATO_MCP_TOKEN` from a protected environment. Managed Knowledge needs a valid account session in that variable and server-side plugin authorization. Only use trusted endpoints. Use HTTPS with the proxy described below or HTTP on 127.0.0.1. The endpoint must finish with /mcp. The client requires 2025-11-25 JSON responses, a session ID and DELETE support. It accepts no redirects or server-initiated actions. The operator explicitly chooses one of the preview tools. Discovery filters by local allowlist and read-only annotations. Requests and replies are bounded to 2 MiB each, the exchange to 15 seconds. The CLI logs mode, action and outcome on stderr. No payload or credential is logged. Review stdout as untrusted data.
+
+Italiano · Attivare `STRATO_MCP=1` e usare `strato mcp stdio list` per elencare gli strumenti locali. Per una chiamata remota scegliere esplicitamente il server HTTPS e passare la credenziale dedicata tramite `STRATO_MCP_TOKEN`. Gli argomenti JSON arrivano da standard input. Ogni esecuzione consente una sola operazione di lettura. Il client non interpreta il testo ricevuto come comando. Le funzioni autonome, le scritture e i server che richiedono risposte SSE restano esclusi.
 
 ## Local MCP preview
 Run from the repository root with Node.js 22+:

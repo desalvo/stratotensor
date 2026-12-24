@@ -1987,11 +1987,16 @@
   {
     "id": "ST-100",
     "title": "Verify aligned Rocky systemd build dependencies, the packaged MoE admission check and signed Early distribution.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "rpm/build.sh",
+      "rpm/verify.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51666654910/job/159716303829",
+      "https://github.com/desalvo/stratotensor/actions/runs/51666654910",
+      "https://github.com/desalvo/stratotensor/actions/runs/51675683687",
+      "https://github.com/desalvo/stratotensor/actions/runs/51677333195",
       "packaging/lemonade/build.sh",
       "packaging/lemonade/lemonade.spec",
-      "rpm/build.sh",
       ".github/workflows/studio-rpm.yml",
       "https://github.com/desalvo/stratotensor/actions/runs/51314003734/job/158520176501",
       "https://github.com/desalvo/stratotensor/actions/runs/51314003759",
@@ -2367,6 +2372,63 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51659497413",
       "https://github.com/desalvo/stratotensor/actions/runs/51649002905",
       "https://github.com/desalvo/stratotensor/actions/runs/51649003020/job/159704959123"
+    ]
+  },
+  {
+    "id": "ST-114",
+    "title": "Export private replies and transcripts to UTF-8 TXT, Markdown, HTML, JSON and CSV through Documents, Studio and the CLI.",
+    "status": "done",
+    "evidence": [
+      "tools/document_plugin.py",
+      "apps/web/workspace.mjs",
+      "tests/test_documents.py",
+      "tests/test_workspace.py",
+      "tests/package_documents.py",
+      "tests/studio-browser-smoke.mjs"
+    ]
+  },
+  {
+    "id": "ST-115",
+    "title": "Import explicitly approved web documents with bounded parsers, original bytes and digests, preserving the managed workbook review requirement.",
+    "status": "done",
+    "evidence": [
+      "tools/knowledge_web.py",
+      "tests/test_knowledge_web.py",
+      "docs/knowledge-index.md"
+    ]
+  },
+  {
+    "id": "ST-116",
+    "title": "Add one-shot read-only MCP CLI requests over bundled stdio and authenticated JSON HTTP with a fixed resource and citation prompt.",
+    "status": "done",
+    "evidence": [
+      "apps/mcp/client.mjs",
+      "apps/mcp/protocol.mjs",
+      "apps/control/cli.mjs",
+      "apps/mcp/client.test.mjs",
+      "docs/multimodal-studio.md"
+    ]
+  },
+  {
+    "id": "ST-117",
+    "title": "Fail over consistent ledger reads with a configured cluster ID and do not replay uncertain mutations.",
+    "status": "done",
+    "evidence": [
+      "apps/cluster/coordinator.mjs",
+      "apps/cluster/gateway.test.mjs",
+      "apps/cluster/ledger-cli.mjs",
+      "apps/cluster/quorum.mjs",
+      "docs/cluster.md"
+    ]
+  },
+  {
+    "id": "ST-118",
+    "title": "Separate first requests from warm comparison samples, add p99 and expose metadata, token, stop and output differences.",
+    "status": "done",
+    "evidence": [
+      "benchmarks/compare.py",
+      "benchmarks/test_compare.py",
+      "benchmarks/README.md"
     ]
   }
 ]

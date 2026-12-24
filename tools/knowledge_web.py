@@ -20,6 +20,15 @@ from knowledge_index import KnowledgeIndex, MAX_SOURCE, decode, checked_id, chec
 
 MAX_WIRE = 2 * 1024 * 1024
 MAX_REDIRECTS = 3
+DOCUMENT_MEDIA = {
+    "application/pdf": "pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.oasis.opendocument.text": "odt",
+    "application/vnd.oasis.opendocument.presentation": "odp",
+    "application/vnd.oasis.opendocument.spreadsheet": "ods",
+}
 URI = re.compile(r"[A-Za-z0-9._~:/?\[\]@!$&'()*+,;=%#-]+")
 HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
@@ -173,13 +182,36 @@ class PageText(bytes):
     """Keep the original response body bound to the exact extraction."""
 
 
-def fetch_page(value, allowed, *, search_media=None, brave_token=None):
+def document_text(raw, media):
+    import subprocess
+    import xml.etree.ElementTree as ET
+    import zipfile
+    import zlib
+    from knowledge_import import extract_pdf, extract_zip
+    try:
+        kind = DOCUMENT_MEDIA[media]
+        result = extract_pdf(raw) if kind == "pdf" else extract_zip(raw, kind)
+        decode(result)
+        return result
+    except (zipfile.BadZipFile, ET.ParseError, subprocess.SubprocessError, zlib.error,
+            LookupError, RuntimeError, OverflowError, FileNotFoundError) as exc:
+        raise ValueError("web document unreadable or parser missing") from exc
+
+
+def fetch_page(value, allowed, *, search_media=None, brave_token=None, documents=False):
     # A configured query endpoint must answer directly. Never forward a
     # search query on redirect or enable JSON for ordinary knowledge imports.
     if search_media not in (None, "application/json", "text/html"):
         raise ValueError("invalid search type")
+    if documents and (search_media or brave_token is not None):
+        raise ValueError("documents only allowed on explicit import")
+    accepted = ("text/html", "text/plain")
+    if documents:
+        # Managed imports must always use the reviewed workbook flow.
+        accepted += tuple(media for media, kind in DOCUMENT_MEDIA.items()
+                          if kind not in ("xlsx","ods") or documents=="operator")
     url = checked_url(value, allowed)
-    headers={"Accept":search_media or "text/html, text/plain", "Accept-Encoding":"identity",
+    headers={"Accept":search_media or ", ".join(accepted), "Accept-Encoding":"identity",
              "User-Agent":"StratoTensor-Knowledge/0.1 (https://github.com/desalvo/stratotensor)",
              "Connection":"close"}
     if brave_token is not None:
@@ -218,14 +250,15 @@ def fetch_page(value, allowed, *, search_media=None, brave_token=None):
                         or len(lengths) > 1 or (lengths and (not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > MAX_WIRE))):
                     raise ValueError("response headers rejected")
                 media = types[0].split(";",1)[0].strip().lower()
-                if media not in ((search_media,) if search_media else ("text/html", "text/plain")):
+                if media not in ((search_media,) if search_media else accepted):
                     raise ValueError("unsupported media type")
                 raw = r.read(MAX_WIRE+1)
                 if not raw or len(raw)>MAX_WIRE or (lengths and len(raw)!=int(lengths[0])):
                     raise ValueError("web response size")
                 if search_media:
                     return raw, hashlib.sha256(raw).hexdigest(), url
-                text = PageText(extract(raw, media, r.headers.get_content_charset()))
+                text = PageText(document_text(raw, media) if media in DOCUMENT_MEDIA else
+                                extract(raw, media, r.headers.get_content_charset()))
                 text.original = raw
                 return text, hashlib.sha256(raw).hexdigest(), url
         finally:
@@ -237,28 +270,28 @@ def _timeout(_signum, _frame):
     raise TimeoutError("web import deadline")
 
 
-def refresh_web(store, source_id, allowed, revision=None):
+def refresh_web(store, source_id, allowed, revision=None, *, operator=False):
     # Read the stored final URL, then close SQLite before any network I/O.
     with KnowledgeIndex(store) as index:
         label, url, current = index.web_source(source_id, revision)
-    return import_web(store, source_id, label, url, allowed, expected_revision=current)
+    return import_web(store, source_id, label, url, allowed, expected_revision=current, operator=operator)
 
 
-def import_web(store, source_id, label, url, allowed, *, expected_revision=None):
+def import_web(store, source_id, label, url, allowed, *, expected_revision=None, operator=False):
     source_id, label = checked_id(source_id), checked_name(label)
-    raw, digest, final = download_page(url, allowed)
+    raw, digest, final = download_page(url, allowed, operator=operator)
     with KnowledgeIndex(store) as index:
         return index.ingest(source_id, label, raw, source_format="web", original_sha256=digest,
                             source_url=final, expected_revision=expected_revision, original=getattr(raw,"original",None))
 
 
-def download_page(url, allowed):
+def download_page(url, allowed, *, operator=False):
     # Both CLI and fixed RPC run in a dedicated POSIX main-thread process.
     old = signal.signal(signal.SIGALRM, _timeout)
     signal.alarm(12)
     try:
         try:
-            raw, digest, final = fetch_page(url, allowed)
+            raw, digest, final = fetch_page(url, allowed, documents="operator" if operator else True)
         except http.client.HTTPException as exc:
             raise ValueError("web protocol rejected") from exc
     finally:
@@ -282,8 +315,8 @@ def main():
         from knowledge_index import require_operator_plugin
         require_operator_plugin()
         allowed = hosts(args.allow_hosts)
-        result = (refresh_web(args.store, args.id, allowed) if args.refresh else
-                  import_web(args.store, args.id, args.label, args.url, allowed))
+        result = (refresh_web(args.store, args.id, allowed, operator=True) if args.refresh else
+                  import_web(args.store, args.id, args.label, args.url, allowed, operator=True))
         print(json.dumps(result, ensure_ascii=True))
         return 0
     except (ValueError, OSError, sqlite3.Error):

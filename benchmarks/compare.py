@@ -175,9 +175,27 @@ def metric(samples, key, aggregate):
     values = [s[key] for s in samples if s[key] is not None]
     return aggregate(values) if values else None
 
+def matching(engines, results):
+    fields = ("model_revision", "weights_sha256", "tokenizer_sha256", "quantization", "context", "device")
+    mismatches = [field for field in fields if len({engine[field] for engine in engines}) > 1]
+    checks = []
+    for index in sorted({row["prompt_index"] for row in results}):
+        rows = [row for row in results if row["prompt_index"] == index]
+        samples = [s for row in rows for s in row["samples"]]
+        visible = all(s["visible_output"] for s in samples)
+        counts = {s["output_tokens"] for s in samples}
+        checks.append({"prompt_index": index, "visible": visible,
+                       "matching_outputs": visible and len({s["output_sha256"] for s in samples}) == 1,
+                       "matching_token_counts": len(counts) == 1 and None not in counts and 0 not in counts,
+                       "matching_stops": len({s["finish_reason"] for s in samples}) == 1
+                                         and all(s["finish_reason"] != "unspecified" for s in samples)})
+    return {"multiple_engines": len(engines) > 1, "metadata_differences": mismatches,
+            "warm_prompt_checks": checks}
+
+
 def compare(config, prompts, repetitions, max_tokens, timeout):
     seen = validate_config(config)
-    if not 1 <= repetitions <= 50 or not 1 <= max_tokens <= 2048 or not 1 <= timeout <= 600:
+    if type(repetitions) is not int or not 1 <= repetitions <= 100 or not 1 <= max_tokens <= 2048 or not 1 <= timeout <= 600:
         raise ValueError("benchmark bounds")
     if not 1 <= len(prompts) <= 16 or any(not isinstance(p, str) or not p or len(p) > 262144 for p in prompts):
         raise ValueError("invalid prompts")
@@ -186,12 +204,18 @@ def compare(config, prompts, repetitions, max_tokens, timeout):
         for index, prompt in enumerate(prompts):
             # Warm-up separate from timed samples. Not a cold-cache benchmark.
             try:
-                generate(engine, prompt, max_tokens, timeout)
+                first_request = generate(engine, prompt, max_tokens, timeout)
                 samples = [generate(engine, prompt, max_tokens, timeout) for _ in range(repetitions)]
             except Exception as exc:
                 raise RuntimeError(f"{engine['name']} prompt {index}: {exc}") from exc
             results.append({"engine": engine["name"], "prompt_index": index,
                 "prompt_sha256": digest(prompt), "samples": samples,
+                "first_request": first_request,
+                "ttft_samples": sum(s["ttft_ms"] is not None for s in samples),
+                "decode_samples": sum(s["stream_decode_tokens_s_estimate"] is not None for s in samples),
+                "decode_tokens_s_estimate_p50": metric(samples, "stream_decode_tokens_s_estimate", statistics.median),
+                "ttft_p99_ms": metric(samples, "ttft_ms", lambda x: percentile(x, .99)),
+                "e2e_p99_ms": percentile([s["e2e_ms"] for s in samples], .99),
                 "visible_output_samples": sum(s["visible_output"] for s in samples),
                 "known_output_token_samples": sum(s["output_tokens"] is not None for s in samples),
                 "ttft_p50_ms": metric(samples, "ttft_ms", statistics.median),
@@ -204,6 +228,8 @@ def compare(config, prompts, repetitions, max_tokens, timeout):
     # speedup claim: tokenization, quality, actual device and cache state
     # require independent verification even for identical declared hashes.
     return {"schema": 1, "classification": "exploratory_unqualified",
+            "matching": matching(config["engines"], results),
+            "first_request_cache_verified": False, "tail_method": "nearest_rank",
             "ranking_eligible": False, "missing_engines": missing,
             "cache_mode": "warm", "hardware": config["hardware"],
             "cache_policy": config["cache_policy"], "host": platform.platform(),

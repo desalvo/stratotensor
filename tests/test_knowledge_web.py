@@ -19,7 +19,7 @@ from unittest.mock import patch, Mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from knowledge_index import KnowledgeIndex, APPLICATION_ID, SourceChanged
-from knowledge_web import checked_url, hosts, resolve_public, pinned_connection, extract, fetch_page, import_web, MAX_WIRE
+from knowledge_web import DOCUMENT_MEDIA, checked_url, hosts, resolve_public, pinned_connection, extract, fetch_page, import_web, MAX_WIRE
 from knowledge_rpc import dispatch
 
 ALLOWED=hosts("example.org,docs.example.org")
@@ -31,6 +31,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location",{"/redirect":"/html","/foreign":"http://127.0.0.1/","/loop":"/loop"}[self.path])
             self.end_headers();return
+        if self.path.startswith("/document/"):
+            from document_plugin import render
+            kind=self.path.split("/")[-1]
+            media=next(k for k,v in DOCUMENT_MEDIA.items() if v==kind)
+            raw=render(kind,"Notes",[{"answer":"Andromeda Galaxy"}],True)
+            self.send_response(200)
+            self.send_header("Content-Type",media)
+            self.send_header("Content-Length",str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
         if self.path=="/huge":
             self.send_response(200);self.send_header("Content-Type","text/plain");self.send_header("Content-Length",str(MAX_WIRE+1));self.end_headers();return
         if self.path=="/gzip":
@@ -103,6 +114,39 @@ class WebTests(unittest.TestCase):
         with self.assertRaises(ValueError):extract(b"abc","text/plain","latin1")
         with self.assertRaises(ValueError):extract(b"<p>"+b"x"*262145+b"</p>","text/html","utf-8")
 
+    def test_explicit_document_import(self):
+        from knowledge_web import document_text
+        server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        def local(url):
+            return http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=2)
+        with tempfile.TemporaryDirectory() as tmp, patch("knowledge_web.pinned_connection",side_effect=local):
+            store=Path(tmp)/"store"
+            for media,kind in DOCUMENT_MEDIA.items():
+                with self.subTest(kind=kind):
+                    url="https://example.org/document/"+kind
+                    with self.assertRaises(ValueError):
+                        fetch_page(url,ALLOWED)
+                    with self.assertRaises(ValueError):
+                        document_text(b"not a document",media)
+                    if kind=="pdf" and not Path("/usr/bin/pdftotext").is_file():
+                        continue
+                    if kind in ("xlsx","ods"):
+                        with self.assertRaises(ValueError):
+                            import_web(store,kind,"Notes",url,ALLOWED)
+                    import_web(store,kind,"Notes",url,ALLOWED,operator=kind in ("xlsx","ods"))
+                    with KnowledgeIndex(store) as k:
+                        row=next(i for i in k.list() if i["id"]==kind)
+                        data=k.conn.execute("SELECT data FROM originals WHERE doc=?",(kind,)).fetchone()[0]
+                        self.assertEqual(row["source_url"],url)
+                        self.assertEqual(row["original_sha256"],hashlib.sha256(data).hexdigest())
+                        self.assertIn(b"Andromeda",document_text(data,media))
+                        self.assertEqual(row["sha256"],hashlib.sha256(document_text(data,media)).hexdigest())
+            with self.assertRaises(ValueError):
+                fetch_page(url,ALLOWED,search_media="application/json",documents=True)
+
     def test_https_with_ephemeral_certificate_and_pinned_test_socket(self):
         with tempfile.TemporaryDirectory() as tmp:
             cert, key = str(Path(tmp)/"test.pem"), str(Path(tmp)/"test.key")
@@ -153,13 +197,13 @@ class WebTests(unittest.TestCase):
                 connect.assert_not_called()
             with patch("knowledge_web.fetch_page", return_value=(b"Nebula","b"*64,url)) as fetch:
                 self.assertTrue(refresh()["changed"])
-                fetch.assert_called_once_with(url, frozenset({"example.org"}))
+                fetch.assert_called_once_with(url, frozenset({"example.org"}), documents=True)
                 with self.assertRaises(SourceChanged):
                     refresh()
                 fetch.assert_called_once()
                 body["revision"] = dispatch(store, "list", {})["sources"][0]["revision"]
                 self.assertFalse(refresh()["changed"])
-            def concurrent_change(*args):
+            def concurrent_change(*args, **kwargs):
                 with KnowledgeIndex(store) as k:
                     k.ingest("page", "New notes", b"saved")
                 return b"lost", "c"*64, url

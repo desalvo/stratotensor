@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Verify seven exports on a temporary managed service using extracted package files."""
+"""Verify twelve exports on a temporary managed service using extracted package files."""
 from pathlib import Path
 import hashlib
 import json
@@ -72,14 +72,18 @@ with tempfile.TemporaryDirectory() as d:
             print('PASS native generate + stream, documents enabled, Knowledge closed',flush=True)
             hashes={}
             poppler=Path("/usr/bin/pdftotext").is_file()
-            for fmt in ['pdf','docx','odt','pptx','odp','xlsx','ods']:
+            for fmt in ['pdf','docx','odt','pptx','odp','xlsx','ods','txt','md','html','json','csv']:
                 obj=cli('sandbox','export',data=dict(id=chat,title='Analisi qualità',format=fmt))
                 out=d/obj['name']
                 cli('sandbox','download',obj['id'],out)
                 data=out.read_bytes()
                 assert hashlib.sha256(data).hexdigest()==obj['sha']
                 hashes[obj['id']]=obj['sha']
-                if fmt!='pdf' or poppler:
+                if fmt in ('txt','md','html','json','csv'):
+                    assert data.decode().count('AAA')==2
+                    if fmt=='json':
+                        assert [m['role'] for m in json.loads(data)['messages']]==['user','assistant']*2
+                elif fmt!='pdf' or poppler:
                     text=extract_pdf(data) if fmt=='pdf' else extract_zip(data,fmt)
                     assert text.count(b'AAA')==2,(fmt,text[:600])
                 else:
@@ -96,18 +100,27 @@ with tempfile.TemporaryDirectory() as d:
             cli('sandbox','export',data=dict(id=chat,title='No',format='pdf'),fail='403')
             cli('recovery','keygen',d/'key')
             for a in [cli('recovery','backup',d/'key',d/'arc'),cli('recovery','restore',d/'key',d/'arc',d/'restore')]:
-                assert [a[k] for k in ['chats','turns','sandbox_files','library_files','document_exports']]==[1,2,9,7,7]
+                assert [a[k] for k in ['chats','turns','sandbox_files','library_files','document_exports']]==[1,2,14,12,12]
             with sqlite3.connect(d/'restore'/'knowledge.sqlite3') as db:
                 assert {i:hashlib.sha256(data).hexdigest() for i,data in db.execute('SELECT id,data FROM outputs JOIN document_exports ON id=file')}==hashes
                 assert not db.execute("SELECT COUNT(*) FROM chat_links").fetchone()[0]
-            print("PASS 7 exports, restored identical bytes in sandbox, 7 saved files, no sharing links")
+            print("PASS 12 exports, restored identical bytes in sandbox, 12 saved files, no sharing links")
             cli('plugin','enable','rag')
             cli('knowledge','ingest',data=dict(id="trees",label="Research",text="elm"))
             def search(mode,query="oak",fail=None):
                 return cli("knowledge","rag-search",data=dict(mode=mode,query=query),fail=fail)
             assert not search("semantic")["hits"]
             cli('knowledge','activate',data=dict(ids=["trees"]))
+            env.update(STRATO_MCP="1",STRATO_MCP_TOKEN=env["STRATO_SESSION"])
+            endpoint=f"http://127.0.0.1:{cp}/mcp"
+            assert "strato_search_text" in cli("mcp","stdio","list")["tools"]
+            cli("mcp","http","list",endpoint,fail="MCP operation failed")
+            cli("plugin","enable","mcp")
+            quotes=cli("mcp","http","strato_quote_knowledge",endpoint,data=dict(queries=["elm","oak"]))
+            cli("plugin","disable","mcp")
+            cli("mcp","http","list",endpoint,fail="MCP operation failed")
             batch=cli("knowledge","rag-quotes",data=dict(queries=["elm","oak"]))
+            assert batch==quotes
             assert batch["generated_tokens"]==0 and batch["results"][0]["text"]=="elm"
             assert batch["results"][1]=={"status":"missing"}
             assert not search("keyword")["hits"]

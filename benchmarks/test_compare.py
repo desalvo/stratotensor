@@ -3,7 +3,7 @@ import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from compare import compare, generate
+from compare import compare, generate, percentile
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
@@ -69,6 +69,26 @@ class TestCompare(unittest.TestCase):
         self.assertFalse(report["ranking_eligible"])
         self.assertEqual(report["missing_engines"], ["llama.cpp","stratotensor"])
         self.assertEqual(len(report["results"][0]["samples"]), 2)
+        row=report["results"][0]
+        self.assertEqual(row["ttft_samples"],2)
+        self.assertEqual(row["first_request"]["output_tokens"],2)
+        self.assertFalse(report["first_request_cache_verified"])
+        self.assertTrue(report["matching"]["warm_prompt_checks"][0]["matching_outputs"])
+        self.assertEqual(report["matching"]["metadata_differences"],[])
+        self.assertEqual(row["ttft_p99_ms"],max(s["ttft_ms"] for s in row["samples"]))
+        self.assertEqual(percentile(range(1,101),.99),99)
+
+    def test_missing_evidence_and_unmatched_metadata(self):
+        engines=[self.engine("ollama"),dict(self.engine("vllm"),quantization="other")]
+        report=compare(dict(engines=engines,hardware="mock",cache_policy="mock"),["empty","missing"],2,4,5)
+        self.assertEqual(report["matching"]["metadata_differences"],["quantization"])
+        self.assertIsNone(report["results"][0]["ttft_p99_ms"])
+        self.assertEqual(report["results"][0]["ttft_samples"],0)
+        self.assertFalse(report["matching"]["warm_prompt_checks"][0]["matching_outputs"])
+        self.assertFalse(report["matching"]["warm_prompt_checks"][1]["matching_token_counts"])
+        self.assertFalse(report["matching"]["warm_prompt_checks"][1]["matching_stops"])
+        self.assertFalse(report["ranking_eligible"])
+
     def test_invalid_engine(self):
         with self.assertRaises(ValueError):
             generate(self.engine("unknown"), "test", 4, 5)

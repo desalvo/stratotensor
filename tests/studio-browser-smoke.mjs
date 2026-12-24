@@ -731,6 +731,7 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   console.log("Managed RAG smoke passed: semantic Italian query, hybrid match and explicit context with Library attachment.");
   await page.getByRole("button",{name:"Export reply",exact:true}).click();
   await page.locator("#export-title").fill("Test report");
+  assert.equal(await page.locator("#export-format option").count(),12);
   await page.locator("#export-format").selectOption("docx");
   await page.getByRole("button",{name:"Create document",exact:true}).click();
   await page.locator("#workspace-body strong").filter({hasText:".docx"}).waitFor();
@@ -754,7 +755,12 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   await page.locator("#workspace-body strong").filter({hasText:".pdf"}).waitFor();
   await page.locator("#workspace-close").click();
   await page.locator("#saved-files strong").filter({hasText:".pdf"}).waitFor();
-  console.log("Document browser smoke passed: DOCX download and reuse, PDF conversation export, attachment exclusion.");
+  await page.locator("#saved-chats").getByText("Export chat").click();
+  await page.locator("#export-format").selectOption("json");
+  await page.getByRole("button",{name:"Create document",exact:true}).click();
+  await page.locator("#workspace-body strong").filter({hasText:".json"}).waitFor();
+  await page.locator("#workspace-close").click();
+  console.log("Document browser smoke passed: JSON conversation export, DOCX download and reuse, PDF conversation export, attachment exclusion.");
   await page.locator("#saved-chats button").filter({hasText:"Read"}).first().click();
   await page.locator("#workspace-body pre").filter({hasText:"synthetic reply"}).waitFor();
   assert.ok(!(await page.locator("#workspace-body").textContent()).includes("Rigel is blue."));

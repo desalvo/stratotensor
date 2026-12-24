@@ -238,7 +238,13 @@ accepts exactly id, label and url, with the same credential, Origin and
 single-operation limits; disabled unless the operator sets the allowlist.
 
 The fetcher makes a single GET (up to three validated redirects), accepts
-only text/html or text/plain in UTF-8/ASCII, with identity encoding, 2 MiB
+text/html or text/plain in UTF-8/ASCII and explicitly typed PDF, DOCX,
+PPTX, ODT and ODP documents. The local operator CLI also accepts XLSX
+and ODS. Account and HTTP users must use the separate workbook preview
+and digest confirmation. PDF requires /usr/bin/pdftotext. Missing parsers,
+unknown media types and invalid documents fail before indexing. Automatic
+chat search keeps its text and HTML restriction. All imports use identity
+encoding with 2 MiB
 response and 256 KiB extracted text limits plus a 12-second fetch deadline.
 HTML is parsed as text; scripts, styles, embedded resources and navigation
 links are not executed or fetched. It does not render JavaScript sites,
@@ -256,9 +262,9 @@ Schema 3 adds the canonical final URL to the source record. The original
 SHA-256 hashes the HTTP response body after transfer framing, while the
 existing SHA-256 and Unicode offsets refer to indexed text. The URL and
 digests appear as inert text in source and excerpt cards; no automatic
-external links are followed. No snapshots of raw HTTP bodies, background
-refresh, HTML layout preservation, or guarantee of extraction completeness
-or content trust. This remains explicit retrieval, not autonomous browsing.
+external links are followed. New imports retain original bytes with the indexed source. Refresh is manual.
+Review authorized content before indexing and check excerpts afterwards.
+Page layout and extraction completeness are not guaranteed.
 
 ### Refresh a saved page
 

@@ -59,6 +59,7 @@ export async function main([action,configPath,path,source,confirm,...extra]){
   const key=await read(config.archiveKey,32);
   if(key.length!==32)throw Error("Invalid key size");
   const rpc=gateway(config.endpoint,{
+    clusterId:config.clusterId,
     ca:await read(config.ca,65536,false),cert:await read(config.cert,65536,false),
     key:await read(config.clientKey,65536)});
   const ledger=coordinator(rpc,config.scope);
