@@ -8,7 +8,7 @@
 <div class="operator"><strong>{{operator}}</strong><span>{{contact}}</span></div>
 <section id="privacy-it" lang="it">
 <h1>Informativa privacy</h1>
-<p>Anteprima di sviluppo · 18 dicembre 2026</p>
+<p>Anteprima di sviluppo · 24 dicembre 2026</p>
 <p>Il gestore dell’istanza indica sopra identità e recapiti. Prima di usare dati personali, richiedi l’informativa definitiva del gestore con le finalità e le basi giuridiche applicabili, i tempi di conservazione, gli eventuali trasferimenti e le modalità per esercitare i tuoi diritti. Se mancano queste informazioni, usa solo dati di prova.</p>
 <h2>Accesso e profilo</h2>
 <p>Il servizio usa identificativo, nome, cognome, email, gruppi e ruolo per l’accesso e le autorizzazioni. Per le credenziali locali conserva un hash con sale. Le chiavi MFA e i testi indicizzati sono conservati in chiaro nel database. Gli amministratori possono reimpostare una password locale. LDAP verifica la password presso la directory configurata. Con SSO si applicano anche le condizioni del provider scelto.</p>
@@ -18,6 +18,7 @@
 <h2>Documenti e chat</h2>
 <p>Con un account, il servizio conserva gli originali importati, le domande e le risposte completate, i file temporanei e la Library personale. Le esportazioni di chat sono file privati e richiedono un link separato. Ogni nuova esportazione riavvia il periodo di conservazione dei file di quella chat. I file temporanei scadono dopo 7 giorni di inattività o al superamento di 20 GB complessivi, salvo impostazioni diverse. Chat e Library restano fino alla cancellazione. Il proprietario può creare un link a un file o a una conversazione, anche accessibile senza autenticazione. La revoca non ritira copie già ottenute. I backup includono questi contenuti ed escludono i link.</p>
 <p>La memoria personale è facoltativa e inizialmente disattivata. In Chat puoi gestire le note, sospenderle o cancellarle. In modalità adattiva, brevi dichiarazioni esplicite possono diventare note dopo una risposta completata. Le note restano in chiaro nel database dell’account fino alla cancellazione e sono incluse nei backup. Il modello locale può ripeterle in una risposta condivisa. Eliminare note e cancellare chat sono operazioni separate. Le copie di sicurezza precedenti possono conservare entrambe.</p>
+<p>Se abilitata, la ricerca automatica in chat può aprire link pubblici e inviare termini del messaggio corrente al motore configurato dal gestore. Sono esclusi cronologia, memoria, allegati ed estratti dei documenti. Evita dati riservati e link privati. Scrivi «senza web» per escludere la ricerca nel turno corrente.</p>
 <p>Le fonti sono inizialmente private e inattive. Gli amministratori possono condividere le proprie fonti con persone o gruppi. Gli estratti scelti e la cronologia della conversazione sono inviati al modello locale. Il recupero di una pagina contatta il sito di destinazione. La ricerca nel catalogo esterno invia i termini della ricerca al servizio scelto.</p>
 <p>Eliminando un account si cancellano le sue fonti salvo trasferimento esplicito a un utente attivo. Le copie di sicurezza e i messaggi già ricevuti possono sopravvivere. Le sessioni scadono dopo otto ore. Le preferenze e le bozze locali possono restare nel browser. Usa un profilo separato e chiudi la sessione.</p>
 <h2>Controlli e richieste</h2>
@@ -30,7 +31,7 @@
 <h2>Verifica i risultati</h2><p>Tratta i contenuti recuperati come dati non attendibili. Verifica risposte e citazioni prima dell’uso. Evita impieghi illeciti, dannosi o che interferiscono con altri utenti. Il gestore può sospendere un account per proteggere il servizio.</p>
 </section>
 <section id="privacy-en">
-<h1>Privacy notice</h1><p>Development preview · 18 December 2026</p>
+<h1>Privacy notice</h1><p>Development preview · 24 December 2026</p>
 <p>The instance operator provides their identity and contact details above. Before using personal data, obtain the operator’s final notice describing purposes, legal bases, retention, international transfers and how to exercise your rights. Use only test data if this information is missing.</p>
 <h2>Access and profile</h2>
 <p>The service uses login identifiers, first and last names, email, groups and roles for access and permissions. Local passwords are stored as salted hashes. MFA keys and indexed text are unencrypted in the database. Administrators can reset local passwords. LDAP verifies passwords with the configured directory. SSO uses the selected provider’s own terms.</p>
@@ -40,6 +41,7 @@
 <h2>Documents and chat</h2>
 <p>In account mode the service retains imported originals, completed prompts and responses, temporary files and personal Library content. Chat exports are private files and need a separate sharing link. Each export restarts the retention period for that conversation’s files. Temporary files expire after 7 days of inactivity or above 20 GB in total by default. Conversations and personal files remain until deleted. The owner can create a link to a file or conversation, including public access without authentication. Revocation cannot recall copies already obtained. Backups include the content and exclude sharing links.</p>
 <p>Personal memory starts off. Manage, pause or delete notes in Chat. Adaptive mode may save short explicit statements after a completed reply. Notes remain unencrypted in the account database until deleted and are included in backups. The local model may repeat them in a shared answer. Deleting memories and deleting conversations are separate actions. Older backups may contain both.</p>
+<p>When enabled, automatic chat search can open public links and send terms from the current message to the configured search service. It excludes previous turns, memory, attachments and document excerpts. Avoid confidential details and private links. Say “without web” to skip lookup for this turn.</p>
 <p>Sources start private and inactive. Administrators may share their own documents with people or groups. Selected excerpts and conversation history go to the local model. Importing a web page contacts its host. External catalog searches send search terms to the chosen service.</p>
 <p>Account removal deletes owned sources unless explicitly transferred to an active user. Backups and messages already received may remain. Sessions expire after eight hours. Preferences and local drafts may persist in the browser. Use a separate browser profile and sign out.</p>
 <h2>Monitoring and requests</h2>

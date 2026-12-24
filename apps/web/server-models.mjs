@@ -313,7 +313,7 @@ export function serverModels(show,reset,active){
  }
  async function call(data){
   const res=await fetch("/api/v1/server/models",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-    body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(data.action.startsWith("benchmark-")?25000:245000)});
+    body:JSON.stringify(data),credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(data.action.startsWith("web-")?20000:data.action.startsWith("benchmark-")?25000:245000)});
   if(!res.ok&&data.action.startsWith("web-"))throw Error("Web request failed ("+res.status+"). Check settings, public URL and supported content.");
   if(!res.ok&&data.action.startsWith("benchmark-")){
    if([408,502,504].includes(res.status))throw Object.assign(Error("Gateway unavailable"),{retry:true});
@@ -881,30 +881,42 @@ export function serverModels(show,reset,active){
   catch(e){$("engine-message").textContent=e.message;}finally{lock(false);}
  }
  $("engine-reload").onclick=refresh;
+ $("web-engine").onchange=()=>{$("web-endpoint-row").hidden=$("web-engine").value!=="searxng";};
  async function webOptions(){
   const session=token;
-  $("web-tools").hidden=$("web-admin").hidden=true;
-  $("web-target").value="";
+  $("web-hint").hidden=$("web-admin").hidden=$("web-shortcut").hidden=true;
   const config=await call({action:admin?"web-settings":"web-list"});
   if(session!==token||typeof config.enabled!=="boolean")return;
-  $("web-tools").hidden=!config.enabled;
-  const plugins=admin?Object.keys(config.plugins):config.plugins;
-  $("web-source").replaceChildren(new Option("Off",""),new Option("Web","@"),...plugins.map(k=>new Option(k,k)));
-  $("web-hint").textContent=(admin?config.seeds.length:config.seeded)?"Leave URL blank to search server sources.":"Enter a public page, or a plugin path such as owner/repo.";
-  if(admin){
-   $("web-admin").hidden=false;
-   $("web-enabled").checked=config.enabled;
-   for(const name of ["allow","deny"])$("web-"+name).value=config[name];
-   $("web-seeds").value=config.seeds.join("\n");
-   $("web-plugins").value=JSON.stringify(config.plugins,null,2);
+  $("web-hint").hidden=!config.enabled;
+  $("web-hint").textContent="Automatic web lookup · Say “without web” to stay local.";
+  if(!admin)return;
+  $("web-admin").hidden=$("web-shortcut").hidden=false;
+  $("web-enabled").checked=config.enabled;
+  for(const name of ["allow","deny"])$("web-"+name).value=config[name];
+  $("web-seeds").value=config.seeds.join("\n");
+  $("web-plugins").value=JSON.stringify(config.plugins,null,2);
+  for(const name of ["engine","endpoint"])$("web-"+name).value=config.search[name];
+  for(const name of ["sites","links"])$("web-"+name).checked=config.search[name];
+  $("web-engine").onchange();
+  $("web-connectors").replaceChildren();
+  for(const name of Object.keys(config.plugins)){
+   const label=document.createElement("label"),box=document.createElement("input");
+   box.type="checkbox";box.value=name;box.checked=!config.search.disabled.includes(name);
+   label.append(box,document.createTextNode(name));$("web-connectors").append(label);
   }
  }
  $("web-save").onclick=async()=>{
+  $("web-save").disabled=true;
   try{
+   const plugins=JSON.parse($("web-plugins").value);
+   const disabled=[...$("web-connectors").querySelectorAll("input:not(:checked)")].map(box=>box.value).filter(k=>Object.hasOwn(plugins,k));
+   const search={engine:$("web-engine").value,endpoint:$("web-endpoint").value.trim(),
+    sites:$("web-sites").checked,links:$("web-links").checked,disabled};
    const config={enabled:$("web-enabled").checked,allow:$("web-allow").value.trim(),deny:$("web-deny").value.trim(),
-    seeds:$("web-seeds").value.split("\n").map(v=>v.trim()).filter(Boolean),plugins:JSON.parse($("web-plugins").value)};
+    seeds:$("web-seeds").value.split("\n").map(v=>v.trim()).filter(Boolean),plugins,search};
    await call({action:"web-save",config});await webOptions();$("web-status").textContent="Saved.";
   }catch(e){$("web-status").textContent=e.message;}
+  finally{$("web-save").disabled=false;}
  };
  return {async login(key,user){
    clearPair();++npuEpoch;clearTimeout(npuTimer);npuChoices.replaceChildren();npuStatus.textContent="";
@@ -918,12 +930,12 @@ export function serverModels(show,reset,active){
    }
   },
   async web(query){
-   const source=$("web-source").value;
-   if(!source||$("web-tools").hidden)return [];
-   const target=$("web-target").value.trim()||(source==="@"?query.match(/https?:\/\/[^\s<>"']+/i)?.[0].replace(/[.,;)]+$/,""):"")||"";
-   const {hits}=await call({action:"web-search",source:source==="@"?"":source,target,query});
-   if(!hits.length)throw Error("No readable matching pages. Check URL, domain filters and search sources.");
-   return hits;
+   // The server reads current policy for each turn, even on a long-lived tab.
+   try{
+    const result=await call({action:"web-auto",query});
+    if(Array.isArray(result.hits)&&result.hits.length<=3)return result;
+   }catch{}
+   return {status:"unavailable",hits:[]};
   },
   canInstall:()=>admin&&!!token,
   async install(repo,revision,file){

@@ -2186,5 +2186,31 @@
       "rpm/npu-lemonade.spec",
       "tools/lemonade_worker.py"
     ]
+  },
+  {
+    "id": "ST-108",
+    "title": "Verify automatic public lookups, provider availability and administrator source restrictions on deployed Studio.",
+    "status": "in_progress",
+    "evidence": [
+      "apps/control/accounts.test.mjs",
+      "apps/control/knowledge-proxy.mjs",
+      "apps/web/app.mjs",
+      "apps/web/index.html",
+      "apps/web/knowledge-session.mjs",
+      "apps/web/knowledge-session.test.mjs",
+      "apps/web/policies.html",
+      "apps/web/server-models.mjs",
+      "apps/web/style.css",
+      "docs/manuals/architecture/chapters.json",
+      "packaging/preview.cmake",
+      "rpm/README.md",
+      "rpm/build.sh",
+      "tests/studio-browser-smoke.mjs",
+      "tests/test_chat_web.py",
+      "tests/test_knowledge_web.py",
+      "tools/chat_search.py",
+      "tools/chat_web.py",
+      "tools/knowledge_web.py"
+    ]
   }
 ]

@@ -149,19 +149,23 @@ class PageText(bytes):
     """Keep the original response body bound to the exact extraction."""
 
 
-def fetch_page(value, allowed):
+def fetch_page(value, allowed, *, search_media=None):
+    # A configured query endpoint must answer directly. Never forward a
+    # search query on redirect or enable JSON for ordinary knowledge imports.
+    if search_media not in (None, "application/json", "text/html"):
+        raise ValueError("invalid search type")
     url = checked_url(value, allowed)
     for hop in range(MAX_REDIRECTS + 1):
         conn = pinned_connection(url)
         try:
             u = urlsplit(url)
             target = u.path + ("?" + u.query if u.query else "")
-            conn.request("GET", target, headers={"Accept": "text/html, text/plain", "Accept-Encoding": "identity",
+            conn.request("GET", target, headers={"Accept": search_media or "text/html, text/plain", "Accept-Encoding": "identity",
                                                   "User-Agent": "StratoTensor-Knowledge/0.1", "Connection": "close"})
             with conn.getresponse() as r:
                 if r.status in (301, 302, 303, 307, 308):
                     locations = r.headers.get_all("Location", [])
-                    if hop == MAX_REDIRECTS or len(locations) != 1:
+                    if search_media or hop == MAX_REDIRECTS or len(locations) != 1:
                         raise ValueError("redirect rejected")
                     # Reject raw controls before urljoin can normalize them.
                     if not URI.fullmatch(locations[0]):
@@ -182,11 +186,13 @@ def fetch_page(value, allowed):
                         or len(lengths) > 1 or (lengths and (not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > MAX_WIRE))):
                     raise ValueError("response headers rejected")
                 media = types[0].split(";",1)[0].strip().lower()
-                if media not in ("text/html", "text/plain"):
+                if media not in ((search_media,) if search_media else ("text/html", "text/plain")):
                     raise ValueError("unsupported media type")
                 raw = r.read(MAX_WIRE+1)
                 if not raw or len(raw)>MAX_WIRE or (lengths and len(raw)!=int(lengths[0])):
                     raise ValueError("web response size")
+                if search_media:
+                    return raw, hashlib.sha256(raw).hexdigest(), url
                 text = PageText(extract(raw, media, r.headers.get_content_charset()))
                 text.original = raw
                 return text, hashlib.sha256(raw).hexdigest(), url

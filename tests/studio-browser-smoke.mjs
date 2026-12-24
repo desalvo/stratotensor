@@ -87,6 +87,11 @@ const root=await mkdtemp(join(tmpdir(),"strato-browser-"));
 // URL policy, response parsing, SQLite, authenticated bridge and UI real.
 let article="Original";
 const fixture=createServer((req,res)=>{
+ if(req.url.startsWith("/html/?q=")){
+  assert.equal(new URL(req.url,"http://fixture").searchParams.get("q"),"notizie Galactica");
+  res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+  return res.end('<a class="result__a" href="http://example.org/article">Example</a>');
+ }
  assert.equal(req.url,"/article");
  res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
  res.end("<head><title>hidden</title><body><p>Galactica "+article+"</p><script>hidden</script></body>");
@@ -270,12 +275,29 @@ try{
  if(process.env.STRATO_SMOKE_SCREENSHOT)await page.screenshot({path:process.env.STRATO_SMOKE_SCREENSHOT});
  await page.locator("#native-reset").click();assert.equal(await page.locator(".native-turn").count(),0);
  await page.locator("#native-disconnect").click();assert.equal(await page.locator("#native-send").isDisabled(),true);
+ const managedPython=join(root,"managed-python");
+ await writeFile(managedPython,`#!${process.env.STRATO_TEST_PYTHON||"/usr/bin/python3"}
+import os,sys
+if not sys.argv[2].endswith("/chat_web.py"):
+    os.execv(sys.executable,[sys.executable,*sys.argv[1:]])
+import runpy,http.client
+sys.dont_write_bytecode=True
+sys.argv=sys.argv[2:]
+sys.path.insert(0,os.path.dirname(sys.argv[0]))
+import knowledge_web
+def connection(url):
+    if url!="http://example.org/article" and not url.startswith("https://html.duckduckgo.com/html/?q="):
+        raise ValueError("unexpected test URL")
+    return http.client.HTTPConnection("127.0.0.1",${fixturePort},timeout=3)
+knowledge_web.pinned_connection=connection
+runpy.run_path(sys.argv[0],run_name="__main__")
+`,{mode:0o700});
  const accountStore=join(root,"accounts");
  const password="studio-fixture-access";
  execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:accountStore}});
  const probe2=createServer(),accountPort=await listen(probe2);await close(probe2);
  const policy=networkPolicy(accountPort,accountStore,{STRATO_TRUSTED_PROXIES:"127.0.0.1"});
- const managed=createControlServer({network:policy,port:accountPort,studio:true,knowledge:{store:accountStore,accounts:true},
+ const managed=createControlServer({network:policy,port:accountPort,studio:true,knowledge:{store:accountStore,accounts:true,python:managedPython},
    inference:{port:upstreamPort,token:upstreamToken}});
  await new Promise(r=>managed.listen(accountPort,"127.0.0.1",r));
  try{
@@ -309,6 +331,14 @@ try{
   assert.equal(await page.locator("#sign-in").isVisible(),false);
   await nav("models");
   await waitUntil(async()=>Boolean(await page.inputValue("#qwen-size")),"server catalog loaded");
+  await nav("settings");
+  await page.click("#web-shortcut");
+  assert.equal(await page.locator("#web-enabled").isChecked(),true);
+  assert.equal(await page.locator("#web-source,#web-target").count(),0);
+  await page.getByLabel("Dropbox",{exact:true}).uncheck();
+  await page.click("#web-save");
+  await page.locator("#web-status").filter({hasText:"Saved."}).waitFor();
+  assert.equal(await page.getByLabel("Dropbox",{exact:true}).isChecked(),false);
   await nav("settings");
   await page.locator("#gpu-pools").filter({hasText:"unified memory"}).waitFor();
   assert.match(await page.locator("#gpu-pools").textContent(),/MoE reserve 4352 MiB/);
@@ -747,6 +777,13 @@ try{
   await page.locator("#memory-status").filter({hasText:"Off · 0"}).waitFor();
   assert.equal(await sendFresh("After deletion"),"After deletion");
   assert.doesNotMatch(JSON.stringify(await page.context().storageState()),/Polaris|risposte brevi|Concise responses/);
+  assert.equal(await page.locator("#web-admin").getAttribute("hidden"),"");
+  assert.match(await sendFresh("Cerca notizie Galactica"),/\[Web 1\].*Galactica/);
+  await page.locator(".web-evidence summary").click();
+  assert.equal(await page.locator(".web-evidence a").getAttribute("href"),"http://example.org/article");
+  assert.doesNotMatch(await sendFresh("Senza web, cerca notizie Galactica"),/\[Web 1\]/);
+  assert.equal(await page.locator(".web-evidence").count(),0);
+  console.log("Automatic search, source controls, mobile link and local opt-out passed.");
   console.log("Personal memory smoke passed across new chats, pause, edit, deletion, RAG and mobile sharing.");
   assert.ok(!JSON.stringify(await page.context().storageState()).includes(password));
   await page.click("#native-reset");

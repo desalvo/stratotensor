@@ -84,9 +84,7 @@
 <div class="composer">
 <div id="attached" hidden><span id="attached-name"></span> <button id="detach">Remove attachment</button></div>
 <div id="media-chip" hidden><span id="media-name"></span> <button id="media-clear" type="button" aria-label="Remove media">×</button></div>
-<div id="web-tools" hidden><label>Web source <select id="web-source"></select></label>
-<input id="web-target" aria-label="Public URL or plugin path" placeholder="Public URL or plugin path" maxlength="2048">
-<small id="web-hint"></small></div>
+<small id="web-hint" hidden></small>
 <textarea id="native-prompt" aria-label="Message" rows="2" maxlength="16000" disabled placeholder="Message StratoTensor…"></textarea>
 <div class="compose-tools">
 <input id="message-file" type="file" hidden accept="image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,.wav,.mp3">
@@ -213,16 +211,30 @@
 <p id="compare-result" role="status"></p></details>
 <p id="bench-result" role="status"></p><ol id="bench-runs"></ol></article><article><p>Reproducible comparative CI. No fabricated measurements.</p><a class="button" href="https://github.com/desalvo/stratotensor/actions" target="_blank" rel="noopener noreferrer">Open GitHub Actions ↗</a></article></section>
 <section id="cluster" hidden><p class="kicker">DISTRIBUTED COMPUTE</p><h1>Cluster</h1><article><h2>Global workspace</h2><p>No cluster control plane connected. The preview cannot enroll nodes or start distributed jobs.</p><label>Preferred deployment mode<select id="cluster-mode"><option value="standalone">Standalone</option><option value="clustered">Clustered (draft)</option></select></label><div class="actions"><button id="save-cluster" class="primary">Save local preference</button><button disabled>Join cluster</button></div></article><article><h2>State export &amp; recovery</h2><p>The experimental CLI encrypts caller-supplied metadata. Live snapshots, schedules and restore are not available in Studio.</p><button disabled>Export live state</button></article></section>
-<section id="plugins" hidden><p class="kicker">EXTENSIONS</p><h1>Plugin Manager</h1><article id="runtime-plugins" hidden></article><article><h2>Component catalog</h2><p>Local planning view. These entries do not represent installed plugins. The experimental headless CLI handles signed worker bundles.</p><div id="plugin-plan"></div></article></section>
-<section id="updates" hidden><p class="kicker">RELEASE MANAGEMENT</p><h1>Updates</h1><article><h2>Release channel</h2><p>The top-bar channel selector saves a local preference. No signed application update feed is connected.</p><button disabled>Check core updates</button><button disabled>Apply updates</button></article><article><h2>Component updates</h2><p>Plugin update policy is independently configured through the headless CLI; this screen cannot install or update packages.</p></article></section>
-<section id="settings" hidden><small>PREFERENCES</small><h1>Settings</h1><article id="web-admin" hidden><h2>Server · Internet access</h2>
-<label><input type="checkbox" id="web-enabled"> Allow public web reads</label>
+<section id="plugins" hidden><p class="kicker">EXTENSIONS</p><h1>Plugin Manager</h1><article id="web-admin" hidden>
+<div class="card-title"><h2>Web search</h2><label><input type="checkbox" id="web-enabled"> Automatic in chat</label></div>
+<p>Studio can look up current facts and open public links. Search terms come from the current message. Avoid confidential details. Say “without web” to keep a question local.</p>
+<label>Internet search
+<select id="web-engine"><option value="duckduckgo">DuckDuckGo · HTML</option><option value="searxng">SearXNG · JSON</option><option value="off">Off · configured sites and links only</option></select></label>
+<label id="web-endpoint-row" hidden>Public SearXNG endpoint<input id="web-endpoint" type="url" placeholder="https://search.example.org/search"></label>
+<h3>Sources</h3>
+<div class="web-choices">
+<label><input id="web-sites" type="checkbox"> Search configured sites first</label>
+<label><input id="web-links" type="checkbox"> Open other public links in messages</label>
+<div id="web-connectors" class="web-choices"></div>
+</div>
+<p>Connectors read public links only. Disabling a connector also blocks its host in search results and redirects.</p>
+<label>Starting pages (one URL per line, up to six)<textarea id="web-seeds" rows="2"></textarea></label>
+<details><summary>Domains and custom connectors</summary>
 <label>Allowed domains (empty allows all)<input id="web-allow"></label>
 <label>Blocked domains (takes priority)<input id="web-deny"></label>
-<p>Comma-separated domains include subdomains. Redirects are checked too.</p>
-<label>Local search starting URLs (one per line, up to six)<textarea id="web-seeds"></textarea></label>
-<label>Read-only plugins (JSON name to HTTPS base ending in /{path})<textarea rows="4" id="web-plugins"></textarea></label>
-<button id="web-save">Save Internet settings</button><p role="status" id="web-status"></p></article>
+<p>Comma-separated domains include subdomains. Include the search provider in a restricted allowlist.</p>
+<label>Connector templates (JSON name to HTTPS base ending in /{path})<textarea rows="4" id="web-plugins"></textarea></label>
+</details>
+<button type="button" class="primary" id="web-save">Save search settings</button><p role="status" id="web-status"></p></article>
+<article id="runtime-plugins" hidden></article><article><h2>Component catalog</h2><p>Local planning view. These entries do not represent installed plugins. The experimental headless CLI handles signed worker bundles.</p><div id="plugin-plan"></div></article></section>
+<section id="updates" hidden><p class="kicker">RELEASE MANAGEMENT</p><h1>Updates</h1><article><h2>Release channel</h2><p>The top-bar channel selector saves a local preference. No signed application update feed is connected.</p><button disabled>Check core updates</button><button disabled>Apply updates</button></article><article><h2>Component updates</h2><p>Plugin update policy is independently configured through the headless CLI; this screen cannot install or update packages.</p></article></section>
+<section id="settings" hidden><small>PREFERENCES</small><h1>Settings</h1><button id="web-shortcut" data-go="plugins" hidden>Configure automatic web search ↗</button>
 <article id="gpu-server-settings" hidden><h2>Server · GPU memory</h2>
 <form id="gpu-limit-form"><label>GPU limit per worker (MiB)<input id="gpu-limit" type="number" min="0" max="1048576" step="1" required></label>
 <p>Use 0 for automatic sizing. Integrated GPUs share system memory. Dedicated GPUs use their own VRAM. Free memory and the server reserve constrain each load.</p>

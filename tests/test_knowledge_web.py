@@ -69,6 +69,10 @@ class WebTests(unittest.TestCase):
         self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
         # Only the test transport bypasses the public-address rule; actual HTTP framing/parser is exercised.
         with patch("knowledge_web.pinned_connection",side_effect=lambda url:http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=2)):
+            with self.assertRaises(ValueError):
+                fetch_page("http://example.org/redirect",ALLOWED,search_media="text/html")
+            with self.assertRaises(ValueError):
+                fetch_page("http://example.org/html",ALLOWED,search_media="application/json")
             text,digest,final=fetch_page("http://example.org/redirect",ALLOWED)
             self.assertEqual(text,b"Galactic & source\nOrion")
             self.assertEqual(final,"http://example.org/html")

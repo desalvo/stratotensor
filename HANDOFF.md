@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`f32df54c4a753ab2731f6a5b00a27bafd91cbd63`](https://github.com/desalvo/stratotensor/commit/f32df54c4a753ab2731f6a5b00a27bafd91cbd63).
+Baseline source commit: [`3cd84eb46e9fe00b15bf9f0828619efbe402032f`](https://github.com/desalvo/stratotensor/commit/3cd84eb46e9fe00b15bf9f0828619efbe402032f).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`f32df54c4a753ab2731f6a5b00a27bafd91cbd63`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-108 · Automatic web search in managed Chat
+
+Managed Studio Chat now routes public lookups from the current question. Local Italian and English rules distinguish public links, repositories, current facts, explicit searches and offline turns. Admins control connectors, domains, configured sites, DuckDuckGo HTML or a public SearXNG JSON endpoint in Plugin Manager. Older settings carry over. Search terms may leave the server automatically. No private cloud account is connected. Up to three quoted passages have inspectable links. Request failures leave a visible warning.
+
+Prior c6158fa passed Bootstrap, independent macOS, performance, preview and documentation. Early.75 packaging was in progress at the last check. This change passed 11 chat web tests, six knowledge web tests and an authenticated loopback search with a simulated provider. Local Node tests passed across runs after correcting a test identifier and rerunning a transport timeout test separately. Both handbook languages rendered with 43 pages. The local browser launcher lacked its binary. Hosted browser, Rocky package and real public provider validation are pending.
+
+Check the managed browser smoke and the new signed Early build. Verify search terms and public network policy from the CT, then inspect Web sources and repeat with senza web and a blocked connector. DuckDuckGo may throttle HTML requests. Check ST-106 and ST-107 independently on physical hardware. No RC designation.
 
 ## ST-106 / ST-107 · Streaming verification and NPU restart
 

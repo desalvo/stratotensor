@@ -156,8 +156,16 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  await request("account/sso-redeem",{grant},"",400);
  await request("account/directory",{},guest,403);
  await request("server/models",{action:"set-gpu-limit",limitMiB:32768},guest,403);
- for(const action of ["npu-inspect","npu-status","npu-manage"])
+ for(const action of ["web-settings","web-save","npu-inspect","npu-status","npu-manage"])
   await request("server/models",{action},guest,403);
+ const webCall=(action,data={},who=guest)=>request("server/models",{action,...data},who);
+ const settings=await webCall("web-settings",{},token);
+ assert.equal(settings.search.engine,"duckduckgo");
+ assert.equal((await webCall("web-auto",{query:"Translate this text"})).status,"local");
+ settings.enabled=false;
+ await webCall("web-save",{config:settings},token);
+ assert.deepEqual(await webCall("web-auto",{query:"Meteo a Roma"}),{status:"disabled",hits:[]});
+ assert.equal((await webCall("web-list")).seeds,undefined);
  await request("account/audit",{},guest,403);
  const log=await request("account/audit",{action:"inference-health",outcome:"authorized"},token);
  assert.equal(log.events[0].actor,"admin");

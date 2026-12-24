@@ -112,7 +112,7 @@ async function encodeMedia(file){
 $("native-prompt").onkeydown=e=>{
  if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!matchMedia("(pointer: coarse)").matches){e.preventDefault();$("native-send").click();}
 };
-function nativeReset(){$("web-source").value="";$("web-target").value="";clearMedia();storage.reset();clearRag();nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
+function nativeReset(){clearMedia();storage.reset();clearRag();nativeHistory=[];nativeBlocked=false;$("native-history").replaceChildren();$("native-prompt").value="";nativeControls();}
 function nativeDisconnect(){nativeEpoch++;nativeToken="";nativeBusy=false;$("native-credential").value="";nativeReset();$("native-status").textContent="Disconnected; session text cleared.";}
 function nativeTurn(role,text){const row=el("div",undefined,"native-turn");row.append(el("strong",role),el("p",text));$("native-history").append(row);$("native-history").scrollTop=$("native-history").scrollHeight;return row;}
 $("native-connect").addEventListener("click",async()=>{
@@ -155,7 +155,8 @@ speed.addEventListener("change",()=>{
 $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
  const file=$("message-file").files[0];
- const prompt=$("native-prompt").value.trim()||(file?(file.type.startsWith("image/")?"Describe this image.":"Transcribe this audio."):"");
+ const question=$("native-prompt").value.trim();
+ const prompt=question||(file?(file.type.startsWith("image/")?"Describe this image.":"Transcribe this audio."):"");
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=sourceRequest(nativeHistory,rag,1);}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
  const draft=selected?.device==="draft:hip:gfx1151:0";
@@ -184,18 +185,38 @@ $("native-send").addEventListener("click",async()=>{
     indexSources=current;clearRag();renderIndexSources();throw Error("Access or source changed. Select excerpts again.");
    }
   }
-  if(managed&&!$("web-tools").hidden&&$("web-source").value){
-   $("native-status").textContent="Reading public sources…";
-   const hits=await engines.web(prompt);
+  if(managed&&question){
+   $("native-status").textContent="Checking whether sources are needed…";
+   const lookup=await engines.web(question);
    if(epoch!==nativeEpoch)return;
-   const excerpts=hits.map(({url,text},i)=>{
-    const link=el("a","Web "+(i+1)+" · "+new URL(url).hostname);
-    link.href=url;link.target="_blank";link.rel="noopener noreferrer";
-    const details=el("details");details.append(el("summary","Web "+(i+1)),link,el("p",text));userRow.append(details);
-    return text;
-   });
-   body=sourceRequest(nativeHistory,rag,1,excerpts);
-   if(selected)body.profile=selected;
+   if(lookup.hits.length){
+    const details=el("details",undefined,"web-evidence"),excerpts=[];
+    for(const {url,text} of lookup.hits){
+     const u=new URL(url);
+     if(!["https:","http:"].includes(u.protocol)||u.username||u.password)continue;
+     try{
+      const enriched=sourceRequest(nativeHistory,rag,1,[...excerpts,text]);
+      body=selected?{...enriched,profile:selected}:enriched;
+     }catch{continue;} // Keep the original question if the context is full.
+     excerpts.push(text);
+     const anchor=link("[Web "+excerpts.length+"] "+u.hostname,u);
+     details.append(anchor,el("p",text));
+    }
+    if(excerpts.length){
+     details.prepend(el("summary","Web sources · "+excerpts.length));
+     userRow.append(details);
+    }else lookup.status="context";
+   }
+   const warning={blocked:"Web lookup skipped for privacy or source restrictions.",
+    empty:"No matching public pages were readable.",unavailable:"Web search unavailable.",
+    context:"No web excerpts fit this conversation."}[lookup.status];
+   if(warning){
+    userRow.append(el("small",warning+" Answering without web evidence.","web-evidence"));
+    try{
+     const local=sourceRequest(nativeHistory,rag,1,[],true);
+     body=selected?{...local,profile:selected}:local;
+    }catch{ /* Keep the validated request at the context limit. */ }
+   }
   }
   body.max_new_tokens=await engines.limit();
   if(!Number.isInteger(body.max_new_tokens)||body.max_new_tokens<1||body.max_new_tokens>1024)throw Error("Choose a limit from 1 to 1,024 in Chat options.");
