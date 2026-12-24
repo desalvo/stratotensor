@@ -2125,5 +2125,20 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51445645035",
       "https://github.com/desalvo/stratotensor/actions/runs/51447524809"
     ]
+  },
+  {
+    "id": "ST-105",
+    "title": "Verify the independent macOS 26 ARM64 job, portable trial and same-revision RC evidence on hosted runners.",
+    "status": "in_progress",
+    "evidence": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/macos.yml",
+      ".github/workflows/trial.yml",
+      "docs/rc-criteria.md",
+      "tests/test_ci_scope.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51461472950",
+      "https://github.com/desalvo/stratotensor/actions/runs/51461472988",
+      "https://github.com/desalvo/stratotensor/actions/runs/51552090651"
+    ]
   }
 ]

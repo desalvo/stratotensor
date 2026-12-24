@@ -1076,3 +1076,11 @@ Early.73 matched all 48 timed Qwen4 calls on Strix Halo. Assisted calls took 36.
 Prior 34e291f checks and signed Early.73 publication passed. Local checks passed 76 benchmark tests, 98 Node tests, seven reference tests, five startup records, pinned header C++ syntax and bilingual architecture builds. The actual C++ generation loop with simulated model and memory functions passed the hybrid bridge scenarios. Three of 50 bundled tests could not create Unix sockets locally. Check hosted bootstrap, linked dense and hybrid RPM fixtures, signed DNF and field measurements before qualification.
 
 After signed publication update Studio and both plugins together. Keep only qwen3-0.6b-FLM loaded in Lemonade and the GPU idle. Run xdna_draft.py --bench-moe as stratostudio. Compare summary latency, outcomes, helper cost, tail and replay with the [Early.73 measurements](benchmarks-gfx1151.md#same-answer-draft-trial). Run --sync and --snapshot separately for a controlled comparison. Keep ggml HIP as the normal device. No measured improvement or RC designation yet.
+
+### ST-105 · Separate macOS validation from Early RPM publication
+
+Separate Apple Silicon validation from the Early EL10 publication path. Compile C++, run CTest and test the Rust model parser on one macos-26 runner per full validation. Keep Linux x86-64, ARM64, Windows, Studio and the exact Bootstrap SHA check for RPM publication. The independent portable trial also moves to macOS 26 with Python 3.12. RC evidence requires both full workflows on the same candidate.
+
+Early.74 source 8651c02 passed Bootstrap on attempt four. The Rocky package tests verified dense and hybrid replay and snapshot restoration with synthetic weights. Rerunning only the publication job succeeded. The Early DNF signing job verified installation, upgrade, rollback and database preservation. Local checks for the new CI policy passed scope tests, YAML and shell syntax and 17 simulated RC cases. Check hosted macOS validation independently and verify public DNF before upgrading the CT.
+
+Use the macOS validation dispatch with require_rc_evidence after a successful manual Bootstrap on the candidate SHA. A cancelled Apple job blocks RC evidence. No RC is declared. ST-104 still needs a physical --bench-moe report with the new RPMs.

@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: macOS validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      require_rc_evidence:
+        description: Check full Bootstrap CI on this same candidate before accepting macOS RC evidence
+        type: boolean
+        default: false
+permissions:
+  contents: read
+# Keep RC evidence and full native runs independent of later docs-only pushes.
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      suite: ${{ steps.detect.outputs.scope }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 -B tests/test_ci_scope.py
+      - id: detect
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 -B .github/ci_scope.py >> "$GITHUB_OUTPUT"
+  macos:
+    name: macOS 26 ARM64 build and model parser
+    needs: scope
+    if: github.event_name == 'workflow_dispatch' || needs.scope.outputs.suite != 'studio'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel 2
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Test the Rust model parser
+        if: ${{ !cancelled() }}
+        run: cargo test --manifest-path rust/strato-model/Cargo.toml --locked --offline
+  rc-evidence:
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.require_rc_evidence
+    needs: [scope, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    steps:
+      - name: Require macOS and full Bootstrap CI on the same candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          SUITE: ${{ needs.scope.outputs.suite }}
+          MACOS: ${{ needs.macos.result }}
+        run: |
+          set -euo pipefail
+          test "$SCOPE_RESULT" = success
+          test "$SUITE" = full
+          test "$MACOS" = success
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=workflow_dispatch&head_sha=$GITHUB_SHA" |
+            jq -er --arg sha "$GITHUB_SHA" '
+              [.workflow_runs[] | select(.head_sha==$sha and .event=="workflow_dispatch")]
+              | max_by(.id) | select(.status=="completed" and .conclusion=="success")
+              | .html_url' >> "$GITHUB_STEP_SUMMARY"

@@ -2,6 +2,14 @@
 
 No RC tag is permitted until the required functionality and evidence exist. The current development state is not an RC.
 
+## macOS validation for every RC
+
+Before tagging an RC, manually run **Bootstrap CI** on the exact candidate commit. After it passes, dispatch **macOS validation** on the same commit with `require_rc_evidence` enabled. Require the `rc-evidence` job to pass. It checks the latest manually dispatched Bootstrap run for that SHA. Record both run URLs and verify both source SHAs. Require a successful **macOS 26 ARM64 build and model parser** job with passing CMake, CTest and offline Cargo steps. A skipped, cancelled, pending or failed job blocks the RC. A successful Early RPM publication alone cannot qualify a candidate. The separate physical Apple Metal requirement still applies.
+
+For ordinary pushes the two workflows use the same scope classifier. Pull requests and manual dispatches receive full native validation. Early EL10 packages still require successful Bootstrap CI on the exact push, Rocky and CUDA package checks, and signed repository verification. They can proceed independently of Apple runner availability.
+
+Per ogni RC eseguire manualmente **Bootstrap CI**. Dopo il successo avviare **macOS validation** sullo stesso commit candidato con `require_rc_evidence` attivo e verificare che `rc-evidence` sia superato. Registrare gli URL e verificare gli SHA. CMake, CTest e Cargo sul runner ARM64 devono riuscire. Se il controllo manca, è in coda, viene annullato o fallisce, la RC resta bloccata. La prova fisica Apple Metal resta obbligatoria. La pubblicazione Early per EL10 segue i controlli dedicati e può procedere indipendentemente da macOS.
+
 ## Required evidence
 - Complete end-to-end inference for at least one openly licensed transformer model, verified tokenizer and weights, numerical parity and reproducible prompts.
 - CPU reference plus native Strix Halo HIP/Vulkan, with real-device prefill/decode, memory budget and fallback tests. NVIDIA CUDA, Apple Metal and ARM64/Raspberry Vulkan coverage; other accelerator backends must be labeled unsupported until qualified. XDNA2 is a priority, not an assumed capability.

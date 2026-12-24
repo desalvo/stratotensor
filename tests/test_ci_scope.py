@@ -24,6 +24,7 @@ class Scope(unittest.TestCase):
         self.assertEqual(ci.scope("push", sha), "full")
         diff.returncode = 0
         for path in (b"", b"src/main.cpp", b"CMakeLists.txt", b"tools/reference_service.py",
+                     b".github/workflows/macos.yml", b".github/workflows/trial.yml",
                      b"rust/a", b"tests/decoder_bridge.py", b"include/x", b"future-runtime"):
             diff.stdout = b"apps/web/app.mjs\0"+path+b"\0" if path else b""
             self.assertEqual(ci.scope("push", sha), "full")
