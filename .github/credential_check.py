@@ -14,6 +14,9 @@ INVENTORY = "docs/manuals/pdf/ARCHITECTURE-SOURCES.json"
 # Short, low-entropy examples can still generate incidents. Keep the checks
 # for these regressions independent of the general-purpose scanner.
 PATTERNS = {
+    # A password label at the start of a message line, including an escaped
+    # newline inside a test prompt. Never include the value in diagnostics.
+    "password-line": r"""(?:^[ \t]*|\\[nr][ \t]*|["'])(?:password|passwd)[ \t]*:[ \t]*[a-z0-9._~+!%/@#-]{4,256}(?=["']|\\[nr]|[ \t]*$)""",
     "url-userinfo": r"""\b[a-z][a-z0-9+.-]*://[^/\s:'"@?#]*:[^/\s'"@?#{}$]+@""",
     "query-credential": r"""[?&](?:access_token|token|key|api[_-]?key|password|client_secret|rlkey|x-amz-signature)=[a-z0-9._~+%/-]+""",
     "bearer-literal": r"""\bbearer[ \t]+[a-z0-9._~+/-]{8,}={0,2}["']""",

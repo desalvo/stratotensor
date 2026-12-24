@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`85392b10503dba6f5212a52914f3841d405688c9`](https://github.com/desalvo/stratotensor/commit/85392b10503dba6f5212a52914f3841d405688c9).
+Baseline source commit: [`eb5548d0ee4baf8bbd10076aaa5e5fc814f7a8e7`](https://github.com/desalvo/stratotensor/commit/eb5548d0ee4baf8bbd10076aaa5e5fc814f7a8e7).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`85392b10503dba6f5212a52914f3841d405688c9`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-111 · Prompt checks and Linux service accounts
+
+Check password labels in multiline test prompts and escaped newlines. Mock the Linux account lookup by its full name with explicit service UIDs. Test that neither device starts a worker when its service account maps to root.
+
+On e3cc481 [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51607915989) and [documentation](https://github.com/desalvo/stratotensor/actions/runs/51607916051) passed. The eb5548d merge changed only publications. All eight PDFs and 283 source hashes matched. [macOS ARM64](https://github.com/desalvo/stratotensor/actions/runs/51606880373) passed at 85392b1. [Early.80](https://github.com/desalvo/stratotensor/actions/runs/51606880396) was building at this checkpoint. Six credential checks and 100 benchmark tests passed locally. The added rule reproduced the password label at fe44ebf in the Chat test. No findings in the current 427 text files. Hosted verification of this change is pending.
+
+The two test reports were individually reviewed. The historical Chat input was synthetic and the XDNA lookup was a Python function name. No detector exclusions or history changes. After confirming signed Early.80 availability, verify stream stop and reuse, then MoE parity on the physical CT. RC qualification remains open.
 
 ## ST-111 · Verified scans and administrator guide
 

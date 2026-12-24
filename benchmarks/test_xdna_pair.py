@@ -4,6 +4,7 @@ import io
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -256,10 +257,23 @@ class XdnaPair(unittest.TestCase):
         self.assertEqual(replay(report)["requestTiming"]["medianCallMs"],50)
 
     @unittest.skipUnless(sys.platform=="linux","Linux users")
-    def test_preflight_sends_no_requests(self):
-        import pwd
+    def test_root_service_accounts_never_start_workers(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(x,"ROOT",Path(tmp)), \
-                patch.object(pwd,"getpwnam"), patch.object(x,"child") as child, \
+                patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=0)) as lookup, \
+                patch.object(x,"child") as child:
+            (Path(tmp)/"COMMIT").write_text("a"*40)
+            for device in ("npu", "gpu"):
+                with self.subTest(device=device):
+                    result=x.trial(False, preflight=device=="npu", check_gpu=device=="gpu")
+                    lookup.assert_called_with(x.USERS[device])
+                    self.assertEqual(result["status"], "incomplete")
+                    self.assertEqual(result["stage"], device+"-account")
+                    child.assert_not_called()
+
+    @unittest.skipUnless(sys.platform=="linux","Linux users")
+    def test_preflight_sends_no_requests(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(x,"ROOT",Path(tmp)), \
+                patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1000)), patch.object(x,"child") as child, \
                 patch.object(x,"start") as start, patch.object(x,"receive") as read:
             (Path(tmp)/"COMMIT").write_text("a"*40)
             for ready in (True,False):
@@ -273,8 +287,6 @@ class XdnaPair(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform=="linux","Linux users")
     def test_coordinator(self):
-        from unittest.mock import Mock
-        import pwd
         events=[]
         @contextmanager
         def child(kind,moe):
@@ -285,7 +297,7 @@ class XdnaPair(unittest.TestCase):
             events.append("done-"+kind)
             return next(data[kind])
         with tempfile.TemporaryDirectory() as tmp, patch.object(x,"ROOT",Path(tmp)), \
-                patch.object(pwd,"getpwnam",Mock()), patch.object(x,"child",child), \
+                patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1000)), patch.object(x,"child",child), \
                 patch.object(x,"start",lambda k,sampled=False:events.append("go-"+k)), patch.object(x,"receive",receive), \
                 redirect_stderr(io.StringIO()):
             (Path(tmp)/"COMMIT").write_text("a"*40)
@@ -347,9 +359,8 @@ class XdnaPair(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform=="linux","Linux users")
     def test_check_moe_never_starts_npu_or_generation(self):
-        import pwd
         with tempfile.TemporaryDirectory() as tmp, patch.object(x,"ROOT",Path(tmp)), \
-                patch.object(pwd,"getpwnam"), patch.object(x,"child") as child, \
+                patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1000)), patch.object(x,"child") as child, \
                 patch.object(x,"start") as start, patch.object(x,"receive") as read:
             (Path(tmp)/"COMMIT").write_text("a"*40)
             for ok in (True,False):

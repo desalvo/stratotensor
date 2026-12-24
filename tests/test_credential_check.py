@@ -16,6 +16,16 @@ import credential_check as check
 
 
 class Credentials(unittest.TestCase):
+    def test_password_label_in_chat_prompts(self):
+        value = secrets.token_hex(4)
+        label = "password" + ": "
+        for sample, line in [(json.dumps("query\n" + label + value), 1),
+                             ("query\n" + label + value, 2),
+                             (json.dumps(label.upper() + value), 1)]:
+            self.assertEqual(list(check.fixed_credentials(sample)), [(line, "password-line")])
+        for variable in ("{secrets.token_hex(16)}", "${variable}"):
+            self.assertFalse(list(check.fixed_credentials(json.dumps("query\n" + label + variable))))
+
     def test_short_examples_without_persistent_credentials(self):
         value = secrets.token_hex(5)
         for label, sample in [
