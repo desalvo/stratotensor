@@ -157,6 +157,19 @@ try:
     except urllib.error.HTTPError as error:
         assert error.code == 401
     token = post("/api/v1/account/login", dict(name="admin", password=password))["token"]
+    # Exercise same-tab restore against the installed Node bridge and Python
+    # adapter, without opting in to cross-tab storage.
+    def browser_request(action, data, extra=None):
+        headers={"Origin":base.rstrip("/"),"Content-Type":"application/json","X-Studio-Tab":"1"}
+        headers.update(extra or {})
+        req=urllib.request.Request(base+"/api/v1/account/"+action,json.dumps(data).encode(),headers)
+        with urllib.request.urlopen(req,timeout=15) as result:
+            return json.load(result),result.headers.get("Set-Cookie","")
+    session,proof=browser_request("login",dict(name="admin",password=password))
+    assert 86000<session["remaining"]<=86400 and "HttpOnly" in proof and "Max-Age" not in proof
+    restored,_=browser_request("resume",dict(tab=session["tab"]),{"Cookie":proof.split(";")[0]})
+    assert restored["token"]==session["token"] and restored["expires"]==session["expires"]
+    browser_request("logout",{},{"Authorization":"Bearer "+restored["token"],"X-Studio-Handle":session["tab"]})
     endpoint = "/api/v1/server/network"
     origin = "https://studio.example.org"
     assert post(endpoint, {})["bind"] == "0.0.0.0"

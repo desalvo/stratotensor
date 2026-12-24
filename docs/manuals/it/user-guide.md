@@ -38,6 +38,8 @@ Server applica il limite di risposta a ogni invio (inizialmente 512 token). Puoi
 ## Account e documenti personali
 Nella pagina di accesso scegli IT o EN. Inserisci nome utente e password. Se necessario, premi Aggiungi codice MFA. Per i provider esterni apri Accedi con SSO. Informativa privacy e Uso accettabile sono disponibili prima dell’accesso. Premi il nome accanto alla foto per aprire Account e disattivare Gravatar. Se abilitato, il server invia l’hash dell’email a Gravatar. Per utenti locali e LDAP, apri Security, inserisci la password e premi Start setup. Aggiungi la chiave privata nell’app di autenticazione e conferma con il codice a sei cifre. Usa Sign out a fine sessione.
 
+Nella stessa scheda puoi aggiornare la pagina o tornare a Studio per 24 ore dall’accesso. Usa sempre lo stesso indirizzo. Per riaprire Studio anche dopo aver chiuso il browser, seleziona «Resta connesso per 7 giorni» all’accesso solo su un dispositivo personale. Il ripristino richiede i cookie e i dati del sito. Sign out termina la sessione.
+
 In Knowledge puoi eliminare con Delete i documenti che hai caricato. Se sei amministratore, scegli Share su un tuo documento. Private lo riserva a te, All lo rende visibile a tutti e Selected permette di indicare persone e gruppi. Conferma con Save visibility.
 
 In Chat options apri My RAG documents, spunta le fonti e premi Save selection. Ogni nuovo documento è disattivato anche per chi lo carica. Reload documents aggiorna l’elenco. Cerca e seleziona gli estratti per ogni messaggio. La revoca toglie il documento dalla selezione, ma i messaggi precedenti possono contenerne parti. Usa New chat per azzerare la cronologia.

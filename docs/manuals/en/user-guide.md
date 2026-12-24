@@ -38,6 +38,8 @@ Server reads the default with each message (initially 512 tokens). Choose 128, 5
 ## Your account and documents
 On the sign-in page select IT or EN and enter your username and password. Choose Add MFA code if needed or Sign in with SSO for external providers. Privacy and acceptable use are available before sign-in. Select your name beside the avatar to open Account and disable Gravatar. When enabled the server sends the email hash to Gravatar. Local and LDAP users can open Security, enter their password and choose Start setup. Add the private key to an authenticator app and confirm with the six-digit code. Sign out when finished.
 
+You can refresh or return to the same tab for 24 hours after signing in. Use the same address each time. To reopen Studio after closing the browser, choose “Stay signed in for 7 days” at sign-in on a personal device only. Recovery requires cookies and site data. Sign out ends the session.
+
 In Knowledge use Delete on a document you uploaded. Administrators can choose Share on their own documents. Private limits visibility to the owner, All includes everyone and Selected lets you choose users and groups. Confirm with Save visibility.
 
 In Chat options open My RAG documents, check your sources and choose Save selection. New uploads start disabled even for the uploader. Reload documents refreshes the list. Search and select excerpts for each message. Revocation removes the document from your selection. Earlier messages may still contain its contents. Choose New chat to clear history.

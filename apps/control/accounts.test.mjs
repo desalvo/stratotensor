@@ -58,6 +58,53 @@ test("OIDC requires signature, issuer, audience, nonce and lifetime",()=>{
 });
 const listen=s=>new Promise(r=>s.listen(0,"127.0.0.1",()=>r(s.address().port)));
 const close=s=>new Promise(r=>{s.closeAllConnections();s.close(r);});
+test("browser sessions survive a control restart and require both proofs, origin and active login",async t=>{
+ const store=await mkdtemp(join(tmpdir(),"studio-resume-"));
+ const password="studio-login-fixture";
+ const probe=createServer(),port=await listen(probe);await close(probe);
+ const origin="http://127.0.0.1:"+port;
+ const launch=async()=>{
+  const server=createControlServer({port,knowledge:{store,accounts:true},studio:true});
+  await new Promise(resolve=>server.listen(port,"127.0.0.1",resolve));
+  return server;
+ };
+ let server;
+ t.after(async()=>{if(server?.listening)await close(server);await rm(store,{recursive:true,force:true});});
+ execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","admin"],
+  {input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
+ server=await launch();
+ const request=async(op,body,headers={},status=200)=>{
+  const response=await fetch(origin+"/api/v1/account/"+op,{method:"POST",
+   headers:{"Content-Type":"application/json",Connection:"close",Origin:origin,"X-Studio-Tab":"1",...headers},
+   body:JSON.stringify(body)});
+  assert.equal(response.status,status);
+  return [await response.json(),response.headers.get("set-cookie")];
+ };
+ const [standard,temporary]=await request("login",{name:"admin",password});
+ assert.ok(standard.remaining<=86400&&standard.remaining>86000);
+ assert.doesNotMatch(temporary,/Max-Age/);
+ const [first,cookie]=await request("login",{name:"admin",password},{"X-Studio-Tab":"remember"});
+ assert.ok(first.remaining>604000&&first.remaining<=604800);
+ assert.match(cookie,/Path=\/api\/v1\/account\/resume; HttpOnly; SameSite=Strict; Max-Age=604\d{3}/);
+ assert.ok(!cookie.includes(first.token)&&!cookie.includes(first.tab));
+ const proof=cookie.split(";")[0],body={tab:first.tab};
+ await close(server);server=await launch();
+ await request("resume",body,{},401);
+ await request("resume",{tab:standard.tab},{cookie:proof},401);
+ await request("resume",body,{cookie:proof+"; "+proof},401);
+ await request("resume",body,{cookie:proof,Origin:"https://other.example.org"},403);
+ await request("resume",body,{cookie:proof,"X-Studio-Tab":"0"},401);
+ const [again]=await request("resume",body,{cookie:proof});
+ assert.equal(again.token,first.token);
+ assert.equal(again.expires,first.expires);
+ assert.ok(again.remaining<=first.remaining);
+ const [,expired]=await request("logout",{},{"X-Studio-Handle":first.tab,Authorization:"Bearer "+first.token});
+ assert.match(expired,/Max-Age=0/);
+ await request("resume",body,{cookie:proof},401);
+ const [restored]=await request("resume",{tab:standard.tab},{cookie:temporary.split(";")[0]});
+ assert.equal(restored.token,standard.token);
+});
+
 test("account CLI, session gates and browser SSO with simulated provider",async t=>{
  const store=await mkdtemp(join(tmpdir(),"strato-test-"));
  t.after(()=>rm(store,{recursive:true,force:true}));

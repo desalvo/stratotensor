@@ -605,7 +605,7 @@
       "16.2 · Recovery and governance",
       "Authenticated encryption protects backups against tampering and unauthorized reading with the key held separately. Review retention, account deletion, audit records, backup expiry, legal basis and operator privacy information according to deployment. Encryption of backup alone does not encrypt a live store. Plugin audit covers provenance, license and pinned integrity. AgID secure lifecycle and EUPL compliance require evidence, review and ongoing vulnerability handling. This is an engineering checklist, not a legal compliance certification.",
       "Reloading Studio",
-      "A tab handle and an HttpOnly cookie identify a session held by the running service. The server checks the origin and original session on reload. Signing out, expiration or restarting the service ends automatic recovery."
+      "On reload the server uses the origin, a tab handle and an HttpOnly cookie to recover the original session and checks its digest and expiration in SQLite. Recovery survives service restarts with the same store. Returning to the tab checks validity without extending the 24-hour deadline. Optional seven-day access persists the handle and cookie across browser restarts. Sign-out, revocation or expiry ends recovery."
     ],
     "it": [
       "XVI · Sicurezza e privacy",
@@ -616,7 +616,7 @@
       "16.2 · Recupero e governance",
       "La cifratura autenticata protegge backup da manomissione e lettura non autorizzata con chiave separata. Riesaminare conservazione, cancellazione utenti, audit, scadenza backup, base giuridica e informativa del gestore secondo il deployment. Cifrare il backup non cifra il database vivo. L'audit plugin comprende provenienza, licenze e integrità fissata. Il ciclo sicuro AgID e la conformità EUPL richiedono evidenze, revisione e gestione continuativa delle vulnerabilità. È un quadro ingegneristico, privo di certificazione giuridica.",
       "Ricaricamento di Studio",
-      "Un identificativo nella scheda e un cookie HttpOnly individuano la sessione del servizio in esecuzione. Il server verifica origine e sessione originale al ricaricamento. Il ripristino termina al logout, alla scadenza o al riavvio del servizio."
+      "Al ricaricamento il server usa l’origine, un identificativo della scheda e un cookie HttpOnly per recuperare la sessione originale. Ne verifica impronta e scadenza in SQLite anche dopo un riavvio con lo stesso archivio. Al rientro nella scheda controlla la validità senza prolungare le 24 ore. L’opzione di sette giorni conserva identificativo e cookie anche alla chiusura del browser. Logout, revoca o scadenza impediscono il ripristino."
     ],
     "fig": "security",
     "refs": [

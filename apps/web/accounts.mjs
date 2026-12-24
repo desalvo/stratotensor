@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Bearer tokens stay in memory. A per-tab handle requires a separate HttpOnly cookie.
-import {loginScreen} from "./login.mjs";
+// A stored handle requires a separate HttpOnly cookie. The bearer stays in memory.
+import {loginScreen,loginLanguage} from "./login.mjs";
 const $=id=>document.getElementById(id);
 function node(tag,text,cls){
  const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;
@@ -37,19 +37,31 @@ function detail(parent,title){
 export function accountPanel(connect){
  let token="",user=null,providers=[],avatars=false,working=false;
  const panel=$("account-panel"),status=$("account-status");
- const tabKey="strato.tab";
- function tab(value){
-  try{
-   if(value===undefined)return sessionStorage.getItem(tabKey);
-   if(value)sessionStorage.setItem(tabKey,value);
-   else{sessionStorage.removeItem(tabKey);sessionStorage.removeItem("strato.benchmark");}
-  }catch{}
+ const tabKey="strato.tab",deviceKey="strato.remember";
+ let activeTab="",expiryTimer;
+ function readHandle(){
+  try{const id=sessionStorage.getItem(tabKey);if(id)return id;}catch{}
+  try{return localStorage.getItem(deviceKey);}catch{return null;}
  }
- async function call(op,body={}){
+ function forget(id){
+  clearTimeout(expiryTimer);
+  try{sessionStorage.removeItem(tabKey);sessionStorage.removeItem("strato.benchmark");}catch{}
+  try{if(id&&localStorage.getItem(deviceKey)===id)localStorage.removeItem(deviceKey);}catch{}
+  activeTab="";
+ }
+ function expire(){
+  forget(activeTab);
+  location.reload();
+ }
+ window.addEventListener("storage",event=>{
+  if(event.key===deviceKey&&activeTab&&event.oldValue===activeTab&&!event.newValue)expire();
+ });
+ async function call(op,body={},withAvatar=true){
   const headers={"Content-Type":"application/json"};
   const resume=["login","sso-redeem","resume","logout"].includes(op);
-  if(resume)headers["X-Studio-Tab"]="1";
-  if(op==="me"&&avatars)headers["X-Studio-Avatar"]="1";
+  if(resume)headers["X-Studio-Tab"]=["login","sso-redeem"].includes(op)&&$("login-remember").checked?"remember":"1";
+  if(op==="logout"&&activeTab)headers["X-Studio-Handle"]=activeTab;
+  if(op==="me"&&avatars&&withAvatar)headers["X-Studio-Avatar"]="1";
   if(token)headers.Authorization="Bearer "+token;
   const r=await fetch("/api/v1/account/"+op,{method:"POST",headers,body:JSON.stringify(body),
     redirect:"error",credentials:resume?"same-origin":"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
@@ -72,11 +84,41 @@ export function accountPanel(connect){
   catch(e){status.textContent=e.message;}
   finally{working=false;panel.inert=false;}
  }
+ function schedule(seconds){
+  if(!Number.isSafeInteger(seconds)||seconds<0)return;
+  clearTimeout(expiryTimer);
+  expiryTimer=setTimeout(expire,seconds*1000);
+ }
+ let checking=false;
+ async function checkSession(){
+  // Returning from sleep can delay timers or restore a frozen page. Never
+  // reset a conversation, renew a session or replay a request on focus.
+  if(!token||checking||document.hidden||document.documentElement.hasAttribute("data-login"))return;
+  checking=true;
+  const before=token;
+  try{
+   const result=await call("me",{},false);
+   if(token===before)schedule(result.remaining);
+  }catch(e){
+   if(token===before&&e.code==="unauthorized")expire();
+  }finally{checking=false;}
+ }
+ window.addEventListener("pageshow",checkSession);
+ window.addEventListener("focus",checkSession);
+ document.addEventListener("visibilitychange",checkSession);
  async function login(op,body){
-  const result=await call(op,body);token=result.token;user=result.user;
-  if(op!=="resume")tab(null);
-  tab(result.tab||null);
-  setTimeout(()=>{tab(null);location.reload();},Math.max(0,result.expires*1000-Date.now()));
+  const result=await call(op,body);
+  token=result.token;user=result.user;
+  if(op!=="resume")forget(readHandle());
+  activeTab=result.tab||"";
+  if(activeTab){
+   try{sessionStorage.setItem(tabKey,activeTab);}catch{}
+   if(op!=="resume"&&$("login-remember").checked){
+    try{localStorage.setItem(deviceKey,activeTab);}catch{}
+   }
+  }
+  // The server owns the deadline. Client wall clocks may be hours ahead.
+  schedule(result.remaining??Math.max(0,result.expires-Math.floor(Date.now()/1000)));
   panel.replaceChildren();
   await render();
   await connect(token,user);
@@ -84,19 +126,38 @@ export function accountPanel(connect){
  }
  async function start(config,enabled){
   providers=config;avatars=enabled;
-  const id=tab();
+  const id=readHandle();
   if(id){
-   $("sign-in").inert=true;
-   $("login-message").textContent="Restoring session…";
+   const screen=$("sign-in"),message=$("login-message");
+   screen.inert=true;
+   const italian=loginLanguage()==="it";
+   message.textContent=italian?"Ripristino della sessione…":"Restoring session…";
    try{
-    await login("resume",{tab:id});
-    document.documentElement.removeAttribute("data-login");
-    $("main").focus();
-    return;
-   }catch(e){
-    if(token){tab(null);location.reload();return;}
-    if(e.code==="unauthorized")tab(null);
-   }finally{$("sign-in").inert=false;}
+    const retries=[0,500,1500];
+    for(const [attempt,delay] of retries.entries()){
+     if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+     try{
+      await login("resume",{tab:id});
+      document.documentElement.removeAttribute("data-login");
+      $("main").focus();
+      return;
+     }catch(e){
+      if(e.code==="unauthorized"){
+       forget(id);
+       if(token){location.reload();return;}
+       break;
+      }
+      // Once authenticated, never switch identities in a partially populated UI.
+      if(token||attempt===retries.length-1){
+       screen.inert=false;
+       message.textContent=italian?"Sessione temporaneamente non disponibile. ":"Session temporarily unavailable. ";
+       button(message,italian?"Riprova":"Retry",()=>location.reload());
+       button(message,italian?"Accedi di nuovo":"Sign in again",()=>{forget(id);location.reload();});
+       return;
+      }
+     }
+    }
+   }finally{screen.inert=false;}
   }
   loginScreen(config,login);
  }
@@ -290,7 +351,7 @@ export function accountPanel(connect){
   panel.append(node("h2",user.name+" · "+user.role));
   button(panel,"Sign out",()=>run(async()=>{
    try{await call("logout");}catch(e){if(e.code!=="unauthorized")throw e;}
-   tab(null);location.reload();
+   expire();
   }));
   button(panel,"Refresh account",()=>run(render));
   const current=await call("me");user=current.user;

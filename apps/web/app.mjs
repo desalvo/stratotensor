@@ -862,5 +862,10 @@ async function syncRuntime(){
   }
  }catch{/* Server-side access checks are authoritative. */}
 }
-window.addEventListener("focus",syncRuntime);
+function reconnect(){
+ if(!managed&&document.documentElement.hasAttribute("data-login"))void refreshDevices();
+ else void syncRuntime();
+}
+window.addEventListener("online",reconnect);
+window.addEventListener("focus",reconnect);
 setInterval(syncRuntime,30000);

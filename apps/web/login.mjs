@@ -1,26 +1,29 @@
 // SPDX-License-Identifier: EUPL-1.2
 const $=id=>document.getElementById(id);
 const texts={
- it:{title:"Accedi a StratoTensor Studio",subtitle:"Usa il tuo account locale o LDAP.",username:"Nome utente",password:"Password",
+ it:{remember:"Resta connesso per 7 giorni su questo dispositivo personale",title:"Accedi a StratoTensor Studio",subtitle:"Usa il tuo account locale o LDAP.",username:"Nome utente",password:"Password",
   nameHint:"Inserisci il nome utente",passwordHint:"Inserisci la password",otp:"Aggiungi codice MFA",code:"Codice MFA a sei cifre",
   show:"Mostra password",hide:"Nascondi password",submit:"Accedi",or:"oppure",sso:"Accedi con SSO",
   privacy:"Informativa privacy",usage:"Uso accettabile",tagline:"Inferenza, conoscenza e training in un unico ambiente.",
   progress:"Accesso in corso…",unauthorized:"Verifica le credenziali, l’approvazione e il codice MFA, se attivo.",
   limited:"Troppi tentativi. Riprova fra cinque minuti.",popup:"Consenti le finestre a comparsa per accedere.",error:"Accesso non riuscito. Riprova."},
- en:{title:"Sign in to StratoTensor Studio",subtitle:"Use your local or LDAP account.",username:"Username",password:"Password",
+ en:{remember:"Stay signed in for 7 days on this personal device",title:"Sign in to StratoTensor Studio",subtitle:"Use your local or LDAP account.",username:"Username",password:"Password",
   nameHint:"Enter your username",passwordHint:"Enter your password",otp:"Add MFA code",code:"Six-digit MFA code",
   show:"Show password",hide:"Hide password",submit:"Sign in",or:"or",sso:"Sign in with SSO",privacy:"Privacy notice",usage:"Acceptable use",
   tagline:"Inference, knowledge and training in one workspace.",progress:"Signing in…",unauthorized:"Check your credentials, approval and MFA code if enabled.",
   limited:"Too many attempts. Try again in five minutes.",popup:"Allow pop-ups to sign in.",error:"Sign-in failed. Please try again."}
 };
+export function loginLanguage(){
+ try{const saved=localStorage.getItem("strato.login.language");if(["it","en"].includes(saved))return saved;}catch{}
+ return navigator.language.toLowerCase().startsWith("it")?"it":"en";
+}
 export function loginScreen(providers,authenticate){
  const form=$("account-login"),message=$("login-message"),otp=$("login-otp"),toggle=$("toggle-otp"),
   language=$("login-language"),password=$("login-password"),reveal=$("reveal-password");
  let popup,copy,pending=false;
  const access=$("sign-in");
  document.documentElement.setAttribute("data-login","");
- language.value=navigator.language.toLowerCase().startsWith("it")?"it":"en";
- try{const saved=localStorage.getItem("strato.login.language");if(["it","en"].includes(saved))language.value=saved;}catch{}
+ language.value=loginLanguage();
  function visibility(show){
   password.type=show?"text":"password";reveal.setAttribute("aria-pressed",String(show));
   reveal.setAttribute("aria-label",show?copy.hide:copy.show);

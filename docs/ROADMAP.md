@@ -449,3 +449,11 @@ After an interrupted FLM stream, retry only the same healthy in_use NPU binding 
 Prior ef274cb passed Bootstrap, signed Early.77 packaging and public DNF verification. Its independent macOS job was cancelled. On Early.77 the CT reported in_use 1 ms after FLM stop and ready at 51 ms. DuckDuckGo returned 202 and both weather services returned 200. Local checks passed 93 benchmark tests, 17 overlapping pipe tests in a staged install layout, 11 bundled NPU checks, seven reference tests, 28 Chat web tests, six web transport tests and 45 web UI unit tests. Simulated target comparisons matched across four policies. An authenticated HTTP fixture exercised place selection and offline handling. Local Chromium was missing. Hosted browser, signed packages, real provider responses and physical stream parity on this change still need verification.
 
 Check the new CI and signed feed. Install matching packages on a free CT, run --check-stream with only Qwen3 FLM loaded, then --bench-moe if stream-ready. Verify search order persistence and location choice in managed Chat. See rpm/README.md for provider prerequisites.
+
+### ST-109 · Studio session recovery
+
+Restore managed Studio sessions after reload and service restart using the original SQLite session, an origin-bound tab handle and an HttpOnly cookie. Check validity on return to a tab. Retry transient errors without dropping the handle. Web sign-ins last 24 hours by default or seven days with explicit personal-device consent. CLI stays at eight hours.
+
+On 501d886, Bootstrap including browser, documentation and macOS passed. Early.78 packaging was still running at the last check. On this change 14 account tests, six control tests including restart and revocation, 45 web unit tests and the local authenticated Chat fixture passed. Hosted Chromium and the installed RPM checks are pending. The CT has not yet been tested with these changes.
+
+Verify the hosted browser and signed EL10 jobs. After upgrading from Early.78 or older, sign in once on the same origin. On the CT, reload and return to the tab without opting into longer access. Check logout separately.

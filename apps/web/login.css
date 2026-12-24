@@ -24,6 +24,7 @@ html[data-login] #sign-in{
 .access-card{padding:34px 45px 44px;border:1px solid #38506b;border-radius:26px;background:linear-gradient(135deg,#12233bfa,#0a1224fc);box-shadow:0 20px 55px #03091748}
 .access-card h1{font-size:36px;letter-spacing:-1px;font-weight:680;line-height:1.22;margin:0}
 .access-card>p{margin:9px 0 35px;color:#b0c2d9}
+#account-login:not([data-ready]){display:none}
 #account-login{display:block;margin:0;padding:0}
 #account-login label{display:block;font-size:15px;font-weight:540;color:#f5f8ff;margin:0 0 7px}
 .access-input{position:relative;margin-bottom:24px}
@@ -82,3 +83,5 @@ html[data-login] #sign-in{
 .operator strong:empty::before,.operator span:empty::before{content:"Da configurare / Not configured";color:#f7c486}
 .operator strong::before{content:"Gestore / Operator · "}
 .operator span::before{content:"Contatto / Contact · "}
+#account-login label.remember-device{display:flex;align-items:center;gap:.65rem;margin:0 0 1rem;font-size:.9rem;cursor:pointer}
+#account-login #login-remember{width:1.15rem;height:1.15rem;flex:none;margin:0;padding:0;accent-color:#70ecde}

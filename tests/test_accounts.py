@@ -309,6 +309,30 @@ class AccountTests(unittest.TestCase):
         with patch.object(accounts.time,"time",return_value=now+30):
             return self.call("","login",name=name,password=PW,otp=accounts.totp(secret,now//30+1))["token"]
 
+    def test_browser_deadlines_remain_absolute(self):
+        now=int(accounts.time.time())
+        for remember,ttl in ((False,86400),(True,604800)):
+            key=accounts.secrets.token_hex(32)
+            with patch.object(accounts.time,"time",return_value=now):
+                result=accounts.handle(self.store,"login",dict(token="",body=dict(name="admin",password=PW),
+                                       browser=dict(key=key,remember=remember)))
+                self.assertEqual(result["expires"],now+ttl)
+            with patch.object(accounts.time,"time",return_value=now+ttl-1):
+                self.assertEqual(self.call(key,"account-me")["expires"],now+ttl)
+            with patch.object(accounts.time,"time",return_value=now+ttl):
+                self.denied(key,"account-me")
+        with self.assertRaises(ValueError):
+            self.call("","login",name="admin",password=PW,browser=dict(key="a"*64,remember=True))
+
+    def test_oldest_login_evicted_independently_of_duration(self):
+        old=accounts.secrets.token_hex(32)
+        accounts.handle(self.store,"login",dict(token="",body=dict(name="admin",password=PW),
+                        browser=dict(key=old,remember=True)))
+        tokens=[self.call("","login",name="admin",password=PW)["token"] for _ in range(8)]
+        self.denied(old,"account-me")
+        for token in tokens:
+            self.call(token,"account-me")
+
     def test_local_mfa_rate_limit_and_session_expiry(self):
         self.assertEqual(accounts.totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",1),"287082")
         token=self.mfa(self.add("alice"),"alice")

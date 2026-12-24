@@ -2214,5 +2214,28 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51571277516",
       "tools/chat_weather.py"
     ]
+  },
+  {
+    "id": "ST-109",
+    "title": "Verify same-tab session recovery, restart, personal-device login and logout in Chromium and the deployed Studio RPM.",
+    "status": "in_progress",
+    "evidence": [
+      "apps/control/accounts.test.mjs",
+      "apps/control/knowledge-proxy.mjs",
+      "apps/web/accounts.mjs",
+      "apps/web/app.mjs",
+      "apps/web/index.html",
+      "apps/web/login.css",
+      "apps/web/login.mjs",
+      "apps/web/policies.html",
+      "docs/accounts.md",
+      "docs/manuals/architecture/chapters.json",
+      "docs/manuals/en/user-guide.md",
+      "docs/manuals/it/user-guide.md",
+      "rpm/verify.py",
+      "tests/studio-browser-smoke.mjs",
+      "tests/test_accounts.py",
+      "tools/accounts.py"
+    ]
   }
 ]
