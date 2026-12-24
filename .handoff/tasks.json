@@ -2100,7 +2100,7 @@
   },
   {
     "id": "ST-104",
-    "title": "Measure the persistent FLM adapter, opportunistic verification and separate blocking hybrid checkpoint on physical Strix Halo.",
+    "title": "Early.74 opportunistic trial measured. Compare blocking controls and hybrid snapshot costs on physical Strix Halo.",
     "status": "in_progress",
     "evidence": [
       "apps/shared/inference-stream.mjs",
@@ -2138,7 +2138,53 @@
       "tests/test_ci_scope.py",
       "https://github.com/desalvo/stratotensor/actions/runs/51461472950",
       "https://github.com/desalvo/stratotensor/actions/runs/51461472988",
-      "https://github.com/desalvo/stratotensor/actions/runs/51552090651"
+      "https://github.com/desalvo/stratotensor/actions/runs/51552090651",
+      "https://github.com/desalvo/stratotensor/actions/runs/51553022158",
+      "https://github.com/desalvo/stratotensor/actions/runs/51553022178",
+      "https://github.com/desalvo/stratotensor/actions/runs/51553022090",
+      "https://github.com/desalvo/stratotensor/actions/runs/51553022187"
+    ]
+  },
+  {
+    "id": "ST-106",
+    "title": "Measure streaming FLM timing, proposal acceptance and GPU output parity on the CT.",
+    "status": "in_progress",
+    "evidence": [
+      "apps/shared/inference-stream.mjs",
+      "apps/web/app.mjs",
+      "apps/web/inference-session.test.mjs",
+      "benchmarks/test_draft_pipe.py",
+      "benchmarks/test_npu_resume.py",
+      "docs/accelerators.md",
+      "docs/benchmarks-gfx1151.md",
+      "docs/manuals/architecture/chapters.json",
+      "include/strato/ggml_protocol.hpp",
+      "rpm/README.md",
+      "rpm/build.sh",
+      "rpm/check_qwen4.py",
+      "rpm/lemond-resume.conf",
+      "rpm/npu-lemonade.spec",
+      "src/ggml_worker.cpp",
+      "tests/ggml_direct.py",
+      "tests/ggml_protocol.py",
+      "tools/lemonade_worker.py",
+      "tools/npu_plugins.py",
+      "tools/studio_ggml.py",
+      "tools/xdna_draft.py"
+    ]
+  },
+  {
+    "id": "ST-107",
+    "title": "Confirm a clean lemond restart restores an active NPU model and respects explicit Unload on the CT.",
+    "status": "in_progress",
+    "evidence": [
+      "benchmarks/test_npu_resume.py",
+      "docs/accelerators.md",
+      "rpm/README.md",
+      "rpm/build.sh",
+      "rpm/lemond-resume.conf",
+      "rpm/npu-lemonade.spec",
+      "tools/lemonade_worker.py"
     ]
   }
 ]

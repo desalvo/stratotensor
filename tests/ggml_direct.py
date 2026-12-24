@@ -90,7 +90,7 @@ def draft_bridge(binary, model):
                                       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
     try:
         ready = target.read(30)
-        assert ready["textDraft"] and ready["draftProtocol"]==2
+        assert ready["textDraft"] and ready["draftProtocol"]==3
         with ThreadPoolExecutor(max_workers=1) as pool:
             messages, budget = trial.benchmark_cases.task("count",None)
             def complete(name,device,body,limit):

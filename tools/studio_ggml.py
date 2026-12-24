@@ -108,8 +108,8 @@ class Direct(Worker):
             if audit is not None and (reply.get("audit") is not True or reply.get("tile")!=tile):
                 raise HipBenchmarkError("startup")
             self.draft_protocol = reply.get("draftProtocol",0)
-            self.draft_policy = "opportunistic"
-            if text_draft and self.draft_protocol != 2:
+            self.draft_policy = "stream"
+            if text_draft and self.draft_protocol != 3:
                 raise HipBenchmarkError("startup")
             if reply.get("textDraft",False) is not text_draft:
                 raise HipBenchmarkError("startup")
@@ -185,14 +185,18 @@ class Direct(Worker):
         if self.audit is not None and key:
             raise BadRequest("audit cannot reuse KV")
         self.audit_ids=None
-        if policy not in ("sync","opportunistic","snapshot") or (policy=="snapshot" and not self.moe):
+        if policy not in ("sync","opportunistic","snapshot","stream") or (policy=="snapshot" and not self.moe):
             raise BadRequest("invalid draft policy")
-        polling = policy == "opportunistic"
+        streaming = policy=="stream"
+        polling = streaming or policy=="opportunistic"
+        halted = None
+        anchors = []
+        first_poll = 5 if self.moe else 1
         arrived = last = polls = 0
         if draft is not None:
             if not self.text_draft or scope or self.audit is None:
                 raise BadRequest("text draft requires an isolated audit process")
-            key = {"sync":" D","opportunistic":" A","snapshot":" S"}[policy]
+            key = {"sync":" D","opportunistic":" A","snapshot":" S","stream":" T"}[policy]
         response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
         if draft is not None and response.get("error") != "context":
             # Never reuse a process left waiting for the second half of a frame.
@@ -200,18 +204,31 @@ class Direct(Worker):
                 deadline = time.monotonic()+180
                 while True:
                     if polling:
+                        if streaming and "halt" in response:
+                            if (halted or len(response)!=1 or not last or response["halt"] not in
+                                    ("rejected","cost","late","behind","prefix","limit")):
+                                raise ValueError("invalid stop")
+                            halted=response["halt"]
+                            draft(None)
+                            remaining=deadline-time.monotonic()
+                            if remaining<=0:
+                                raise ValueError("draft deadline")
+                            response=self.read(remaining)
+                            break
                         if "poll" not in response:
                             break
                         pos = response["poll"]
-                        expected = last+2 if last else (5 if self.moe else 1)
-                        if (arrived or len(response)!=1 or type(pos) is not int or
-                                pos!=expected or pos>=min(16,budget-1)):
+                        expected = last+2 if last else first_poll
+                        if (len(response)!=1 or type(pos) is not int or pos>=budget-1
+                                or (streaming and (pos>=256 or not last and pos!=first_poll
+                                    or last and not expected<=pos<=last+8))
+                                or (not streaming and (arrived or pos!=expected or pos>=16))):
                             raise ValueError("invalid poll")
                         last = pos
                         polls += 1
                     elif response != {"draft":True} or response["draft"] is not True:
                         raise ValueError("invalid handshake")
-                    proposal = draft()
+                    proposal = draft(pos) if streaming else draft()
                     if polling and proposal is None:
                         frame = b"0\n"
                     else:
@@ -219,7 +236,7 @@ class Direct(Worker):
                         if not 1 <= len(data) <= 4096:
                             raise ValueError("invalid proposal")
                         frame = str(len(data)).encode()+b"\n"+data
-                        arrived = last
+                        arrived = arrived or last
                     remaining = deadline-time.monotonic()
                     if remaining <= 0:
                         raise Unavailable("draft deadline")
@@ -264,7 +281,8 @@ class Direct(Worker):
                         final_poll = limit if limit%2 else limit-1
                         if final_poll < (5 if self.moe else 1):
                             final_poll = 0
-                        if (last != (arrived or final_poll)
+                        if ((not streaming and last != (arrived or final_poll))
+                                or streaming and (bool(last)!=bool(final_poll) or response.get("halted")!=halted)
                                 or type(response["draftAfter"]) is not int or response["draftAfter"] != arrived
                                 or last > count or bool(size)!=bool(arrived)
                                 or proposed > max(0,size-arrived)):
@@ -274,6 +292,24 @@ class Direct(Worker):
                             or proposed > budget-2 or not 0 <= accepted <= proposed
                             or not 0 <= response["specPasses"] <= proposed <= 7*response["specPasses"]):
                         raise ValueError
+                    if streaming:
+                        anchors=response["windows"]
+                        if (not isinstance(anchors,list) or len(anchors)!=response["specPasses"]
+                                or bool(anchors) and not arrived or (halted=="rejected")!=(accepted<proposed)):
+                            raise ValueError
+                        end=arrived
+                        for i,window in enumerate(anchors):
+                            if (not isinstance(window,list) or len(window)!=3
+                                    or any(type(x) is not int for x in window)):
+                                raise ValueError
+                            at,width,window_kept=window
+                            if (not end<=at<=last or not 1<=width<=min(2+i*2,7,budget-at-1,size-at-1)
+                                    or not 0<=window_kept<=width or window_kept<width and i!=len(anchors)-1
+                                    or at+window_kept>=decisions):
+                                raise ValueError
+                            end=at+window_kept+1
+                        if sum(w[1] for w in anchors)!=proposed or sum(w[2] for w in anchors)!=accepted:
+                            raise ValueError
                     external = proposed
                 elif "draftTokens" in response or "draftWait" in response:
                     raise ValueError
@@ -303,6 +339,10 @@ class Direct(Worker):
                 # Each block has exactly one anchor in addition to the accepted
                 # proposals. Only the final block can contain a rejection.
                 expected = n + max(0,arrived-1) + accepted + spec if proposed > accepted else 0
+                if streaming and proposed>accepted:
+                    # Streaming may leave ordinary GPU passes between accepted blocks.
+                    at,_,window_kept=anchors[-1]
+                    expected=n+at+window_kept
                 restored = 0
                 if policy == "snapshot":
                     saved, save, restored = (response[k] for k in ("savedBytes","saveSeconds","restoredTokens"))
@@ -344,6 +384,8 @@ class Direct(Worker):
         if selection:
             self.timings.update(ggmlSelection=selection, ggmlDecisions=decisions)
         if draft is not None:
+            if streaming:
+                self.timings.update(halted=halted,lastPoll=last,streamWindows=anchors)
             self.timings.update(draftTokens=size,draftAfter=arrived,draftPolls=polls,draftWaitMs=wait*1000,ggmlPasses=passes,
                                 ggmlProposed=proposed,ggmlAccepted=accepted)
         if self.lookahead:

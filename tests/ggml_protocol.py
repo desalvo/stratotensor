@@ -14,7 +14,7 @@ assert dense["kv"]=="q8_0" and dense["warmup"]==.125 and dense["prefix"] and not
 assert draft["textDraft"] is True and draft["audit"] and not draft["continuation"]
 assert all(r["textDraft"] is False for r in (cpu,moe,dense))
 assert not any(r["draftReplay"] for r in (cpu,moe,dense,draft))
-assert [r["draftProtocol"] for r in (cpu,moe,dense,draft,replay)]==[0,0,0,2,2]
+assert [r["draftProtocol"] for r in (cpu,moe,dense,draft,replay)]==[0,0,0,3,3]
 assert replay["draftReplay"] and replay["textDraft"] and replay["qwen4MoE"] and replay["audit"]
 assert not replay["prefix"] and not replay["continuation"]
 print("Verified direct ggml startup messages on five synthetic placements")

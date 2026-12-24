@@ -140,6 +140,49 @@ class DraftSession(PipeWorker):
             raise
 
 
+    def stream(self, messages, budget, on_piece):
+        import time
+        try:
+            if (type(budget) is not int or not 3<=budget<=256 or self.installed()!=self.identity):
+                raise Unavailable("invalid stream")
+            frame=json.dumps(dict(stream=budget,messages=messages),ensure_ascii=False).encode()+b"\n"
+            if len(frame)>131072:
+                raise Unavailable("draft frame exceeded")
+            deadline=time.monotonic()+200
+            total=chunks=0
+            stopped=False
+            while True:
+                left=deadline-time.monotonic()
+                if left<=0:
+                    raise Unavailable("draft deadline")
+                record=self.read(left,frame,limit=32768)
+                if set(record)!={"piece"}:
+                    break
+                piece=record["piece"]
+                if stopped or not isinstance(piece,str) or not piece:
+                    raise Unavailable("invalid draft chunk")
+                total+=len(piece.encode())
+                chunks+=1
+                if total>4096 or chunks>512:
+                    raise Unavailable("draft too large")
+                stopped=not on_piece(piece)
+                frame=b"stop\n" if stopped else b"next\n"
+            tokens=record.get("helperTokens")
+            if (set(record)!={"transport","firstContentMs","chunks","requestMs","placementMs","stopped","helperTokens"}
+                    or record["transport"] not in ("sse","json","fallback")
+                    or not chunks or type(record["chunks"]) is not int or record["chunks"]!=chunks
+                    or record["stopped"] is not stopped or self.installed()!=self.identity
+                    or tokens is not None and (type(tokens) is not int or not 1<=tokens<=budget)
+                    or any(type(record[k]) not in (int,float) or not 0<=record[k]<=200000
+                           for k in ("firstContentMs","requestMs","placementMs"))
+                    or record["firstContentMs"]>record["requestMs"]):
+                raise Unavailable("invalid stream receipt")
+            return record
+        except BaseException:
+            self.close()
+            raise
+
+
 def configured(plugins):
     return {name: Worker(name, base, path) for name, path in plugins.items()
             if (base := os.environ.get("STRATO_" + name.upper() + "_BASE"))}

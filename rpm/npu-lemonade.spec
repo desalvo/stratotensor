@@ -9,6 +9,7 @@ ExclusiveArch: x86_64
 Source0: lemonade_worker.py
 Source1: LICENSE
 Source2: lemonade.conf
+Source3: lemond-resume.conf
 BuildRequires: systemd-rpm-macros
 Requires(post): systemd
 Requires(postun): systemd
@@ -31,13 +32,17 @@ install -Dm644 %{SOURCE0} "$root/worker.py"
 echo '{"protocol":1,"id":"npu-lemonade"}' > "$root/plugin.json"
 install -Dm644 %{SOURCE2} %{buildroot}%{_unitdir}/stratotensor-studio.service.d/50-lemonade.conf
 
+install -Dm644 %{SOURCE3} %{buildroot}%{_unitdir}/lemond.service.d/50-stratotensor-resume.conf
+
 %post
 if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
 
 %postun
+if test "$1" -eq 0; then rm -f /var/lib/lemonade/.stratotensor-resume.json; fi
 if test -d /run/systemd/system; then systemctl daemon-reload || :; fi
 
 %files
 %license LICENSE
 %{_libexecdir}/stratotensor-studio/plugins/npu-lemonade
 %{_unitdir}/stratotensor-studio.service.d/50-lemonade.conf
+%{_unitdir}/lemond.service.d/50-stratotensor-resume.conf

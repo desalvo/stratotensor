@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`051ae4ed584d54bd3a1abbed762377e3000c4902`](https://github.com/desalvo/stratotensor/commit/051ae4ed584d54bd3a1abbed762377e3000c4902).
+Baseline source commit: [`f32df54c4a753ab2731f6a5b00a27bafd91cbd63`](https://github.com/desalvo/stratotensor/commit/f32df54c4a753ab2731f6a5b00a27bafd91cbd63).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`051ae4ed584d54bd3a1abbed762377e3000c4902`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-106 / ST-107 · Streaming verification and NPU restart
+
+On Strix Halo all 48 timed Early.74 outputs agreed with the previous run. All 24 FLM replies missed the final poll and assisted calls took 3.18% longer. The new opt-in experiment streams one FLM draft, checks the entire generated prefix and verifies adaptive windows with GPU recovery on disagreement. It can skip a late helper. The NPU RPM plugin saves one ready NPU language model at clean lemond shutdown and attempts one local restore on startup. Unload clears the intent. No downloads or automatic replacement.
+
+Prior Bootstrap, Portable and Docs checks passed at 875e4f4. Independent macOS 26 validation passed on retry. The signed Early.74 channel passed publication checks. Local checks for this change passed 87 benchmark tests, 98 Node tests, the reference and field suites, C++ protocol and syntax checks, simulated verification with mock model primitives and both handbook renders. The bundled suite passed 47 tests with three AF_UNIX permission errors in this environment. Hosted CI, packaged Rocky execution and physical validation are pending.
+
+After verifying signed matching RPMs, restart lemond with one ready FLM model and inspect the journal for saved and restored. Repeat after Unload and verify it stays empty. Run the preflight and xdna_draft.py --bench-moe with Qwen loaded. Compare helperCalls, bypassed, windows, output parity and total time. Use --force-stream for an unconditional comparison. The blocking snapshot comparison and same-commit RC evidence remain open. No performance gain or RC claim.
 
 ## ST-105 · Separate macOS validation from Early RPM publication
 

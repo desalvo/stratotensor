@@ -25,6 +25,7 @@ class Handler(BaseHTTPRequestHandler):
     def send(self,data):
         payload=json.dumps(data).encode()
         self.send_response(200)
+        self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
@@ -40,6 +41,18 @@ class Handler(BaseHTTPRequestHandler):
         self.server.body=body
         if self.server.change:
             self.server.device="cpu"
+        if body.get("stream") and hasattr(self.server,"stream"):
+            if self.server.stream=="fallback":
+                self.send_error(422)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type","text/event-stream; charset=utf-8")
+            self.end_headers()
+            for part in self.server.stream:
+                raw=json.dumps(part,ensure_ascii=False).encode() if isinstance(part,dict) else part
+                self.wfile.write(b"data: "+raw+b"\r\n\r\n")
+                self.wfile.flush()
+            return
         self.send(dict(model="qwen3:0.6b",choices=[dict(message=dict(content="candidate"),finish_reason="length")],
                        usage=dict(prompt_tokens=30,completion_tokens=16)))
 
@@ -89,6 +102,60 @@ runpy.run_path({str(TOOLS/'lemonade_worker.py')!r},run_name='__main__')
             self.ask()
         self.assertFalse(self.pipe.alive)
 
+    @staticmethod
+    def chunks():
+        return [dict(model="qwen3:0.6b",choices=[dict(index=0,delta=delta,finish_reason=reason)])
+                for delta,reason in ((dict(role="assistant",content=""),None),
+                                     (dict(content="è"),None),(dict(content=" pronto"),None),
+                                     (dict(content=""),"length"))]+[b"[DONE]"]
+
+    def test_real_format_without_usage(self):
+        self.server.stream=self.chunks()
+        pieces=[]
+        r=self.pipe.stream(MESSAGES,16,lambda t:pieces.append(t) is None)
+        self.assertEqual(pieces,["è"," pronto"])
+        self.assertIsNone(r["helperTokens"])
+        self.assertEqual((r["transport"],r["chunks"],r["stopped"]),("sse",2,False))
+        self.assertTrue(0<r["firstContentMs"]<=r["requestMs"])
+        self.assertEqual(self.server.calls,["/v1/health","/v1/chat/completions","/v1/health"])
+        self.assertNotIn("pronto",json.dumps(r))
+
+    def test_early_close_and_reuse(self):
+        self.server.stream=self.chunks()
+        r=self.pipe.stream(MESSAGES,192,lambda t:False)
+        self.assertTrue(r["stopped"])
+        self.assertEqual(r["chunks"],1)
+        self.assertEqual(self.ask()["text"],"candidate")
+
+    def test_stream_binding_change(self):
+        self.server.stream=self.chunks()
+        self.server.change=True
+        with self.assertRaises(trial.Unavailable):
+            self.pipe.stream(MESSAGES,16,lambda t:True)
+        self.assertFalse(self.pipe.alive)
+
+    def test_stream_wrong_alias(self):
+        self.server.stream=self.chunks()
+        self.server.stream[1]["model"]="other"
+        with self.assertRaises(trial.Unavailable):
+            self.pipe.stream(MESSAGES,16,lambda t:True)
+        self.assertFalse(self.pipe.alive)
+
+    def test_stream_truncation(self):
+        self.server.stream=self.chunks()[:-1]
+        with self.assertRaises(trial.Unavailable):
+            self.pipe.stream(MESSAGES,16,lambda t:True)
+        self.assertFalse(self.pipe.alive)
+
+    def test_buffered_and_explicit_refusal(self):
+        r=self.pipe.stream(MESSAGES,16,lambda t:True)
+        self.assertEqual((r["transport"],r["helperTokens"]),("json",16))
+        self.server.stream="fallback"
+        r=self.pipe.stream(MESSAGES,192,lambda t:True)
+        self.assertEqual((r["transport"],r["helperTokens"]),("fallback",16))
+        self.assertFalse(self.server.body["stream"])
+        self.assertEqual(self.server.body["max_tokens"],16)
+
     def test_plugin_removal(self):
         self.discover.return_value={}
         with self.assertRaises(trial.Unavailable):
@@ -104,6 +171,49 @@ runpy.run_path({str(TOOLS/'lemonade_worker.py')!r},run_name='__main__')
 
 
 class Overlap(unittest.TestCase):
+    def test_stream_polls_and_bypass(self):
+        import time
+        gpu=Mock(name="target",draft_policy="stream",stream_estimate=(0,0),moe=True,force_stream=False)
+        gpu.name=trial.g.MOE
+        ready=threading.Event()
+        stopped=threading.Event()
+        def helper(msg,budget,emit):
+            self.assertTrue(emit("private"))
+            ready.set()
+            self.assertTrue(stopped.wait(3))
+            self.assertFalse(emit(" tail"))
+            return dict(firstContentMs=1400,transport="sse",stopped=True,chunks=2,
+                        requestMs=1500,placementMs=2,helperTokens=None)
+        gpu.helper.return_value.stream=Mock(side_effect=helper)
+        def target(*args,draft,policy=None):
+            if draft:
+                self.assertEqual(policy,"stream")
+                self.assertTrue(ready.wait(3))
+                self.assertEqual(draft(5),"private")
+                self.assertIsNone(draft(7))
+                draft(None)
+                stopped.set()
+            gpu.audit_ids=([1,2],list(range(32)))
+            gpu.timings=dict(ggmlDecisions=32,ggmlReset=False,firstMs=.00001,draftTokens=1,
+                    draftWaitMs=0,ggmlProposed=0,ggmlAccepted=0,specPasses=0,ggmlPasses=31,
+                    replayTokens=0,replayMs=0,draftAfter=5,draftPolls=2,halted="prefix",lastPoll=7,streamWindows=[])
+            return dict(text="answer",finish_reason="length",prompt_tokens=2,
+                        native_generated_tokens=32,reused_tokens=0,seconds=.00000005)
+        gpu.complete=target
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result,_=trial.compare(gpu,None,pool,MESSAGES,32)
+            self.assertEqual(result["status"],"matched")
+            self.assertEqual((result["bypassed"],result["helperCalls"]),(4,0))
+            self.assertEqual(trial.aggregate({"short":result})["outcomes"]["bypassed"],4)
+            self.assertEqual(gpu.helper.return_value.stream.call_count,1)
+            self.assertNotIn("private",json.dumps(result))
+            ready.clear()
+            stopped.clear()
+            gpu.stream_estimate=(1400,time.perf_counter()-61)
+            row,_,_=trial.turn(gpu,None,pool,MESSAGES,32,"draft",control_ms=800)
+            self.assertEqual(row["outcome"],"no-offer")
+            self.assertEqual(row["halted"],"prefix")
+
     def test_late_draft(self):
         # The target must finish before the helper can return. Test both a
         # late success and an invalid placement after the last GPU token.

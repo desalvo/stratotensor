@@ -438,6 +438,12 @@ In the MoE early build an administrator can inspect the local daemon, install or
 
 Nella build early con MoE, l’amministratore può interrogare il demone locale, installare o aggiornare FastFlowLM se Lemonade lo consente e gestire i modelli di chat idonei. Verificare sorgente e licenza prima di confermare. Un caricamento può sostituire altri modelli. Il server ricontrolla identità e dispositivo. Accetta la NPU o la modalità ibrida e permette una sola operazione di gestione alla volta. Tornare al pannello per verificarne lo stato. In caso di errore controllare `journalctl -u lemond`, driver e firmware sull’host e i permessi di lettura e scrittura dell’utente lemonade su /dev/accel/accel0 nel container. Su Linux FLM richiede XDNA2. Il profilo GGUF di Qwen4 usa llama.cpp su CPU o GPU. Per la NPU serve un modello compatibile con il backend locale.
 
+### NPU restart / Riavvio NPU
+
+The NPU plugin installs `lemond.service.d/50-stratotensor-resume.conf`. A clean daemon stop remembers one ready local NPU model. The next start consumes that record once. Unload before stopping to keep the NPU free. See [restart checks and opt-out](../docs/accelerators.md#resume-a-loaded-npu-model--ripristino-del-modello-npu).
+
+Con il plugin installato, un arresto ordinato di lemond salva il modello NPU attivo e il successivo avvio prova a ricaricarlo dal disco. Usare **Unload** prima di spegnere per lasciare la NPU libera. Nessuna modifica aggiuntiva alla configurazione Proxmox.
+
 ### Controllo NPU su Rocky / Rocky NPU check
 
 Dopo il caricamento usare **Test inference**. Vengono inviati solo messaggi di prova. Il risultato riporta il dispositivo dichiarato dal demone. Per un controllo indipendente fermare le altre richieste, sostituire MODEL_ID con l'identificativo esatto del modello caricato, senza il prefisso `lemonade/`, ed eseguire sul server con il demone locale predefinito.

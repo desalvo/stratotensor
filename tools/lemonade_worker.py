@@ -374,6 +374,246 @@ def check_cli():
     return 0 if report["activity"]=="observed" else 2
 
 
+RESUME = Path("/var/lib/lemonade/.stratotensor-resume.json")
+
+
+def resume_model(agent, action, path=RESUME, attempts=20, pause=None):
+    """One local daemon, one clean stop, at most one load on the next start."""
+    import os
+    import stat
+    import tempfile
+    import time
+    from chat_messages import unique_object
+
+    def valid(record):
+        return (isinstance(record, dict) and set(record) == {"model","recipe"}
+                and record["recipe"] in ("flm","ryzenai-llm")
+                and isinstance(record["model"],str)
+                and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:+-]{0,159}",record["model"]))
+
+    def residents():
+        rows = agent.request("/health").get("all_models_loaded")
+        if not isinstance(rows,list) or len(rows)>128 or any(not isinstance(r,dict) for r in rows):
+            raise Unavailable("invalid local model inventory")
+        # Never evict another LLM or an accelerator workload.
+        return [r for r in rows if r.get("type")=="llm" or "npu" in str(r.get("device",""))]
+
+    if os.environ.get("STRATO_NPU_RESUME","1") != "1":
+        path.unlink(missing_ok=True)
+        return "disabled"
+    if action=="save":
+        path.unlink(missing_ok=True)
+        rows = residents()
+        if len(rows)!=1:
+            return "empty-or-ambiguous"
+        row = rows[0]
+        record = dict(model=row.get("model_name"),recipe=row.get("recipe"))
+        if (not valid(record) or row.get("type")!="llm" or row.get("device")!="npu"
+                or row.get("loaded") is not True or row.get("backend_alive") is not True
+                or row.get("status")!="ready" or row.get("watchdog_reset") is True
+                or agent.inventory().get(record["model"])!="lemonade:npu"):
+            return "not-ready"
+        with tempfile.NamedTemporaryFile("w",dir=path.parent,delete=False) as f:
+            tmp=Path(f.name)
+            try:
+                json.dump(record,f)
+                f.flush()
+                os.fsync(f.fileno())
+                os.replace(tmp,path)
+            finally:
+                tmp.unlink(missing_ok=True)
+        return "saved"
+    if action!="restore":
+        raise ValueError("invalid action")
+    try:
+        info=path.lstat()
+    except FileNotFoundError:
+        return "nothing-saved"
+    try:
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.geteuid()
+                or info.st_mode & 0o077 or info.st_nlink!=1 or info.st_size>1024):
+            return "invalid-state"
+        with open(path,"rb",opener=lambda p,flags:os.open(p,flags|os.O_NOFOLLOW|os.O_NONBLOCK)) as f:
+            record=json.loads(f.read(1025),object_pairs_hook=unique_object)
+    finally:
+        # Never reuse stale intent after a manual unload, crash or failed load.
+        path.unlink(missing_ok=True)
+    if not valid(record):
+        return "invalid-state"
+    for attempt in range(attempts):
+        try:
+            if residents():
+                return "occupied"
+            report=agent.inspect_npu()
+            if report["available"]:
+                break
+        except (Unavailable,OSError):
+            pass
+        if attempt+1<attempts:
+            (pause or time.sleep)(1)
+    else:
+        return "unavailable"
+    model=record["model"]
+    candidates=[m for m in report["models"] if m["id"]==model and m["recipe"]==record["recipe"]
+                and m["downloaded"] and not m["placement"]]
+    if len(candidates)!=1 or residents():
+        return "not-eligible"
+    # manage_npu resolves the local catalogue again and refuses missing weights.
+    result=agent.manage_npu("load",model)
+    if result.get("device")!="lemonade:npu":
+        raise Unavailable("resume placement changed")
+    return "restored"
+
+
+def resume_cli(action):
+    import signal
+    # An I/O timeout is retryable during startup. The unit deadline is final.
+    class Deadline(Exception):
+        pass
+
+    def deadline(*_):
+        raise Deadline
+
+    signal.signal(signal.SIGALRM,deadline)
+    signal.alarm(8 if action=="save" else 75)
+    try:
+        result=resume_model(Lemonade("lemonade","http://127.0.0.1:13305/v1"),action)
+    except Deadline:
+        result="timeout"
+    except (Unavailable,OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+        result="failed"
+    finally:
+        signal.alarm(0)
+    print("StratoTensor NPU resume",action,result)
+    return 0
+
+
+def stream_draft(agent, messages, budget, deliver):
+    """Restricted FLM chat. Only nonempty content deltas reach the private verifier."""
+    import http.client
+    import time
+    from chat_messages import unique_object
+    model="qwen3-0.6b-FLM"
+    if type(budget) is not int or not 3<=budget<=256:
+        raise ValueError("invalid stream budget")
+    start=time.monotonic()
+    binding=agent.binding(model)
+    if binding[0]!="lemonade:npu":
+        raise Unavailable("NPU placement missing")
+    begin=time.monotonic()
+    first=None
+    chunks=total=0
+    tokens=None
+    stopped=False
+    def push(piece):
+        nonlocal first,chunks,total,stopped
+        if not isinstance(piece,str):
+            raise ValueError("invalid text")
+        if not piece:
+            return
+        total+=len(piece.encode())
+        chunks+=1
+        if total>4096 or chunks>512:
+            raise ValueError("stream too large")
+        if first is None:
+            first=time.monotonic()-begin
+        stopped=not deliver(piece)
+
+    body=dict(model=model,messages=messages,max_tokens=budget,temperature=0,stream=True)
+    link=agent.connection(180)
+    response=None
+    transport="sse"
+    try:
+        link.request("POST",agent.path+"/chat/completions",json.dumps(body).encode(),
+                     {"Content-Type":"application/json","Accept":"text/event-stream, application/json"})
+        response=link.getresponse()
+        kind=response.getheader("Content-Type","").partition(";")[0].strip().lower()
+        if response.status in (400,415,422,501):
+            # One non-streaming retry only on explicit request rejection, never
+            # after a delta or a broken stream. Keep legacy work bounded.
+            link.close()
+            result=agent.complete(model,binding[0],messages,min(16,budget))
+            transport="fallback"
+            tokens=result["native_generated_tokens"]
+            push(result["text"])
+        elif response.status!=200:
+            raise Unavailable("provider rejected stream")
+        elif kind=="application/json":
+            raw=response.read(65537)
+            if len(raw)>65536:
+                raise ValueError("oversized JSON")
+            record=json.loads(raw,object_pairs_hook=unique_object)
+            if (record.get("model") not in binding[1] or "error" in record
+                    or len(record["choices"])!=1 or record["choices"][0]["finish_reason"] not in ("stop","length")):
+                raise ValueError("invalid buffered reply")
+            tokens=record["usage"]["completion_tokens"]
+            transport="json"
+            push(record["choices"][0]["message"]["content"])
+        elif kind=="text/event-stream":
+            finished=False
+            received=0
+            for _ in range(4096):
+                raw=response.readline(65537)
+                received+=len(raw)
+                if len(raw)>65536 or received>1048576 or not raw:
+                    raise ValueError("incomplete or oversized event stream")
+                line=raw.strip()
+                if not line or line.startswith((b":",b"event:",b"id:")):
+                    continue
+                if not line.startswith(b"data:"):
+                    raise ValueError("invalid SSE")
+                data=line[5:].strip()
+                if data==b"[DONE]":
+                    if not finished:
+                        raise ValueError("missing finish")
+                    break
+                record=json.loads(data.decode(),object_pairs_hook=unique_object)
+                if "error" in record or record.get("model") not in binding[1]:
+                    raise ValueError("unexpected stream model")
+                if record.get("usage") is not None:
+                    value=record["usage"].get("completion_tokens")
+                    if value is not None:
+                        if type(value) is not int or not 0<=value<=budget:
+                            raise ValueError("invalid usage")
+                        tokens=value or None
+                choices=record["choices"]
+                if choices==[] and record.get("usage") is not None:
+                    continue
+                if (not isinstance(choices,list) or len(choices)!=1 or finished
+                        or choices[0].get("index",0)!=0):
+                    raise ValueError("invalid stream choices")
+                choice=choices[0]
+                delta=choice.get("delta",{})
+                if not isinstance(delta,dict) or delta.get("tool_calls") or delta.get("function_call"):
+                    raise ValueError("invalid delta")
+                reason=choice.get("finish_reason")
+                if reason not in (None,"length","stop"):
+                    raise ValueError("invalid finish")
+                finished=reason is not None
+                if delta.get("content") is not None:
+                    push(delta["content"])
+                    if stopped:
+                        tokens=None
+                        break
+            else:
+                raise ValueError("too many stream events")
+        else:
+            raise ValueError("unexpected stream format")
+    except http.client.HTTPException as exc:
+        raise Unavailable("stream failed") from exc
+    finally:
+        if response is not None:
+            response.close()
+        link.close()
+    end=time.monotonic()
+    if (first is None or agent.binding(model)!=binding
+            or tokens is not None and (type(tokens) is not int or not 1<=tokens<=budget)):
+        raise Unavailable("invalid stream or placement")
+    return dict(transport=transport,firstContentMs=1000*first,chunks=chunks,
+                requestMs=1000*(end-begin),placementMs=1000*((begin-start)+(time.monotonic()-end)),
+                stopped=stopped,helperTokens=tokens)
+
+
 def draft_session():
     # Only a fixed local completion. No URL, model, administrative command
     # or chat identifier can be supplied over this private pipe.
@@ -381,8 +621,20 @@ def draft_session():
     from chat_messages import pack_messages, unique_object
     agent = Lemonade("lemonade","http://127.0.0.1:13305/v1")
 
+    def emit(piece):
+        print(json.dumps({"piece":piece}),flush=True)
+        ack=sys.stdin.buffer.readline(6)
+        if ack not in (b"next\n",b"stop\n"):
+            raise ValueError("bad stream acknowledgement")
+        return ack==b"next\n"
+
     def respond(raw):
         messages = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+        if isinstance(messages,dict) and set(messages)=={"stream","messages"}:
+            pack_messages(messages["messages"])
+            result=stream_draft(agent,messages["messages"],messages["stream"],emit)
+            print(json.dumps(result,allow_nan=False),flush=True)
+            return
         pack_messages(messages)
         start = time.monotonic()
         # LocalProvider.complete already checks the exact model binding and
@@ -400,13 +652,15 @@ def draft_session():
             return 1
         try:
             respond(raw)
-        except (Unavailable,ValueError,TypeError,RecursionError,OSError):
+        except (Unavailable,ValueError,TypeError,KeyError,AttributeError,IndexError,RecursionError,OSError):
             return 1
         finally:
             del raw
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] in (["--save-npu"],["--restore-npu"]):
+        sys.exit(resume_cli("save" if sys.argv[1]=="--save-npu" else "restore"))
     if sys.argv[1:]==["--draft-session"]:
         sys.exit(draft_session())
     if len(sys.argv)>1:

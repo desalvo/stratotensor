@@ -96,7 +96,7 @@ def bridge(worker, model, env):
                                       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
     try:
         ready = target.read(30)
-        assert ready["draftReplay"] and ready["draftProtocol"]==2
+        assert ready["draftReplay"] and ready["draftProtocol"]==3
         messages = [dict(role="system",content="Be brief"),dict(role="user",content="What is the next integer after 73?")]
         def run(draft=None, policy="sync"):
             return target.complete(PAIRED_MOE,target.backend,messages,24,draft=draft,policy=policy)
@@ -115,6 +115,21 @@ def bridge(worker, model, env):
         late_error = text[:9]+("Z" if text[9]!="Z" else "Y")+text[10:]
         assert run(lambda:late_error,"opportunistic")["text"]==text and target.audit_ids==ids
         assert target.timings["replayTokens"]==len(ids[0])+9
+        # Multiple cumulative pieces, delayed beyond the legacy cutoff,
+        # prefix divergence and a rejection after an intervening plain pass.
+        for proposal,reason in ((lambda pos: None,None),
+                (lambda pos: text if pos and pos>=17 else None,None),
+                (lambda pos: wrong() if pos else None,"prefix"),
+                (lambda pos: text[:8] if pos==5 else late_error if pos else None,"rejected")):
+            assert run(proposal,"stream")["text"]==text and target.audit_ids==ids
+            assert target.timings["halted"]==reason
+            if reason=="rejected":
+                assert target.timings["replayTokens"]==len(ids[0])+9
+            elif target.timings["draftAfter"]:
+                assert reason=="prefix" or target.timings["draftAfter"]>=17 and target.timings["ggmlAccepted"]>0
+        assert run(lambda pos:text[:min(pos+4,24)] if pos else None,"stream")["text"]==text
+        assert target.audit_ids==ids and len(target.timings["streamWindows"])>=2
+        print("Verified streamed proposals, delayed admission and exact hybrid recovery",flush=True)
         assert run(wrong,"snapshot")["text"]==text and target.audit_ids==ids
         assert target.timings["savedBytes"]>0 and target.timings["restoredTokens"]==len(ids[0])
         assert target.timings["replayTokens"]==4

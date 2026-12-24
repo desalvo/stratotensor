@@ -323,14 +323,15 @@ int run(int argc, char** argv) {
     while (std::cin >> budget >> len) {
         if (budget < 1 || budget > 1024 || len < 1 || len > 16640) return 8;
         std::string scope;
-        bool request_draft = false, opportunistic = false, snapshot = false;
+        bool request_draft = false, opportunistic = false, snapshot = false, streaming = false;
         if (std::cin.peek() == ' ') {
             std::cin.get();
             const int kind = std::cin.peek();
-            if (external && (kind == 'D' || kind == 'A' || (kind == 'S' && replay))) {
+            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || (kind == 'S' && replay))) {
                 std::cin.get();
                 request_draft = true;
-                opportunistic = kind == 'A';
+                streaming = kind == 'T';
+                opportunistic = kind == 'A' || streaming;
                 snapshot = kind == 'S';
             } else {
                 if (external) return 8;
@@ -396,6 +397,18 @@ int run(int argc, char** argv) {
         int replay_tokens = 0;
         int arrival = 0;
         size_t draft_size = 0;
+        // T accepts cumulative, untrusted text on a private pipe. Retokenize
+        // every revision from byte zero. A chunk can change the last BPE token.
+        int next_poll = replay ? 5 : 1, stream_limit = 2;
+        int anchor = 0, lag_checks = 0;
+        std::string windows;
+        const char * halted = nullptr;
+        auto halt = [&](const char * why) {
+            if (!streaming || halted) return;
+            halted = why;
+            draft.clear();
+            std::cout << R"({"halt":")" << why << R"("})" << std::endl;
+        };
         auto receive = [&](int after) -> bool {
             const auto before = Clock::now();
             if (after) std::cout << R"({"poll":)" << after << "}" << std::endl;
@@ -414,8 +427,8 @@ int run(int argc, char** argv) {
             const int count = llama_tokenize(vocab, proposed.data(), bytes, draft.data(), context_size, false, false);
             if (count < 1 || count > context_size) return false;
             draft.resize(std::min(count, budget));
-            draft_size = draft.size();
-            arrival = after;
+            draft_size = std::max(draft_size,draft.size());
+            if (!arrival) arrival = after;
             draft_wait += std::chrono::duration<double>(Clock::now()-before).count();
             return true;
         };
@@ -525,6 +538,12 @@ int run(int argc, char** argv) {
                     if (!llama_memory_seq_rm(memory, 0, pos, -1)) return 18;
                 }
             }
+            if (streaming && offered) {
+                if (!windows.empty()) windows += ',';
+                windows += "["+std::to_string(anchor)+","+std::to_string(offered)+","+std::to_string(row)+"]";
+                if (row < offered) halt("rejected");
+                else stream_limit = std::min(strato::Lookahead::limit,stream_limit+2);
+            }
             planner.feedback(offered, row);
             if (passes) {
                 const double elapsed = std::chrono::duration<double>(Clock::now()-pass_begin).count();
@@ -533,6 +552,7 @@ int run(int argc, char** argv) {
                     speculative_time += elapsed;
                 } else plain_time += elapsed;
                 planner.observe(offered, row, elapsed);
+                if (planner.cost_stops) halt("cost");
             }
             const int remaining = budget - static_cast<int>(out.size());
             if (eos || !remaining) break;
@@ -540,16 +560,37 @@ int run(int argc, char** argv) {
             block[0] = token;
             pass_begin = Clock::now();
             offered = lookahead ? planner.propose(history, vocab_size, remaining, block+1, predict) : 0;
-            // The helper proposes only 16 tokens. Never wait for its
-            // completion. A zero-byte poll reply schedules more target work.
+            // A keeps the Early.74 window. T polls less frequently before
+            // first content, then refreshes at block boundaries. Never block
+            // target work waiting for the helper to produce another chunk.
             const size_t minimum = opportunistic && replay ? 5 : 1;
-            if (opportunistic && !draft_size && remaining > 1 && out.size() >= minimum &&
+            if (opportunistic && !streaming && !draft_size && remaining > 1 && out.size() >= minimum &&
                     out.size() < 16 && out.size()%2 == 1 && !receive(int(out.size()))) return 21;
+            if (streaming && !halted && remaining > 1 && int(out.size()) >= next_poll) {
+                const int at = int(out.size());
+                if (at >= 256) halt("limit");
+                else {
+                    if (!receive(at)) return 21;
+                    next_poll = at + (draft.empty() && at >= 15 ? 6 : 2);
+                    // Ignore the unsettled final token while the helper is behind.
+                    const size_t stable = draft.empty() ? 0 : std::min(out.size(),draft.size()-1);
+                    if (stable && !std::equal(out.begin(),out.begin()+stable,draft.begin())) halt("prefix");
+                    else if (draft.empty() && at >= 127) halt("late");
+                    else if (!draft.empty() && at > int(draft.size())+8) {
+                        if (++lag_checks >= 4) halt("behind");
+                    } else lag_checks = 0;
+                }
+            }
             if (request_draft && out.size() < draft.size() && remaining > 1 &&
                     std::equal(out.begin(),out.end(),draft.begin())) {
                 // Leave room for the target correction or bonus. Never
                 // realign a rejected continuation to a later matching suffix.
                 offered = std::min({strato::Lookahead::limit, remaining-1, int(draft.size()-out.size())});
+                if (streaming) {
+                    anchor = int(out.size());
+                    // Withhold the trailing token of a growing stream.
+                    offered = std::min(stream_limit, std::min(offered, int(draft.size()-out.size())-1));
+                }
                 std::copy_n(draft.begin()+out.size(), offered, block+1);
                 if (snapshot && !planner.proposed) {
                     const auto before = Clock::now();
@@ -606,6 +647,10 @@ int run(int argc, char** argv) {
         if (request_draft) {
             std::cout << R"(,"draftTokens":)" << draft_size << R"(,"draftWait":)" << draft_wait;
             if (opportunistic) std::cout << R"(,"draftAfter":)" << arrival;
+            if (streaming) {
+                std::cout << R"(,"windows":[)" << windows << ']';
+                if (halted) std::cout << R"(,"halted":")" << halted << '"';
+            }
             if (snapshot) {
                 std::cout << R"(,"savedBytes":)" << saved.size() << R"(,"saveSeconds":)" << save_time
                           << R"(,"restoredTokens":)" << restored;
