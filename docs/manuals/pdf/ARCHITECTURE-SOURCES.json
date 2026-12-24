@@ -1,5 +1,5 @@
 {
-  "commit": "fe44ebf5a2ef2198f83cb2bd411d9e422455772e",
+  "commit": "ef274cbeeb48a1d612009692cdb0a22b0e99fea8",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -125,7 +125,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "715dc67b2a9f42b4377f87370a685fc39c6b15975bd08b395c736a60b05b27e4",
-    "docs/manuals/architecture/chapters.json": "fa922dfd4e879a15dbed5eb0d5f465566bbba816328a103bb6626ab6cd607da0",
+    "docs/manuals/architecture/chapters.json": "3e2d08a6393cefca476defd49348a814fc1498714aa2834043ed10459374dbe1",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "877e10729dce74c28275d1db093a9b6d3fa55bd35f4b25d9aef715ca45a560d8",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -237,7 +237,7 @@
     "tools/benchmark_cases.py": "858ee10ba66e525a74239c6b67e03d0447630518bc865a87b42de8b343c39baa",
     "tools/capture-studio.sh": "84ab534ddc0e75924a81d5f30844dafda88780e591199a05d3356fa96135f883",
     "tools/chat_messages.py": "e76bf8fb218623f6e482d203d1550d8ebf86ae70b329c6d34e5a0587c361d5d5",
-    "tools/chat_search.py": "580a8b4ae0c8f3162bd9d68c15c1aeadcb7606f8395872fdac12cd44e7e7eb7e",
+    "tools/chat_search.py": "cda01556d39bd46b2ec98feb5560947245f319ec5da1e2978a8fb47b45c57a91",
     "tools/chat_web.py": "98d7fb2ea6044fdf58e637f8f3a3d671b4d0938022c8b92fc42cdf1a9353d615",
     "tools/device_memory.py": "1b8493127ed3762bd9e2757f0f00ede35a6aea02a968b99a660a0881bf595a0a",
     "tools/document_odf.py": "37e9cd26945e4c59107fa1a05b376e141595b2583921d9379fb035d1d458f3a4",
@@ -286,20 +286,8 @@
     "tools/xdna_draft.py": "b13294dc8a053d29d051f9bc0ff5d25bfd451d79d2f561e3e17b20e1b849b2ee"
   },
   "changed_since_previous_publication": [
-    "apps/control/accounts.test.mjs",
-    "apps/control/knowledge-proxy.mjs",
-    "apps/web/app.mjs",
-    "apps/web/index.html",
-    "apps/web/knowledge-session.mjs",
-    "apps/web/knowledge-session.test.mjs",
-    "apps/web/policies.html",
-    "apps/web/server-models.mjs",
-    "apps/web/style.css",
     "docs/manuals/architecture/chapters.json",
-    "packaging/preview.cmake",
-    "tools/chat_search.py",
-    "tools/chat_web.py",
-    "tools/knowledge_web.py"
+    "tools/chat_search.py"
   ],
   "chapter_review": {
     "foundations": [],
@@ -311,24 +299,17 @@
     "quant": [],
     "training": [],
     "rag": [
-      "tools/chat_web.py",
       "tools/chat_search.py"
     ],
-    "mcp": [
-      "apps/control/knowledge-proxy.mjs"
-    ],
+    "mcp": [],
     "memory": [],
     "multimodal": [],
     "cluster": [],
     "innovation": [],
     "benchmark": [],
     "security": [],
-    "deployment": [
-      "packaging/preview.cmake"
-    ],
+    "deployment": [],
     "engineering": [],
-    "moe": [
-      "apps/control/knowledge-proxy.mjs"
-    ]
+    "moe": []
   }
 }
