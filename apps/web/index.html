@@ -220,6 +220,10 @@
 <ol id="web-order" aria-label="Search order" aria-describedby="web-order-help"></ol>
 <span id="web-move" class="web-move" role="status"></span>
 <p id="web-brave-info" hidden>Brave requires a server key in /etc/stratotensor-brave.key</p>
+<label><input id="web-internal" type="checkbox"> Internal SearXNG · Google and Bing</label>
+<p>Choose Google or Bing in Search order. The local plugin sends short search terms to the selected engines. Disable other providers to avoid external fallbacks.</p>
+<button type="button" class="secondary" id="web-internal-check">Check local plugin</button>
+<span id="web-internal-status" role="status"></span>
 <label id="web-endpoint-row" hidden>Public SearXNG endpoint<input id="web-endpoint" type="url" placeholder="https://search.example.org/search"></label>
 <h3>Sources</h3>
 <div class="web-choices">

@@ -222,6 +222,17 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(report["fallback"],"unavailable" if value is None else "invalid-selection")
             self.assertEqual(report["chosen"][0],3)
 
+    def test_private_diagnostics(self):
+        self.gpu.complete.return_value=dict(text="local")
+        for value,status in [("private input","invalid-json"),("[]","schema"),
+                             ('{"intent":"fact","sources":[0]}',"indices"),
+                             ("x"*513,"size-or-depth"),('{"intent":"summary","sources":[2]}',"valid")]:
+            self.provider.complete.return_value=dict(text=value)
+            report,_=ctx.assist(self.gpu,self.provider,self.question,self.hits)
+            self.assertEqual(report["rankingStatus"],status)
+            self.assertNotIn("private input",json.dumps(report))
+            self.assertEqual(report["rankingValid"],status=="valid")
+
     def test_ranking_schema(self):
         valid='{"intent":"summary","sources":[2,1]}'
         self.assertEqual(ctx.selection(valid,2),("summary",[2,1]))
@@ -237,6 +248,7 @@ class ContextTests(unittest.TestCase):
         report,_=ctx.assist(self.gpu,self.provider,"confronta gli estratti",self.hits)
         self.assertEqual(report["intent"],"compare")
         self.assertFalse(report["rankingValid"])
+        self.assertEqual(report["rankingStatus"],"truncated")
 
     def test_input_boundaries(self):
         for data in (b'{"question":"a","question":"b","excerpts":["x"]}',b"[]"*9000,

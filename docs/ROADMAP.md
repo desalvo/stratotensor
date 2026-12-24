@@ -517,3 +517,15 @@ The Documents plugin now handles 12 formats. Reviewed URL imports cover five bin
 Keep ST-113 open for physical MoE recovery. NPU throughput is informational. RC still needs the required platforms, multimodal execution, distributed training and recovery across independent hosts, release supply-chain checks and exact-candidate manual CI. No RC designation, deployment or new signed Early build.
 
 IT · Esportazione privata in 12 formati, importazione esplicita di documenti web, client MCP in sola lettura, letture del registro su più nodi e confronto p95/p99 con verifica delle risposte. Il benchmark sul CT resta sulla Early.82. Il risultato della prima richiesta non dimostra lo stato della cache. Restano da verificare i dispositivi fisici e i requisiti della RC.
+
+### ST-119–120 · Embedded search and Early.82 evidence
+
+Embed optional SearXNG search for Google and Bing, distinguish provider failures, record Early.82 MoE parity and diagnose rejected NPU rankings. Fit both export guides. See [configuration](rpm/README.md#embedded-searxng) and [field results](docs/benchmarks-gfx1151.md#early82-field-results-on-strix-halo). The new local suites passed 32 chat web, 117 benchmark and 107 Node tests. The Rocky plugin build and live upstream behavior require separate verification.
+
+ST-114–118 · Hosted verification
+
+7efce0d passed [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51683601988), [native packages and OCI](https://github.com/desalvo/stratotensor/actions/runs/51683601897), [cluster](https://github.com/desalvo/stratotensor/actions/runs/51683601949), [comparisons](https://github.com/desalvo/stratotensor/actions/runs/51683601977). The [macOS ARM64 job](https://github.com/desalvo/stratotensor/actions/runs/51683601849) was queued at this checkpoint. The [manuals build](https://github.com/desalvo/stratotensor/actions/runs/51683601907) rejected a sparse final page. Both guides now fit seven pages. All six local PDFs passed the original layout check with prior screenshots. Hosted documentation needs a fresh build.
+
+The worker tests unavailable in the local sandbox passed on Linux. Chromium exercised the managed exports. The fixed credential check and Gitleaks passed. Both x86_64 and ARM64 verified eight packages per format (DEB and RPM) plus OCI. Each exercised all 12 exports, byte-identical recovery and authorized MCP queries. The three-voter lab verified reading and backing up after leader loss, refused minority operations and restored the encrypted ledger. These are native preview artifacts. Early.82 is still the signed Studio channel build.
+
+IT · Le prove dei worker sono riuscite su Linux. Confermati i pacchetti di anteprima per entrambe le architetture, il ripristino dei dodici formati e il recupero del registro con tre processi etcd su un host. La qualifica fisica su più macchine e le prove specifiche per la RC rimangono aperte. Stima invariata.

@@ -54,7 +54,7 @@ Questo piccolo modello CPU apprende sequenze brevi indipendentemente da Chat. Le
 Per leggere un numero senza generazione attiva le fonti RAG in Chat options e salva la selezione. Apri Read a number directly from active documents e trascrivi le parole circostanti, ad esempio La stazione 11 ha {value} sensori. Controlla la frase e la posizione. Se ci sono più corrispondenze, precisa il testo.
 
 ## 7. Artefatti e agenti
-Se il plugin Documents è attivo, premere Export reply sotto una risposta oppure aprire Artifacts e scegliere Export chat. Indicare il titolo e il formato, quindi premere Create document. Scegliere PDF per la stampa, DOCX o ODT per modificare il testo, PPTX o ODP per le diapositive, XLSX o ODS per il foglio di calcolo. Le tabelle delimitate da barre verticali o tabulazioni diventano celle di testo. Le formule restano testo. Scegliere TXT o Markdown per la trascrizione, HTML per la lettura offline, JSON per i messaggi ordinati e CSV per le tabelle. Il CSV antepone un apostrofo alle celle che potrebbero essere interpretate come formule.
+Con Documents attivo, scegli Export reply o Artifacts → Export chat. Indica titolo e formato e premi Create document. Usa PDF per stampare, DOCX o ODT per scrivere, PPTX o ODP per le slide, XLSX o ODS per i fogli. Per le trascrizioni scegli TXT, Markdown o HTML offline. JSON conserva l’ordine dei messaggi. CSV trasforma le tabelle in righe e antepone un apostrofo alle possibili formule.
 
 Download scarica il file. Save to Library ne conserva una copia. Share file crea un link separato. Chi ha il link alla chat non riceve automaticamente i documenti esportati. Ogni esportazione riavvia il periodo di conservazione dei file della chat. Per testi oltre 48 KiB esportare le singole risposte.
 

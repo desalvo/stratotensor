@@ -7,12 +7,12 @@ import stat
 import re
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-from knowledge_web import checked_url, credential_url, fetch_page
+from knowledge_web import ProviderFailure, checked_url, credential_url, fetch_page
 
 DDG = "https://html.duckduckgo.com/html/"
 META = ("searxng","google","bing")
 ENGINES = ("duckduckgo","brave","wikipedia",*META)
-OPTIONS = dict(engine="duckduckgo", fallbacks=[], endpoint="", weather=True, sites=True, links=True, disabled=[])
+OPTIONS = dict(internal=False,engine="duckduckgo", fallbacks=[], endpoint="", weather=True, sites=True, links=True, disabled=[])
 URL = re.compile(r"""https?://[^\s<>"']+""", re.I)
 OFFLINE = re.compile(
     r"\b(?:offline|senza (?:fare |usare |consultare |cercare (?:su )?)?(?:il |la )?(?:web|internet|rete|ricerche|fonti esterne)|"
@@ -148,6 +148,21 @@ def discover(policy, terms, *, engine=None, language="en"):
             checked_url(url,policy)
             raw=fetch_page(url,policy,search_media="application/json",brave_token=brave_key())[0]
             data=json.loads(raw)["web"]
+        elif policy.internal:
+            from internal_search import invoke
+            if engine not in ("google","bing") or engine not in policy.providers:
+                raise ValueError("internal engine not enabled")
+            domain="www.google.com" if engine=="google" else "www.bing.com"
+            if domain not in policy:
+                raise ValueError("provider blocked")
+            try:
+                data=invoke({"engine":engine,"terms":terms})
+            except TimeoutError:
+                raise
+            except (OSError,ValueError) as exc:
+                raise ProviderFailure("internal") from exc
+            if "reason" in data:
+                raise ProviderFailure(data["reason"])
         else:
             params=dict(q=terms,format="json")
             if engine!="searxng":

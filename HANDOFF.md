@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`cd7407e56a856eb035c85def9e2923a766daa275`](https://github.com/desalvo/stratotensor/commit/cd7407e56a856eb035c85def9e2923a766daa275).
+Baseline source commit: [`7efce0de5b81a4fc5022117b02cdd4e5a5924545`](https://github.com/desalvo/stratotensor/commit/7efce0de5b81a4fc5022117b02cdd4e5a5924545).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,18 @@ Baseline source commit: [`cd7407e56a856eb035c85def9e2923a766daa275`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-119–120 · Embedded search and Early.82 evidence
+
+Embed optional SearXNG search for Google and Bing, distinguish provider failures, record Early.82 MoE parity and diagnose rejected NPU rankings. Fit both export guides. See [configuration](rpm/README.md#embedded-searxng) and [field results](docs/benchmarks-gfx1151.md#early82-field-results-on-strix-halo). The new local suites passed 32 chat web, 117 benchmark and 107 Node tests. The Rocky plugin build and live upstream behavior require separate verification.
+
+ST-114–118 · Hosted verification
+
+7efce0d passed [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51683601988), [native packages and OCI](https://github.com/desalvo/stratotensor/actions/runs/51683601897), [cluster](https://github.com/desalvo/stratotensor/actions/runs/51683601949), [comparisons](https://github.com/desalvo/stratotensor/actions/runs/51683601977). The [macOS ARM64 job](https://github.com/desalvo/stratotensor/actions/runs/51683601849) was queued at this checkpoint. The [manuals build](https://github.com/desalvo/stratotensor/actions/runs/51683601907) rejected a sparse final page. Both guides now fit seven pages. All six local PDFs passed the original layout check with prior screenshots. Hosted documentation needs a fresh build.
+
+The worker tests unavailable in the local sandbox passed on Linux. Chromium exercised the managed exports. The fixed credential check and Gitleaks passed. Both x86_64 and ARM64 verified eight packages per format (DEB and RPM) plus OCI. Each exercised all 12 exports, byte-identical recovery and authorized MCP queries. The three-voter lab verified reading and backing up after leader loss, refused minority operations and restored the encrypted ledger. These are native preview artifacts. Early.82 is still the signed Studio channel build.
+
+IT · Le prove dei worker sono riuscite su Linux. Confermati i pacchetti di anteprima per entrambe le architetture, il ripristino dei dodici formati e il recupero del registro con tre processi etcd su un host. La qualifica fisica su più macchine e le prove specifiche per la RC rimangono aperte. Stima invariata.
 
 ## ST-114–118 · Software checks after Early.82
 

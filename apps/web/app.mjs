@@ -237,7 +237,7 @@ $("native-send").addEventListener("click",async()=>{
     if(excerpts.length){
      const via={google:"Google via SearXNG",bing:"Bing via SearXNG",searxng:"SearXNG",
       duckduckgo:"DuckDuckGo",brave:"Brave Search",wikipedia:"Wikipedia","open-meteo":"Open-Meteo"}[lookup.engine];
-     details.prepend(el("summary","Web sources · "+excerpts.length+(via?" · "+via:"")));
+     details.prepend(el("summary","Web sources · "+excerpts.length+(via?" · "+via+(lookup.internal?" (local)":""):"")));
     }else{
      lookup.status="context";
      details.prepend(el("summary","Web matches"));
@@ -255,13 +255,20 @@ $("native-send").addEventListener("click",async()=>{
    }
    const detail={forecast:"The weather service returned no verified forecast.",
     place:"Weather location unclear. Include the municipality or a nearby city.",
-    provider:"The search provider declined the request.",timeout:"The web request timed out.",
+    challenge:"The provider returned no results (HTTP 202 or verification required).",
+    rate:"Search rate limit reached. Try again later.",
+    denied:"Search access denied. Check the provider settings.",
+    temporary:"The search service is temporarily unavailable.",
+    internal:"Internal SearXNG is unavailable. Check the plugin in Plugin Manager.",
+    provider:"The provider returned an unexpected response.",timeout:"The web request timed out.",
     dns:"The server could not resolve the search provider.",tls:"A secure connection to the search provider failed."};
    const warning=detail[lookup.reason]||{blocked:"Web lookup skipped for privacy or source restrictions.",
     empty:"No matching public pages were readable.",unavailable:"Web search unavailable.",
     context:"No web excerpts fit this conversation."}[lookup.status];
    if(warning){
-    userRow.append(el("small",warning+" Answering without web evidence.","web-evidence"));
+    const provider={google:"Google",bing:"Bing",duckduckgo:"DuckDuckGo",brave:"Brave Search",
+     wikipedia:"Wikipedia",searxng:"SearXNG","open-meteo":"Open-Meteo"}[lookup.engine];
+    userRow.append(el("small",(provider?provider+" · ":"")+warning+" Answering without web evidence.","web-evidence"));
     try{
      const local=sourceRequest(nativeHistory,rag,1,[],true);
      body=selected?{...local,profile:selected}:local;

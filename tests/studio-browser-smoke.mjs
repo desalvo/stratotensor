@@ -370,6 +370,14 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   assert.equal((await providers())[0],"bing");
   await page.locator("#web-use-bing").check();
   assert.equal(await page.locator("#web-endpoint").isVisible(),true);
+  await page.locator("#web-internal").check();
+  assert.equal(await page.locator("#web-endpoint").isVisible(),false);
+  assert.equal(await page.locator("#web-use-duckduckgo").isChecked(),false);
+  assert.equal(await page.locator("#web-use-searxng").isDisabled(),true);
+  await page.click("#web-internal-check");
+  await page.locator("#web-internal-status").filter({hasText:"Install stratotensor-plugin-searxng"}).waitFor();
+  await page.locator("#web-internal").uncheck();
+  await page.locator("#web-use-duckduckgo").check();
   await page.locator("#web-use-bing").uncheck();
   await page.getByLabel("Dropbox",{exact:true}).uncheck();
   await page.click("#web-save");

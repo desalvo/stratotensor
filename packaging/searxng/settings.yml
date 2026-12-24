@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: EUPL-1.2
+use_default_settings:
+  engines:
+    keep_only: [google, bing]
+engines:
+  - name: google
+    disabled: false
+  - name: bing
+    disabled: false
+general:
+  enable_metrics: false
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 4.0

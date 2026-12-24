@@ -86,17 +86,26 @@ def assist(gpu,provider,question,hits):
     planning=prompt("Extract only useful search terms from the question. Do not answer it.",dict(question=question))
     def rank():
         start=time.perf_counter()
+        diagnostic="unavailable"
         try:
             reply=provider.complete("qwen3-0.6b-FLM","lemonade:npu",ranking,64)
+            diagnostic="truncated"
             if reply.get("finish_reason")=="length":
                 raise ValueError("truncated selection")
-            kind,order=selection(reply["text"],len(hits))
+            diagnostic="invalid-json"
+            try:
+                kind,order=selection(reply["text"],len(hits))
+            except ValueError as exc:
+                diagnostic={"invalid intent":"schema","invalid sources":"indices",
+                            "invalid ranking":"size-or-depth"}.get(str(exc),"invalid-json")
+                raise
+            diagnostic="valid"
             reason=None
         except Unavailable:
             kind,order,reason=fallback_intent(question),[],"unavailable"
         except ValueError:
             kind,order,reason=fallback_intent(question),[],"invalid-selection"
-        return kind,order,reason,start,time.perf_counter()
+        return kind,order,reason,start,time.perf_counter(),diagnostic
 
     def generate(messages,limit):
         try:
@@ -109,7 +118,7 @@ def assist(gpu,provider,question,hits):
         begin=time.perf_counter()
         keywords=generate(planning,32)
         end=time.perf_counter()
-        kind,order,reason,start,finish=future.result()
+        kind,order,reason,start,finish,diagnostic=future.result()
     # Restrict GPU search terms to the original question. Never copy generated
     # prose into a trusted role or treat a model's output as evidence.
     words=terms(question)
@@ -136,7 +145,7 @@ def assist(gpu,provider,question,hits):
     answer=generate(final,192)
     done=time.perf_counter()
     return dict(intent=kind,chosen=indices,npuRanking=order,fallback=reason,
-                rankingValid=reason is None,explicitSources=len(cited),
+                rankingValid=reason is None,rankingStatus=diagnostic,explicitSources=len(cited),
                 overlapMs=1000*max(0,min(end,finish)-max(begin,start)),
                 rankMs=1000*(finish-start),planMs=1000*(end-begin),
                 answerMs=1000*(done-ready),totalMs=1000*(done-min(begin,start))),answer

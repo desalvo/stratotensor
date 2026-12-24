@@ -890,7 +890,10 @@ export function serverModels(show,reset,active){
  }
  function updateOrder(){
   const selected=enabledEngines();
-  $("web-endpoint-row").hidden=!selected.some(k=>["google","bing","searxng"].includes(k));
+  const internal=$("web-internal").checked;
+  const defaults=$("web-use-searxng");
+  if(defaults)defaults.disabled=internal;
+  $("web-endpoint-row").hidden=internal||!selected.some(k=>["google","bing","searxng"].includes(k));
   $("web-brave-info").hidden=!selected.includes("brave");
   for(const row of order.children){
    const [up,down]=row.querySelectorAll("button");
@@ -963,6 +966,23 @@ export function serverModels(show,reset,active){
   }
   updateOrder();
  }
+ $("web-internal").onchange=()=>{
+  if($("web-internal").checked){
+   $("web-use-searxng").checked=false;
+   for(const box of order.querySelectorAll("input"))if(!["google","bing"].includes(box.value))box.checked=false;
+  }
+  updateOrder();
+  $("web-status").textContent="Review checked engines and save to apply.";
+ };
+ $("web-internal-check").onclick=async()=>{
+  const button=$("web-internal-check"),label=$("web-internal-status");
+  button.disabled=true;label.textContent="Checking…";
+  try{
+   const info=await call({action:"web-internal-status"});
+   label.textContent=info.ready?"Ready · No search sent":info.installed?"Local engine failed to start.":"Install stratotensor-plugin-searxng.";
+  }catch{label.textContent="Local plugin unavailable.";}
+  finally{button.disabled=false;}
+ };
  async function webOptions(){
   const session=token;
   $("web-hint").hidden=$("web-admin").hidden=$("web-shortcut").hidden=true;
@@ -976,6 +996,7 @@ export function serverModels(show,reset,active){
   for(const name of ["allow","deny"])$("web-"+name).value=config[name];
   $("web-seeds").value=config.seeds.join("\n");
   $("web-plugins").value=JSON.stringify(config.plugins,null,2);
+  $("web-internal").checked=config.search.internal===true;
   $("web-endpoint").value=config.search.endpoint;
   for(const name of ["sites","links"])$("web-"+name).checked=config.search[name];
   renderEngines(config.search);
@@ -992,9 +1013,12 @@ export function serverModels(show,reset,active){
    const plugins=JSON.parse($("web-plugins").value);
    const disabled=[...$("web-connectors").querySelectorAll("input:not(:checked)")].map(box=>box.value).filter(k=>Object.hasOwn(plugins,k));
    const [engine="off",...fallbacks]=enabledEngines().filter(k=>k!=="open-meteo");
-   const endpoint=$("web-endpoint").value.trim();
+   const internal=$("web-internal").checked;
+   if(internal&&![engine,...fallbacks].some(k=>["google","bing"].includes(k)))
+    throw Error("Select Google or Bing for internal SearXNG.");
+   const endpoint=internal?"":$("web-endpoint").value.trim();
    if(!$("web-endpoint-row").hidden&&!endpoint)throw Error("Enter a public HTTPS SearXNG endpoint for the selected engines.");
-   const search={engine,fallbacks,order:[...order.children].map(row=>row.dataset.engine),endpoint,
+   const search={internal,engine,fallbacks,order:[...order.children].map(row=>row.dataset.engine),endpoint,
     weather:$("web-weather").checked,sites:$("web-sites").checked,links:$("web-links").checked,disabled};
    const config={enabled:$("web-enabled").checked,allow:$("web-allow").value.trim(),deny:$("web-deny").value.trim(),
     seeds:$("web-seeds").value.split("\n").map(v=>v.trim()).filter(Boolean),plugins,search};

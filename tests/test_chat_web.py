@@ -209,6 +209,53 @@ class SearchOrder(unittest.TestCase):
                     endpoint="https://search.example.org/search",weather="open-meteo" in engines,
                     fallbacks=active[1:],order=order))
 
+    def test_status_categories_and_ordered_recovery(self):
+        for code,reason in [(202,"challenge"),(403,"denied"),(429,"rate"),(502,"temporary"),(400,"provider")]:
+            with patch("knowledge_web.pinned_connection") as conn:
+                conn.return_value.getresponse.return_value.__enter__.return_value.status=code
+                result=web.automatic(web.Policy(self.config("duckduckgo")),"latest research news")
+                self.assertEqual(result,dict(status="unavailable",reason=reason,engine="duckduckgo",hits=[]))
+        cfg=self.config("google","bing")
+        cfg["search"].update(internal=True,endpoint="")
+        hit="https://example.org/article"
+        with patch("internal_search.invoke",side_effect=[{"reason":"rate"},{"results":[dict(engine="bing",url=hit)]}]),              patch.object(web,"page",return_value=(hit,"latest Linux news",[])):
+            result=web.automatic(web.Policy(cfg),"latest Linux news")
+            self.assertEqual((result["status"],result["engine"],result["internal"]),("found","bing",True))
+
+    def test_internal_engines_are_explicit_and_never_redirect_to_an_instance(self):
+        cfg=self.config("bing","google")
+        cfg["search"].update(endpoint="",internal=True)
+        p=web.Policy(cfg)
+        results=dict(results=[dict(engine="bing",url="https://blocked.org/"),
+                              dict(engine="google",url="https://other.example/"),
+                              dict(engine="bing",url="https://example.org/article")])
+        p=web.Policy(dict(cfg,deny="blocked.org"))
+        with patch("internal_search.invoke",return_value=results) as run, \
+             patch.object(router,"fetch_page",side_effect=AssertionError):
+            self.assertEqual(router.discover(p,"news"),["https://example.org/article"])
+            run.assert_called_once_with({"engine":"bing","terms":"news"})
+            run.reset_mock()
+            for query in ("senza web cerca Roma","search my personal documents"):
+                self.assertFalse(web.automatic(p,query)["hits"])
+            run.assert_not_called()
+            run.side_effect=ValueError("missing")
+            self.assertEqual(web.automatic(p,"latest news")["status"],"unavailable")
+            self.assertEqual([x.args[0]["engine"] for x in run.call_args_list],["bing","google"])
+            run.reset_mock()
+            denied=web.Policy(dict(cfg,deny="google.com,bing.com"))
+            self.assertEqual(web.automatic(denied,"latest news")["status"],"unavailable")
+            run.assert_not_called()
+        for change in (dict(endpoint="https://example.org"),dict(internal=1),dict(engine="searxng")):
+            with self.assertRaises(ValueError):
+                web.Policy(dict(cfg,search=dict(cfg["search"],**change)))
+        with tempfile.TemporaryDirectory() as d:
+            store=Path(d)
+            with patch("internal_search.status",return_value={"ready":False}),self.assertRaises(ValueError):
+                web.run(store,dict(action="web-save",config=cfg))
+            self.assertFalse((store/"chat-web.json").exists())
+            with patch("internal_search.status",return_value={"ready":True}):
+                self.assertEqual(web.run(store,dict(action="web-save",config=cfg)),cfg)
+
     def test_roundtrip_disabled_position_and_no_external_search(self):
         with tempfile.TemporaryDirectory() as d:
             store=Path(d)

@@ -245,8 +245,8 @@ export function createKnowledgeProxy({network=null,models=null,store,token,pytho
        if(body.length>1024)return reply(400,invalid);
        return await models(data,reply);
       }
-      if(["web-auto","web-search","web-settings","web-save","web-list"].includes(data.action)){
-       if(["web-settings","web-save"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
+      if(["web-auto","web-search","web-settings","web-save","web-list","web-internal-status"].includes(data.action)){
+       if(["web-settings","web-save","web-internal-status"].includes(data.action)&&identity.data?.user?.role!=="admin")return reply(403,{error:"Admin only"});
        if(body.length>65536)return reply(400,invalid);
        const result=await invoke("studio-web",Buffer.from(JSON.stringify(data)));
        return result.ok?reply(200,result.data):reply(400,invalid);

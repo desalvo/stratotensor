@@ -214,10 +214,13 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  await request("account/sso-redeem",{grant},"",400);
  await request("account/directory",{},guest,403);
  await request("server/models",{action:"set-gpu-limit",limitMiB:32768},guest,403);
- for(const action of ["web-settings","web-save","npu-inspect","npu-status","npu-manage"])
+ for(const action of ["web-settings","web-save","web-internal-status","npu-inspect","npu-status","npu-manage"])
   await request("server/models",{action},guest,403);
  const webCall=(action,data={},who=guest)=>request("server/models",{action,...data},who);
+ const engineHealth=await webCall("web-internal-status",{},token);
+ assert.equal(typeof engineHealth.ready,"boolean");
  const settings=await webCall("web-settings",{},token);
+ assert.equal(settings.search.internal,false);
  assert.equal(settings.search.engine,"duckduckgo");
  assert.equal((await webCall("web-auto",{query:"Translate this text"})).status,"local");
  settings.enabled=false;

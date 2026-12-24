@@ -15,8 +15,9 @@ import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import chat_weather
+import internal_search
 from chat_search import ENGINES, META, OPTIONS, discover, plan
-from knowledge_web import checked_url, fetch_page, hosts
+from knowledge_web import ProviderFailure, checked_url, fetch_page, hosts
 
 DEFAULT = dict(enabled=True, allow="", deny="", seeds=[], plugins={
     "GitHub": "https://github.com/{path}",
@@ -36,7 +37,10 @@ class Policy:
             raise ValueError("limits")
         options = config.get("search", OPTIONS)
         if isinstance(options,dict):
-            options={"weather":options.get("engine")=="duckduckgo","fallbacks":[],**options}
+            options={"internal":False,"weather":options.get("engine")=="duckduckgo","fallbacks":[],**options}
+        self.internal=options.get("internal",False) if isinstance(options,dict) else False
+        if type(self.internal) is not bool:
+            raise ValueError("invalid internal provider")
         order=options.pop("order",None) if isinstance(options,dict) else None
         if (not isinstance(options, dict) or set(options) != set(OPTIONS)
                 or type(options["weather"]) is not bool
@@ -65,7 +69,10 @@ class Policy:
             raise ValueError("invalid engine order")
         self.order=order
         self.providers=[k for k in order if k in active or (k=="open-meteo" and self.weather)]
-        if self.endpoint or any(k in META for k in active):
+        if self.internal:
+            if self.endpoint or "searxng" in active:
+                raise ValueError("choose explicit internal engines")
+        elif self.endpoint or any(k in META for k in active):
             host = urlsplit(self.endpoint).hostname
             checked_url(self.endpoint, {host})
             if not self.endpoint.startswith("https://") or "?" in self.endpoint or "#" in self.endpoint:
@@ -223,6 +230,8 @@ def public_lookup(policy, terms, question, choice=None):
                     # Keep the model budget at three. Other readable matches
                     # remain visible to the user as alternatives in this turn.
                     result=dict(status="found",engine=engine,hits=hits[:3])
+                    if policy.internal and engine in ("google","bing"):
+                        result["internal"]=True
                     if len(hits)>3:
                         result["alternatives"]=hits[3:]
                     return result
@@ -230,6 +239,8 @@ def public_lookup(policy, terms, question, choice=None):
             if engine=="open-meteo":
                 weather_error=dict(status="unavailable",reason="forecast",hits=[])
             last_error=exc
+            if isinstance(exc,ProviderFailure):
+                exc.provider=engine
     if weather_error:
         return weather_error
     if last_error:
@@ -271,6 +282,8 @@ def automatic(policy, question, choice=None):
     except (ValueError, KeyError, TypeError, RecursionError, OSError, http.client.HTTPException) as exc:
         # Fixed categories only. No URLs, queries or remote body in diagnostics.
         reason=None
+        if isinstance(exc,ProviderFailure):
+            return dict(status="unavailable",reason=exc.reason,engine=getattr(exc,"provider",None),hits=[])
         if isinstance(exc,socket.gaierror):
             reason="dns"
         elif isinstance(exc,ssl.SSLError):
@@ -286,7 +299,10 @@ def run(store,data):
     path=store/"chat-web.json"
     if data["action"]=="web-save":
         cfg=data["config"]
-        Policy(cfg)
+        policy=Policy(cfg)
+        if policy.internal and policy.enabled and any(k in policy.providers for k in ("google","bing")):
+            if not internal_search.status()["ready"]:
+                raise ValueError("internal provider not ready")
         raw=json.dumps(cfg)
         if len(raw)>16384:
             raise ValueError("settings too large")
@@ -295,13 +311,15 @@ def run(store,data):
         os.replace(f.name,path)
     cfg=json.loads(path.read_text()) if path.exists() else DEFAULT
     policy=Policy(cfg)
+    if data["action"]=="web-internal-status":
+        return internal_search.status()
     if data["action"]=="web-auto":
         return automatic(policy, data["query"],data.get("choice"))
     if data["action"]=="web-search":
         return dict(hits=search(policy,data["source"],data["target"],data["query"]))
     if data["action"]=="web-list":
         return dict(enabled=policy.enabled,plugins=[k for k in policy.plugins if k not in policy.disabled],seeded=bool(policy.sites and policy.seeds),engine=policy.engine)
-    return {**cfg, "search": dict(cfg.get("search", OPTIONS),weather=policy.weather,fallbacks=policy.fallbacks,order=policy.order)}
+    return {**cfg, "search": dict(cfg.get("search", OPTIONS),internal=policy.internal,weather=policy.weather,fallbacks=policy.fallbacks,order=policy.order)}
 
 
 if __name__=="__main__":

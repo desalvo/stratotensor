@@ -21,6 +21,36 @@ async function bounded(path,max){const s=await stat(path);if(!s.isFile()||s.size
 async function load(path){return JSON.parse(await bounded(path,3*1024*1024));}
 async function atomic(path,value){const tmp=path+"."+randomUUID()+".tmp";try{await writeFile(tmp,JSON.stringify(value),{flag:"wx",mode:0o600});await rename(tmp,path);}finally{await unlink(tmp).catch(()=>{});}}
 async function main(){
+  if(cmd==="searxng"){
+    if(!["status","google","bing","google-bing","bing-google","off"].includes(sub)||args.length!==2)
+      throw Error("Expected searxng status|google|bing|google-bing|bing-google|off");
+    const port=Number(process.env.STRATO_PORT||8765),token=process.env.STRATO_SESSION;
+    if(!Number.isInteger(port)||port<1024||port>65535||!/^[a-f0-9]{64}$/.test(token))
+      throw Error("Set STRATO_SESSION and a valid control port");
+    async function admin(action,config){
+      const response=await fetch("http://127.0.0.1:"+port+"/api/v1/server/models",{
+        method:"POST",redirect:"error",signal:AbortSignal.timeout(16000),
+        headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+        body:JSON.stringify({action,config})});
+      if(!response.ok)throw Error("SearXNG admin request failed, HTTP "+response.status);
+      return response.json();
+    }
+    const current=await admin("web-settings");
+    const search=current.search;
+    if(sub==="status"){
+      console.log(JSON.stringify({...await admin("web-internal-status"),selected:search.internal,
+        active:current.enabled&&search.internal?[search.engine,...search.fallbacks].filter(k=>["google","bing"].includes(k)):[]}));
+      return;
+    }
+    const engines=sub==="off"?[]:sub.split("-");
+    if(!engines.length&&!search.internal)throw Error("Internal search already off");
+    current.enabled=engines.length>0;
+    Object.assign(search,{internal:current.enabled,endpoint:"",engine:engines[0]||"off",
+      fallbacks:engines.slice(1),order:[...engines,...search.order.filter(k=>!engines.includes(k))],weather:false});
+    await admin("web-save",current);
+    console.log(JSON.stringify({enabled:current.enabled,engines}));
+    return;
+  }
   if(cmd==="mcp"){
     if(!existsSync(fileURLToPath(new URL("../mcp/client.mjs",import.meta.url))))
       throw Error("Install stratotensor-mcp first");

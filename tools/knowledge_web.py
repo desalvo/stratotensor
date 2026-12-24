@@ -178,6 +178,15 @@ def extract(raw, content_type, charset):
     return result
 
 
+class ProviderFailure(ValueError):
+    """Only these public categories may reach the caller."""
+    def __init__(self,reason):
+        if reason not in ("challenge","rate","denied","temporary","provider","internal","timeout"):
+            raise ValueError("invalid provider error")
+        self.reason=reason
+        super().__init__("web response status")
+
+
 class PageText(bytes):
     """Keep the original response body bound to the exact extraction."""
 
@@ -240,6 +249,10 @@ def fetch_page(value, allowed, *, search_media=None, brave_token=None, documents
                     url = nxt
                     continue
                 if r.status != 200:
+                    if search_media:
+                        reason={202:"challenge",401:"denied",403:"denied",429:"rate",408:"timeout"}.get(
+                            r.status,"temporary" if 500<=r.status<600 else "provider")
+                        raise ProviderFailure(reason)
                     raise ValueError("web response status")
                 types = r.headers.get_all("Content-Type", [])
                 enc = r.headers.get_all("Content-Encoding", [])
