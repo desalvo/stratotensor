@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`40c0bc9796b59d90d2be38d38f35cc9f8519d06d`](https://github.com/desalvo/stratotensor/commit/40c0bc9796b59d90d2be38d38f35cc9f8519d06d).
+Baseline source commit: [`85392b10503dba6f5212a52914f3841d405688c9`](https://github.com/desalvo/stratotensor/commit/85392b10503dba6f5212a52914f3841d405688c9).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`40c0bc9796b59d90d2be38d38f35cc9f8519d06d`](https://git
 Estimated implementation progress is 97/100. The additional point reflects repeated Qwen3 inference on physical Strix Halo with measured XDNA2 device activity. Dense and MoE paired trials recorded overlapping device activity. Per-engine attribution and RC qualification remain open. The scale is a historical engineering estimate. No RC acceptance percentage can be inferred from it. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-111 · Verified scans and administrator guide
+
+Verify hosted credential and inference checks. Pair the two Studio views in the English and Italian administrator guides and document the conditional XDNA stream and MoE tests.
+
+On 85392b1 [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51606880446) passed. The [credential check](https://github.com/desalvo/stratotensor/actions/runs/51606880446/job/159509107688) covered 427 text files. The four Gitleaks candidates matched recomputed tokenizer source digests. No unresolved local scan results. [Studio](https://github.com/desalvo/stratotensor/actions/runs/51606880446/job/159509107249) passed 51 bundled tests, 30 Chat web tests, 100 Node tests and Chromium. [Comparative performance](https://github.com/desalvo/stratotensor/actions/runs/51606880471) passed 99 tests and native checks. [Cluster recovery](https://github.com/desalvo/stratotensor/actions/runs/51606880382) passed. [Documentation](https://github.com/desalvo/stratotensor/actions/runs/51606880412/job/159509261957) failed on 53% page coverage in the Italian administrator guide. Both revised guides passed local rendering with the previous captures and the unchanged 55% threshold. Fresh capture and publication are pending. [Early.79 on the public DNF channel](https://github.com/desalvo/stratotensor/actions/runs/51606929469/job/159509272010) passed installation for Studio and three HIP plugins. [Early.80](https://github.com/desalvo/stratotensor/actions/runs/51606880396) was building and [macOS](https://github.com/desalvo/stratotensor/actions/runs/51606880373) was queued at this checkpoint.
+
+Verify the private GitGuardian incident against its detector and location. Keep historical notifications intact. After checking signed Early.80 availability, test --check-stream and then --bench-moe on the physical XDNA2 host. No RC designation.
 
 ## ST-111 / ST-106 · Credential checks and XDNA trial diagnostics
 

@@ -316,8 +316,16 @@ Se mancano i tempi motore, verificare separatamente i comandi su accel0 a macchi
 
 In Models → Manage AMD NPU aprire Open paired report. Selezionare il JSON di --pair o --pair-moe, fino a 256 KiB. Studio ricalcola le mediane nel browser senza inviare il file al server. Il primo valore misura la durata della coppia, gli altri le singole richieste. Se mancano tempi motore, i contatori di scheda restano separati.
 
-### Verificare fonti web e assistenza alla GPU
+## Verificare fonti web e assistenza alla GPU
 
 Usare URL pubblici per i siti di ricerca e le importazioni di Knowledge. Studio verifica anche le destinazioni dei reindirizzamenti. I collegamenti con credenziali o parametri come `access_token`, `key` e `code` possono essere rifiutati anche se l’host è autorizzato. Un link sensibile blocca gli altri link diretti della stessa richiesta automatica. Trattare i link condivisi di Dropbox come privati.
 
 Per le prove XDNA2 eseguire `--check-stream` prima di `--bench-moe`. In caso di errore leggere `failure.phase`, `mode`, `step` e l’eventuale numero della prova. Un errore in `flm-drain` significa che Studio attendeva ancora la NPU dopo la risposta della GPU. Escludere le prove incomplete dai confronti dei tempi.
+
+A sistema libero caricare solo qwen3-0.6b-FLM in Lemonade e verificare che i pesi MoE siano installati. Eseguire come root. La seconda prova parte solo se la NPU supera il controllo di arresto e riuso.
+
+```bash
+draft=/usr/libexec/stratotensor-studio/tools/xdna_draft.py
+runuser -u stratostudio -- python3 -IB "$draft" --check-stream &&
+  runuser -u stratostudio -- python3 -IB "$draft" --bench-moe
+```

@@ -157,9 +157,14 @@ def render_pdf(out,lang,kind,content,cover,screens,commit):
     if kind=='brochure':
         story.append(KeepTogether([Spacer(1,3*mm),picture(screens/'overview-desktop.png',172*mm,60*mm),
                   Paragraph(('Studio reale, sessione offline.' if it else 'Actual Studio, offline session.')+' '+esc(commit[:12]),CAP)]))
+    elif kind=='admin-guide':
+        # Keep both views on the same page at their original aspect ratios.
+        story.append(PageBreak())
+        overview("desktop",99)
+        overview("narrow",113)
     else:
         overview("desktop",118)
-        overview("narrow",139 if kind=="admin-guide" else 94)
+        overview("narrow",94)
     doc.build(story,onFirstPage=cover_page,onLaterPages=inner)
 def render_html(out,lang,kind,content,cover,screens,commit):
     label=TITLE[lang][kind];it=lang=='it'

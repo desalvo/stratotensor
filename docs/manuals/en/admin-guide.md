@@ -316,8 +316,16 @@ If engine times are missing, check the device command counters separately. They 
 
 In Models → Manage AMD NPU select Open paired report and choose a --pair or --pair-moe JSON file up to 256 KiB. Studio recomputes median times locally in the browser without uploading the file. The first row shows how long both jobs took together. The next rows show each request. Device counts cannot replace missing engine times.
 
-### Checking web sources and GPU assistance
+## Checking web sources and GPU assistance
 
 Use public URLs for search sites and Knowledge imports. Studio checks redirect targets as well. Links with user credentials or recognized query fields such as `access_token`, `key` or `code` can be refused even if the host is approved. A sensitive link blocks the other direct links in the same automatic request. Treat Dropbox sharing links as private.
 
 For XDNA2 trials, run `--check-stream` before `--bench-moe`. If a case fails, read `failure.phase`, `mode`, `step` and the optional trial number. A failure at `flm-drain` means Studio was still waiting for the helper after the GPU returned. Discard incomplete runs when comparing timings.
+
+On an idle host, load only qwen3-0.6b-FLM in Lemonade and confirm the MoE weights are installed. Run as root. The second command runs only if the helper completes the stop and reuse check.
+
+```bash
+draft=/usr/libexec/stratotensor-studio/tools/xdna_draft.py
+runuser -u stratostudio -- python3 -IB "$draft" --check-stream &&
+  runuser -u stratostudio -- python3 -IB "$draft" --bench-moe
+```

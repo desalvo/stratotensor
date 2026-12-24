@@ -2150,6 +2150,13 @@
     "title": "Verify FLM stop recovery and adapter reuse on the CT, then measure MoE parity, acceptance and total streaming latency.",
     "status": "in_progress",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880446/job/159509107249",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880471",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880396",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606929469/job/159509272010",
+      "tools/render-manuals.py",
+      "docs/manuals/en/admin-guide.md",
+      "docs/manuals/it/admin-guide.md",
       "apps/shared/inference-stream.mjs",
       "apps/web/app.mjs",
       "apps/web/inference-session.test.mjs",
@@ -2273,6 +2280,9 @@
     "title": "Prevent hard-coded test credentials in CI and reconcile the GitGuardian notification against private incident metadata.",
     "status": "in_progress",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880446",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880446/job/159509107688",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880446/job/159509107249",
       ".github/credential_check.py",
       ".github/workflows/ci.yml",
       "apps/cluster/coordinator.test.mjs",
