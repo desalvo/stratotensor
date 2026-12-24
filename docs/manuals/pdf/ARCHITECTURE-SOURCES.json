@@ -1,5 +1,5 @@
 {
-  "commit": "bc96a811ab4813d0ca226594e1314269ac61de8c",
+  "commit": "a8a4f3f8c86db46c3b3ed4c96bdeb998772dc410",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -187,12 +187,12 @@
     "packaging/preview.cmake": "b91865c2b831aeb07584311a77c158a77addf9d0c8ed433efcf6b12da40520d3",
     "packaging/proxmox/README.md": "50bdc1c76ab6c71ec49ad10f487543e56c801b551e98299e223a8ca3c2a29676",
     "packaging/repositories/stage.sh": "6f484abacc0e05c26066ee9674ae7e06611e99744b3ed6249f62fb3b6d153c3c",
-    "packaging/searxng/build.sh": "f00c7c97fb91b05031d940346d8c0080a85d0e53f2478e6b35dabcc59eec8e2d",
-    "packaging/searxng/constraints.txt": "2ac4a3a93c0380424e7beb24db2100a25914564f87b7baf54fc9029651a7cf31",
+    "packaging/searxng/build.sh": "95059fa45638333046f2452b9b569ffea14da191668cc7c2debb5780ecaaf865",
+    "packaging/searxng/constraints.txt": "ae184e679c5e291e4253e1343547b6d5f4eb0800a3f19c66fd7dafb99a6c3a43",
     "packaging/searxng/plugin.spec": "1437aa9e9c12265185db33ecf1c6ff2b392e8c5ca7e0450584b146c55ec630ab",
     "packaging/searxng/settings.yml": "a58275062c48c910a18629b0230cd1482fece17f44246b8c2e871ce291b48b3c",
-    "packaging/searxng/verify.py": "4799fee762c9923cd8102f5ecad4a369342661cb3293176f1c7efd7e9edc1875",
-    "packaging/searxng/worker.py": "3bfa182d08029f2c003ba00cfacb2b04eaa79e2dc584df939404f95f3f464688",
+    "packaging/searxng/verify.py": "14573107c4a21c3148e9055ed2f6f986ff4638ba390bf612782faf678b0ee249",
+    "packaging/searxng/worker.py": "79c02c5688267589c5436824233ce550cbcc862949cd5f6711c2ef041ab70447",
     "packaging/strato": "e304ff701d06b52150bc800b5a0695df42626fb1ed778c60cc37c6630e600908",
     "packaging/systemd/stratotensor-backup.service": "ffe0d3306957b3506367c3a21ba6b933bca130afb525dd389f61a8b860a7fd68",
     "packaging/systemd/stratotensor-backup.timer": "4fbace241a469d2a2b692f591cd60ad22c2ca0dd5ec309946403c840e4a7ca3c",
@@ -263,7 +263,7 @@
     "tools/hip_field.py": "69127a91d4039ca0b624318115b60129e2d0fa301519277b7ea8f043d539e5cf",
     "tools/hip_trace.py": "f91ae4faa667c087ea24e9e9aee0a51314cc52e450d365a58be153f73f15c564",
     "tools/identity_ldap.py": "8d1ca0cd93e627f31f5aae08def5f4437ec3a94fc2b0eeb672d844bdc28fa761",
-    "tools/internal_search.py": "4126136e9ad46fe51abdededcc4ca1a4232230b78da5d3173f6638b6eca1c256",
+    "tools/internal_search.py": "275188310cad6ed65cd9690c41715c7d93e38683dd5482073b2f3ebc0c10d13a",
     "tools/knowledge_import.py": "260d73a052e9a22f0aeef7d83c8f262ae35b8633ea733985d58d979f3ea48899",
     "tools/knowledge_index.py": "7515406b96f31875936912e7fffa1ed4c5d2ab8d990dae0109648c5fe73b013a",
     "tools/knowledge_recovery.py": "8aebf495b8d875739ea73f627f386824badd99917e356ce5dbd0d77dd6e91dbb",
@@ -301,7 +301,9 @@
   "changed_since_previous_publication": [
     "packaging/searxng/build.sh",
     "packaging/searxng/constraints.txt",
-    "packaging/searxng/plugin.spec"
+    "packaging/searxng/verify.py",
+    "packaging/searxng/worker.py",
+    "tools/internal_search.py"
   ],
   "chapter_review": {
     "foundations": [],
@@ -312,7 +314,10 @@
     "inference": [],
     "quant": [],
     "training": [],
-    "rag": [],
+    "rag": [
+      "tools/internal_search.py",
+      "packaging/searxng/worker.py"
+    ],
     "mcp": [],
     "memory": [],
     "multimodal": [],
