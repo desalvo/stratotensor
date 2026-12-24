@@ -2,7 +2,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {gravatar} from "./avatar.mjs";
-import {generateKeyPairSync,sign,createHash} from "node:crypto";
+import {randomBytes,generateKeyPairSync,sign,createHash} from "node:crypto";
 import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -39,7 +39,7 @@ test("avatar lookup is fixed-host, normalized, bounded and optional",async()=>{
   assert.equal(await gravatar(user,true,async()=>response),null);
 });
 const config={type:"oidc",issuer:"https://login.example.org",authorization:"https://login.example.org/start",
- token:"https://login.example.org/token",jwks:"https://login.example.org/keys",clientId:"studio",clientSecret:"private-test"};
+ token:"https://login.example.org/token",jwks:"https://login.example.org/keys",clientId:"studio",clientSecret:randomBytes(32).toString("hex")};
 const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
 const keys=[{kid:"one",...publicKey.export({format:"jwk"})}];
 function jwt(nonce,extra={}){
@@ -60,7 +60,7 @@ const listen=s=>new Promise(r=>s.listen(0,"127.0.0.1",()=>r(s.address().port)));
 const close=s=>new Promise(r=>{s.closeAllConnections();s.close(r);});
 test("browser sessions survive a control restart and require both proofs, origin and active login",async t=>{
  const store=await mkdtemp(join(tmpdir(),"studio-resume-"));
- const password="studio-login-fixture";
+ const password=randomBytes(20).toString("hex");
  const probe=createServer(),port=await listen(probe);await close(probe);
  const origin="http://127.0.0.1:"+port;
  const launch=async()=>{
@@ -108,14 +108,15 @@ test("browser sessions survive a control restart and require both proofs, origin
 test("account CLI, session gates and browser SSO with simulated provider",async t=>{
  const store=await mkdtemp(join(tmpdir(),"strato-test-"));
  t.after(()=>rm(store,{recursive:true,force:true}));
- const cli="apps/control/cli.mjs",password="example-fixture-01";
+ const cli="apps/control/cli.mjs",password=randomBytes(20).toString("hex");
  execFileSync(process.execPath,[cli,"account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
  const probe=createServer(),port=await listen(probe);await close(probe);
  const base="http://127.0.0.1:"+port+"/api/v1/";
  const admission={pool:"shared",weightsMiB:31387,budgetMiB:31642,reserveMiB:4352,capMiB:0,cacheMinMiB:256};
+ const upstreamToken=randomBytes(32).toString("hex"),otherToken=randomBytes(32).toString("hex");
  let fixtureCalls=0,generated=0;
  const model=createServer(async(req,res)=>{
-  assert.equal(req.headers.authorization,"Bearer "+"a".repeat(64));
+  assert.equal(req.headers.authorization,"Bearer "+upstreamToken);
   res.setHeader("Content-Type","application/json");
   if(req.url==="/v1/models"){
    let raw="";for await(const chunk of req)raw+=chunk;
@@ -142,9 +143,9 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  });
  const upstream=await listen(model);t.after(()=>close(model));
  const knowledge={store,accounts:true,providers:{uni:config,lab:{...config,clientId:"other"}}};
- const inference={port:upstream,token:"a".repeat(64)};
- assert.throws(()=>createControlServer({knowledge:{...knowledge,token:"b".repeat(64)}}));
- assert.throws(()=>createControlServer({knowledge,inference:{...inference,clientToken:"b".repeat(64)}}));
+ const inference={port:upstream,token:upstreamToken};
+ assert.throws(()=>createControlServer({knowledge:{...knowledge,token:otherToken}}));
+ assert.throws(()=>createControlServer({knowledge,inference:{...inference,clientToken:otherToken}}));
  const control=createControlServer({port,knowledge,inference,studio:true,operator:"Test <Org>"});
  await new Promise(r=>control.listen(port,"127.0.0.1",r));t.after(()=>close(control));
  const http=globalThis.fetch;
@@ -164,10 +165,10 @@ test("account CLI, session gates and browser SSO with simulated provider",async 
  assert.equal((await http(base+"devices")).status,401);
  assert.deepEqual(info.providers,[{id:"uni",type:"oidc"},{id:"lab",type:"oidc"}]);
  await request("account/federated",{provider:"uni",subject:"1234"},"",405);
- await request("knowledge/list",{},"a".repeat(64),401);
+ await request("knowledge/list",{},upstreamToken,401);
  const {token}=await request("account/login",{name:"admin",password});
  const health=async key=>(await http(base+"inference/health",{headers:{Authorization:"Bearer "+key}})).status;
- assert.equal(await health("a".repeat(64)),401);
+ assert.equal(await health(upstreamToken),401);
  assert.equal(await health(token),200);
  const directory=await new Promise((resolve,reject)=>{
   const child=execFile(process.execPath,[cli,"account","directory"],{env:{STRATO_SESSION:token,STRATO_PORT:String(port)}},

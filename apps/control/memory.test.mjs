@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {randomBytes} from "node:crypto";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
@@ -15,7 +16,7 @@ const close=server=>new Promise(r=>{server.closeAllConnections();server.close(r)
 test("personalization is opt-in, scoped to the current user turn and absent from saved prompts",async t=>{
  const store=await mkdtemp(join(tmpdir(),"strato-memory-"));
  t.after(()=>rm(store,{recursive:true,force:true}));
- const password="synthetic-memory-example";
+ const password=randomBytes(20).toString("hex");
  execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","admin"],
   {input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
  const prompts=[];
@@ -44,7 +45,7 @@ test("personalization is opt-in, scoped to the current user turn and absent from
  });
  const upstream=await listen(model);t.after(()=>close(model));
  const probe=createServer(),port=await listen(probe);await close(probe);
- const control=createControlServer({port,knowledge:{store,accounts:true},inference:{port:upstream,token:"a".repeat(64)}});
+ const control=createControlServer({port,knowledge:{store,accounts:true},inference:{port:upstream,token:randomBytes(32).toString("hex")}});
  await new Promise(r=>control.listen(port,"127.0.0.1",r));t.after(()=>close(control));
  let key="";
  const requestId="a".repeat(32);

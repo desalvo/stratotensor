@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
+import secrets
 import hashlib
 import http.client
 import json
@@ -14,7 +15,7 @@ from reference_service import parse_request, snapshot_model, create_server, BadR
 
 from packed_options import packed_args, verify_hip_result
 
-TOKEN="a"*64
+TOKEN=secrets.token_hex(32)
 
 
 class Fake:

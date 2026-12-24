@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 from datetime import datetime, timezone, timedelta
+import secrets
+from urllib.parse import urlunsplit
 import json
 from pathlib import Path
 import sys
@@ -29,7 +31,8 @@ class WebTests(unittest.TestCase):
     def test_plugins(self):
         p=web.Policy(web.DEFAULT)
         self.assertEqual(p.target("GitHub","user/repo"),"https://github.com/user/repo")
-        self.assertEqual(p.target("Dropbox","s/a?dl=0&rlkey=abc"),"https://www.dropbox.com/s/a?rlkey=abc&raw=1")
+        link_key=secrets.token_hex(16)
+        self.assertEqual(p.target("Dropbox",f"s/a?dl=0&rlkey={link_key}"),f"https://www.dropbox.com/s/a?rlkey={link_key}&raw=1")
         with self.assertRaises(ValueError):
             web.Policy(dict(web.DEFAULT,plugins={"bad":"file:///tmp/{path}"}))
 
@@ -73,14 +76,29 @@ class WebTests(unittest.TestCase):
                 self.assertEqual(router.plan(q,p)[0],"discover")
         with patch.object(web,"discover",side_effect=AssertionError), patch.object(web,"page",side_effect=AssertionError):
             for q in ["Ciao", "Quanto fa 2+2?", "Traduci: cerca su Internet", "Non aprire https://example.org/",
-                      "Who sent my messages yesterday?", "Leggi https://example.org/?token=privato", "Scrivi una poesia sul meteo", "Translate: latest news",
+                      "Who sent my messages yesterday?", f"Leggi https://example.org/?token={secrets.token_hex(16)}", "Scrivi una poesia sul meteo", "Translate: latest news",
                       "Senza web cerca le notizie", "Non cercare online Python", "No web. Latest news?",
-                      "Don't browse https://example.org", "Cerca pippo@example.org", "Search API key abc",
+                      "Don't browse https://example.org", "Cerca pippo@example.org", f"Search API key {secrets.token_hex(16)}",
                       "Meteo per 192.168.0.10", "Cerca nei miei documenti", "Cerca nel mio Dropbox",
-                      "Nuovi prezzi\npassword: privato", "Cerca su intranet", "Cerca https://user:pass@example.org",
+                      f"Nuovi prezzi\npassword: {secrets.token_hex(16)}", "Cerca su intranet",
                       "Cerca su Internet \x60\x60\x60x=pi\x60\x60\x60"]:
                 with self.subTest(q=q):
                     self.assertFalse(web.automatic(p,q)["hits"])
+
+    def test_url_credentials_blocked_before_network(self):
+        authority=f"fixture:{secrets.token_hex(16)}@search.example.org"
+        url=urlunsplit(("https",authority,"/search","",""))
+        with patch("socket.getaddrinfo",side_effect=AssertionError) as dns, \
+                patch("socket.socket.connect",side_effect=AssertionError) as connect, \
+                patch.object(web,"page",side_effect=AssertionError) as page, \
+                patch.object(router,"fetch_page",side_effect=AssertionError) as fetch:
+            result=web.automatic(web.Policy(web.DEFAULT),"Cerca "+url)
+            self.assertEqual(result["status"],"blocked")
+            self.assertFalse(result["hits"])
+            with self.assertRaises(ValueError):
+                web.Policy(dict(web.DEFAULT,search=dict(router.OPTIONS,engine="searxng",endpoint=url)))
+            for call in (dns,connect,page,fetch):
+                call.assert_not_called()
 
     def test_private_context_and_short_followups_never_leave_the_server(self):
         p=web.Policy(web.DEFAULT)
@@ -133,16 +151,17 @@ class WebTests(unittest.TestCase):
         with patch.object(router,"fetch_page",side_effect=OSError) as req:
             self.assertEqual(web.automatic(p,"latest news")["status"],"unavailable")
             self.assertEqual(req.call_count,1)
-        for bad in ["","http://example.org/search","https://me:pass@search.org","https://127.0.0.1","https://example.org/?q="]:
+        for bad in ["","http://example.org/search","https://127.0.0.1","https://example.org/?q="]:
             with self.assertRaises(ValueError):
                 web.Policy(dict(web.DEFAULT,search=dict(cfg,endpoint=bad)))
 
     def test_direct_and_connector_choices(self):
+        link_key=secrets.token_hex(16)
         p=web.Policy(web.DEFAULT)
         with patch.object(web,"discover",side_effect=AssertionError):
             for q,url in [("Riassumi https://example.org/article.","https://example.org/article"),
                           ("Ultima release del repo owner/name","https://github.com/owner/name/releases"),
-                          ("Leggi https://www.dropbox.com/s/test?dl=0&rlkey=abc","https://www.dropbox.com/s/test?rlkey=abc&raw=1"),
+                          (f"Leggi https://www.dropbox.com/s/test?dl=0&rlkey={link_key}",f"https://www.dropbox.com/s/test?rlkey={link_key}&raw=1"),
                           ("GitHubRaw: owner/repo/main/readme","https://raw.githubusercontent.com/owner/repo/main/readme")]:
                 with self.subTest(q=q), patch.object(web,"fetch_page",return_value=(b"content","",url)) as req:
                     self.assertEqual(web.automatic(p,q)["hits"][0]["url"],url)
@@ -221,17 +240,18 @@ class SearchOrder(unittest.TestCase):
         self.assertEqual(page.call_count,2)
 
     def test_brave_key_is_not_a_query_parameter(self):
+        key=secrets.token_hex(24)
         p=web.Policy(self.config("brave"))
         raw=json.dumps(dict(web=dict(results=[dict(url="https://example.org/")]))).encode()
-        with patch.object(router,"brave_key",return_value="test-credential"), \
+        with patch.object(router,"brave_key",return_value=key), \
                 patch.object(router,"fetch_page",return_value=(raw,None,None)) as get:
             self.assertEqual(router.discover(p,"Linux"),["https://example.org/"])
             self.assertEqual(get.call_args.args[0],"https://api.search.brave.com/res/v1/web/search?q=Linux&count=10")
-            self.assertEqual(get.call_args.kwargs["brave_token"],"test-credential")
+            self.assertEqual(get.call_args.kwargs["brave_token"],key)
         for host in ("example.org","api.search.brave.com.example.org","api.search.brave.com"):
             with self.assertRaises(ValueError):
                 router.fetch_page("https://"+host+"/other",{host},search_media="application/json",
-                                  brave_token="test-credential")
+                                  brave_token=key)
 
     def test_wiki_language_and_order(self):
         p=web.Policy(self.config("wikipedia","open-meteo"))

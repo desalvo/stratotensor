@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Exercise the private provider transport without external models or network."""
+import secrets
 import hashlib
 from pathlib import Path
 import sys
@@ -180,7 +181,7 @@ class MemoryPolicy(unittest.TestCase):
         # Run the real request handler with an in-memory transport.
         models = Mock()
         with patch.object(service.ThreadingHTTPServer,"__init__",return_value=None) as start:
-            service.create_server(None,"a"*64,0,models)
+            service.create_server(None,secrets.token_hex(32),0,models)
         handler = start.call_args.args[1]
         http = Mock(path="/v1/models")
         http.read_body.return_value = b'{"action":"benchmark"}'
@@ -679,7 +680,7 @@ class PrivateProvider(unittest.TestCase):
             return dict(model="test", choices=[dict(message=dict(content="Hello"), finish_reason="stop")],
                         usage=dict(completion_tokens=2, prompt_tokens=42))
         provider.request = request
-        token = "b" * 64
+        token = secrets.token_hex(32)
         api = reference_service.create_server(object(), token, 0, self.runtime)
         self.addCleanup(api.server_close)
         threading.Thread(target=api.serve_forever, daemon=True).start()
@@ -1357,7 +1358,8 @@ class PairedChat(unittest.TestCase):
         for worker, name in ((m.extra, self.gpu["model"]), (npu, "qwen3-0.6b-FLM")):
             worker.complete.side_effect = complete
             self.hold[name] = threading.Event()
-        self.server = reference_service.create_server(m.primary, "a"*64, 0, m)
+        self.upstream_token = secrets.token_hex(32)
+        self.server = reference_service.create_server(m.primary, self.upstream_token, 0, m)
         self.port = self.server.server_port
         thread = threading.Thread(target=self.server.serve_forever, args=(.02,), daemon=True)
         thread.start()
@@ -1371,7 +1373,7 @@ class PairedChat(unittest.TestCase):
         import json
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=4)
         self.addCleanup(conn.close)
-        headers = {"Authorization": "Bearer " + "a"*64, "Content-Type": "application/json"}
+        headers = {"Authorization": "Bearer " + self.upstream_token, "Content-Type": "application/json"}
         if scope:
             headers["X-Strato-Pair"] = scope
         conn.request("POST", "/v1/"+path, json.dumps(body), headers)
@@ -1453,8 +1455,10 @@ class PairedChat(unittest.TestCase):
         script = """
 import {createServer} from "node:http";
 import {createInferenceProxy} from "./apps/control/inference-proxy.mjs";
-const proxy=createInferenceProxy({port:Number(process.argv[1]),token:"a".repeat(64),
- clientToken:"b".repeat(64),pairedChat:true});
+import {randomBytes} from "node:crypto";
+import {readFileSync} from "node:fs";
+const proxy=createInferenceProxy({port:Number(process.argv[1]),token:readFileSync(0,"utf8"),
+ clientToken:randomBytes(32).toString("hex"),pairedChat:true});
 const server=createServer((req,res)=>{
  const reply=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(data));};
  if(req.url==="/v1/models")return proxy.models({action:"chat-options"},reply);
@@ -1464,7 +1468,9 @@ const server=createServer((req,res)=>{
 server.listen(0,"127.0.0.1",()=>console.log(server.address().port));
 """
         proc = subprocess.Popen(["node","--input-type=module","-e",script,str(self.server.server_port)],
-                                cwd=root, stdout=subprocess.PIPE)
+                                cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with proc.stdin:
+            proc.stdin.write(self.upstream_token.encode("ascii"))
         self.addCleanup(proc.stdout.close)
         self.addCleanup(proc.wait, 5)
         self.addCleanup(proc.terminate)

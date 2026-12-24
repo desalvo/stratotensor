@@ -2237,5 +2237,30 @@
       "tests/test_accounts.py",
       "tools/accounts.py"
     ]
+  },
+  {
+    "id": "ST-110",
+    "title": "Generate temporary credentials in tests and enforce rejection of authenticated URLs without network access.",
+    "status": "done",
+    "evidence": [
+      "apps/cluster/snapshot.test.mjs",
+      "apps/control/accounts.test.mjs",
+      "apps/control/inference-proxy.test.mjs",
+      "apps/control/knowledge-proxy.test.mjs",
+      "apps/control/memory.test.mjs",
+      "apps/control/training.test.mjs",
+      "apps/web/knowledge-session.test.mjs",
+      "apps/web/workflows.test.mjs",
+      "benchmarks/test_studio_moe.py",
+      "packaging/build-preview.sh",
+      "tests/studio-browser-smoke.mjs",
+      "tests/test_accounts.py",
+      "tests/test_chat_web.py",
+      "tests/test_knowledge_web.py",
+      "tests/test_reference_service.py",
+      "tests/test_studio_bundled.py",
+      "tests/test_workspace.py",
+      "tools/capture-studio.sh"
+    ]
   }
 ]

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
+import secrets
 import io
 import json
 import unittest
@@ -120,11 +121,14 @@ class Evidence(unittest.TestCase):
         for fail in (True,False):
             with self.subTest(fail=fail):
                 calls = []
+                password=secrets.token_hex(20)
+                otp=f"{secrets.randbelow(1000000):06d}"
+                session=secrets.token_hex(32)
                 def post(path,body):
                     calls.append(path)
                     if path=="/api/v1/account/login":
-                        self.assertEqual(body,dict(name="user",password="test",otp="123456"))
-                        return {"token":"c"*64}
+                        self.assertEqual(body,dict(name="user",password=password,otp=otp))
+                        return {"token":session}
                     if path=="/api/v1/account/logout":
                         return {}
                     if body["action"]=="list":
@@ -135,7 +139,7 @@ class Evidence(unittest.TestCase):
                 output = io.StringIO()
                 with patch.object(bench.sys,"argv",["test","--user","user","--otp"]), \
                         patch.object(bench.sys.stdin,"isatty",return_value=True), \
-                        patch.object(bench.getpass,"getpass",side_effect=["test","123456"]), \
+                        patch.object(bench.getpass,"getpass",side_effect=[password,otp]), \
                         patch.object(bench.Studio,"post",side_effect=post),patch.object(bench.sys,"stdout",output):
                     if fail:
                         with self.assertRaises(SystemExit):
@@ -144,7 +148,8 @@ class Evidence(unittest.TestCase):
                         self.assertEqual(bench.main(),0)
                         self.assertEqual(json.loads(output.getvalue())["profiles"]["ggml"]["moe"]["relativeToLlama"],2)
                     self.assertEqual(calls[-1],"/api/v1/account/logout")
-                    self.assertNotIn("123456",output.getvalue())
+                    for value in (password,otp,session):
+                        self.assertNotIn(value,output.getvalue())
                     self.assertNotIn("private",output.getvalue())
 
     def test_no_redirect_or_credentials_in_report(self):
@@ -153,7 +158,7 @@ class Evidence(unittest.TestCase):
             response.status=302
             response.read.return_value=b'{"error":"private"}'
             studio=bench.Studio(8765)
-            studio.token="fixture"
+            studio.token=secrets.token_hex(32)
             with self.assertRaises(bench.Refused) as exc:
                 studio.post(bench.ROUTE,{"action":"list"})
             self.assertEqual(exc.exception.details,{"http":302})

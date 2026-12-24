@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createHash} from "node:crypto";
+import {randomBytes,createHash} from "node:crypto";
 import {createServer} from "node:http";
 import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -13,7 +13,7 @@ import {createControlServer} from "./server.mjs";
 test("managed training via CLI and HTTP, actual worker, replay and private downloads",async t=>{
  const store=await mkdtemp(join(tmpdir(),"strato-cpu-"));
  t.after(()=>rm(store,{recursive:true,force:true}));
- const password="synthetic-training-only";
+ const password=randomBytes(20).toString("hex");
  execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","admin"],
   {input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:store}});
  const probe=createServer();

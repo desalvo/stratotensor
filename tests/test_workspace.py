@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 from contextlib import closing
+import secrets
 import base64
 import hashlib
 import json
@@ -28,7 +29,7 @@ class Workspace(unittest.TestCase):
         self.path=self.root/"store"
         self.enterContext(patch.object(accounts,"derive",lambda password,salt:hashlib.sha256(salt+password.encode()).digest()))
         self.free=self.enterContext(patch("personal_library.headroom",return_value=50_000_000_000))
-        self.pw="temporary password"
+        self.pw=secrets.token_hex(20)
         accounts.bootstrap(self.path,"admin",self.pw)
         self.a=self.login("admin")
         self.call(self.a,"account-add",name="bob",role="user",password=self.pw)

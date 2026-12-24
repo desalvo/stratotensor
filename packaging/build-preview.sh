@@ -61,12 +61,14 @@ python3 -B tests/test_documents.py "$installed/tools"
 test -s "$installed/apps/mcp/http.mjs"
 test -s "$installed/apps/web/workspace.mjs"
 test -s "$installed/apps/control/transfer.mjs"
-printf '%s\n' 'package-fixture-pass' | STRATO_KNOWLEDGE_STORE="$stage/index" node "$installed/apps/control/cli.mjs" account bootstrap
-printf '%s\n' '{"token":"","body":{"name":"admin","password":"package-fixture-pass"}}' |
+fixture_password="$(python3 -c 'import secrets; print(secrets.token_hex(20))')"
+printf '%s\n' "$fixture_password" | STRATO_KNOWLEDGE_STORE="$stage/index" node "$installed/apps/control/cli.mjs" account bootstrap
+printf '{"token":"","body":{"name":"admin","password":"%s"}}\n' "$fixture_password" |
   STRATO_ACCOUNTS=1 python3 -B "$installed/tools/knowledge_rpc.py" "$stage/index" login |
   python3 -c 'import json,sys
 result=json.load(sys.stdin)
 assert result["ok"] and result["data"]["user"]["role"]=="admin"'
+unset fixture_password
 # Prove a packaged backup can be authenticated, restored and queried.
 test -x "$stage/usr/libexec/stratotensor/backup"
 test -s "$stage/usr/lib/systemd/user/stratotensor-backup.timer"

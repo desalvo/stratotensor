@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
+import secrets
+from urllib.parse import urlunsplit
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,7 +45,9 @@ class Handler(BaseHTTPRequestHandler):
 class WebTests(unittest.TestCase):
     def test_exact_allowlist_and_url(self):
         self.assertEqual(checked_url("https://example.org:443/a?b=1#anchor",ALLOWED),"https://example.org/a?b=1")
-        for value in ["file:///etc/passwd","http://127.0.0.1","http://[::1]","http://example.org.evil.test","http://example.org@evil.test","http://u:p@example.org/","http://example.org:8080/","http://example.org\\@evil.test","http://example.org/\nabc","https://example.org./"]:
+        authority=f"fixture:{secrets.token_hex(16)}@example.org"
+        userinfo_url=urlunsplit(("http",authority,"/","",""))
+        for value in ["file:///etc/passwd","http://127.0.0.1","http://[::1]","http://example.org.evil.test","http://example.org@evil.test",userinfo_url,"http://example.org:8080/","http://example.org\\@evil.test","http://example.org/\nabc","https://example.org./"]:
             with self.subTest(value=value),self.assertRaises(ValueError):checked_url(value,ALLOWED)
         for value in ["*.example.org","127.0.0.1","EXAMPLE.ORG","example.org,","localhost","example.org:8080"]:
             with self.assertRaises(ValueError):hosts(value)

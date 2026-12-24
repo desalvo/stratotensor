@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
 import {encryptSnapshot,inspectSnapshot} from "./snapshot.mjs";
-const state={scopeId:"lab",mode:"cluster",revision:4,configuration:{threads:8,apiKey:"secret"},nodes:[{id:"node1",token:"hidden"}],ignored:"no"};
+const state={scopeId:"lab",mode:"cluster",revision:4,configuration:{threads:8,apiKey:randomBytes(32).toString("hex")},nodes:[{id:"node1",token:randomBytes(32).toString("hex")}],ignored:"no"};
 test("authenticated metadata and explicit limitations",()=>{
  const key=randomBytes(32),env=encryptSnapshot(state,key),data=inspectSnapshot(env,key);
  assert.equal(data.revision,4);assert.equal(data.kind,"metadata-only");

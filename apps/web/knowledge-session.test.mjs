@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {randomBytes} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {knowledgeCall,workbookUpload,validateHits,ragPrompt,sourceRequest,validateSource,validateWebSource} from "./knowledge-session.mjs";
@@ -36,7 +37,7 @@ test("web source provenance is carried as inert metadata and invalid URL schemes
  const h={...hit(),source_format:"web",original_sha256:"b".repeat(64),source_url:"https://example.org/page"};
  assert.equal(ragPrompt("Q",[h]).citations[0].source_url,h.source_url);
  assert.deepEqual(validateWebSource("id","Page",h.source_url),{id:"id",label:"Page",url:h.source_url});
- for(const url of ["file:///etc/passwd","javascript:alert(1)","https://u:p@example.org/","https://example.org:8080/","https://example.org/#x"]){
+ for(const url of ["file:///etc/passwd","javascript:alert(1)","https://fixture:"+randomBytes(16).toString("hex")+"@example.org/","https://example.org:8080/","https://example.org/#x"]){
   assert.throws(()=>validateWebSource("id","Page",url));
   assert.throws(()=>validateHits([{...h,source_url:url}]));
  }

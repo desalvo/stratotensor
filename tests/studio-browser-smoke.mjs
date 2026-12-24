@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
+import {randomBytes} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {createServer,request} from "node:http";
 import {createServer as createTLS} from "node:https";
@@ -11,7 +12,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
-const upstreamToken="a".repeat(64),clientToken="b".repeat(64),knowledgeToken="c".repeat(64);
+const upstreamToken=randomBytes(32).toString("hex"),clientToken=randomBytes(32).toString("hex"),knowledgeToken=randomBytes(32).toString("hex");
 const turns=[];let benchmarkCalls=0,npuDeletes=0;
 let active=null,stop,removed=false,outputTokens=512,limitMiB=0;
 const upstream=createServer(async(req,res)=>{
@@ -308,7 +309,7 @@ knowledge_web.pinned_connection=connection
 runpy.run_path(sys.argv[0],run_name="__main__")
 `,{mode:0o700});
  const accountStore=join(root,"accounts");
- const password="studio-fixture-access";
+ const password=randomBytes(20).toString("hex");
  execFileSync(process.execPath,["apps/control/cli.mjs","account","bootstrap","admin"],{input:password+"\n",env:{STRATO_KNOWLEDGE_STORE:accountStore}});
  const probe2=createServer(),accountPort=await listen(probe2);await close(probe2);
  const policy=networkPolicy(accountPort,accountStore,{STRATO_TRUSTED_PROXIES:"127.0.0.1"});

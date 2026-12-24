@@ -56,7 +56,8 @@ done
 kill "$pid"; wait "$pid" || true; pid=""
 export STRATO_KNOWLEDGE_STORE="$work/accounts" STRATO_STUDIO=1 STRATO_ACCOUNTS=1 STRATO_GRAVATAR=0
 export STRATO_IDENTITY_PROVIDERS="$work/identity.json"
-printf '%s\n' '{"sample":{"type":"github","clientId":"fixture","clientSecret":"fixture"}}' > "$STRATO_IDENTITY_PROVIDERS"
+python3 -c 'import json,secrets
+print(json.dumps(dict(sample=dict(type="github",clientId="fixture",clientSecret=secrets.token_hex(24)))))' > "$STRATO_IDENTITY_PROVIDERS"
 chmod 600 "$STRATO_IDENTITY_PROVIDERS"
 python3 -c 'import secrets;print(secrets.token_hex(32))' | node apps/control/cli.mjs account bootstrap
 node apps/control/server.mjs > "$work/server.log" 2>&1 &

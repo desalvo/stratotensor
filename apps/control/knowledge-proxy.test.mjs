@@ -7,9 +7,9 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {createHash} from "node:crypto";
+import {randomBytes,createHash} from "node:crypto";
 import {createControlServer} from "./server.mjs";
-const token="c".repeat(64),other="b".repeat(64);
+const token=randomBytes(32).toString("hex"),other=randomBytes(32).toString("hex");
 async function start(knowledge){
  const probe=createServer();await new Promise(r=>probe.listen(0,"127.0.0.1",r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const server=createControlServer({port,studio:true,knowledge:knowledge?{...knowledge,rag:true}:null});await new Promise(r=>server.listen(port,"127.0.0.1",r));

@@ -457,3 +457,11 @@ Restore managed Studio sessions after reload and service restart using the origi
 On 501d886, Bootstrap including browser, documentation and macOS passed. Early.78 packaging was still running at the last check. On this change 14 account tests, six control tests including restart and revocation, 45 web unit tests and the local authenticated Chat fixture passed. Hosted Chromium and the installed RPM checks are pending. The CT has not yet been tested with these changes.
 
 Verify the hosted browser and signed EL10 jobs. After upgrading from Early.78 or older, sign in once on the same origin. On the CT, reload and return to the tab without opting into longer access. Check logout separately.
+
+### ST-110 · Disposable test credentials
+
+Generate disposable passwords, bearer tokens, API keys, URL credentials, OTPs and provider secrets at test runtime across Python, Node, browser, packaging and documentation fixtures. Assert that an authenticated URL is rejected both in managed Chat and as a SearXNG endpoint before DNS or connections. Production credentials and alert policies are unchanged.
+
+For f74132b the hosted Studio browser tests confirmed restore after a transient 503, revalidation on focus, HTTPS device recovery and sign-out. Early.79 EL10 was building at the last check. On this checkpoint 29 search, six web transport, seven reference, twelve workspace and twelve benchmark tests passed locally, plus the packaging bootstrap/login and provider configuration checks. Of 50 bundled tests, 47 passed locally. This sandbox denies Unix sockets, affecting three fake worker tests. Recheck those on the hosted runner. A local pattern review of 18 changed test and fixture files found no static credentials. The private GitGuardian incident remains unverified.
+
+Inspect hosted Bootstrap and native packaging checks. The old test examples from fe44ebf remain in history. This checkpoint does not change installed Studio behavior or request a new Studio RPM.

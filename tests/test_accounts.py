@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
+import secrets
 import base64
 from contextlib import closing
 import json
@@ -16,7 +17,7 @@ import accounts
 import identity_ldap
 from knowledge_index import KnowledgeIndex
 
-PW = "synthetic-secret-only"
+PW = secrets.token_hex(20)
 PLUGINS = {"lab": {"type": "ldap", "url": "ldaps://example.org", "dn": "uid={uid},dc=example"},
            "institution": {"type": "oidc"}, "community": {"type": "github"}}
 
@@ -230,10 +231,11 @@ class AccountTests(unittest.TestCase):
         self.call(a,"ingest",id="private",label="NEVERLOG",text="NEVERLOG")
         self.call(a,"search",query="NEVERLOG")
         self.call(a,"account-mfa-start",password=PW)
-        self.denied("","login",name="alice",password="NEVERLOG")
+        wrong = secrets.token_hex(20)
+        self.denied("","login",name="alice",password=wrong)
         self.admin("edit",name="alice",email="NEVERLOG@example.org")
         entries=self.admin("audit")["events"]
-        for value in (PW,"NEVERLOG",a,self.root):
+        for value in (PW,wrong,a,self.root):
             self.assertNotIn(value,json.dumps(entries))
         self.assertTrue(self.admin("audit",actor="alice",outcome="denied")["events"])
         first=self.admin("audit",limit=2)
@@ -322,7 +324,7 @@ class AccountTests(unittest.TestCase):
             with patch.object(accounts.time,"time",return_value=now+ttl):
                 self.denied(key,"account-me")
         with self.assertRaises(ValueError):
-            self.call("","login",name="admin",password=PW,browser=dict(key="a"*64,remember=True))
+            self.call("","login",name="admin",password=PW,browser=dict(key=secrets.token_hex(32),remember=True))
 
     def test_oldest_login_evicted_independently_of_duration(self):
         old=accounts.secrets.token_hex(32)

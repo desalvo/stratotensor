@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {randomBytes} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {spawn} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {createControlServer} from "./server.mjs";
-const upstreamToken="a".repeat(64),clientToken="b".repeat(64);
+const upstreamToken=randomBytes(32).toString("hex"),clientToken=randomBytes(32).toString("hex");
 const reply={resident:true,classification:"unqualified-resident-reference",text:"<strong>literal</strong>",finish_reason:"length",tokens:[5,9],prompt_tokens:12,prefill_and_generate_seconds:0.25,prompt_format:"smollm-chatml"};
 const listen=server=>new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.address().port)));
 const close=server=>new Promise(r=>{server.closeAllConnections();server.close(r);});
