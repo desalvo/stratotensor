@@ -51,6 +51,10 @@ The [gfx1151 benchmark procedure](benchmarks-gfx1151.md) distinguishes board-wid
 
 ## XDNA2 field evidence
 
+The owner excluded NPU throughput, latency, speculative acceptance and hardware speedup from RC blockers on 2026-12-24. Use the qualified GPU path for normal requests. Keep experimental XDNA2 paths opt-in. Track physical attribution and performance separately. Incorrect outputs, unsupported placement claims, data exposure and failures of the required release checks remain actionable.
+
+Dal 24 dicembre 2026 la RC può procedere indipendentemente da latenza, velocità e tasso di accettazione della NPU. I profili XDNA2 restano sperimentali e facoltativi. Proseguono le verifiche di correttezza, sicurezza, dispositivo effettivo e tutti i controlli di rilascio previsti.
+
 The [December 23 Qwen3 trial](benchmarks-gfx1151.md#qwen3-06b-on-xdna2--23-december-2026) recorded physical activity on accel0 across three calls. Device-wide counts cannot establish service engine time, exclusive placement or concurrent HIP throughput. The [paired request trial](benchmarks-gfx1151.md#strix-halo-paired-requests) measures wall time with stable outputs for each model. ST-99 remains open for service attribution, per-engine counters and tests across independent workloads.
 
 The [Early.67 sampled run](benchmarks-gfx1151.md#early67-sampled-qwen3-trial) found GPU and XDNA device activity in four of four parallel windows. Both per-engine sample counts remained zero. The [MoE memory check](benchmarks-gfx1151.md#checking-moe-memory-in-a-ct) refused loading before measurement. Keep ST-99 open.

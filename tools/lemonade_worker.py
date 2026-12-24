@@ -527,7 +527,7 @@ def confirm_stop(agent, model, binding):
         waited=True
 
 
-def stream_draft(agent, messages, budget, deliver):
+def stream_draft(agent, messages, budget, deliver, *, fast=False):
     """Restricted FLM chat. Only nonempty content deltas reach the private verifier."""
     import http.client
     import time
@@ -559,6 +559,10 @@ def stream_draft(agent, messages, budget, deliver):
         stopped=not deliver(piece)
 
     body=dict(model=model,messages=messages,max_tokens=budget,temperature=0,stream=True)
+    # This opt-in request never changes server configuration. Some
+    # providers ignore template options. Measure the actual output separately.
+    if fast:
+        body["chat_template_kwargs"] = {"enable_thinking":False}
     link=agent.connection(180)
     response=None
     transport="sse"
@@ -674,10 +678,12 @@ def draft_session():
 
     def respond(raw):
         messages = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
-        if isinstance(messages,dict) and set(messages)=={"stream","messages"}:
+        if isinstance(messages,dict) and set(messages) in ({"stream","messages"},{"stream","messages","fast"}):
+            if "fast" in messages and messages["fast"] is not True:
+                raise ValueError("invalid mode")
             pack_messages(messages["messages"])
             try:
-                result=stream_draft(agent,messages["messages"],messages["stream"],emit)
+                result=stream_draft(agent,messages["messages"],messages["stream"],emit,fast=messages.get("fast",False))
             except _StreamFailure as exc:
                 print(json.dumps({"failure":exc.args[0]}),flush=True)
                 raise

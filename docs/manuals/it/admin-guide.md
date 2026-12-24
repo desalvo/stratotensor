@@ -322,10 +322,9 @@ Usare URL pubblici per i siti di ricerca e le importazioni di Knowledge. Studio 
 
 Per le prove XDNA2 eseguire `--check-stream` prima di `--bench-moe`. In caso di errore leggere `failure.phase`, `mode`, `step` e l’eventuale numero della prova. Un errore in `flm-drain` significa che Studio attendeva ancora la NPU dopo la risposta della GPU. Escludere le prove incomplete dai confronti dei tempi.
 
-A sistema libero caricare solo qwen3-0.6b-FLM in Lemonade e verificare che i pesi MoE siano installati. Eseguire come root. La seconda prova parte solo se la NPU supera il controllo di arresto e riuso.
+Early.81 esegue tutte le prove partendo da arresto e riuso. A GPU libera e con pesi MoE installati, caricare solo qwen3-0.6b-FLM in Lemonade. Eseguire come root. In runs controllare anche context.factsPassed e template.comparable. Il completamento da solo non garantisce qualità o velocità.
 
 ```bash
 draft=/usr/libexec/stratotensor-studio/tools/xdna_draft.py
-runuser -u stratostudio -- python3 -IB "$draft" --check-stream &&
-  runuser -u stratostudio -- python3 -IB "$draft" --bench-moe
+runuser -u stratostudio -- python3 -IB "$draft" --suite-moe
 ```

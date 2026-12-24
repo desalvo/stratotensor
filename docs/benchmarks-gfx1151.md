@@ -745,3 +745,47 @@ Con Studio e plugin aggiornati e solo Qwen3 sulla NPU, usare il comando preceden
 Read `status`, `stage` and `reason` first. For a failed case, `failure.phase` separates warmup from measurement. Only measured calls have `trial` (1–8 within the case). `mode` identifies the GPU control or draft run. If `bypassed` is true the draft pass ran on the GPU alone. `step` records preparation, the target call, a helper poll or drain, evidence validation, metrics, parity or case aggregation. For example, `flm-drain` means the target returned and the trial was waiting for the helper to finish. A draft deadline closes the target worker and reports `benchmark-hip-timeout`. A failed shutdown leaves the benchmark incomplete even after six matching MoE cases. Compare timings only for a complete matched run.
 
 Leggere prima `status`, `stage` e `reason`. Per un caso fallito, `failure.phase` distingue il riscaldamento dalla misura. Il campo `trial` è presente solo per le otto chiamate misurate di ogni caso. `mode` identifica il controllo GPU o la prova assistita. Se `bypassed` è vero, ha lavorato solo la GPU. `step` individua preparazione, chiamata GPU, lettura o attesa finale di FLM, validazione dei dati, metriche, confronto o aggregazione. Ad esempio, `flm-drain` indica che la GPU ha risposto e la prova attendeva la conclusione di FLM. Alla scadenza del tempo per la bozza, Studio chiude il worker e segnala `benchmark-hip-timeout`. Un errore in chiusura lascia la prova incompleta anche dopo sei casi MoE concordi. Confrontare i tempi solo con esito `matched`.
+
+### Early.80 · Physical CT / Prova sul CT
+
+Six Qwen4 MoE cases per mode, 24 controls and 24 comparisons each. All 144 measured rows matched the corresponding reference. Each side generated 3968 tokens per mode. Results apply only to this run.
+
+Sei richieste Qwen4 MoE per modalità, ognuna con quattro controlli e quattro confronti. Le 144 misure coincidono con i rispettivi riferimenti. Ogni lato ha generato 3968 token per modalità. I risultati riguardano questa prova.
+
+| Mode / Modalità | Latency / Latenza | Accepted / Offered | Replay | Replayed tokens | Replay ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stream | +0.24% | 0/0 | 0 | 0 | 0 |
+| Sync | +32.58% | 68/140 | 12 | 6400 | 6502 |
+| Snapshot | +33.07% | 68/140 | 12 | 6400 | 6570 |
+
+Streaming reached 39.40 tokens/s against 39.49 on HIP alone. Four calls bypassed FLM. All 20 SSE prefixes diverged after 51–69 target decisions. Median first content took 1767 ms. Excluding counting, synchronous acceptance was 12/84. None of the 16 snapshot attempts saved or restored state. Early.80 could not distinguish a zero size, an excessive size or an incomplete write.
+
+Lo streaming ha raggiunto 39,40 token/s contro 39,49 sulla sola GPU. Quattro richieste hanno saltato FLM. Tutti i 20 prefissi SSE divergevano dopo 51–69 decisioni. Mediana al primo contenuto di 1767 ms. Escluso il conteggio, il percorso sincrono ha accettato 12 token su 84. Nessun salvataggio o ripristino in 16 tentativi. I dati Early.80 non distinguono dimensione nulla, dimensione eccessiva e scrittura incompleta.
+
+### Early.81 field suite
+
+With matching Early.81 packages and weights, the GPU idle and only qwen3-0.6b-FLM loaded in Lemonade, run as root. The command uses fixed public cases and loads each GPU policy separately. It stops on the first operational error or parity failure. Preserve the partial JSON on failure.
+
+Con pacchetti e pesi corrispondenti, GPU libera e solo qwen3-0.6b-FLM caricato in Lemonade, eseguire come root. La prova usa esempi pubblici fissi e ricarica la GPU per ciascuna modalità. Al primo errore operativo o di parità si ferma. Conservare anche il JSON parziale.
+
+```bash
+draft=/usr/libexec/stratotensor-studio/tools/xdna_draft.py
+out=$(mktemp /tmp/xdna-81-XXXXXX.json) || exit 1
+runuser -u stratostudio -- python3 -IB "$draft" --suite-moe >"$out"
+rc=$?
+printf 'exit=%s report=%s\n' "$rc" "$out"
+```
+
+| runs | Interpretation | Lettura |
+| --- | --- | --- |
+| stream-stop | Interrupt and reuse the same adapter. | Arresto e riuso dello stesso adattatore. |
+| template | --check-template compares default and requested thinking-off in ABBA order at 32 tokens. Compare first content only on complete SSE. The provider may ignore the option. | ABBA a 32 token, tempo al primo contenuto confrontabile solo su SSE completo. Il provider può ignorare la richiesta. |
+| context | --check-assist runs local retrieval and checks facts and citation. overlapMs measures overlapping calls, including adapter time. | Prova RAG con riscontro di fatti e citazione. overlapMs include gli adattatori e non prova attività simultanea dei motori. |
+| snapshot | --bench-moe --snapshot reports requiredBytes, writtenBytes, saveStatus, restoreStatus and restoreMs. Replay remains available above 64 MiB. | Dimensioni, esito di salvataggio e ripristino e tempo. Oltre 64 MiB si usa il ricalcolo se necessario. |
+| stream | --bench-moe records adaptive skips and compares first stable tokens after target tokenization. | Salti adattivi e confronto iniziale dei token stabili con il vocabolario GPU. |
+| fast-stream | --bench-moe --fast-stream requests thinking off and limits FLM to 32 tokens without adaptive skips. | Richiede ragionamento disattivato e limita FLM a 32 token senza salti adattivi. |
+| realign | --bench-moe --realign retries once on an early mismatch before any offer with at least 32 decisions left. Up to 2048 bytes of the current target response go back to FLM. | Un nuovo tentativo prima della prima proposta con almeno 32 decisioni residue. FLM riceve fino a 2048 byte del prefisso GPU corrente. |
+
+The verifier retokenizes the new continuation with the target vocabulary. A rejected proposal cannot be reused. No future target tokens or control text are provided to FLM. Compare firstCommon with firstCompared on each row. This measures prefix agreement across different models, not identity of their vocabularies. Check factsPassed, comparable, fallback and timings separately even when the suite completes.
+
+La GPU tokenizza di nuovo la continuazione. Una proposta respinta viene abbandonata. FLM non riceve token futuri né testo del controllo. Confrontare firstCommon e firstCompared per ogni misura. Indicano la concordanza dei prefissi tra modelli diversi. Anche a prova completata verificare separatamente factsPassed, comparable, fallback e tempi.

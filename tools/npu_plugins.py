@@ -148,12 +148,15 @@ class DraftSession(PipeWorker):
             raise
 
 
-    def stream(self, messages, budget, on_piece):
+    def stream(self, messages, budget, on_piece, *, fast=False):
         import time
         try:
             if (type(budget) is not int or not 3<=budget<=256 or self.installed()!=self.identity):
                 raise Unavailable("invalid stream")
-            frame=json.dumps(dict(stream=budget,messages=messages),ensure_ascii=False).encode()+b"\n"
+            body=dict(stream=budget,messages=messages)
+            if fast:
+                body["fast"]=True
+            frame=json.dumps(body,ensure_ascii=False).encode()+b"\n"
             if len(frame)>131072:
                 raise Unavailable("draft frame exceeded")
             deadline=time.monotonic()+200

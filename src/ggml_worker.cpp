@@ -323,14 +323,15 @@ int run(int argc, char** argv) {
     while (std::cin >> budget >> len) {
         if (budget < 1 || budget > 1024 || len < 1 || len > 16640) return 8;
         std::string scope;
-        bool request_draft = false, opportunistic = false, snapshot = false, streaming = false;
+        bool request_draft = false, opportunistic = false, snapshot = false, streaming = false, realign = false;
         if (std::cin.peek() == ' ') {
             std::cin.get();
             const int kind = std::cin.peek();
-            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || (kind == 'S' && replay))) {
+            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || ((kind == 'S' || kind == 'R') && replay))) {
                 std::cin.get();
                 request_draft = true;
-                streaming = kind == 'T';
+                realign = kind == 'R';
+                streaming = kind == 'T' || realign;
                 opportunistic = kind == 'A' || streaming;
                 snapshot = kind == 'S';
             } else {
@@ -396,7 +397,9 @@ int run(int argc, char** argv) {
         double draft_wait = 0, replay_time = 0;
         int replay_tokens = 0;
         int arrival = 0;
-        size_t draft_size = 0;
+        size_t draft_size = 0, compared = 0, common_prefix = 0;
+        int rebased_at = 0;
+        bool first_comparison = true;
         // T accepts cumulative, untrusted text on a private pipe. Retokenize
         // every revision from byte zero. A chunk can change the last BPE token.
         int next_poll = replay ? 5 : 1, stream_limit = 2;
@@ -437,7 +440,10 @@ int run(int argc, char** argv) {
         // data or reuse a checkpoint across requests. Keep full replay as fallback.
         std::vector<uint8_t> saved;
         int saved_pos = 0, restored = 0;
-        double save_time = 0;
+        double save_time = 0, restore_time = 0;
+        size_t required = 0, written = 0;
+        const char* save_status = "not-attempted";
+        const char* restore_status = "not-needed";
         auto pass_begin = prompt_return;
         // A backend may enqueue work and finish it on the first token read.
         // Measure whole passes through the final decision, including rollback.
@@ -515,11 +521,20 @@ int run(int argc, char** argv) {
                     llama_memory_clear(memory, true);
                     llama_sampler_reset(sampler.get());
                     pos = 0;
-                    if (!saved.empty() && saved_pos >= n && saved_pos <= keep &&
-                        llama_state_seq_set_data(ctx.get(),saved.data(),saved.size(),0)==saved.size() &&
-                        llama_memory_seq_pos_max(memory,0)==saved_pos-1) {
-                        pos = restored = saved_pos;
-                    } else {
+                    if (snapshot) restore_status = "no-checkpoint";
+                    if (!saved.empty()) {
+                        const auto restore_begin = Clock::now();
+                        if (saved_pos < n || saved_pos > keep) restore_status = "invalid-position";
+                        else if (llama_state_seq_set_data(ctx.get(),saved.data(),saved.size(),0)!=saved.size())
+                            restore_status = "short-read";
+                        else if (llama_memory_seq_pos_max(memory,0)!=saved_pos-1) restore_status = "position-mismatch";
+                        else {
+                            pos = restored = saved_pos;
+                            restore_status = "restored";
+                        }
+                        restore_time = std::chrono::duration<double>(Clock::now()-restore_begin).count();
+                    }
+                    if (!restored) {
                         if (!saved.empty()) llama_memory_clear(memory,true);
                         for (int i = 0; i < n; i += tile) {
                             if (!evaluate(ids.data()+i, std::min(tile,n-i), i+tile>=n)) return 18;
@@ -574,12 +589,39 @@ int run(int argc, char** argv) {
                     next_poll = at + (draft.empty() && at >= 15 ? 6 : 2);
                     // Ignore the unsettled final token while the helper is behind.
                     const size_t stable = draft.empty() ? 0 : std::min(out.size(),draft.size()-1);
-                    if (stable && !std::equal(out.begin(),out.begin()+stable,draft.begin())) halt("prefix");
+                    if (stable && first_comparison) {
+                        first_comparison = false;
+                        compared = stable;
+                        common_prefix = size_t(std::mismatch(out.begin(),out.begin()+stable,draft.begin()).first-out.begin());
+                    }
+                    if (stable && !std::equal(out.begin(),out.begin()+stable,draft.begin())) {
+                        // One fresh continuation from the live target only. Never reuse
+                        // a rejected suffix or consult the other benchmark pass.
+                        const int bytes = realign && !rebased_at && !planner.proposed && remaining >= 32
+                            ? llama_detokenize(vocab,out.data(),at,text.data(),2048,true,false) : 0;
+                        if (bytes > 0 && bytes <= 2048) {
+                            constexpr char digits[] = "0123456789abcdef";
+                            std::cout << R"({"at":)" << at << R"(,"rebase":")";
+                            for (int j=0; j<bytes; ++j) {
+                                const auto v = static_cast<unsigned char>(text[j]);
+                                std::cout << digits[v >> 4] << digits[v & 15];
+                            }
+                            std::cout << "\"}" << std::endl;
+                            rebased_at = at;
+                            draft.clear();
+                            lag_checks = 0;
+                        } else halt("prefix");
+                    }
                     else if (draft.empty() && at >= 127) halt("late");
                     else if (!draft.empty() && at > int(draft.size())+8) {
                         if (++lag_checks >= 4) halt("behind");
                     } else lag_checks = 0;
                 }
+            }
+            if (request_draft && !streaming && first_comparison && !draft.empty()) {
+                first_comparison = false;
+                compared = std::min(out.size(),draft.size());
+                common_prefix = size_t(std::mismatch(out.begin(),out.begin()+compared,draft.begin()).first-out.begin());
             }
             if (request_draft && out.size() < draft.size() && remaining > 1 &&
                     std::equal(out.begin(),out.end(),draft.begin())) {
@@ -594,12 +636,19 @@ int run(int argc, char** argv) {
                 std::copy_n(draft.begin()+out.size(), offered, block+1);
                 if (snapshot && !planner.proposed) {
                     const auto before = Clock::now();
-                    const size_t size = llama_state_seq_get_size(ctx.get(),0);
-                    if (size && size <= 64u*1024*1024) {
-                        saved.resize(size);
-                        const size_t written = llama_state_seq_get_data(ctx.get(),saved.data(),size,0);
-                        if (written == size) saved_pos = pos;
-                        else saved.clear();
+                    required = llama_state_seq_get_size(ctx.get(),0);
+                    if (!required) save_status = "zero-size";
+                    else if (required > 64u*1024*1024) save_status = "over-limit";
+                    else {
+                        saved.resize(required);
+                        written = llama_state_seq_get_data(ctx.get(),saved.data(),required,0);
+                        if (written == required) {
+                            saved_pos = pos;
+                            save_status = "saved";
+                        } else {
+                            saved.clear();
+                            save_status = "short-write";
+                        }
                     }
                     save_time = std::chrono::duration<double>(Clock::now()-before).count();
                 }
@@ -646,6 +695,8 @@ int run(int argc, char** argv) {
                   << ",\"prefillBlocks\":" << (n-reused+tile-1)/tile;
         if (request_draft) {
             std::cout << R"(,"draftTokens":)" << draft_size << R"(,"draftWait":)" << draft_wait;
+            std::cout << R"(,"firstCompared":)" << compared << R"(,"firstCommon":)" << common_prefix
+                      << R"(,"rebasedAt":)" << rebased_at;
             if (opportunistic) std::cout << R"(,"draftAfter":)" << arrival;
             if (streaming) {
                 std::cout << R"(,"windows":[)" << windows << ']';
@@ -653,7 +704,10 @@ int run(int argc, char** argv) {
             }
             if (snapshot) {
                 std::cout << R"(,"savedBytes":)" << saved.size() << R"(,"saveSeconds":)" << save_time
-                          << R"(,"restoredTokens":)" << restored;
+                          << R"(,"restoredTokens":)" << restored
+                          << R"(,"requiredBytes":)" << required << R"(,"writtenBytes":)" << written
+                          << R"(,"saveStatus":")" << save_status << R"(","restoreStatus":")" << restore_status
+                          << R"(","restoreSeconds":)" << restore_time;
             }
             if (replay) {
                 std::cout << R"(,"replayTokens":)" << replay_tokens << R"(,"replaySeconds":)" << replay_time;

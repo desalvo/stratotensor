@@ -2101,15 +2101,18 @@
   {
     "id": "ST-104",
     "title": "Early.74 opportunistic trial measured. Compare blocking controls and hybrid snapshot costs on physical Strix Halo.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880396",
+      "https://github.com/desalvo/stratotensor/actions/runs/51616730616",
+      "https://github.com/desalvo/stratotensor/actions/runs/51618618607",
       "apps/shared/inference-stream.mjs",
       "apps/web/app.mjs",
       "apps/web/inference-session.test.mjs",
       "benchmarks/test_draft_pipe.py",
       "benchmarks/test_xdna_draft.py",
       "docs/accelerators.md",
-      "docs/benchmarks-gfx1151.md",
       "docs/manuals/architecture/chapters.json",
       "include/strato/ggml_protocol.hpp",
       "rpm/check_qwen4.py",
@@ -2148,11 +2151,14 @@
   {
     "id": "ST-106",
     "title": "Verify FLM stop recovery and adapter reuse on the CT, then measure MoE parity, acceptance and total streaming latency.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880396",
+      "https://github.com/desalvo/stratotensor/actions/runs/51616730616",
+      "https://github.com/desalvo/stratotensor/actions/runs/51618618607",
       "https://github.com/desalvo/stratotensor/actions/runs/51606880446/job/159509107249",
       "https://github.com/desalvo/stratotensor/actions/runs/51606880471",
-      "https://github.com/desalvo/stratotensor/actions/runs/51606880396",
       "https://github.com/desalvo/stratotensor/actions/runs/51606929469/job/159509272010",
       "tools/render-manuals.py",
       "docs/manuals/en/admin-guide.md",
@@ -2163,7 +2169,6 @@
       "benchmarks/test_draft_pipe.py",
       "benchmarks/test_npu_resume.py",
       "docs/accelerators.md",
-      "docs/benchmarks-gfx1151.md",
       "docs/manuals/architecture/chapters.json",
       "include/strato/ggml_protocol.hpp",
       "rpm/README.md",
@@ -2310,6 +2315,28 @@
       "tests/test_knowledge_web.py",
       "tools/chat_search.py",
       "tools/knowledge_web.py"
+    ]
+  },
+  {
+    "id": "ST-112",
+    "title": "Verify packaged Early.81 parity, snapshot diagnostics, timing, realignment and independent RAG on XDNA2. NPU throughput is not an RC blocker.",
+    "status": "in_progress",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "docs/rc-criteria.md",
+      "tools/xdna_draft.py",
+      "tools/xdna_context.py",
+      "tools/studio_ggml.py",
+      "src/ggml_worker.cpp",
+      "benchmarks/test_xdna_early81.py",
+      "benchmarks/test_draft_pipe.py",
+      "rpm/check_qwen4.py",
+      "apps/web/inference-session.test.mjs",
+      "https://github.com/desalvo/stratotensor/actions/runs/51606880396",
+      "https://github.com/desalvo/stratotensor/actions/runs/51616730616",
+      "https://github.com/desalvo/stratotensor/actions/runs/51618618607",
+      "https://github.com/desalvo/stratotensor/actions/runs/51611085664",
+      "https://github.com/desalvo/stratotensor/actions/runs/51611085498"
     ]
   }
 ]

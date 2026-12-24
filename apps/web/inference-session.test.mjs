@@ -69,6 +69,8 @@ test("show only bounded aggregate draft verification counters",async()=>{
  assert.equal((await receive({...d,accepted:0,proposed:0,expired:true})).draft.expired,true);
  assert.equal((await receive({...d,accepted:0,proposed:0,bypassed:true})).draft.bypassed,true);
  assert.equal((await receive({...d,bypassed:true})).draft.bypassed,undefined);
+ assert.equal((await receive({...d,accepted:0,proposed:0,bypassed:true,draftMs:0})).draft.draftMs,0);
+ assert.equal((await receive({...d,accepted:0,proposed:0,draftMs:0})).draft,undefined);
  for(const extra of [{proposed:9},{accepted:6},{accepted:1.5},{gpuMs:-1},{draftMs:0}]){
   assert.equal((await receive({...d,...extra})).draft,undefined);
  }

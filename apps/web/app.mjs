@@ -308,7 +308,7 @@ $("native-send").addEventListener("click",async()=>{
   if(terminal.draft){
    const {accepted,proposed,gpuMs,draftMs}=terminal.draft;
    const note=el("small",terminal.draft.bypassed?
-    "GPU only · FLM skipped for a short response · "+gpuMs.toFixed(0)+" ms + "+draftMs.toFixed(0)+" ms verification":
+    "GPU only · FLM skipped · "+gpuMs.toFixed(0)+" ms"+(draftMs?" + "+draftMs.toFixed(0)+" ms verification":""):
     "Verified GPU + NPU · "+(proposed?accepted+" of "+proposed+" proposed tokens accepted":
     terminal.draft.expired?"GPU continued before FLM was ready":"no usable draft prefix")+
     " · GPU alone "+gpuMs.toFixed(0)+" ms · with FLM "+draftMs.toFixed(0)+" ms");

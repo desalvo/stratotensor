@@ -96,7 +96,8 @@ def bridge(worker, model, env):
                                       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
     try:
         ready = target.read(30)
-        assert ready["draftReplay"] and ready["draftProtocol"]==3
+        assert ready["draftReplay"] and ready["draftProtocol"]==3 and ready["draftDiagnostics"]==1
+        target.draft_diagnostics=True
         messages = [dict(role="system",content="Be brief"),dict(role="user",content="What is the next integer after 73?")]
         def run(draft=None, policy="sync"):
             return target.complete(PAIRED_MOE,target.backend,messages,24,draft=draft,policy=policy)
@@ -133,6 +134,23 @@ def bridge(worker, model, env):
         assert run(wrong,"snapshot")["text"]==text and target.audit_ids==ids
         assert target.timings["savedBytes"]>0 and target.timings["restoredTokens"]==len(ids[0])
         assert target.timings["replayTokens"]==4
+        assert target.timings["saveStatus"]=="saved" and target.timings["restoreStatus"]=="restored"
+        assert target.timings["requiredBytes"]==target.timings["writtenBytes"]==target.timings["savedBytes"]
+        ref=target.complete(PAIRED_MOE,target.backend,messages,64)["text"]
+        expected=target.audit_ids
+        prefixes=[]
+        def align(pos,prefix=None):
+            if prefix is not None:
+                assert pos==5 and prefix==ref[:5].encode()
+                prefixes.append(pos)
+            elif pos==5:
+                return ("Z" if ref[0]!="Z" else "Y")+ref[1:]
+            elif pos==7:
+                return ref
+        result=target.complete(PAIRED_MOE,target.backend,messages,64,draft=align,policy="realign")
+        assert result["text"]==ref and target.audit_ids==expected and prefixes==[5]
+        assert target.timings["rebasedAt"]==5 and target.timings["firstCommon"]==0
+        assert target.timings["ggmlAccepted"]>0
         assert run()["text"]==text and target.audit_ids==ids
         print("Verified late drafts, prefix admission, hybrid snapshot restore and subsequent clean request",flush=True)
         original = target.read

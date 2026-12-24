@@ -154,7 +154,7 @@
       "Resident decoder",
       "On gfx1151 FP64 remains the default. In one Early.59 run, staging the input saved 4.09 s to first token on long. Quad reused registers for four rows and led decode on all three requests. The opt-in hybrid combines staged prompt tiles with quad on single positions. Check complete answers.",
       "Verified single answer",
-      "STRATO_XDNA_DRAFT_CHAT=1 streams an FLM draft. The GPU checks matching prefixes in blocks of up to seven and compares all decisions with a control. Early.74 missed every draft. An interrupted SSE call can leave FLM briefly in_use. Studio checks the same binding for readiness again within 500 ms. Run --check-stream before hardware comparisons. On clean restart lemond can reload one active NPU model from disk. Unload keeps the slot free. Incomplete benchmark reports identify the failing phase and operation without including prompts or replies. A deadline closes the worker. Success requires clean shutdown."
+      "STRATO_XDNA_DRAFT_CHAT=1 verifies FLM proposals in blocks of up to seven against a GPU control. After two ineffective trials Studio can reuse the control alone for four turns. Early.80 found 20 divergent stream prefixes. Early.81 can request one fresh continuation from the live target in a separate experiment. The 64 MiB snapshot limit and replay fallback stay in force. Run --suite-moe to measure costs, template effects and independent source ranking. NPU speed is optional for RC."
     ],
     "it": [
       "V · Hardware",
@@ -169,7 +169,7 @@
       "Decoder residente",
       "Su gfx1151 resta predefinito FP64. In una prova Early.59 la copia degli ingressi sulla GPU ha risparmiato 4,09 s al primo token sul lungo. Quad riusa i registri su quattro righe e ha vinto in generazione sulle tre richieste. Hybrid combina copia sui blocchi e quad sulle singole posizioni. Verificare le risposte intere.",
       "Una risposta verificata",
-      "STRATO_XDNA_DRAFT_CHAT=1 usa lo streaming FLM. La GPU verifica fino a sette token alla volta e confronta tutte le decisioni con una prova di controllo. Early.74 ha perso tutte le bozze. Dopo uno stop SSE, FLM può risultare in_use per pochi istanti. Studio ricontrolla lo stesso modello entro 500 ms. Eseguire --check-stream prima delle misure fisiche. Dopo un arresto ordinato lemond può ricaricare il modello NPU attivo. Unload lascia libero lo slot. I report incompleti identificano fase e operazione fallita senza includere domanda o risposta. Alla scadenza Studio chiude il worker. Il successo richiede una chiusura regolare."
+      "STRATO_XDNA_DRAFT_CHAT=1 verifica le proposte FLM in blocchi fino a sette token con un controllo GPU. Dopo due prove inefficaci Studio può usare il solo controllo per quattro turni. Early.80 ha rilevato 20 prefissi divergenti. Early.81 può chiedere una nuova continuazione dal prefisso corrente della GPU in una prova separata. Restano il limite di 64 MiB e il ripristino tramite ricalcolo. --suite-moe misura costi, effetto del template e selezione delle fonti. La RC non richiede un guadagno NPU."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -193,6 +193,8 @@
       "include/strato/ggml_greedy.hpp",
       "tools/studio_ggml.py",
       "tools/xdna_draft.py",
+      "tools/xdna_context.py",
+      "benchmarks/test_xdna_early81.py",
       "benchmarks/test_xdna_draft.py",
       "tools/ggml_field.py",
       "docs/hip-preview.md",

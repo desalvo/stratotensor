@@ -322,10 +322,9 @@ Use public URLs for search sites and Knowledge imports. Studio checks redirect t
 
 For XDNA2 trials, run `--check-stream` before `--bench-moe`. If a case fails, read `failure.phase`, `mode`, `step` and the optional trial number. A failure at `flm-drain` means Studio was still waiting for the helper after the GPU returned. Discard incomplete runs when comparing timings.
 
-On an idle host, load only qwen3-0.6b-FLM in Lemonade and confirm the MoE weights are installed. Run as root. The second command runs only if the helper completes the stop and reuse check.
+Early.81 can run all checks in sequence, starting with stop and reuse. With the GPU idle and MoE weights installed, load only qwen3-0.6b-FLM in Lemonade. Run as root. Inspect each result in runs, including context.factsPassed and template.comparable. Completion alone gives no speed or quality guarantee.
 
 ```bash
 draft=/usr/libexec/stratotensor-studio/tools/xdna_draft.py
-runuser -u stratostudio -- python3 -IB "$draft" --check-stream &&
-  runuser -u stratostudio -- python3 -IB "$draft" --bench-moe
+runuser -u stratostudio -- python3 -IB "$draft" --suite-moe
 ```

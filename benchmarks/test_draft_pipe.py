@@ -214,6 +214,16 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
             self.pipe.stream(MESSAGES,16,lambda t:True)
         self.assertFalse(self.pipe.alive)
 
+    def test_template_probe_and_reset(self):
+        self.server.stream=self.chunks()
+        self.pipe.stream(MESSAGES,32,lambda piece:True,fast=True)
+        self.assertEqual(self.server.body["chat_template_kwargs"],{"enable_thinking":False})
+        receipt=trial.template_probe(self.pipe)
+        self.assertNotIn("chat_template_kwargs",self.server.body)
+        self.assertTrue(receipt["comparable"] and receipt["sameOutput"])
+        self.assertEqual(self.server.body["max_tokens"],32)
+        self.assertEqual(len(receipt["rows"]),4)
+
     def test_stream_wrong_alias(self):
         self.server.stream=self.chunks()
         self.server.stream[1]["model"]="other"

@@ -51,6 +51,7 @@ grep -Fq 'worker.py --restore-npu' "$resume"
 runuser -u lemonade -- /usr/bin/python3 -IB "$root/plugins/npu-lemonade/worker.py" --restore-npu | grep -F 'nothing-saved'
 # Check cancellation and reuse against the installed plugin and Studio pipe.
 runuser -u stratostudio -- python3 -IB /src/benchmarks/test_draft_pipe.py "$root/tools"
+runuser -u stratostudio -- python3 -IB /src/benchmarks/test_xdna_early81.py "$root/tools"
 bash /src/packaging/lemonade/test.sh
 cp /lemonade/*.rpm /result/
 secret=/etc/stratotensor-studio/initial-admin-password

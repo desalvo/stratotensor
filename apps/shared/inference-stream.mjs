@@ -49,7 +49,9 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
    if(x.finish_reason!=="cancelled"){
     const d=x.draft;
     if(aggregate&&int(d?.proposed,0,maxTokens-2)&&int(d.accepted,0,Math.min(d.proposed,count))&&
-       [d.gpuMs,d.draftMs].every(v=>Number.isFinite(v)&&v>0&&v<660000)){
+       Number.isFinite(d.gpuMs)&&d.gpuMs>0&&d.gpuMs<660000&&
+       ((Number.isFinite(d.draftMs)&&d.draftMs>0&&d.draftMs<660000)||
+        (d.draftMs===0&&d.bypassed===true&&!d.proposed&&!d.accepted))){
      terminal.draft={proposed:d.proposed,accepted:d.accepted,gpuMs:d.gpuMs,draftMs:d.draftMs};
      if(d.bypassed===true&&!d.proposed)terminal.draft.bypassed=true;
      else if(d.expired===true&&!d.proposed)terminal.draft.expired=true;

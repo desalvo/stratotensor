@@ -40,6 +40,51 @@ def preflight(provider):
     return None
 
 
+def skip_reason(gpu, budget, control_ms):
+    if (getattr(gpu,"draft_policy","sync")!="stream" or control_ms is None
+            or getattr(gpu,"force_stream",False)):
+        return None
+    if budget < (7 if gpu.moe else 3):
+        return "short"
+    first_ms,stamp = getattr(gpu,"stream_estimate",(0,0))
+    now=time.perf_counter()
+    if now-stamp < 60 and control_ms < first_ms:
+        return "late"
+    misses,remaining,until=vars(gpu).get("draft_history",(0,0,0))
+    if remaining and now < until:
+        gpu.draft_history=(misses,remaining-1,until)
+        return "cooldown"
+    return None
+
+
+def observe(gpu, metrics, elapsed_ms, control_ms):
+    # Per-resident aggregate counters only. No account IDs, prompts or tokens.
+    now=time.perf_counter()
+    first=metrics["firstContentMs"]
+    if first is not None:
+        gpu.stream_estimate=(first,now)
+    misses,_,until=vars(gpu).get("draft_history",(0,0,0))
+    if now>=until:
+        misses=0
+    misses=misses+1 if not metrics["accepted"] or elapsed_ms>=control_ms else 0
+    gpu.draft_history=(0,4,now+60) if misses>=2 else (misses,0,now+60)
+
+
+def continuation(messages, prefix):
+    # Only a prefix emitted by the current target. Do not copy any text
+    # from the independent reference response or the abandoned FLM draft.
+    try:
+        text=prefix.decode("utf-8")
+        if not text.strip() or len(prefix)>2048:
+            return None
+        updated=messages+[dict(role="assistant",content=text),
+            dict(role="user",content="Continue the previous answer from its last character. Return only the continuation.")]
+        pack_messages(updated)
+        return text,updated
+    except ValueError:
+        return None
+
+
 def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failure=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
@@ -51,30 +96,41 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
 
     policy = getattr(gpu,"draft_policy","sync")
 
-    streaming = policy=="stream"
-    first_ms,stamp = getattr(gpu,"stream_estimate",(0,0)) if streaming else (0,0)
-    # Estimate only from prior observations on the same resident target.
-    # A bypass is still a timed GPU call and is never labelled NPU work.
-    bypass = (streaming and mode=="draft" and control_ms is not None
-              and not getattr(gpu,"force_stream",False)
-              and (budget < (7 if gpu.moe else 3)
-                   or start-stamp < 60 and control_ms < first_ms))
+    streaming = policy in ("stream","realign")
+    reason=skip_reason(gpu,budget,control_ms) if mode=="draft" else None
+    bypass=bool(reason)
     lock=threading.Lock()
     stop=threading.Event()
     latest=sent=""
-    def piece(delta):
-        nonlocal latest
-        with lock:
-            latest+=delta
-        return not stop.is_set()
+    replaced=False
+    fast=getattr(gpu,"fast_stream",False) is True
+    cap=min(budget,32 if fast else 256)
+
+    def start_stream(client, turns, prefix="", second=False):
+        def piece(delta):
+            nonlocal latest
+            with lock:
+                if stop.is_set() or replaced!=second:
+                    return False
+                candidate=(latest or prefix)+delta
+                if len(candidate.encode())>4096:
+                    return False
+                latest=candidate
+                return True
+        receipt=client.stream(turns,cap,piece,**({"fast":True} if fast else {}))
+        if second:
+            metrics["continuation"]=receipt
+        else:
+            metrics.update(receipt)
+        metrics["helperMs"]=1000*(time.perf_counter()-start)
+        calls=[metrics,receipt] if second else [metrics]
+        metrics["adapterMs"]=max(0,metrics["helperMs"]-sum(
+            r["placementMs"]+r["requestMs"] for r in calls))
 
     def propose():
         client = gpu.helper(provider) if hasattr(gpu,"draft_protocol") else provider
         if streaming:
-            receipt=client.stream(messages,min(budget,256),piece)
-            metrics.update(receipt)
-            metrics["helperMs"]=1000*(time.perf_counter()-start)
-            metrics["adapterMs"]=max(0,metrics["helperMs"]-metrics["placementMs"]-metrics["requestMs"])
+            start_stream(client,messages)
             return
         reply = client.complete(HELPER, "lemonade:npu", messages, LIMIT)
         metrics.update(helperMs=1000*(time.perf_counter()-start), helperTokens=reply["native_generated_tokens"])
@@ -95,8 +151,22 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
                 failure["step"] = step
             raise
 
-    def available(pos=None):
-        nonlocal sent
+    def available(pos=None, prefix=None):
+        nonlocal latest, sent, future, replaced
+        if prefix is not None:
+            if policy!="realign" or replaced:
+                raise ValueError("unexpected continuation")
+            with lock:
+                replaced=True
+                latest=sent=""
+            retry=continuation(messages,prefix)
+            if retry is not None:
+                def restart(previous):
+                    previous.result()
+                    if not stop.is_set():
+                        start_stream(gpu.helper(provider),retry[1],retry[0],True)
+                future=pool.submit(restart,future)
+            return None
         if streaming:
             if pos is None:
                 stop.set()
@@ -125,8 +195,6 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
         # Drain even a late reply. This validates placement, isolates the next
         # turn and charges the entire tail to the cooperative measurement.
         receive("flm-drain", 200)
-        if streaming:
-            gpu.stream_estimate=(metrics["firstContentMs"],time.perf_counter())
     elapsed = time.perf_counter()-start
     if failure is not None:
         failure["step"] = "evidence"
@@ -147,22 +215,29 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
                        blocks=info["specPasses"], passes=info["ggmlPasses"])
         metrics.update(targetMs=1000*(target_done-start), tailMs=1000*max(0,elapsed-(target_done-start)),
                        verifyMs=info.get("specTimeMs",0),after=info.get("draftAfter",0))
+        for key in ("firstCompared","firstCommon","rebasedAt"):
+            if key in info:
+                metrics[key]=info[key]
         if streaming:
             metrics.update(halted=info["halted"],lastPoll=info["lastPoll"],windows=info["streamWindows"])
-        if policy in ("opportunistic","stream"):
+        if policy in ("opportunistic","stream","realign"):
             metrics["polls"] = info["draftPolls"]
             metrics["outcome"] = ("too-short" if not metrics["polls"] else "expired" if not metrics["after"] else
                                   "no-offer" if not metrics["proposed"] else
                                   "rejected" if metrics["accepted"] < metrics["proposed"] else "accepted")
         if policy == "snapshot":
             metrics.update({k:info[k] for k in ("saveMs","savedBytes","restoredTokens")})
+            if "saveStatus" in info:
+                metrics.update({k:info[k] for k in ("requiredBytes","writtenBytes","saveStatus","restoreStatus","restoreMs")})
+        if policy=="stream" and control_ms is not None and not getattr(gpu,"force_stream",False):
+            observe(gpu,metrics,1000*elapsed,control_ms)
         if gpu.name == g.MOE:
             metrics.update(replayTokens=info["replayTokens"],replayMs=info["replayMs"])
     if bypass:
         metrics.update(outcome="bypassed",transport="none",proposed=0,accepted=0,blocks=0,waitMs=0,
                        polls=0,after=0,retokenized=0,verifyMs=0,tailMs=0,targetMs=1000*elapsed,
                        requestMs=0,adapterMs=0,placementMs=0,helperMs=0,helperTokens=0,chunks=0,
-                       firstContentMs=None,estimateMs=first_ms,stopped=False,windows=[],lastPoll=0,halted=None)
+                       firstContentMs=None,skipReason=reason,estimateMs=getattr(gpu,"stream_estimate",(0,0))[0],stopped=False,windows=[],lastPoll=0,halted=None)
         if gpu.name==g.MOE:
             metrics.update(replayTokens=0,replayMs=0)
     return dict(row,mode=mode,**metrics), result["text"], (inputs,outputs)
@@ -221,6 +296,11 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
                    generated=reference["decisions"]-int(reference["stop"]=="eos"))
     if cancelled is not None and cancelled.is_set():
         return dict(status="cancelled",**summary), None
+    # A bypass in live chat returns the deterministic target result once.
+    # Timed benchmarks still execute and compare both passes on every row.
+    if chat and skip_reason(gpu,budget,reference["callMs"]):
+        return dict(status="matched",proposed=0,accepted=0,gpuMs=reference["callMs"],
+                    draftMs=0,expired=False,bypassed=True,**summary), text
     probe, candidate, candidate_ids = run("draft",control_ms=reference["callMs"])
     if candidate_ids != ids or not same(reference,probe) or candidate != text:
         return dict(status="different-output",stage="initial"), None
@@ -247,9 +327,9 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     if gpu.name == g.MOE:
         recovery = dict(replays=sum(bool(r["replayTokens"]) for r in both),
                         replayMs=sum(r["replayMs"] for r in both))
-    if getattr(gpu,"draft_policy","sync") in ("opportunistic","stream"):
+    if getattr(gpu,"draft_policy","sync") in ("opportunistic","stream","realign"):
         recovery["expired"] = sum(r["outcome"]=="expired" for r in both)
-    if getattr(gpu,"draft_policy","sync")=="stream":
+    if getattr(gpu,"draft_policy","sync") in ("stream","realign"):
         recovery.update(stream_stats(both))
         recovery["warmupFirstMs"]=probe["firstContentMs"]
     return dict(status="matched", rows=rows, gpuMs=before, draftMs=after, proposed=proposed,
@@ -259,12 +339,15 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
 
 def stream_stats(rows):
     used=[r for r in rows if r["transport"]!="none"]
-    return dict(helperCalls=len(used),bypassed=len(rows)-len(used),
+    calls=used+[r["continuation"] for r in used if "continuation" in r]
+    return dict(helperCalls=len(calls),bypassed=len(rows)-len(used),
+                continuations=len(calls)-len(used),
+                skips={k:sum(r.get("skipReason")==k for r in rows) for k in ("short","late","cooldown")},
                 firstContentMs=median(r["firstContentMs"] for r in used) if used else None,
-                transports={key:sum(r["transport"]==key for r in used) for key in ("sse","json","fallback")},
+                transports={key:sum(r["transport"]==key for r in calls) for key in ("sse","json","fallback")},
                 stops={key:sum(r["halted"]==key for r in used)
                        for key in ("late","prefix","behind","rejected","cost","limit")},
-                interrupted=sum(r["stopped"] for r in used))
+                interrupted=sum(r["stopped"] for r in calls))
 
 
 def aggregate(cases):
@@ -282,7 +365,20 @@ def aggregate(cases):
                 "adapterMs","verifyMs","replayTokens","replayMs","restoredTokens","saveMs"):
         if all(key in r for r in both):
             result[key] = sum(r[key] for r in both)
+    checked=[r for r in both if r.get("firstCompared")]
+    if checked:
+        result.update(prefixChecks=len(checked),firstMismatch=sum(r["firstCommon"]<r["firstCompared"] for r in checked),
+                      initialCommonTokens=sum(r["firstCommon"] for r in checked),
+                      initialComparedTokens=sum(r["firstCompared"] for r in checked))
+    if all("saveStatus" in r for r in both):
+        result.update(saveReasons={v:sum(r["saveStatus"]==v for r in both) for v in sorted({r["saveStatus"] for r in both})},
+                      restoreReasons={v:sum(r["restoreStatus"]==v for r in both) for v in sorted({r["restoreStatus"] for r in both})},
+                      maxRequiredBytes=max(r["requiredBytes"] for r in both),
+                      restoreMs=sum(r["restoreMs"] for r in both))
     if all("transport" in r for r in both):
+        for key in ("requestMs","placementMs"):
+            if key in result:
+                result[key]+=sum(r["continuation"][key] for r in both if "continuation" in r)
         result.update(stream_stats(both))
     if all("outcome" in r for r in both):
         result["outcomes"] = {key:sum(r["outcome"]==key for r in both)
@@ -290,16 +386,42 @@ def aggregate(cases):
     return result
 
 
-def execute(chat, moe=False, policy="stream", *, check_stream=False):
+def template_probe(client):
+    """Same question, limit and session. A request option does not prove support."""
+    messages,_=benchmark_cases.task("count",None)
+    rows=[]
+    outputs=[]
+    for fast in (False,True,True,False):
+        pieces=[]
+        def collect(piece):
+            pieces.append(piece)
+            return True
+        row=client.stream(messages,32,collect,fast=fast)
+        rows.append(dict(row,disableThinkingRequested=fast))
+        outputs.append("".join(pieces))
+    valid=all(row["transport"]=="sse" and not row["stopped"] for row in rows)
+    return dict(rows=rows,comparable=valid,
+                defaultFirstMs=median(rows[i]["firstContentMs"] for i in (0,3)) if valid else None,
+                requestedFirstMs=median(rows[i]["firstContentMs"] for i in (1,2)) if valid else None,
+                defaultRepeat=outputs[0]==outputs[3],requestedRepeat=outputs[1]==outputs[2],
+                sameOutput=len(set(outputs))==1)
+
+
+def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None):
     import pwd
     import xdna_pair as pair
-    force=policy=="force-stream"
+    fast=policy=="fast-stream"
+    force=fast or policy=="force-stream"
     if force:
         policy="stream"
     report = dict(schema="studio-xdna-draft-3",policy=policy,forceStream=force,status="incomplete",stage="account",
-                  target=g.MOE if moe else g.DENSE,helper=HELPER,draftBudget=256 if policy=="stream" else LIMIT)
+                  target=g.MOE if moe else g.DENSE,helper=HELPER,fastStream=fast,draftBudget=32 if fast else 256 if policy in ("stream","realign") else LIMIT)
     if check_stream:
         report=dict(schema="studio-xdna-stream-1",helper=HELPER,status="incomplete",stage="account")
+    if check_stream=="template":
+        report.update(schema="studio-xdna-template-1",budget=32)
+    if assist:
+        report=dict(schema="studio-xdna-context-1",helper=HELPER,target=g.MOE,status="incomplete",stage="account")
     try:
         if not sys.flags.isolated or pwd.getpwuid(os.getuid()).pw_name != pair.USERS["gpu"]:
             return report
@@ -316,6 +438,11 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False):
             report["stage"]="stream-stop"
             client=npu_plugins.DraftSession(provider)
             try:
+                if check_stream=="template":
+                    report["stage"]="template"
+                    report.update(template_probe(client))
+                    report.pop("stage")
+                    return dict(report,status="template-checked")
                 messages,budget=benchmark_cases.task("count",None)
                 for key,stop in (("interrupt",True),("reuse",False)):
                     report["stage"]="stream-"+key
@@ -328,7 +455,16 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False):
                 client.close()
             report.pop("stage")
             return dict(report,status="stream-ready")
-        if chat:
+        if assist:
+            import xdna_context
+            report["stage"]="context-input"
+            if assist=="check":
+                evidence=benchmark_cases.retrieve("rag",benchmark_cases.QUERY)
+                question=benchmark_cases.QUESTION
+                hits=evidence["hits"]
+            else:
+                question,hits=xdna_context.read_input(sys.stdin.buffer)
+        elif chat:
             report["stage"]="input"
             raw = sys.stdin.buffer.read(16385)
             if not 0 < len(raw) <= 16384:
@@ -338,14 +474,28 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False):
             pack_messages(messages)
         with ExitStack() as stack:
             report["stage"]="gpu-ready"
-            gpu, info = pair.open_gpu(stack,moe,text_draft=True)
+            gpu, info = pair.open_gpu(stack,moe,text_draft=not assist)
             info.pop("workload",None)  # open_gpu defaults to the independent-pair task
             report["gpu"] = info
             if gpu is None:
                 return report
+            if assist:
+                report["stage"]="context"
+                stats,answer=xdna_context.assist(gpu,provider,question,hits)
+                report.update(stats)
+                if assist=="check":
+                    report.update(benchmark_cases.evidence_score(answer))
+                else:
+                    print(json.dumps({"answer":answer},ensure_ascii=True))
+                report.pop("stage")
+                return dict(report,status="context-complete")
             if hasattr(gpu,"draft_protocol"):
+                report["targetTemplate"]="qwen4-reasoning-off" if moe else "qwen3-empty-think"
+                report["helperTemplate"]="request-no-thinking" if fast else "provider-default"
                 gpu.draft_policy = policy
                 gpu.force_stream = force
+                gpu.fast_stream = fast
+                report["tokenAudit"]=getattr(gpu,"draft_diagnostics",False) is True
             pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             report["stage"]="verification"
             if chat:
@@ -383,12 +533,40 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False):
     return report
 
 
+def suite():
+    """Fixed public cases, fresh worker per policy, no management operations."""
+    report=dict(schema="studio-xdna-suite-1",status="incomplete",runs={})
+    for key,options,expected in (
+            ("stream-stop",dict(check_stream=True),"stream-ready"),
+            ("template",dict(check_stream="template"),"template-checked"),
+            ("context",dict(assist="check"),"context-complete"),
+            ("snapshot",dict(policy="snapshot"),"matched"),
+            ("stream",dict(policy="stream"),"matched"),
+            ("fast-stream",dict(policy="fast-stream"),"matched"),
+            ("realign",dict(policy="realign"),"matched")):
+        print(key,file=sys.stderr,flush=True)
+        result=execute(False,True,**options)
+        report["runs"][key]=result
+        if result["status"]!=expected:
+            report["failed"]=key
+            return report
+        if expected=="matched" and not result.get("tokenAudit"):
+            report.update(failed=key,reason="need-draft-diagnostics")
+            return report
+    return dict(report,status="suite-complete")
+
+
 if __name__ == "__main__":
-    if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--check-stream","--bench","--chat","--bench-moe","--chat-moe")
-            or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot","--opportunistic","--force-stream"))):
-        raise SystemExit("Use --check-stream for FLM, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot], or --chat[-moe] for BOTH local models.")
-    chat = sys.argv[1].startswith("--chat")
-    report = execute(chat,sys.argv[1].endswith("-moe"),sys.argv[2][2:] if len(sys.argv)==3 else "stream",
-                     check_stream=sys.argv[1]=="--check-stream")
+    if sys.argv[1:]==["--suite-moe"]:
+        result=suite()
+        print(json.dumps(result,allow_nan=False))
+        raise SystemExit(0 if result["status"]=="suite-complete" else 2)
+    if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--check-stream","--check-template","--bench","--chat","--bench-moe","--chat-moe","--assist-moe","--check-assist")
+            or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot","--opportunistic","--force-stream","--realign","--fast-stream"))):
+        raise SystemExit("Use --suite-moe for the full check, --check-stream or --check-template for FLM, --check-assist or --assist-moe for context, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot|--fast-stream|--realign], or --chat[-moe] for BOTH local models.")
+    assist={"--check-assist":"check","--assist-moe":"input"}.get(sys.argv[1])
+    chat = sys.argv[1].startswith("--chat") or assist=="input"
+    report = execute(chat,sys.argv[1].endswith("-moe") or bool(assist),sys.argv[2][2:] if len(sys.argv)==3 else "stream",
+                     assist=assist,check_stream="template" if sys.argv[1]=="--check-template" else sys.argv[1]=="--check-stream")
     print(json.dumps(report,allow_nan=False),file=sys.stderr if chat else sys.stdout)
-    raise SystemExit(0 if report["status"] in ("matched","stream-ready") else 2)
+    raise SystemExit(0 if report["status"] in ("matched","stream-ready","template-checked","context-complete") else 2)
