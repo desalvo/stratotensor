@@ -298,6 +298,67 @@ class Worker:
             raise Unavailable("worker unavailable") from None
 
 
+class AcceleratorPipe(Worker):
+    """Serial ggml and FLM pipes. Keep one deadline across a whole exchange."""
+
+    def read(self, timeout, frame=None, *, limit=MAX_REPLY):
+        if not hasattr(select, "poll") or os.name != "posix":
+            return super().read(timeout, frame, limit=limit)
+        deadline = time.monotonic() + timeout
+        try:
+            if not hasattr(self, "_pending"):
+                self._in_fd = self.process.stdin.fileno()
+                self._out_fd = self.process.stdout.fileno()
+                os.set_blocking(self._in_fd, False)
+                os.set_blocking(self._out_fd, False)
+                self._pending = bytearray()
+
+            def wait(fd, event):
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError
+                poller = select.poll()
+                poller.register(fd, event)
+                if not poller.poll(math.ceil(left * 1000)):
+                    raise TimeoutError
+
+            if frame is not None:
+                view = memoryview(frame)
+                while view:
+                    wait(self._in_fd, select.POLLOUT)
+                    try:
+                        size = os.write(self._in_fd, view)
+                    except BlockingIOError:
+                        continue
+                    if not size:
+                        raise OSError("pipe closed")
+                    view = view[size:]
+
+            buf = self._pending
+            end = buf.find(b"\n")
+            while end < 0 and len(buf) < limit:
+                wait(self._out_fd, select.POLLIN)
+                try:
+                    chunk = os.read(self._out_fd, min(16384, limit - len(buf)))
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    raise OSError("pipe closed")
+                start = len(buf)
+                buf.extend(chunk)
+                end = buf.find(b"\n", start)
+            if end < 0 or end >= limit or time.monotonic() >= deadline:
+                raise ValueError("invalid response frame")
+            obj = json.loads(buf[:end])
+            del buf[:end+1]
+            if not isinstance(obj, dict):
+                raise ValueError("invalid response")
+            return obj
+        except (OSError, ValueError, RecursionError, OverflowError) as error:
+            self.close()
+            raise Unavailable("worker unavailable") from error
+
+
 class Tokenizer(Worker):
     """One bounded, serial byte-BPE process for a verified model snapshot."""
     def __init__(self, binary, model, timeout):

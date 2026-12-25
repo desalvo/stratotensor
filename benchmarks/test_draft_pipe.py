@@ -3,6 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -67,6 +69,36 @@ class Handler(BaseHTTPRequestHandler):
                        usage=dict(prompt_tokens=30,completion_tokens=16)))
 
 
+@unittest.skipUnless(os.name=="posix","POSIX accelerator pipes")
+class AcceleratorFrames(unittest.TestCase):
+    def child(self,body):
+        pipe=npu_plugins.AcceleratorPipe.__new__(npu_plugins.AcceleratorPipe)
+        pipe.process=subprocess.Popen([sys.executable,"-IBc",body],stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE,bufsize=0)
+        self.addCleanup(pipe.close)
+        return pipe
+
+    def test_fragmented_and_coalesced(self):
+        pipe=self.child(r"""import sys
+assert len(sys.stdin.buffer.readline())==100001
+sys.stdout.buffer.write(b'{"x":"'+b'a'*50000+b'"}\n{"n":1}\n')
+""")
+        self.assertEqual(len(pipe.read(5,b"z"*100000+b"\n",limit=50009)["x"]),50000)
+        self.assertEqual(pipe.read(5,limit=8),dict(n=1))
+
+    def test_deadlines_and_rejection(self):
+        for body,frame,timeout in [
+                ("import time; time.sleep(10)",None,.1),
+                ("import time; time.sleep(10)",b"x"*1048576,.1),
+                ("print('[]')",None,5),
+                ("print('12345678')",None,5),
+                ("print('{}',end='')",None,5)]:
+            pipe=self.child(body)
+            with self.assertRaises(trial.Unavailable):
+                pipe.read(timeout,frame,limit=8)
+            self.assertFalse(pipe.alive)
+
+
 class DraftPipe(unittest.TestCase):
     def setUp(self):
         server=self.server=HTTPServer(("127.0.0.1",0),Handler)
@@ -97,6 +129,22 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
 
     def ask(self):
         return self.pipe.complete(trial.HELPER,"lemonade:npu",MESSAGES,16)
+
+    def test_bound_completion_uses_one_process_and_checks_both_placements(self):
+        def complete():
+            return self.provider.complete(trial.HELPER,"lemonade:npu",MESSAGES,16)
+        with patch.object(self.provider,"invoke",wraps=self.provider.invoke) as call:
+            self.assertEqual(complete()["text"],"candidate")
+            self.assertEqual(call.call_count,1)
+            self.assertEqual(call.call_args.args[0],"bound-complete")
+        self.assertEqual(self.server.calls,["/v1/health","/v1/chat/completions","/v1/health"])
+        self.server.change=True
+        with self.assertRaises(trial.Unavailable):
+            complete()
+        self.server.calls.clear()
+        with self.assertRaises(trial.Unavailable):
+            complete()
+        self.assertEqual(self.server.calls,["/v1/health"])
 
     def test_persistent_session_and_binding(self):
         pid=self.pipe.process.pid

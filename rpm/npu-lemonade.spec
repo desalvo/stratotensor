@@ -29,7 +29,7 @@ cp %{SOURCE1} LICENSE
 %install
 root=%{buildroot}%{_libexecdir}/stratotensor-studio/plugins/npu-lemonade
 install -Dm644 %{SOURCE0} "$root/worker.py"
-echo '{"protocol":1,"id":"npu-lemonade"}' > "$root/plugin.json"
+echo '{"protocol":1,"id":"npu-lemonade","completion":"bound-v1"}' > "$root/plugin.json"
 install -Dm644 %{SOURCE2} %{buildroot}%{_unitdir}/stratotensor-studio.service.d/50-lemonade.conf
 
 install -Dm644 %{SOURCE3} %{buildroot}%{_unitdir}/lemond.service.d/50-stratotensor-resume.conf

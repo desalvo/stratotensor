@@ -224,6 +224,14 @@
 <p>Choose Google or Bing in Search order. The local plugin sends short search terms to the selected engines. Disable other providers to avoid external fallbacks.</p>
 <button type="button" class="secondary" id="web-internal-check">Check local plugin</button>
 <span id="web-internal-status" role="status"></span>
+<div id="web-probes" hidden>
+<p id="web-fallback-hint"></p>
+<p>Save your selection first. Each test sends only “Rocky Linux” to the named engine. No chat or result page is sent.</p>
+<div><button type="button" class="secondary" id="web-test-google">Test Google</button>
+<span id="web-google-result" role="status"></span></div>
+<div><button type="button" class="secondary" id="web-test-bing">Test Bing</button>
+<span id="web-bing-result" role="status"></span></div>
+</div>
 <label id="web-endpoint-row" hidden>Public SearXNG endpoint<input id="web-endpoint" type="url" placeholder="https://search.example.org/search"></label>
 <h3>Sources</h3>
 <div class="web-choices">

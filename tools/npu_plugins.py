@@ -7,13 +7,13 @@ import re
 import subprocess
 import sys
 
-from reference_service import Unavailable, Worker as PipeWorker
+from reference_service import Unavailable, AcceleratorPipe
 
 ROOT = Path(__file__).resolve().parents[1]
 RESERVED = {"openai", "ollama", "llamacpp", "vllm", "hf"}
 
 
-def discover(root=ROOT):
+def discover(root=ROOT, *, checked_only=False):
     plugins = root / "plugins"
     result = {}
     if plugins.is_symlink() or not plugins.is_dir():
@@ -29,7 +29,10 @@ def discover(root=ROOT):
                 continue
             if not worker.is_file() or not manifest.is_file() or manifest.stat().st_size > 2048:
                 continue
-            if json.loads(manifest.read_text()) == dict(protocol=1, id=folder.name):
+            info = json.loads(manifest.read_text())
+            standard = dict(protocol=1, id=folder.name)
+            checked = name == "lemonade" and info == dict(standard, completion="bound-v1")
+            if checked or (not checked_only and info == standard):
                 result[name] = worker
         except (ValueError, RecursionError, OSError):
             continue
@@ -49,7 +52,7 @@ class Worker:
             data = json.dumps(dict(op=op, base=self.base, **args)).encode()
             proc = subprocess.run([sys.executable, "-IB", str(self.path)], input=data,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  timeout={"complete":200,"inspect_npu":35,"manage_npu":1900}.get(op,8),
+                                  timeout={"complete":200,"bound-complete":200,"inspect_npu":35,"manage_npu":1900}.get(op,8),
                                   env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True)
             if len(proc.stdout) <= 1048576:
                 result = json.loads(proc.stdout)
@@ -73,6 +76,21 @@ class Worker:
                 and re.fullmatch(r"(cpu|gpu|npu)(\|(cpu|gpu|npu)){0,2}", device.partition(":")[2])}
 
     def complete(self, name, device, messages, budget):
+        # Only the matching packaged worker checks both live bindings in
+        # the same process, including the checkpoint alias and response model.
+        if (self.kind == "lemonade" and device == "lemonade:npu" and
+                discover(checked_only=True).get(self.kind) == self.path):
+            try:
+                identity = self.path.stat()
+                result = self.invoke("bound-complete", name=name, device=device, messages=messages, budget=budget)
+                after = self.path.stat()
+            except OSError as exc:
+                raise Unavailable("NPU plugin removed") from exc
+            if (discover(checked_only=True).get(self.kind) != self.path or
+                    not os.path.samestat(identity, after) or identity.st_mtime_ns != after.st_mtime_ns or
+                    result.get("binding") != "bound-v1"):
+                raise Unavailable("NPU plugin changed")
+            return self.checked_reply(result, budget)
         if self.inventory().get(name) != device:
             raise Unavailable("NPU placement unavailable")
         result = self.invoke("complete", name=name, device=device, messages=messages, budget=budget)
@@ -105,7 +123,7 @@ class DraftFailure(Unavailable):
         self.code=code
 
 
-class DraftSession(PipeWorker):
+class DraftSession(AcceleratorPipe):
     """Exclusive to a single resident audit target. Never multiplex users."""
     def __init__(self, provider):
         if provider.kind != "lemonade" or provider.base != "http://127.0.0.1:13305/v1":

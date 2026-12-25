@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`bb38bd4f3f91ecafece83b345f9897eb0fc1e0b5`](https://github.com/desalvo/stratotensor/commit/bb38bd4f3f91ecafece83b345f9897eb0fc1e0b5).
+Baseline source commit: [`3174c3c334c45f4cd835b2fe88e05a1ed2a6f84a`](https://github.com/desalvo/stratotensor/commit/3174c3c334c45f4cd835b2fe88e05a1ed2a6f84a).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`bb38bd4f3f91ecafece83b345f9897eb0fc1e0b5`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-119 · ST-121 · Early.84 accelerator paths and provider checks
+
+Reduce GPU partial maxima with one 32-lane group per row, exchange ggml and FLM frames in bounded chunks and keep both NPU binding checks in one worker. Skip redundant cooperative runs for short live answers. Add opt-in admin checks for saved internal engines and report failed fallback attempts.
+
+The Early.83 channel passed its public test. A deployed Google-only general search reported access denied while local readiness passed. Cause unknown. From 3174c3c, 34 web tests, 21 pipe tests, 55 XDNA tests, 27 Node tests and 560 CPU selection checks passed locally. Three fixture launches in the full Studio suite require Unix sockets denied here. Verify those in CI. See the [synthetic comparison](https://github.com/desalvo/stratotensor/blob/main/docs/benchmarks-gfx1151.md#early84-software-overhead--costi-software). Physical speed, output parity and real provider access remain unverified. NPU throughput is outside RC blockers. Early.84 signing awaits CI.
+
+IT · Ottimizzati il calcolo dei massimi sulla GPU e lo scambio dati con GPU e NPU. Il test locale del plugin non verifica l’accesso a Google. Salvare i motori autorizzati e testarli separatamente. Le misure locali riguardano il software, la verifica fisica resta aperta.
 
 ## ST-119 · Signed Early.83 available on Rocky Linux 10
 

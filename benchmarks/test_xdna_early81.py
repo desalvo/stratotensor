@@ -112,6 +112,17 @@ class DraftTests(unittest.TestCase):
             gpu.force_stream=True
             self.assertIsNone(draft.skip_reason(gpu,6,20))
 
+    def test_short_eos_uses_only_reference_despite_large_budget(self):
+        for moe,generated in [(True,6),(False,2)]:
+            gpu=SimpleNamespace(moe=moe,draft_policy="stream")
+            reference=dict(promptTokens=2,stop="eos",decisions=generated+1,callMs=200)
+            with patch.object(draft,"turn",return_value=(reference,"short",None)) as turn:
+                result,text=draft.compare(gpu,None,None,MESSAGES,512,chat=True)
+            self.assertEqual(turn.call_count,1)
+            self.assertEqual(turn.call_args.args[5],"gpu")
+            self.assertTrue(result["bypassed"])
+            self.assertEqual((text,result["generated"],result["draftMs"]),("short",generated,0))
+
     def test_live_bypass_one_pass(self):
         gpu=SimpleNamespace(moe=True,draft_policy="stream",draft_history=(0,4,time.perf_counter()+60))
         reference=dict(promptTokens=2,stop="length",decisions=32,callMs=200)

@@ -237,6 +237,10 @@ $("native-send").addEventListener("click",async()=>{
     if(excerpts.length){
      const via={google:"Google via SearXNG",bing:"Bing via SearXNG",searxng:"SearXNG",
       duckduckgo:"DuckDuckGo",brave:"Brave Search",wikipedia:"Wikipedia","open-meteo":"Open-Meteo"}[lookup.engine];
+     if(lookup.attempts?.length){
+      const tried=lookup.attempts.map(x=>x.engine==="google"?"Google":"Bing").join(", ");
+      details.append(el("small","Earlier attempts without usable sources · "+tried));
+     }
      details.prepend(el("summary","Web sources · "+excerpts.length+(via?" · "+via+(lookup.internal?" (local)":""):"")));
     }else{
      lookup.status="context";
@@ -257,7 +261,7 @@ $("native-send").addEventListener("click",async()=>{
     place:"Weather location unclear. Include the municipality or a nearby city.",
     challenge:"The provider returned no results (HTTP 202 or verification required).",
     rate:"Search rate limit reached. Try again later.",
-    denied:"Search access denied. Check the provider settings.",
+    denied:"The search provider denied access.",
     temporary:"The search service is temporarily unavailable.",
     internal:"Internal SearXNG is unavailable. Check the plugin in Plugin Manager.",
     provider:"The provider returned an unexpected response.",timeout:"The web request timed out.",
@@ -268,7 +272,15 @@ $("native-send").addEventListener("click",async()=>{
    if(warning){
     const provider={google:"Google",bing:"Bing",duckduckgo:"DuckDuckGo",brave:"Brave Search",
      wikipedia:"Wikipedia",searxng:"SearXNG","open-meteo":"Open-Meteo"}[lookup.engine];
-    userRow.append(el("small",(provider?provider+" · ":"")+warning+" Answering without web evidence.","web-evidence"));
+    let explanation=(provider?provider+" · ":"")+warning;
+    if(lookup.internal&&lookup.attempts?.length){
+     explanation=lookup.attempts.map(({engine,reason})=>
+      (engine==="google"?"Google":"Bing")+" · "+(detail[reason]||
+       (reason==="empty"?"No links returned.":"No readable pages."))).join(" ");
+     if(lookup.attempts.length===1&&lookup.reason==="denied")
+      explanation+=" Ask the administrator to enable "+(lookup.engine==="google"?"Bing":"Google")+" for fallback.";
+    }
+    userRow.append(el("small",explanation+" Answering without web evidence.","web-evidence"));
     try{
      const local=sourceRequest(nativeHistory,rag,1,[],true);
      body=selected?{...local,profile:selected}:local;

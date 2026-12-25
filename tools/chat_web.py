@@ -201,6 +201,7 @@ def public_lookup(policy, terms, question, choice=None):
     deadline=time.monotonic()+10
     last_error=None
     weather_error=None
+    attempts=[]
     for engine in policy.providers:
         if choice and engine!="open-meteo":
             continue
@@ -232,17 +233,29 @@ def public_lookup(policy, terms, question, choice=None):
                     result=dict(status="found",engine=engine,hits=hits[:3])
                     if policy.internal and engine in ("google","bing"):
                         result["internal"]=True
+                    if attempts:
+                        result["attempts"]=attempts
                     if len(hits)>3:
                         result["alternatives"]=hits[3:]
                     return result
+            if policy.internal and engine in ("google","bing"):
+                attempts.append(dict(engine=engine,reason="unreadable" if urls else "empty"))
         except (ValueError,KeyError,IndexError,TypeError,RecursionError,OSError,http.client.HTTPException) as exc:
             if engine=="open-meteo":
                 weather_error=dict(status="unavailable",reason="forecast",hits=[])
             last_error=exc
             if isinstance(exc,ProviderFailure):
                 exc.provider=engine
+            if policy.internal and engine in ("google","bing"):
+                reason=exc.reason if isinstance(exc,ProviderFailure) else (
+                    "timeout" if isinstance(exc,TimeoutError) else "provider")
+                attempts.append(dict(engine=engine,reason=reason))
     if weather_error:
         return weather_error
+    if attempts and all(k in ("open-meteo","google","bing") for k in policy.providers):
+        failure=next((x for x in attempts if x["reason"] not in ("empty","unreadable")),None)
+        return dict(status="unavailable" if failure else "empty", hits=[], internal=True,
+                    attempts=attempts, **(failure or {}))
     if last_error:
         raise last_error
     return dict(status="empty",hits=[])
@@ -295,6 +308,24 @@ def automatic(policy, question, choice=None):
         return dict(status="unavailable", hits=[], **({"reason":reason} if reason else {}))
 
 
+def probe(policy, engine):
+    """One explicit admin check. Never include a chat, fetch a hit or try another engine."""
+    if (engine not in ("google","bing") or not policy.internal or
+            not policy.enabled or engine not in policy.providers):
+        return {"status":"disabled"}
+    if "www."+engine+".com" not in policy:
+        return {"status":"blocked"}
+    try:
+        urls=discover(policy,"Rocky Linux",engine=engine)
+        return {"status":"ok" if urls else "empty"}
+    except ProviderFailure as exc:
+        return {"status":exc.reason}
+    except TimeoutError:
+        return {"status":"timeout"}
+    except (ValueError,KeyError,IndexError,TypeError,RecursionError,OSError,http.client.HTTPException):
+        return {"status":"provider"}
+
+
 def run(store,data):
     path=store/"chat-web.json"
     if data["action"]=="web-save":
@@ -311,6 +342,10 @@ def run(store,data):
         os.replace(f.name,path)
     cfg=json.loads(path.read_text()) if path.exists() else DEFAULT
     policy=Policy(cfg)
+    if data["action"]=="web-internal-probe":
+        if set(data)!={"action","engine"} or data["engine"] not in ("google","bing"):
+            raise ValueError("invalid probe")
+        return probe(policy,data["engine"])
     if data["action"]=="web-internal-status":
         return internal_search.status()
     if data["action"]=="web-auto":

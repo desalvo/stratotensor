@@ -27,16 +27,21 @@ static __device__ __forceinline__ Best reduce_wave(Best v) {
 }
 
 // All lanes participate. Each block scans interleaved contiguous stripes.
-// A single final block merges partials without atomics or host synchronization.
-template<bool Final, bool Vector = false>
+// Merge the small partial array with one 32-lane group per row. All
+// lanes join every shuffle, even when there are fewer than 32 blocks.
+static __global__ void finish_maximum(const Best * partial, int count, int32_t * token) {
+    const unsigned row = blockIdx.y;
+    Best v = reduce_wave(lane_best(partial + row*count, count, threadIdx.x));
+    if (threadIdx.x == 0) token[row] = v.index;
+}
+
+template<bool Vector>
 static __global__ void select_maximum(const float * logits, int count, Best * partial, int32_t * token) {
     __shared__ Best waves[width / 32];
     const int tid = threadIdx.x;
     const unsigned row = blockIdx.y;
     Best v{0u, 0x7fffffff};
-    if (Final) {
-        if (tid < count) v = partial[row*count+tid];
-    } else if (Vector) {
+    if (Vector) {
         const auto * packed = reinterpret_cast<const float4 *>(logits + row*count);
         for (int i = blockIdx.x * width + tid; i < count/4; i += gridDim.x * width) {
             const float4 q = packed[i];
@@ -53,7 +58,7 @@ static __global__ void select_maximum(const float * logits, int count, Best * pa
     if (tid < 32) {
         v = reduce_wave(tid < width / 32 ? waves[tid] : Best{0u, 0x7fffffff});
         if (!tid) {
-            if (Final || gridDim.x == 1) token[row] = v.index;
+            if (gridDim.x == 1) token[row] = v.index;
             else partial[row*gridDim.x+blockIdx.x] = v;
         }
     }
@@ -85,10 +90,10 @@ void ggml_cuda_argmax(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
         ggml_cuda_pool_alloc<Best> tmp(ctx.pool(), blocks*rows);
         if (packed) {
             strato_vector_seen.store(true, std::memory_order_relaxed);
-            select_maximum<false,true><<<dim3(blocks,rows), width, 0, stream>>>(logits, n, tmp.ptr, dst_id);
+            select_maximum<true><<<dim3(blocks,rows), width, 0, stream>>>(logits, n, tmp.ptr, dst_id);
         } else {
             select_maximum<false><<<dim3(blocks,rows), width, 0, stream>>>(logits, n, tmp.ptr, dst_id);
         }
-        select_maximum<true><<<dim3(1,rows), width, 0, stream>>>(nullptr, blocks, tmp.ptr, dst_id);
+        finish_maximum<<<dim3(1,rows), final_width, 0, stream>>>(tmp.ptr, blocks, dst_id);
     }
 }

@@ -734,6 +734,10 @@ if __name__ == "__main__":
         print(json.dumps(agent.inspect_npu()))
     elif op == "manage_npu":
         print(json.dumps(agent.admin_result(**req)))
+    elif op == "bound-complete" and req.get("device") == "lemonade:npu":
+        # LocalProvider.complete checks /health before and after generation.
+        result = agent.complete(**req)
+        print(json.dumps(dict(result, binding="bound-v1"), allow_nan=False))
     elif op == "complete":
         print(json.dumps(agent.complete(**req)))
     else:

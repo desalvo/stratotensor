@@ -2446,7 +2446,14 @@
     "title": "Verify the self-contained SearXNG RPM, managed Google and Bing routing, installation and live provider behavior.",
     "status": "in_progress",
     "evidence": [
+      "tools/chat_web.py",
+      "apps/web/server-models.mjs",
+      "tests/test_chat_web.py",
       "rpm/README.md",
+      "tools/reference_service.py",
+      "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/51715243890",
+      "https://github.com/desalvo/stratotensor/actions/runs/51715435289",
       ".github/workflows/dnf-live.yml",
       "dnf/test.sh",
       "packaging/searxng/verify.py",
@@ -2455,7 +2462,6 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51704753983",
       "https://github.com/desalvo/stratotensor/actions/runs/51713887076",
       "https://github.com/desalvo/stratotensor/actions/runs/51714806755",
-      "https://github.com/desalvo/stratotensor/actions/runs/51715243890",
       "rpm/build.sh",
       "dnf/prepare.sh",
       "dnf/sign.sh",
@@ -2480,10 +2486,7 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51685041286",
       "https://github.com/desalvo/stratotensor/actions/runs/51685041235",
       "https://github.com/desalvo/stratotensor/actions/runs/51685041244",
-      "tools/chat_search.py",
-      "tools/chat_web.py",
-      "apps/web/server-models.mjs",
-      "tests/test_chat_web.py"
+      "tools/chat_search.py"
     ]
   },
   {
@@ -2495,6 +2498,25 @@
       "tools/xdna_context.py",
       "benchmarks/test_xdna_early81.py",
       "tests/test_chat_web.py"
+    ]
+  },
+  {
+    "id": "ST-121",
+    "title": "Verify Early.84 accelerator transport and GPU selection on gfx1151, check physical parity, per-device performance and FLM placement.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/chat_web.py",
+      "apps/web/server-models.mjs",
+      "tests/test_chat_web.py",
+      "rpm/README.md",
+      "src/ggml_greedy.cu",
+      "tools/npu_plugins.py",
+      "tools/reference_service.py",
+      "benchmarks/accelerator_overhead.py",
+      "benchmarks/test_draft_pipe.py",
+      "docs/benchmarks-gfx1151.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/51715243890",
+      "https://github.com/desalvo/stratotensor/actions/runs/51715435289"
     ]
   }
 ]

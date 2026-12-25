@@ -893,6 +893,15 @@ export function serverModels(show,reset,active){
   const internal=$("web-internal").checked;
   const defaults=$("web-use-searxng");
   if(defaults)defaults.disabled=internal;
+  $("web-probes").hidden=!internal;
+  const local=selected.filter(k=>k==="google"||k==="bing");
+  for(const id of ["google","bing"]){
+   $("web-test-"+id).hidden=!local.includes(id);
+   $("web-"+id+"-result").textContent="";
+  }
+  $("web-fallback-hint").textContent=local.length===1
+   ?"Only "+names[local[0]]+" is selected for internal search. Enable "+(local[0]==="google"?"Bing":"Google")+" as well for fallback."
+   :local.length?"Internal search order · "+local.map(k=>names[k].split(" ")[0]).join(" → "):"Select Google or Bing above.";
   $("web-endpoint-row").hidden=internal||!selected.some(k=>["google","bing","searxng"].includes(k));
   $("web-brave-info").hidden=!selected.includes("brave");
   for(const row of order.children){
@@ -974,6 +983,23 @@ export function serverModels(show,reset,active){
   updateOrder();
   $("web-status").textContent="Review checked engines and save to apply.";
  };
+ for(const engine of ["google","bing"]){
+  const button=$("web-test-"+engine),result=$("web-"+engine+"-result");
+  button.onclick=async()=>{
+   const session=token;
+   button.disabled=true;result.textContent="Testing…";
+   try{
+    const {status}=await call({action:"web-internal-probe",engine});
+    if(session!==token||result.textContent!=="Testing…")return;
+    result.textContent=({ok:"Returned usable links.",empty:"No usable links returned.",
+     disabled:"Enable web search and save this engine first.",blocked:"Blocked by the domain policy.",
+     challenge:"Provider requires verification.",denied:"Provider denied access. Try another enabled engine.",
+     rate:"Rate limited. Try later.",temporary:"Provider temporarily unavailable.",timeout:"Request timed out.",
+     internal:"Local plugin unavailable."})[status]||"Unexpected response.";
+   }catch{if(session===token)result.textContent="Test unavailable.";}
+   finally{button.disabled=false;}
+  };
+ }
  $("web-internal-check").onclick=async()=>{
   const button=$("web-internal-check"),label=$("web-internal-status");
   button.disabled=true;label.textContent="Checking…";

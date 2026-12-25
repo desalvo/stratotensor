@@ -374,6 +374,11 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   assert.equal(await page.locator("#web-endpoint").isVisible(),false);
   assert.equal(await page.locator("#web-use-duckduckgo").isChecked(),false);
   assert.equal(await page.locator("#web-use-searxng").isDisabled(),true);
+  assert.equal(await page.locator("#web-test-google").isVisible(),false);
+  assert.equal(await page.locator("#web-test-bing").isVisible(),true);
+  assert.match(await page.locator("#web-fallback-hint").textContent(),/Enable Google/);
+  await page.click("#web-test-bing");
+  await page.locator("#web-bing-result").filter({hasText:"save this engine"}).waitFor();
   await page.click("#web-internal-check");
   await page.locator("#web-internal-status").filter({hasText:"Install stratotensor-plugin-searxng"}).waitFor();
   await page.locator("#web-internal").uncheck();

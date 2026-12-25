@@ -222,6 +222,50 @@ class SearchOrder(unittest.TestCase):
             result=web.automatic(web.Policy(cfg),"latest Linux news")
             self.assertEqual((result["status"],result["engine"],result["internal"]),("found","bing",True))
 
+    def test_internal_denial_and_explicit_recovery(self):
+        for other in [None,"empty","rate","found"]:
+            cfg=self.config("open-meteo","google",*(["bing"] if other else []))
+            cfg["search"].update(internal=True,endpoint="")
+            link="https://example.org/article"
+            replies=[{"reason":"denied"}]
+            if other:
+                replies.append(dict(empty={"results":[]},rate={"reason":"rate"},
+                                    found={"results":[dict(engine="bing",url=link)]})[other])
+            with patch("internal_search.invoke",side_effect=replies) as run, patch.object(
+                    web,"page",return_value=(link,"latest Linux news",[])):
+                result=web.automatic(web.Policy(cfg),"latest Linux news")
+                self.assertEqual([x.args[0]["engine"] for x in run.call_args_list],
+                                 ["google","bing"] if other else ["google"])
+                self.assertEqual(result["attempts"][0],dict(engine="google",reason="denied"))
+                self.assertEqual(result["status"],"found" if other=="found" else "unavailable")
+                self.assertEqual(result["engine"],"bing" if other=="found" else "google")
+                if other in ("rate","empty"):
+                    self.assertEqual(result["attempts"][1],dict(engine="bing",reason=other))
+                self.assertNotIn("Linux",json.dumps(result["attempts"]))
+
+    def test_probe_only_saved_internal_engine_and_fixed_terms(self):
+        cfg=self.config("google")
+        cfg["search"].update(internal=True,endpoint="")
+        with tempfile.TemporaryDirectory() as d, patch.object(web,"page",side_effect=AssertionError), patch(
+                "internal_search.invoke",side_effect=[{"reason":"denied"},
+                    {"results":[dict(engine="google",url="https://example.org/")]}]) as run:
+            store=Path(d)
+            action=dict(action="web-internal-probe",engine="google")
+            path=store/"chat-web.json"
+            path.write_text(json.dumps(cfg))
+            self.assertEqual(web.run(store,dict(action,engine="bing")),{"status":"disabled"})
+            for bad in [dict(action,query="private"),dict(action,engine="searxng")]:
+                with self.assertRaises(ValueError):
+                    web.run(store,bad)
+            self.assertEqual(web.run(store,action),{"status":"denied"})
+            self.assertEqual(web.run(store,action),{"status":"ok"})
+            for change in [dict(deny="google.com"),dict(enabled=False)]:
+                path.write_text(json.dumps(dict(cfg,**change)))
+                self.assertIn(web.run(store,action)["status"],["disabled","blocked"])
+            self.assertEqual(run.call_count,2)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0],dict(engine="google",terms="Rocky Linux"))
+
     def test_internal_engines_are_explicit_and_never_redirect_to_an_instance(self):
         cfg=self.config("bing","google")
         cfg["search"].update(endpoint="",internal=True)

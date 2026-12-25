@@ -27,6 +27,15 @@ ST_GREEDY_INLINE Best four(uint32_t x, uint32_t y, uint32_t z, uint32_t w, int b
                   choose(candidate(z,base+2),candidate(w,base+3)));
 }
 constexpr int width = 256;
+constexpr int final_width = 32;
+// Each lane owns at most eight partials. The same index tie-breaker
+// applies across lanes and across stripes of a non-aligned vocabulary.
+ST_GREEDY_INLINE Best lane_best(const Best * partial, int count, int lane) {
+    Best best{0u, 0x7fffffff};
+    for (int i = lane; i < count; i += final_width)
+        best = choose(best, partial[i]);
+    return best;
+}
 ST_GREEDY_INLINE int groups(int n) {
     // At most 2 KiB of partials, even for unusually large vocabularies.
     return n <= 8192 ? 1 : n >= 262144 ? 256 : (n + 1023) / 1024;

@@ -10,7 +10,7 @@ import time
 
 import device_memory
 from chat_messages import pack_messages
-from reference_service import BadRequest, HipBenchmarkError, Worker, snapshot_model
+from reference_service import BadRequest, HipBenchmarkError, AcceleratorPipe, snapshot_model
 from studio_bundled import WEIGHTS, hip_device, hip_environment
 from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes
 
@@ -74,7 +74,7 @@ def prefix_receipt(row, arrived, last, size, checked, common, anchor):
     return dict(firstAt=first,rebaseCompared=width,rebaseCommon=kept)
 
 
-class Direct(Worker):
+class Direct(AcceleratorPipe):
     def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None,
                  diagnostics=None, text_draft=False):
         self.name = name

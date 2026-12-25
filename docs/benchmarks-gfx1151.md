@@ -835,3 +835,18 @@ The operator report (SHA-256 a28ed768bc3275b1bdbf3653b093ee51d9f31bcb475f6bd2dbb
 Context passed the four fact, time, citation and distractor checks through the explicit source fallback. The helper ranking was invalid. New reports distinguish valid, truncated, invalid-json, size-or-depth, schema, indices and unavailable in rankingStatus. No generated text is retained. The cause of the earlier failure cannot be inferred.
 
 IT · Le 96 misure concordano con la GPU. Riusciti 16 salvataggi su 16 e 12 ripristini su 12. Il riallineamento ha eseguito 20 continuazioni senza proporre token. I quattro controlli sulle fonti sono riusciti grazie alla selezione di riserva. La classificazione NPU rimane non valida. Le nuove misure distinguono la causa senza conservare il testo generato. La velocità della NPU non blocca la RC.
+
+### Early.84 software overhead / Costi software
+
+Run `python3 -IB benchmarks/accelerator_overhead.py` from the source root on Linux. The adapter test uses synthetic HTTP replies on loopback. It measures the entire completion call including process startup. The pipe test uses a Python child with fixed JSON responses. It excludes two warmups per batch. Each comparison alternates execution order. These medians describe one development environment and cannot establish accelerator throughput.
+
+Eseguire il comando dalla radice del progetto su Linux. Le risposte HTTP simulate misurano il costo della chiamata completa, incluso l’avvio dei processi. Per le pipe un processo Python restituisce JSON di lunghezza prestabilita. Si escludono due esecuzioni iniziali per blocco e si alterna l’ordine. Le mediane riguardano un singolo ambiente di sviluppo. Per misurare i token al secondo occorrono i modelli e i dispositivi fisici.
+
+| Operation / Operazione | Samples per path / Campioni | Legacy ms | Early.84 ms |
+| --- | ---: | ---: | ---: |
+| Synthetic Lemonade / Lemonade simulato | 10 | 369.27 | 117.72 |
+| 48 B payload | 60 | 0.276 | 0.027 |
+| 8192 B payload | 60 | 3.060 | 0.046 |
+| 32768 B payload | 60 | 11.468 | 0.134 |
+
+The C++ reference test checks 560 greedy selections and all 256 partial counts across eight rows. Repeat on the physical GPU to assess dispatch, output parity and tokens per second. / Il test C++ confronta 560 selezioni e tutti i 256 conteggi parziali su otto righe. Sulla GPU fisica restano da verificare esecuzione, parità delle risposte e velocità.

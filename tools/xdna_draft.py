@@ -298,7 +298,10 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
         return dict(status="cancelled",**summary), None
     # A bypass in live chat returns the deterministic target result once.
     # Timed benchmarks still execute and compare both passes on every row.
-    if chat and skip_reason(gpu,budget,reference["callMs"]):
+    # A short EOS answer cannot benefit from the minimum streaming window,
+    # even when the caller supplied a large upper limit. Keep the actual
+    # reference text private and leave all measured benchmark passes intact.
+    if chat and skip_reason(gpu,min(budget,summary["generated"]),reference["callMs"]):
         return dict(status="matched",proposed=0,accepted=0,gpuMs=reference["callMs"],
                     draftMs=0,expired=False,bypassed=True,**summary), text
     probe, candidate, candidate_ids = run("draft",control_ms=reference["callMs"])
