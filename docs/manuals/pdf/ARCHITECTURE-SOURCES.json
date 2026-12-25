@@ -1,5 +1,5 @@
 {
-  "commit": "ad6dad2e041545dc7c71d61ec45595128d82cee1",
+  "commit": "df9bf8ef2b08922a40dd042d7395ec2f9284519f",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -139,7 +139,7 @@
     "docs/personal-memory.md": "33cad766d947df5a44d87a12846f6f0a1455746674ab5561ef7fa2442a642b5b",
     "docs/plugins-and-updates.md": "eddf6e6da87ef3dc3ca971161e6ca1ce318b256bbad4224ddae2b435e1f583c9",
     "docs/rag.md": "65e87a9229d0fac7a6fa632d6517dde06324305bbefe6a0e08d2ca168f553b0a",
-    "docs/rc-criteria.md": "b96aabfc70d6e5a47c07ba771c60e7621161f3db3bd13d3686de65322d2dc9d6",
+    "docs/rc-criteria.md": "8df72e82047943de420298672ca9021281251f64d9b48ed9d4489f1c2eec6126",
     "docs/recovery.md": "b1a18cad1d81846ee09c3ce00c1251e7d05a89414265f87f2d335f8dbf006245",
     "docs/verified-decoding.md": "61203d7b73bc26873b0c4ba0ba92b446882421df80dea57bfd4ff30da4a4e73b",
     "include/strato/abi.h": "431c751c2a0b38eae0f4fdf0c4256ab1c58cd22b239dc88eaa7e1a4de7978afd",
@@ -301,23 +301,6 @@
     "tools/xdna_draft.py": "aaedf6933e49762c3913a9d757d429d44958b59ab1d333d2c4ce92b56c6d5ea7"
   },
   "changed_since_previous_publication": [
-    "apps/cluster/coordinator.mjs",
-    "apps/cluster/coordinator.test.mjs",
-    "apps/cluster/fixture.py",
-    "apps/cluster/gateway.test.mjs",
-    "apps/cluster/lab-link.mjs",
-    "apps/cluster/ledger-cli.mjs",
-    "apps/cluster/quorum.mjs",
-    "apps/cluster/snapshot.mjs",
-    "apps/mcp/client.mjs",
-    "apps/mcp/client.test.mjs",
-    "apps/mcp/http-server.mjs",
-    "apps/mcp/http.mjs",
-    "apps/mcp/http.test.mjs",
-    "benchmarks/mcp_counts.mjs",
-    "docs/cluster.md",
-    "docs/manuals/architecture/chapters.json",
-    "docs/multimodal-studio.md",
     "docs/rc-criteria.md"
   ],
   "chapter_review": {
@@ -330,24 +313,10 @@
     "quant": [],
     "training": [],
     "rag": [],
-    "mcp": [
-      "apps/mcp/client.mjs",
-      "apps/mcp/http.mjs",
-      "docs/multimodal-studio.md"
-    ],
+    "mcp": [],
     "memory": [],
-    "multimodal": [
-      "docs/multimodal-studio.md"
-    ],
-    "cluster": [
-      "apps/cluster/coordinator.mjs",
-      "apps/cluster/ledger-cli.mjs",
-      "apps/cluster/snapshot.mjs",
-      "docs/cluster.md",
-      "apps/cluster/quorum.mjs",
-      "apps/cluster/lab-link.mjs",
-      "apps/cluster/fixture.py"
-    ],
+    "multimodal": [],
+    "cluster": [],
     "innovation": [],
     "benchmark": [],
     "security": [],
