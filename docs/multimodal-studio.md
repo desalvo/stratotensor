@@ -50,3 +50,23 @@ Require end-to-end tests for every supported modality, real artifact opening/ren
 - https://huggingface.co/docs/diffusers/en/api/pipelines/overview
 - https://modelcontextprotocol.io/specification/
 - https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions
+
+## Local audio clips and captions
+
+Sign in to managed Studio and open **Library → Audio clips & captions**. Choose a local WAV to work without an upload. For an existing private WAV choose **Edit clip**. The browser checks each authenticated Library range and the complete SHA-256 digest before parsing. This path requires a secure browser context. Original files stay unchanged.
+
+1. Choose a little-endian RIFF/WAVE PCM file, 16 bits per sample, one or two channels, 8–96 kHz, at most 32 MiB and ten minutes. Compressed, floating point, extensible, truncated and inconsistent headers are unsupported. The waveform shows absolute peak per bin. Read peak and RMS in dBFS and the count of full-scale samples separately per channel. A full-scale sample alone does not establish clipping.
+2. Enter whole milliseconds on the source timeline. The end is exclusive and each boundary rounds to the nearest sample frame. The final millisecond is capped at the original frame count. Download WAV to keep the interleaved samples exactly, without metadata, or PNG for the 960 × 540 waveform and any opening caption.
+3. Enter one cue per line, for example `0 1500 Welcome`. Alternatively import plain UTF-8 SRT or WebVTT up to 64 KiB with two-digit hours, millisecond precision and one text line per cue. The editor accepts up to 300 ordered, non-overlapping cues, 100 characters each and 32,768 characters overall. It rejects styling, active markup, cue settings and malformed timing. Review all included captions. Cues crossing a boundary retain their full text. Their times are trimmed and rebased to zero for SRT, WebVTT and the recording.
+4. Playback uses Web Audio. With browser support for canvas capture and VP8/Opus, record 1–60 seconds as WebM in real time. Only the generated waveform and selected audio enter the recorder. No microphone is needed. Stop, close or hide the tab to cancel. A recording over 32 MiB fails. Encoding, timing and codec support depend on the browser. Use WAV for sample-accurate work.
+5. To prepare a message, attach the selected WebVTT (up to 12,000 bytes), or select a configured audio-capable model in Chat first and attach WAV (up to 3 MiB). Check the model, attachments and question before sending. Attaching alone never starts inference. The provider handles any transcription. Local analysis does not involve a generative model.
+
+## Ritagli audio e sottotitoli
+
+Accedere a Studio e aprire **Library → Audio clips & captions** per lavorare su un WAV locale senza caricarlo. Per un file privato già presente scegliere **Edit clip**. Il browser controlla i blocchi e l’impronta SHA-256 prima della lettura. Per questo percorso serve un contesto sicuro. Gli originali rimangono invariati.
+
+1. Usare WAV PCM a 16 bit, mono o stereo, da 8 a 96 kHz, fino a 32 MiB e dieci minuti. Sono esclusi formati compressi, in virgola mobile o estesi e intestazioni incoerenti. Il grafico mostra il picco assoluto di ogni intervallo. Picco e RMS sono espressi in dBFS per canale. I campioni a fondo scala da soli non dimostrano distorsione.
+2. Impostare inizio e fine in millisecondi interi. La fine è esclusa e i limiti sono arrotondati al campione più vicino entro la registrazione. Il WAV esportato conserva esattamente i campioni selezionati ed elimina i metadati. Il PNG da 960 × 540 mostra la forma d’onda e l’eventuale testo iniziale.
+3. Scrivere una riga per sottotitolo, per esempio `0 1500 Benvenuti`, oppure importare SRT o WebVTT UTF-8 fino a 64 KiB con ore a due cifre e millisecondi. Sono ammesse 300 righe ordinate senza sovrapposizioni, fino a 100 caratteri ciascuna e 32.768 in totale. Stili, marcatori e impostazioni dei sottotitoli sono esclusi. Controllare i testi a cavallo dei tagli perché restano interi. I tempi vengono ritagliati e riferiti all’inizio della selezione.
+4. Nei browser compatibili usare Web Audio per l’ascolto e registrare in tempo reale da 1 a 60 secondi in WebM VP8/Opus, fino a 32 MiB. La registrazione usa il grafico e l’audio selezionato senza microfono. Per annullare premere Stop, chiudere la finestra o nascondere la scheda. Usare WAV per la precisione al campione.
+5. Allegare il WebVTT selezionato alla chat entro 12.000 byte oppure scegliere prima un modello abilitato all’audio e allegare il WAV entro 3 MiB. Verificare modello e contenuto prima dell’invio. Allegare il file non avvia l’inferenza. L’eventuale trascrizione dipende dal modello configurato.

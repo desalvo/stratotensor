@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`ad6dad2e041545dc7c71d61ec45595128d82cee1`](https://github.com/desalvo/stratotensor/commit/ad6dad2e041545dc7c71d61ec45595128d82cee1).
+Baseline source commit: [`6598b55ef91bdb485c29dcb2dd907566fb6a5b56`](https://github.com/desalvo/stratotensor/commit/6598b55ef91bdb485c29dcb2dd907566fb6a5b56).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,16 @@ Baseline source commit: [`ad6dad2e041545dc7c71d61ec45595128d82cee1`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-128 and ST-129 · Audio clips and captions
+
+Studio now trims and measures private or local PCM recordings, imports and rebases captions, renders waveforms and stages a selected excerpt for an audio-capable chat. Browser playback and real-time WebM require end-to-end verification.
+
+All five push workflows passed on ad6dad2, including [macOS 26 ARM64 attempt 2](https://github.com/desalvo/stratotensor/actions/runs/51804207162/job/160160282697) after a queue cancellation. The later documentation merge at 6598b55 is the base of this change. Local regression checks passed 67 Node and 172 Python tests. FFprobe read WAV, PNG, SRT and WebVTT from the local canvas harness. A one-second selection matched all 44,100 stereo frames. The local Chromium launcher lacks its browser binary. Check the new Bootstrap browser run separately.
+
+Verify WebM audio and video tracks, cancellation and scoped provider consent in Chromium, then repeat on physical devices with an approved model. Keep the 98/100 historical implementation estimate separate from qualification. Remaining RC work includes accelerator coverage, independent cluster hosts, distributed training, signed stable delivery and the manual candidate gates. No package or tag change.
+
+IT · Studio ritaglia WAV PCM locali o privati, misura i canali, importa e riallinea sottotitoli e prepara gli allegati alla chat. Le prove locali hanno verificato quattro formati e 44.100 campioni per canale. Restano da verificare riproduzione, WebM, consenso nella chat, dispositivi e modelli reali. Il secondo tentativo macOS è riuscito sulla precedente revisione ad6dad2.
 
 ## ST-127 · Recovery evidence on ad6dad2
 

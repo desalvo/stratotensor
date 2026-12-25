@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
+import {waveBytes} from "../apps/web/audio-clip.mjs";
 import {randomBytes} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {createServer,request} from "node:http";
@@ -50,6 +51,7 @@ const upstream=createServer(async(req,res)=>{
     {id:"Qwen4-35B-A3B-Q4_K_M",draftDevice:"draft:hip:gfx1151:0",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",ggmlDevices:["ggml:hip:gfx1151:0"],fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
     {id:"Qwen3-4B-Q4_K_M",devices:["cpu"],ggmlDevices:["ggml:hip:gfx1151:0"],installed:true,draftDevice:"draft:hip:gfx1151:0"},
+    {id:"openai/audio-fixture",provider:"openai",inputs:["audio"],installed:true,devices:["openai:provider"]},
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
     {...data.profile,...(data.profile.device.startsWith("ggml:")?{gpuModelMiB:98.9,ggmlSelection:data.profile.ggmlMode==="lookahead"?"graph":data.profile.ggmlMode,ggmlDecisions:32,gpuLayers:31,
      ...(data.profile.ggmlMode==="lookahead"?{ggmlPasses:15,ggmlProposed:20,ggmlAccepted:16}:{})}:{}),
@@ -896,6 +898,70 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   assert.equal(turns.at(-1).max_new_tokens,128);
   assert.equal(await page.isVisible("#media-chip"),false);
   console.log("Mobile image transfer, live server budget refresh and local length override passed.");
+  // Synthetic PCM and a mock audio-capable endpoint exercise transport only.
+  const pcm=Buffer.alloc(32000);
+  pcm.writeInt16LE(-32768,8000);pcm.writeInt16LE(32767,23998);
+  const wav=Buffer.from(waveBytes({rate:8000,channels:1,samples:new DataView(pcm.buffer,pcm.byteOffset,pcm.length)}));
+  const wavInput={name:"field.wav",mimeType:"audio/wav",buffer:wav};
+  const clip=page.locator(".audio-clip");
+  const clipButton=name=>clip.getByRole("button",{name,exact:true});
+  async function exportClip(label){
+   const event=page.waitForEvent("download");
+   await clipButton(label).click();
+   const file=await event;
+   assert.equal(await file.failure(),null);
+   return readFileSync(await file.path());
+  }
+  await page.click("#native-reset");
+  await page.setViewportSize({width:1440,height:1000});
+  await nav("library");
+  await page.locator("#clip-open").setInputFiles(wavInput);
+  await clipButton("Attach WAV to chat").click();
+  await page.locator("#clip-status").filter({hasText:"Select an available audio model"}).waitFor();
+  await page.click("#workspace-close");
+  await page.locator("#library-upload").setInputFiles(wavInput);
+  await page.locator("#library-files .workspace-row").filter({hasText:"field.wav"}).getByText("Edit clip").click();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator("#clip-start").fill("500");
+  await page.locator("#clip-end").fill("1500");
+  await page.locator("#clip-import").setInputFiles({name:"field.srt",mimeType:"application/x-subrip",
+   buffer:Buffer.from("1\n00:00:00,000 --> 00:00:00,550\nIntro\n\n2\n00:00:00,550 --> 00:00:02,000\nEnd\n")});
+  await waitUntil(async()=>await page.locator("#clip-cues").inputValue()==="0 550 Intro\n550 2000 End","subtitle import");
+  assert.match(await page.locator("#clip-details").textContent(),/8000 frames.*2 captions.*2 full-scale samples/s);
+  const clipped=await exportClip("Download WAV");
+  assert.deepEqual(clipped.subarray(44),pcm.subarray(8000,24000));
+  const png=await exportClip("Download PNG");
+  assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+  assert.equal(png.readUInt32BE(16),960);assert.equal(png.readUInt32BE(20),540);
+  assert.match(String(await exportClip("Download VTT")),/^WEBVTT\n\n1\n00:00:00.000 --> 00:00:00.050/);
+  assert.match(String(await exportClip("Download SRT")),/00:00:00,050 --> 00:00:01,000/);
+  await clipButton("Play").click();
+  await clipButton("Stop").click();
+  await page.locator("#clip-status").filter({hasText:"Stopped."}).waitFor();
+  const recording=await exportClip("Record WebM");
+  assert.equal(recording.subarray(0,4).toString("hex"),"1a45dfa3");
+  assert.ok(recording.includes("V_VP8")&&recording.includes("A_OPUS"));
+  await clipButton("Attach captions to chat").click();
+  await page.locator("#attached-name").filter({hasText:"field-clip.vtt"}).waitFor();
+  await page.click("#detach");
+  await page.selectOption("#chat-engine","openai/audio-fixture");
+  await page.setViewportSize({width:1440,height:1000});
+  await nav("library");
+  await page.locator("#clip-open").setInputFiles(wavInput);
+  await page.locator("#clip-start").fill("500");
+  await page.locator("#clip-end").fill("1500");
+  const beforeAudio=turns.length;
+  await clipButton("Attach WAV to chat").click();
+  await page.locator("#media-chip").waitFor();
+  page.once("dialog", dialog=>dialog.dismiss());
+  await page.click("#native-send");
+  assert.equal(turns.length,beforeAudio);
+  page.once("dialog", dialog=>dialog.accept());
+  await page.click("#native-send");await turnsReady(2);
+  assert.equal(turns.at(-1).media.mime,"audio/wav");
+  assert.equal(turns.at(-1).media.data,clipped.toString("base64"));
+  assert.equal(await page.isVisible("#media-chip"),false);
+  console.log("Local and Library PCM, WAV, PNG, SRT, WebVTT, VP8/Opus WebM, cancellation and scoped audio chat passed.");
   console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
  }finally{await close(managed);}
  assert.deepEqual(errors,[]);

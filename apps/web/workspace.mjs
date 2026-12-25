@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import {clipPanel,maxBytes,readVerified} from "./audio-clip.mjs";
 import {trainingPanel} from "./training.mjs";
 import {citationReview} from "../shared/citations.mjs";
 const $=id=>document.getElementById(id);
@@ -31,11 +32,17 @@ function download(name,parts){
  a.href=URL.createObjectURL(new Blob(parts,{type:"application/octet-stream"}));a.download=name;
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-export function workspace(show,changed){
+export function workspace(show,changed,stageClip){
  let token="",user=null,chat,attachment="",documentsEnabled=false;
  const modal=$("workspace-dialog"),body=$("workspace-body");
  $("workspace-close").onclick=()=>modal.close();
+ let disposeClip,clipRequest=0;
+ function closeClip(){
+  clipRequest++;disposeClip?.();disposeClip=undefined;
+ }
+ modal.addEventListener("close",()=>{if(!modal.open)closeClip();});
  function open(title){
+  closeClip();
   body.replaceChildren(tag("h2",title));
   if(!modal.open)modal.showModal();
  }
@@ -262,6 +269,29 @@ export function workspace(show,changed){
   }
   if(records.before){const b=button("More chats",()=>chats(records.before));b.className="more";out.append(b);}
  }
+ async function openClip(item,local){
+  if(item.size>maxBytes)throw Error("Choose a WAV of at most 32 MiB.");
+  const request=++clipRequest;
+  const raw=local?new Uint8Array(await item.arrayBuffer()):await readVerified(item,offset=>{
+   if(request!==clipRequest)throw Error("Audio selection changed.");
+   return lib("read",{id:item.id,offset});
+  });
+  if(request!==clipRequest)return;
+  open("Audio clip");
+  try{
+   disposeClip=clipPanel(body,item.name,raw,download,(name,text)=>{
+    if(attachment)throw Error("Remove the current text attachment in Chat first.");
+    attachment=text;$("attached-name").textContent=name;$("attached").hidden=false;
+    modal.close();show("chat");
+   },file=>{stageClip(file);modal.close();show("chat");});
+  }catch(e){body.append(tag("p",e.message));}
+ }
+ $("clip-open").onchange=async e=>{
+  const input=e.target;input.disabled=true;
+  try{if(input.files[0])await openClip(input.files[0],true);}
+  catch(err){$("library-progress").textContent=err.message;}
+  finally{input.disabled=false;input.value="";}
+ };
  async function savePersonal(item){
   const writable=window.showSaveFilePicker?await (await window.showSaveFilePicker({suggestedName:item.name})).createWritable():null;
   const parts=[];
@@ -283,6 +313,7 @@ export function workspace(show,changed){
   for(const item of r.files){
    const a=line(out,item.name,size(item.size)+" · "+date(item.created));
    a.append(button("Download",()=>savePersonal(item)));
+   if(/\.wav$/i.test(item.name))a.append(button("Edit clip",()=>openClip(item,false)));
    if(/\.(txt|md|csv|json|html|log|pdf|docx|pptx|xlsx|odt|odp|ods)$/i.test(item.name)){
     a.append(button("Use in chat",async()=>{
      const preview=await lib("context",{id:item.id});
@@ -372,7 +403,7 @@ export function workspace(show,changed){
    if(id==="plugins")await plugins();
   }catch(e){$("notice").textContent=e.message;}
  }
- return {page,shared,documents,reset(){chat=undefined;detach();paused=false;memoryStatus();},memory:()=>!memoryPending&&!paused&&memoryMode!=="off"?memoryMode:"",current:()=>chat,context:()=>attachment,
+ return {page,shared,documents,reset(){closeClip();chat=undefined;detach();paused=false;memoryStatus();},memory:()=>!memoryPending&&!paused&&memoryMode!=="off"?memoryMode:"",current:()=>chat,context:()=>attachment,
   async original(source){
    const parts=[];
    for(let offset=0;;){
@@ -383,7 +414,7 @@ export function workspace(show,changed){
    download(source.id+"."+({web:"bin",text:"txt"}[source.source_format]||source.source_format),parts);
   },
   async login(key,account){
-   token=key;user=account;
+   closeClip();token=key;user=account;
    training.login();
    $("personal-memory").hidden=false;
    await updateMemory();

@@ -2618,5 +2618,30 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51804207134",
       "https://github.com/desalvo/stratotensor/actions/runs/51804207162"
     ]
+  },
+  {
+    "id": "ST-128",
+    "title": "Verify bounded PCM selection, channel measurements, metadata removal, caption import and rebasing for WAV, PNG, SRT and VTT.",
+    "status": "done",
+    "evidence": [
+      "docs/multimodal-studio.md",
+      "docs/workspaces.md",
+      "docs/rc-criteria.md",
+      "apps/web/audio-clip.mjs",
+      "apps/web/audio-clip.test.mjs"
+    ]
+  },
+  {
+    "id": "ST-129",
+    "title": "Qualify browser playback, WebM recording and explicit transfer of private excerpts to audio models on supported devices.",
+    "status": "in_progress",
+    "evidence": [
+      "apps/web/audio-clip.mjs",
+      "apps/web/audio-clip.test.mjs",
+      "apps/web/workspace.mjs",
+      "apps/web/app.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "apps/control/server.mjs"
+    ]
   }
 ]

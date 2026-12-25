@@ -106,3 +106,9 @@ strato knowledge original DOCUMENT_ID /private/new-original.pdf
 Uploads are transferred in 512 KiB parts. The CLI checks SHA-256 and refuses to replace a download. Use the CLI for large files when the browser lacks streaming file saving. In Library choose Use in chat to review extracted text, then Attach. The text model accepts up to 12,000 bytes of selected context within its overall 16 KiB conversation limit. Only the next turn receives the attachment. Preview supports text, Markdown, HTML, JSON, CSV, log, PDF with Poppler, DOCX, PPTX, XLSX, ODT, ODP and ODS up to 16 MiB under the document extraction limits. Review the first 50,000 characters shown and trim them before sending. Only process trusted documents. This preview does not feed arbitrary binaries to a text model.
 
 Saving a reply to the Library makes an independent copy. Temporary cleanup does not remove it. Account removal deletes that person's Library, chats and links. The optional document transfer applies to Knowledge only. Backups preserve originals where available, indexed text, chats, unexpired outputs and completed Library files. They exclude partial uploads and link secrets. Check missing_originals in the receipt for older indexes. Reimport a verified original to fill a gap.
+
+## Audio clips / Ritagli audio
+
+[Open a local or verified private WAV](multimodal-studio.md#local-audio-clips-and-captions) to analyze, trim, caption and download in the browser. Attach the selected audio or caption text only after checking its contents.
+
+[Aprire un WAV locale o privato verificato](multimodal-studio.md#ritagli-audio-e-sottotitoli) per analisi, ritaglio, sottotitoli ed esportazione nel browser. Verificare il contenuto prima di allegare audio o testo alla chat.

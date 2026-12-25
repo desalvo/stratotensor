@@ -473,7 +473,9 @@
       "12.1 · Generative media",
       "A conditional diffusion sampler iteratively estimates or removes noise; the number of steps, resolution and temporal duration strongly influence compute. A video pipeline also must preserve temporal consistency, decode frames and encode a media container. Native audio, video and image codecs have format-specific limits. Model manifests must declare supported modalities and input/output types; routing must reject unsupported combinations. Model licenses and generated media rights need independent review.",
       "12.2 · Present artifact pipeline",
-      "Studio validates multimodal request drafts and catalog metadata. Actual managed document exports include TXT, Markdown, HTML, JSON, CSV, PDF and six editable office formats through bounded local parsers and renderers. Importers restrict parsing, archive sizes and provenance. The native text decoder does not perform vision, speech or video generation. A production media worker needs validated model weights, hardware qualification, isolated codecs, output verification and job quotas. Distinguish draft routing from real execution."
+      "Studio validates multimodal request drafts and catalog metadata. Actual managed document exports include TXT, Markdown, HTML, JSON, CSV, PDF and six editable office formats through bounded local parsers and renderers. Importers restrict parsing, archive sizes and provenance. The native text decoder does not perform vision, speech or video generation. A production media worker needs validated model weights, hardware qualification, isolated codecs, output verification and job quotas. Distinguish draft routing from real execution.",
+      "12.3 · Client-side audio",
+      "Managed Library verifies byte ranges and the SHA-256 digest before opening a private recording. A local file stays in the browser. Strict 16-bit PCM parsing bounds the input to 32 MiB and ten minutes. Sample-aligned selection preserves the audio in a fresh WAV and drives per-channel peak, RMS and PNG rendering. The client rebases overlapping caption times and preserves the entire text of each included cue. Review the text before export. Optional real-time WebM uses canvas capture and Web Audio. Sending audio to a configured model is a separate user action."
     ],
     "it": [
       "XII · Multimodalità",
@@ -482,7 +484,9 @@
       "12.1 · Generazione multimediale",
       "Un campionatore diffusion condizionato stima o rimuove iterativamente rumore; numero di passi, risoluzione e durata influenzano fortemente il calcolo. Una pipeline video deve preservare coerenza temporale, decodificare frame e codificare un contenitore. Codec audio, video e immagini hanno limiti specifici. I manifest dei modelli devono dichiarare modalità e tipi di ingresso/uscita supportati; il routing deve rifiutare combinazioni non supportate. Licenze dei modelli e diritti dei media richiedono revisione separata.",
       "12.2 · Pipeline artefatti corrente",
-      "Studio valida bozze di richieste multimodali e metadati del catalogo. Le esportazioni documentali gestite effettive comprendono TXT, Markdown, HTML, JSON, CSV, PDF e sei formati editabili tramite parser e renderer locali limitati. Gli importatori restringono parsing, dimensione archivi e provenienza. Il decoder nativo testuale non genera immagini, parlato o video. Un worker multimediale di produzione richiede pesi validati, qualifica hardware, codec isolati, verifica dell'uscita e quote lavori. Distinguere routing in bozza ed esecuzione reale."
+      "Studio valida bozze di richieste multimodali e metadati del catalogo. Le esportazioni documentali gestite effettive comprendono TXT, Markdown, HTML, JSON, CSV, PDF e sei formati editabili tramite parser e renderer locali limitati. Gli importatori restringono parsing, dimensione archivi e provenienza. Il decoder nativo testuale non genera immagini, parlato o video. Un worker multimediale di produzione richiede pesi validati, qualifica hardware, codec isolati, verifica dell'uscita e quote lavori. Distinguere routing in bozza ed esecuzione reale.",
+      "12.3 · Audio nel browser",
+      "La Libreria gestita verifica gli intervalli di byte e l’impronta SHA-256 prima di aprire una registrazione privata. I file locali restano nel browser. Il lettore PCM a 16 bit limita gli ingressi a 32 MiB e dieci minuti. I tagli allineati ai campioni conservano l’audio in un nuovo WAV e determinano picco, RMS per canale e grafico PNG. I sottotitoli inclusi conservano tutto il testo con tempi relativi al ritaglio. Controllarli prima di esportarli. WebM usa la cattura del grafico e Web Audio in tempo reale. L’invio a un modello configurato richiede un’azione separata."
     ],
     "eq": [
       "x_t=\\sqrt{\\bar\\alpha_t}x_0+\\sqrt{1-\\bar\\alpha_t}\\epsilon",
@@ -494,7 +498,10 @@
       "tools/document_plugin.py",
       "tools/document_office.py",
       "tools/document_odf.py",
-      "tools/document_pdf.py"
+      "tools/document_pdf.py",
+      "apps/web/audio-clip.mjs",
+      "apps/web/workspace.mjs",
+      "apps/web/audio-clip.test.mjs"
     ]
   },
   {

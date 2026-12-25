@@ -151,3 +151,14 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 .web-evidence{margin-top:.65rem;font-size:.9rem;white-space:normal}
 .web-evidence summary,.web-evidence a{color:var(--accent)}
 .web-evidence p{margin:.25rem 0 .75rem}
+.audio-clip{display:grid;min-width:0;gap:12px;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.audio-clip canvas{display:block;width:100%;height:auto;border-radius:12px}
+.audio-clip p{margin:0;font-variant-numeric:tabular-nums}
+.audio-clip small,.audio-clip #clip-details{font-size:.875rem;color:var(--muted)}
+.audio-clip .clip-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.audio-clip input,.audio-clip textarea{width:100%;margin-top:5px}
+.audio-clip textarea{font:14px/1.5 monospace;resize:vertical}
+.audio-clip button:not([hidden]){min-height:44px}
+.audio-clip .actions button:first-child{color:var(--on);background:var(--accent)}
+.audio-clip #clip-status:empty{display:none}
+#clip-open,.audio-clip input[type=file]{min-width:0;max-width:100%}

@@ -23,7 +23,7 @@ let nativeToken="",nativeHistory=[],nativeBusy=false,nativeBlocked=false,nativeE
 let ragEnabled=false,mcpEnabled=false;
 const storage=workspace(show,async()=>{
  clearRag();await refreshDevices();if(indexConfigured)await reloadPersonal();
-});
+},stageClip);
 let managed=false,identity=null,inferenceEnabled=false;
 const engines=serverModels(show,nativeReset,()=>nativeBusy);
 const accounts=accountPanel(async(token,user)=>{
@@ -82,7 +82,18 @@ function nativeControls(){
  knowledgeControls();
  $("dash-inference").textContent=connected?"Local model conversation connected (experimental).":"Local text connection not authorized.";
 }
-function clearMedia(){$("message-file").value="";$("media-chip").hidden=true;$("media-name").textContent="";}
+let stagedClip;
+function stageClip(file){
+ if(!nativeToken||nativeBusy||nativeBlocked||!engines.inputs().includes("audio"))
+  throw Error("Select an available audio model in Chat first.");
+ if(file.size>3*1024**2)throw Error("Shorten the clip to 3 MiB or less for chat.");
+ if(stagedClip||$("message-file").files.length||storage.context())
+  throw Error("Remove the current attachment in Chat first.");
+ stagedClip=file;
+ $("media-name").textContent=file.name+" · current message only";
+ $("media-chip").hidden=false;
+}
+function clearMedia(){stagedClip=undefined;$("message-file").value="";$("media-chip").hidden=true;$("media-name").textContent="";}
 $("media-clear").onclick=clearMedia;
 $("native-budget").oninput=()=>$("reply-length").value="custom";
 $("media-add").onclick=()=>{
@@ -92,6 +103,7 @@ $("media-add").onclick=()=>{
  $("message-file").click();
 };
 $("message-file").onchange=()=>{
+ stagedClip=undefined;
  const file=$("message-file").files[0];
  if(!file)return clearMedia();
  const kind=file.type.split("/")[0];
@@ -173,7 +185,7 @@ function chooseWeather(row,lookup){
 }
 $("native-send").addEventListener("click",async()=>{
  if(!nativeToken||nativeBusy||nativeBlocked||indexBusy)return;
- const file=$("message-file").files[0];
+ const file=stagedClip||$("message-file").files[0];
  const question=$("native-prompt").value.trim();
  const prompt=question||(file?(file.type.startsWith("image/")?"Describe this image.":"Transcribe this audio."):"");
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=sourceRequest(nativeHistory,rag,1);}catch(err){$("native-status").textContent=err.message;return;}
