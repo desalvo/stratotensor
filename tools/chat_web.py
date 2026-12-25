@@ -16,7 +16,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import chat_weather
 import internal_search
-from chat_search import ENGINES, META, OPTIONS, discover, plan
+from chat_search import ENGINES, META, OPTIONS, LocalFilter, discover, plan
 from knowledge_web import ProviderFailure, checked_url, fetch_page, hosts
 
 DEFAULT = dict(enabled=True, allow="", deny="", seeds=[], plugins={
@@ -247,12 +247,13 @@ def public_lookup(policy, terms, question, choice=None):
             if isinstance(exc,ProviderFailure):
                 exc.provider=engine
             if policy.internal and engine in ("google","bing"):
-                reason=exc.reason if isinstance(exc,ProviderFailure) else (
+                reason=exc.reason if isinstance(exc,(ProviderFailure,LocalFilter)) else (
                     "timeout" if isinstance(exc,TimeoutError) else "provider")
                 attempts.append(dict(engine=engine,reason=reason))
     if weather_error:
         return weather_error
-    if attempts and all(k in ("open-meteo","google","bing") for k in policy.providers):
+    if attempts and (isinstance(last_error,LocalFilter) or
+                     all(k in ("open-meteo","google","bing") for k in policy.providers)):
         failure=next((x for x in attempts if x["reason"] not in ("empty","unreadable")),None)
         return dict(status="unavailable" if failure else "empty", hits=[], internal=True,
                     attempts=attempts, **(failure or {}))
@@ -318,7 +319,7 @@ def probe(policy, engine):
     try:
         urls=discover(policy,"Rocky Linux",engine=engine)
         return {"status":"ok" if urls else "empty"}
-    except ProviderFailure as exc:
+    except (ProviderFailure,LocalFilter) as exc:
         return {"status":exc.reason}
     except TimeoutError:
         return {"status":"timeout"}

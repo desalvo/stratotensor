@@ -262,6 +262,8 @@ $("native-send").addEventListener("click",async()=>{
     challenge:"The provider returned no results (HTTP 202 or verification required).",
     rate:"Search rate limit reached. Try again later.",
     denied:"The search provider denied access.",
+    blocked:"The domain policy blocks this search engine.",
+    filtered:"No returned links passed local URL and domain checks.",
     temporary:"The search service is temporarily unavailable.",
     internal:"Internal SearXNG is unavailable. Check the plugin in Plugin Manager.",
     provider:"The provider returned an unexpected response.",timeout:"The web request timed out.",

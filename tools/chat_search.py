@@ -137,6 +137,13 @@ def brave_key():
         return f.read(259).decode("ascii").strip()
 
 
+class LocalFilter(ValueError):
+    """Local routing result, never derived from a remote error string."""
+    def __init__(self, *, engine_blocked=False):
+        self.reason="blocked" if engine_blocked else "filtered"
+        super().__init__("local search filter")
+
+
 def discover(policy, terms, *, engine=None, language="en"):
     """Only links from the search engine. Read the underlying pages separately."""
     engine=engine or policy.engine
@@ -154,7 +161,7 @@ def discover(policy, terms, *, engine=None, language="en"):
                 raise ValueError("internal engine not enabled")
             domain="www.google.com" if engine=="google" else "www.bing.com"
             if domain not in policy:
-                raise ValueError("provider blocked")
+                raise LocalFilter(engine_blocked=True)
             try:
                 data=invoke({"engine":engine,"terms":terms})
             except TimeoutError:
@@ -199,4 +206,6 @@ def discover(policy, terms, *, engine=None, language="en"):
                 urls.append(url)
         except ValueError:
             continue
+    if not urls and links and engine in ("google","bing") and policy.internal:
+        raise LocalFilter()
     return urls[:5]

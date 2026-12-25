@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`54ec7374aea31a1a43598c8d477d64079736b5ea`](https://github.com/desalvo/stratotensor/commit/54ec7374aea31a1a43598c8d477d64079736b5ea).
+Baseline source commit: [`dd3fd020582bee05feee0fb20f67b17455f6a357`](https://github.com/desalvo/stratotensor/commit/dd3fd020582bee05feee0fb20f67b17455f6a357).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,16 @@ Baseline source commit: [`54ec7374aea31a1a43598c8d477d64079736b5ea`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-122 · Early.84 results and targeted checks
+
+Early.84 matched Early.82 across all 96 measured rows. Neither assisted policy beat GPU alone. ST-122 adds an optional adaptive retry check, direct selection for unambiguous context and separate local search filter diagnostics.
+
+Local tests against dd3fd02 plus this change passed 59 XDNA, 21 pipe, 36 chat search, 8 knowledge web and 20 Node cases. Both new CLI options reached the account check in an isolated package layout. Push CI pending. No new package, tag or deployment.
+
+Retain GPU routing. On a future authorized build compare --check-source with --check-assist and test --bench-moe --adaptive-realign. Verify actual Google and Bing responses on the deployment network. Per-process placement and RC criteria remain open.
+
+IT · Confermata la parità su 96 righe. La GPU da sola rimane più veloce. Il nuovo controllo evita rilanci tardivi e distingue gli indici non validi dalle classificazioni omesse. Verificare i percorsi modificati sul prossimo pacchetto autorizzato e i motori di ricerca sulla rete di destinazione.
 
 ## ST-119 · ST-121 · Early.84 signed channel verification
 

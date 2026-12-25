@@ -40,8 +40,25 @@ def preflight(provider):
     return None
 
 
+def adaptive(gpu):
+    return (getattr(gpu,"draft_policy","sync")=="stream"
+            or getattr(gpu,"adaptive_realign",False) is True)
+
+
+def retry_window_ms(pos, budget, first_poll, now):
+    # ggml_worker.cpp stops an empty stream at the first poll >= 127.
+    # Allow for its maximum six-token stride. Measure decode in this pass
+    # alone, excluding prefill and the first five MoE decisions.
+    remaining = min(132, budget-2) - pos
+    if remaining <= 0:
+        return 0.0
+    if first_poll is None or pos <= 5 or now <= first_poll:
+        return None
+    return 1000 * (now-first_poll) * remaining / (pos-5)
+
+
 def skip_reason(gpu, budget, control_ms):
-    if (getattr(gpu,"draft_policy","sync")!="stream" or control_ms is None
+    if (not adaptive(gpu) or control_ms is None
             or getattr(gpu,"force_stream",False)):
         return None
     if budget < (7 if gpu.moe else 3):
@@ -103,6 +120,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
     stop=threading.Event()
     latest=sent=""
     replaced=False
+    first_poll=None
     fast=getattr(gpu,"fast_stream",False) is True
     cap=min(budget,32 if fast else 256)
 
@@ -152,7 +170,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
             raise
 
     def available(pos=None, prefix=None):
-        nonlocal latest, sent, future, replaced
+        nonlocal latest, sent, future, replaced, first_poll
         if prefix is not None:
             if policy!="realign" or replaced:
                 raise ValueError("unexpected continuation")
@@ -161,8 +179,20 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
                 latest=sent=""
             retry=continuation(messages,prefix)
             if retry is not None:
+                # Time spent draining the first request consumes the window.
+                # It must not inflate the estimated time per target token.
+                anchor_time=time.perf_counter()
                 def restart(previous):
                     previous.result()
+                    if getattr(gpu,"adaptive_realign",False) is True and not stop.is_set():
+                        window=retry_window_ms(pos,budget,first_poll,anchor_time)
+                        if window is not None:
+                            window=max(0,window-1000*(time.perf_counter()-anchor_time))
+                        first=metrics.get("firstContentMs")
+                        metrics["retryWindowMs"]=window
+                        if window is not None and (window==0 or first is not None and first>=window):
+                            metrics["retrySkipped"]="late"
+                            return
                     if not stop.is_set():
                         start_stream(gpu.helper(provider),retry[1],retry[0],True)
                 future=pool.submit(restart,future)
@@ -171,6 +201,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
             if pos is None:
                 stop.set()
                 return
+            if pos==5 and getattr(gpu,"adaptive_realign",False) is True:
+                first_poll=time.perf_counter()
             if future.done():
                 receive("flm-poll")
             with lock:
@@ -229,7 +261,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
             metrics.update({k:info[k] for k in ("saveMs","savedBytes","restoredTokens")})
             if "saveStatus" in info:
                 metrics.update({k:info[k] for k in ("requiredBytes","writtenBytes","saveStatus","restoreStatus","restoreMs")})
-        if policy=="stream" and control_ms is not None and not getattr(gpu,"force_stream",False):
+        if adaptive(gpu) and control_ms is not None and not getattr(gpu,"force_stream",False):
             observe(gpu,metrics,1000*elapsed,control_ms)
         if gpu.name == g.MOE:
             metrics.update(replayTokens=info["replayTokens"],replayMs=info["replayMs"])
@@ -344,6 +376,7 @@ def stream_stats(rows):
     used=[r for r in rows if r["transport"]!="none"]
     calls=used+[r["continuation"] for r in used if "continuation" in r]
     return dict(helperCalls=len(calls),bypassed=len(rows)-len(used),
+                lateRetriesSkipped=sum(r.get("retrySkipped")=="late" for r in used),
                 continuations=len(calls)-len(used),
                 skips={k:sum(r.get("skipReason")==k for r in rows) for k in ("short","late","cooldown")},
                 firstContentMs=median(r["firstContentMs"] for r in used) if used else None,
@@ -420,11 +453,16 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None
     import pwd
     import xdna_pair as pair
     fast=policy=="fast-stream"
+    guard=policy=="adaptive-realign"
+    if guard:
+        policy="realign"
     force=fast or policy=="force-stream"
     if force:
         policy="stream"
     report = dict(schema="studio-xdna-draft-3",policy=policy,forceStream=force,status="incomplete",stage="account",
                   target=g.MOE if moe else g.DENSE,helper=HELPER,fastStream=fast,draftBudget=32 if fast else 256 if policy in ("stream","realign") else LIMIT)
+    if guard:
+        report["adaptiveRealign"]=True
     if check_stream:
         report=dict(schema="studio-xdna-stream-1",helper=HELPER,status="incomplete",stage="account")
     if check_stream=="template":
@@ -467,7 +505,7 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None
         if assist:
             import xdna_context
             report["stage"]="context-input"
-            if assist=="check":
+            if assist in ("check","source"):
                 evidence=benchmark_cases.retrieve("rag",benchmark_cases.QUERY)
                 question=benchmark_cases.QUESTION
                 hits=evidence["hits"]
@@ -490,9 +528,9 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None
                 return report
             if assist:
                 report["stage"]="context"
-                stats,answer=xdna_context.assist(gpu,provider,question,hits)
+                stats,answer=xdna_context.assist(gpu,provider,question,hits,direct=assist in ("source","input"))
                 report.update(stats)
-                if assist=="check":
+                if assist in ("check","source"):
                     report.update(benchmark_cases.evidence_score(answer))
                 else:
                     print(json.dumps({"answer":answer},ensure_ascii=True))
@@ -502,6 +540,7 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None
                 report["targetTemplate"]="qwen4-reasoning-off" if moe else "qwen3-empty-think"
                 report["helperTemplate"]="request-no-thinking" if fast else "provider-default"
                 gpu.draft_policy = policy
+                gpu.adaptive_realign = guard
                 gpu.force_stream = force
                 gpu.fast_stream = fast
                 report["tokenAudit"]=getattr(gpu,"draft_diagnostics",False) is True
@@ -578,10 +617,10 @@ if __name__ == "__main__":
         result=suite(focused=sys.argv[1]=="--check-moe-recovery")
         print(json.dumps(result,allow_nan=False))
         raise SystemExit(0 if result["status"]=="suite-complete" else 2)
-    if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--check-stream","--check-template","--bench","--chat","--bench-moe","--chat-moe","--assist-moe","--check-assist")
-            or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot","--opportunistic","--force-stream","--realign","--fast-stream"))):
-        raise SystemExit("Use --check-moe-recovery for context and recovery, --suite-moe for the full check, --check-stream or --check-template for FLM, --check-assist or --assist-moe for context, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot|--fast-stream|--realign], or --chat[-moe] for BOTH local models.")
-    assist={"--check-assist":"check","--assist-moe":"input"}.get(sys.argv[1])
+    if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--check-stream","--check-template","--bench","--chat","--bench-moe","--chat-moe","--assist-moe","--check-assist","--check-source")
+            or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot","--opportunistic","--force-stream","--realign","--adaptive-realign","--fast-stream"))):
+        raise SystemExit("Use --check-moe-recovery for context and recovery, --suite-moe for the full check, --check-stream or --check-template for FLM, --check-assist, --check-source or --assist-moe for context, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot|--fast-stream|--realign|--adaptive-realign], or --chat[-moe] for BOTH local models.")
+    assist={"--check-assist":"check","--check-source":"source","--assist-moe":"input"}.get(sys.argv[1])
     chat = sys.argv[1].startswith("--chat") or assist=="input"
     report = execute(chat,sys.argv[1].endswith("-moe") or bool(assist),sys.argv[2][2:] if len(sys.argv)==3 else "stream",
                      assist=assist,check_stream="template" if sys.argv[1]=="--check-template" else sys.argv[1]=="--check-stream")

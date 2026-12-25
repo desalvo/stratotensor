@@ -993,6 +993,7 @@ export function serverModels(show,reset,active){
     if(session!==token||result.textContent!=="Testing…")return;
     result.textContent=({ok:"Returned usable links.",empty:"No usable links returned.",
      disabled:"Enable web search and save this engine first.",blocked:"Blocked by the domain policy.",
+     filtered:"Links returned, but none passed URL and domain checks. Review the allow and deny lists.",
      challenge:"Provider requires verification.",denied:"Provider denied access. Try another enabled engine.",
      rate:"Rate limited. Try later.",temporary:"Provider temporarily unavailable.",timeout:"Request timed out.",
      internal:"Local plugin unavailable."})[status]||"Unexpected response.";

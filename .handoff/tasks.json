@@ -2354,7 +2354,7 @@
   },
   {
     "id": "ST-113",
-    "title": "Verify Early.82 realignment and bounded snapshots on the CT, confirm valid context rankings, citations and distractor exclusion. Keep speed evaluation independent of RC.",
+    "title": "Early.82 and Early.84 recovery and citations verified. Confirm valid NPU source indices independently from local selection.",
     "status": "in_progress",
     "evidence": [
       "docs/benchmarks-gfx1151.md",
@@ -2511,7 +2511,7 @@
   },
   {
     "id": "ST-121",
-    "title": "Verify Early.84 accelerator transport and GPU selection on gfx1151, check physical parity, per-device performance and FLM placement.",
+    "title": "Early.84 field parity and aggregate timings verified. Check per-process FLM placement and isolate GPU kernel performance.",
     "status": "in_progress",
     "evidence": [
       "rpm/README.md",
@@ -2535,6 +2535,32 @@
       "benchmarks/test_draft_pipe.py",
       "https://github.com/desalvo/stratotensor/actions/runs/51715243890",
       "https://github.com/desalvo/stratotensor/actions/runs/51715435289"
+    ]
+  },
+  {
+    "id": "ST-122",
+    "title": "Implement and test adaptive MoE continuation timing, explicit context selection and local search diagnostics.",
+    "status": "done",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "docs/accelerators.md",
+      "tools/xdna_draft.py",
+      "tools/xdna_context.py",
+      "tools/chat_web.py",
+      "tools/chat_search.py",
+      "apps/web/app.mjs",
+      "apps/web/server-models.mjs",
+      "benchmarks/test_xdna_early81.py",
+      "tests/test_chat_web.py"
+    ]
+  },
+  {
+    "id": "ST-123",
+    "title": "Validate the adaptive retry and direct source paths on the next authorized build. Keep raw realign as control.",
+    "status": "pending",
+    "evidence": [
+      "docs/benchmarks-gfx1151.md",
+      "docs/accelerators.md"
     ]
   }
 ]

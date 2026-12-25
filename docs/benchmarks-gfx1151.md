@@ -850,3 +850,16 @@ Eseguire il comando dalla radice del progetto su Linux. Le risposte HTTP simulat
 | 32768 B payload | 60 | 11.468 | 0.134 |
 
 The C++ reference test checks 560 greedy selections and all 256 partial counts across eight rows. Repeat on the physical GPU to assess dispatch, output parity and tokens per second. / Il test C++ confronta 560 selezioni e tutti i 256 conteggi parziali su otto righe. Sulla GPU fisica restano da verificare esecuzione, parità delle risposte e velocità.
+
+### Early.84 field results on Strix Halo
+
+The operator's focused report from 25 December (SHA-256 `fba3336410c5f6b5dffcba7132e51325e19a494485d5416b7fc2072a4f9349fa`) used Qwen4-35B-A3B-Q4_K_M, 41 layers, eight threads, a 40960 MiB budget and qwen3-0.6b-FLM. SSE stopped after one chunk and delivered 32 on reuse. For each policy we recomputed the summary from six cases, four target and four assisted measurements per case, 3968 generated tokens per mode. All 96 rows match Early.82 in mode, input and output digests, decision and prompt counts and stop reason. These reports do not isolate kernel costs or supply per-process device counters.
+
+| Policy / Modalità | GPU tok/s | GPU + FLM tok/s | Latency / Latenza | Accepted / Offered |
+| --- | ---: | ---: | ---: | ---: |
+| Snapshot | 39.40 | 30.89 | +27.57% | 68 / 140 |
+| Realign | 39.50 | 38.40 | +2.88% | 0 / 0 |
+
+All 16 snapshot saves and 12 required restores succeeded. Helper waits totaled 33.65 s. Realignment used 44 requests, including 20 continuations. As a sensitivity check, substituting each measured average decode rate for the live poll rate and assuming zero drain delay would exclude 19 of 20 retries in isolation. This estimate excludes cooldown and cannot predict hardware speedup. The context test passed all four checks using the cited source after rejecting the ranking (`indices`). Ranking took 1979 ms, overlapping 1083 ms of planning. The report does not distinguish an invalid type, range, count or repeated index.
+
+IT · Le 96 righe corrispondono alla Early.82 per input, output, conteggi, arresto e modalità. Sono riusciti 16 salvataggi e i 12 ripristini necessari. Il riallineamento ha inviato 44 richieste senza proporre token. Applicando la velocità media di decodifica a ogni tentativo, senza tempo di chiusura né pausa adattiva, 19 rilanci su 20 risulterebbero tardivi. Il risultato va verificato sul dispositivo. I quattro controlli RAG sono riusciti grazie alla fonte citata dopo il rifiuto degli indici. Mancano contatori per processo e misure isolate del kernel.

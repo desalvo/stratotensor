@@ -243,6 +243,39 @@ class SearchOrder(unittest.TestCase):
                     self.assertEqual(result["attempts"][1],dict(engine="bing",reason=other))
                 self.assertNotIn("Linux",json.dumps(result["attempts"]))
 
+    def test_local_filter_is_distinct_from_remote_denial(self):
+        cfg=self.config("google")
+        cfg["search"].update(internal=True,endpoint="")
+        p=web.Policy(dict(cfg,deny="hidden.example.org"))
+        with patch("internal_search.invoke") as run, patch.object(web,"page",side_effect=AssertionError):
+            result=web.automatic(web.Policy(dict(cfg,deny="google.com")),"latest research news")
+            run.assert_not_called()
+            self.assertEqual(result["reason"],"blocked")
+            for url in ("https://hidden.example.org/private","file:///private"):
+                run.return_value={"results":[dict(engine="google",url=url)]}
+                self.assertEqual(web.probe(p,"google"),{"status":"filtered"})
+                result=web.automatic(p,"latest research news")
+                self.assertEqual(result["reason"],"filtered")
+                self.assertNotIn("private",json.dumps(result))
+            run.return_value={"results":[]}
+            self.assertEqual(web.probe(p,"google"),{"status":"empty"})
+            run.return_value={"reason":"filtered"}
+            self.assertEqual(web.probe(p,"google"),{"status":"provider"})
+
+    def test_filtered_results_continue_in_saved_order(self):
+        cfg=self.config("google","bing")
+        cfg["search"].update(internal=True,endpoint="")
+        p=web.Policy(dict(cfg,allow="google.com,bing.com,example.org"))
+        url="https://example.org/article"
+        responses=[dict(results=[dict(engine="google",url="https://hidden.example/")]),
+                   dict(results=[dict(engine="bing",url=url)])]
+        with patch("internal_search.invoke",side_effect=responses),patch.object(
+                web,"page",return_value=(url,"latest research news",[])) as read:
+            result=web.automatic(p,"latest research news")
+            self.assertEqual((result["status"],result["engine"]),("found","bing"))
+            self.assertEqual(result["attempts"],[dict(engine="google",reason="filtered")])
+            self.assertEqual(read.call_count,1)
+
     def test_probe_only_saved_internal_engine_and_fixed_terms(self):
         cfg=self.config("google")
         cfg["search"].update(internal=True,endpoint="")

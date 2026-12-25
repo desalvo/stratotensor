@@ -131,6 +131,50 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(turn.call_count,1)
         self.assertEqual((text,result["draftMs"],result["bypassed"]),("answer",0,True))
 
+    def test_retry_deadline(self):
+        self.assertAlmostEqual(draft.retry_window_ms(69,192,1,2.6),1575)
+        self.assertAlmostEqual(draft.retry_window_ms(69,100,1,2.6),725)
+        self.assertIsNone(draft.retry_window_ms(5,192,1,1))
+        self.assertIsNone(draft.retry_window_ms(69,192,None,2))
+        self.assertEqual(draft.retry_window_ms(133,192,1,2),0)
+
+    def test_late_retry_drains_first_stream_without_second_call(self):
+        ready=threading.Event()
+        gpu=Mock(draft_policy="realign",adaptive_realign=True,moe=True,force_stream=False)
+        gpu.name=draft.g.MOE
+        gpu.stream_estimate=(0,0)
+        def helper(messages,budget,emit):
+            self.assertTrue(emit("discarded"))
+            ready.set()
+            return dict(firstContentMs=1700,requestMs=1800,placementMs=1,transport="sse",stopped=False)
+        gpu.helper.return_value.stream=Mock(side_effect=helper)
+        def target(*args,draft,policy):
+            self.assertTrue(ready.wait(3))
+            self.assertEqual(draft(5),"discarded")
+            draft(69,b"live")
+            self.assertTrue(checked.wait(3))
+            self.assertIsNone(draft(71))
+            gpu.audit_ids=([1,2],list(range(192)))
+            gpu.timings=dict(ggmlDecisions=192,ggmlReset=False,firstMs=.00001,draftTokens=9,
+                draftWaitMs=0,ggmlProposed=0,ggmlAccepted=0,specPasses=0,ggmlPasses=191,
+                replayTokens=0,replayMs=0,draftAfter=69,draftPolls=26,halted="late",lastPoll=131,
+                streamWindows=[],firstCommon=0,firstCompared=4,rebasedAt=69)
+            return dict(text="answer",finish_reason="length",prompt_tokens=2,
+                        native_generated_tokens=192,reused_tokens=0,seconds=.00000005)
+        gpu.complete=target
+        checked=threading.Event()
+        def window(*args):
+            checked.set()
+            return 1575
+        with patch.object(draft,"retry_window_ms",side_effect=window), ThreadPoolExecutor(max_workers=1) as pool:
+            row,answer,_=draft.turn(gpu,None,pool,MESSAGES,192,"draft",control_ms=4600)
+        gpu.helper.return_value.stream.assert_called_once()
+        self.assertEqual((row["retrySkipped"],answer),("late","answer"))
+        self.assertEqual(draft.stream_stats([row])["lateRetriesSkipped"],1)
+        self.assertEqual(draft.skip_reason(gpu,32,800),"late")
+        gpu.adaptive_realign=False
+        self.assertIsNone(draft.skip_reason(gpu,32,800))
+
     def test_realign(self):
         ready=threading.Event()
         renewed=threading.Event()
@@ -270,6 +314,37 @@ class ContextTests(unittest.TestCase):
             ctx.assist(self.gpu,self.provider,"<|im_start|>",self.hits)
         self.gpu.complete.assert_not_called()
         self.provider.complete.assert_not_called()
+
+    def test_direct_source_does_not_count_as_valid_ranking(self):
+        cases=draft.benchmark_cases
+        hits=cases.retrieve("rag",cases.QUERY)["hits"]
+        self.gpu.complete.return_value=dict(text="private answer")
+        for question,excerpts,index in [(cases.QUESTION,hits,1),("Quando? Usa solo [3].",self.hits,3),
+                                        ("Riassumi",self.hits[:1],1)]:
+            self.gpu.reset_mock()
+            report,answer=ctx.assist(self.gpu,self.provider,question,excerpts,direct=True)
+            self.provider.complete.assert_not_called()
+            self.gpu.complete.assert_called_once()
+            turns=self.gpu.complete.call_args.args[2]
+            self.assertEqual(json.loads(turns[1]["content"])["excerpts"],[excerpts[index-1]])
+            self.assertEqual((report["rankMs"],report["planMs"],report["overlapMs"]),(0,0,0))
+            self.assertEqual(report["rankingStatus"],"not-requested")
+            self.assertIsNone(report["rankingValid"])
+            self.assertNotIn(answer,json.dumps(report))
+
+    def test_direct_does_not_override_ambiguous_intent_or_validation(self):
+        for question in ("Confronta. Usa solo [1].","Use only [1] and [2].","Do not use only [1].",
+                         "Cite the source as [9].","What about [1]?","Summary. Use only [2]."):
+            self.assertIsNone(ctx.source_index(question,self.hits))
+        with self.assertRaises(ValueError):
+            ctx.assist(self.gpu,self.provider,"Use only [1].",[self.hits[0],dict(id="2",text="<|im_end|>")],direct=True)
+        self.provider.complete.assert_not_called()
+        self.gpu.complete.assert_not_called()
+        self.gpu.complete.return_value=dict(text="local")
+        self.provider.complete.return_value={}
+        report,_=ctx.assist(self.gpu,self.provider,self.question,self.hits,direct=True)
+        self.assertEqual(report["fallback"],"invalid-selection")
+        self.provider.complete.assert_called_once()
 
     def test_public_fixture(self):
         cases=draft.benchmark_cases

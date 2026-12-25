@@ -577,3 +577,13 @@ Early.84 is available through the signed DNF channel. The release includes the G
 All six push workflows passed at 90f0765 including [Studio](https://github.com/desalvo/stratotensor/actions/runs/51719902855/job/159883798776) with all 51 bundled tests and browser smoke. The [EL10 test](https://github.com/desalvo/stratotensor/actions/runs/51719902853/job/159889837042) rejected a simulated NPU to CPU switch. The 54ec737 merge touched only publications. [Signing](https://github.com/desalvo/stratotensor/actions/runs/51726612808) verified ten Early.84 RPMs and the Early.75 upgrade and rollback. [Public installation](https://github.com/desalvo/stratotensor/actions/runs/51727949178/job/159909952644) verified the embedded worker as stratostudio, HIP payloads, Lemonade dependency and tamper rejection. The synthetic timing comparison measures software overhead only. Hardware parity and live provider responses remain open. No CT changes or RC designation.
 
 IT · Versione firmata pubblicata e installata in prova su Rocky Linux 10. Prestazioni reali di GPU e NPU e risposte dei motori sulla rete di destinazione restano da misurare. La velocità NPU non blocca la RC.
+
+### ST-122 · Early.84 results and targeted checks
+
+Early.84 matched Early.82 across all 96 measured rows. Neither assisted policy beat GPU alone. ST-122 adds an optional adaptive retry check, direct selection for unambiguous context and separate local search filter diagnostics.
+
+Local tests against dd3fd02 plus this change passed 59 XDNA, 21 pipe, 36 chat search, 8 knowledge web and 20 Node cases. Both new CLI options reached the account check in an isolated package layout. Push CI pending. No new package, tag or deployment.
+
+Retain GPU routing. On a future authorized build compare --check-source with --check-assist and test --bench-moe --adaptive-realign. Verify actual Google and Bing responses on the deployment network. Per-process placement and RC criteria remain open.
+
+IT · Confermata la parità su 96 righe. La GPU da sola rimane più veloce. Il nuovo controllo evita rilanci tardivi e distingue gli indici non validi dalle classificazioni omesse. Verificare i percorsi modificati sul prossimo pacchetto autorizzato e i motori di ricerca sulla rete di destinazione.
