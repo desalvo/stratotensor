@@ -1282,3 +1282,13 @@ All five push workflows passed on ad6dad2, including [macOS 26 ARM64 attempt 2](
 Verify WebM audio and video tracks, cancellation and scoped provider consent in Chromium, then repeat on physical devices with an approved model. Keep the 98/100 historical implementation estimate separate from qualification. Remaining RC work includes accelerator coverage, independent cluster hosts, distributed training, signed stable delivery and the manual candidate gates. No package or tag change.
 
 IT · Studio ritaglia WAV PCM locali o privati, misura i canali, importa e riallinea sottotitoli e prepara gli allegati alla chat. Le prove locali hanno verificato quattro formati e 44.100 campioni per canale. Restano da verificare riproduzione, WebM, consenso nella chat, dispositivi e modelli reali. Il secondo tentativo macOS è riuscito sulla precedente revisione ad6dad2.
+
+### ST-130 · Studio media evidence on e501671
+
+The [Chromium test](https://github.com/desalvo/stratotensor/actions/runs/51809162344/job/160169899385) on e501671 exercised local and private input, an SRT import, PCM selection, playback cancellation, WAV, PNG, WebVTT and SRT downloads, and a real-time WebM recording with VP8 and Opus track identifiers. The browser rejected an incompatible model, honored a dismissed confirmation and sent only the selected WAV after approval to a synthetic provider.
+
+[Bootstrap CI (success)](https://github.com/desalvo/stratotensor/actions/runs/51809162344) · [Documentation preview (success)](https://github.com/desalvo/stratotensor/actions/runs/51809162353) · [macOS validation (success)](https://github.com/desalvo/stratotensor/actions/runs/51809162342). The macOS workflow classified this as a Studio change. Both native ARM64 and rc-evidence were skipped. The prior [native job on ad6dad2](https://github.com/desalvo/stratotensor/actions/runs/51804207162/job/160160282697) succeeded.
+
+The test checks the WebM header and codec identifiers. It does not evaluate synchronization or speech quality. Separate physical trials and a manual RC gate on one candidate remain necessary.
+
+IT · Su e501671 Chromium ha verificato cinque percorsi di esportazione e il consenso all’invio del solo ritaglio. WebM è stato controllato tramite intestazione e identificativi delle tracce. Restano da misurare sincronizzazione e qualità su dispositivi e modelli reali. Per questo aggiornamento di Studio il flusso macOS ha eseguito soltanto la selezione delle prove.

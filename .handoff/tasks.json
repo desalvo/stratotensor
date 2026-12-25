@@ -2643,5 +2643,19 @@
       "tests/studio-browser-smoke.mjs",
       "apps/control/server.mjs"
     ]
+  },
+  {
+    "id": "ST-130",
+    "title": "Verify five browser downloads and consent for sending the selected audio to a synthetic provider.",
+    "status": "done",
+    "evidence": [
+      "docs/multimodal-studio.md",
+      "apps/web/audio-clip.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "https://github.com/desalvo/stratotensor/actions/runs/51809162344/job/160169899385",
+      "https://github.com/desalvo/stratotensor/actions/runs/51809162344",
+      "https://github.com/desalvo/stratotensor/actions/runs/51809162353",
+      "https://github.com/desalvo/stratotensor/actions/runs/51809162342"
+    ]
   }
 ]
