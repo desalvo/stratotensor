@@ -8,4 +8,4 @@ gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-stratotensor-early
 sslverify=1
 metadata_expire=1h
 skip_if_unavailable=0
-includepkgs=stratotensor-studio-server,stratotensor-release-early,stratotensor-plugin-native-hip,stratotensor-plugin-native-cuda,stratotensor-plugin-llamacpp-hip,stratotensor-plugin-llamacpp-cuda,stratotensor-plugin-ggml-hip,stratotensor-plugin-ggml-cuda,stratotensor-plugin-npu-lemonade,stratotensor-lemonade-server
+includepkgs=stratotensor-studio-server,stratotensor-release-early,stratotensor-plugin-native-hip,stratotensor-plugin-native-cuda,stratotensor-plugin-llamacpp-hip,stratotensor-plugin-llamacpp-cuda,stratotensor-plugin-ggml-hip,stratotensor-plugin-ggml-cuda,stratotensor-plugin-npu-lemonade,stratotensor-lemonade-server,stratotensor-plugin-searxng

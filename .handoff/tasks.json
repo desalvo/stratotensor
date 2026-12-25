@@ -2446,6 +2446,19 @@
     "title": "Verify the self-contained SearXNG RPM, managed Google and Bing routing, installation and live provider behavior.",
     "status": "in_progress",
     "evidence": [
+      "rpm/build.sh",
+      "dnf/prepare.sh",
+      "dnf/test.sh",
+      "dnf/sign.sh",
+      "dnf/test-prepare.py",
+      ".github/workflows/studio-rpm.yml",
+      ".github/workflows/dnf-live.yml",
+      "rpm/README.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/51685969024",
+      "https://github.com/desalvo/stratotensor/actions/runs/51685969038",
+      "https://github.com/desalvo/stratotensor/actions/runs/51685969056",
+      "https://github.com/desalvo/stratotensor/actions/runs/51685968976",
+      "https://github.com/desalvo/stratotensor/actions/runs/51685969026",
       "tools/internal_search.py",
       "packaging/searxng/worker.py",
       "packaging/searxng/constraints.txt",
@@ -2464,8 +2477,7 @@
       "tools/chat_search.py",
       "tools/chat_web.py",
       "apps/web/server-models.mjs",
-      "tests/test_chat_web.py",
-      "rpm/README.md"
+      "tests/test_chat_web.py"
     ]
   },
   {

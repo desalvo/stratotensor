@@ -136,6 +136,14 @@ report=json.load(sys.stdin)
 assert report["status"]=="incomplete" and report["stage"]=="plugin" and not report["rows"]' < "$report"
 rm "$report"
 echo "Verified offline HIP diagnostic after plugin removal"
+test "$(find /src/search -maxdepth 1 -name '*.rpm' | wc -l)" = 1
+dnf -qy install /src/search/stratotensor-plugin-searxng-*.rpm
+rpm -V stratotensor-plugin-searxng
+runuser -u stratostudio -- python3 -IB -c 'import sys; sys.path.insert(0,"/usr/libexec/stratotensor-studio/tools"); import internal_search; assert internal_search.status()["ready"]'
+dnf -qy --noautoremove remove stratotensor-plugin-searxng
+test ! -e /usr/libexec/stratotensor-searxng
+rpm -V stratotensor-studio-server
+cp /src/search/stratotensor-plugin-searxng-*.rpm /result/
 cp "$pkg" /result/
 cd /result
 sha256sum *.rpm > SHA256SUMS

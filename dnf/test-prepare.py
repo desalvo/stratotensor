@@ -16,6 +16,7 @@ retain = runpy.run_path(str(Path(__file__).with_name("retention.py")))["retain"]
 
 SCRIPT = Path(__file__).with_name("prepare.sh").resolve()
 STUDIO = "stratotensor-studio-server-0.1.0-0.early.35.el10.x86_64.rpm"
+SEARCH = "stratotensor-plugin-searxng-0.1.0-0.early.35.el10.x86_64.rpm"
 LEMONADE = "stratotensor-lemonade-server-2026.51.5-1.early.35.el10.x86_64.rpm"
 GH = """#!/usr/bin/env python3
 import fnmatch, os, shutil, sys
@@ -51,7 +52,7 @@ else:
 
 
 class PrepareTest(unittest.TestCase):
-    def prepare(self, integrated, mismatch=False, candidate=None, origin="desalvo/stratotensor", fail_list=False):
+    def prepare(self, integrated, mismatch=False, candidate=None, origin="desalvo/stratotensor", fail_list=False, search=False):
         with tempfile.TemporaryDirectory() as temp:
             top = Path(temp)
             fixtures = top / "fixtures"
@@ -82,10 +83,12 @@ class PrepareTest(unittest.TestCase):
             ]
             if integrated:
                 names.append((LEMONADE, "hip"))
+            if search:
+                names.append((SEARCH, "hip"))
             for name, folder in names:
                 payload = name.encode()
                 (fixtures / folder / name).write_bytes(payload)
-                (fixtures / "published" / name).write_bytes(b"changed" if mismatch and name == LEMONADE else payload)
+                (fixtures / "published" / name).write_bytes(b"changed" if mismatch and name == (SEARCH if search else LEMONADE) else payload)
             env = dict(os.environ, PATH=str(bin_dir) + ":" + os.environ["PATH"],
                        FIXTURES=str(fixtures), SOURCE_RUN="777", BUILD="35")
             if candidate is not None:
@@ -124,6 +127,10 @@ class PrepareTest(unittest.TestCase):
 
     def test_listing_error_cannot_bootstrap(self):
         self.prepare(True, fail_list=True)
+
+    def test_embedded_search(self):
+        self.prepare(True, search=True)
+        self.prepare(True, search=True, mismatch=True)
 
     def test_integrated_release(self):
         self.prepare(True)

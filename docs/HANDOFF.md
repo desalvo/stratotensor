@@ -1210,3 +1210,11 @@ Verify all 35 wheel digests, cross-check upstream requirements and terminate the
 On bc96a81, native package preview passed. The [EL10 test](https://github.com/desalvo/stratotensor/actions/runs/51685511318) installed the RPM and built and scored Google and Bing requests with simulated responses. The separate process readiness check failed. The bf9151f merge changed publications only. Local web tests passed 32 chat and eight import cases. Recheck the installed plugin and external provider availability separately.
 
 IT · La verifica delle richieste simulate ha superato i controlli in processo. Ripetere la verifica del processo isolato prima di proporre il pacchetto.
+
+### ST-119 · Early.83 embedded search delivery
+
+Package optional SearXNG with the Studio RPM workflow. Check its payload before signing, deliver the DNF 1-4 filter with the plugin and verify local readiness and removal as part of channel testing.
+
+On a8a4f3f the [EL10 plugin](https://github.com/desalvo/stratotensor/actions/runs/51685969038) passed isolated startup and offline Google and Bing dispatch. Bootstrap, native preview, documentation and macOS validation passed, the latter on retry. The f5ddc9a merge changed publications only. All 12 local DNF tests passed. Signed Early.83 publication and public installation await CI. Live search still needs verification on the deployment network. NPU throughput remains nonblocking. No RC designation.
+
+IT · Il controllo del processo isolato è riuscito. Per Early.83 verificare firma e installazione pubblica, poi provare le ricerche dalla rete di destinazione. Aggiornare prima il pacchetto di configurazione DNF.

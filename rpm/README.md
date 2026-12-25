@@ -378,6 +378,17 @@ In managed Studio, ask a question in Chat. Local Italian and English rules recog
 
 ### Embedded SearXNG
 
+On an existing Early installation, back up Studio and wait for active jobs to finish. Upgrade the repository configuration in its own transaction so the next DNF invocation sees the plugin. Check for `.rpmnew` if you edited the configuration. The upgrade glob updates only installed plugins.
+
+IT · Su un sistema Early già configurato, salvare i dati di Studio e attendere la fine dei lavori. Aggiornare prima la configurazione del repository in una transazione separata. In caso di modifiche locali verificare il file `.rpmnew` e integrare `includepkgs`. Il comando di aggiornamento agisce solo sui plugin già installati.
+
+```sh
+dnf upgrade --refresh stratotensor-release-early
+dnf upgrade --refresh stratotensor-studio-server 'stratotensor-plugin-*'
+dnf install --refresh stratotensor-plugin-searxng
+systemctl restart stratotensor-studio
+```
+
 Install the optional `stratotensor-plugin-searxng` RPM with a Studio build that includes Internal SearXNG. Early.82 lacks this control. The RPM carries the engine, Python dependencies, source archive and dependency report. It starts a worker for one request on a private socket pair. No daemon, container, endpoint URL or API key is needed. A supported system Python and CA certificates are required.
 
 In Plugin Manager → Web search choose **Check local plugin**. This checks startup without sending a query. Select **Internal SearXNG**, check Google and/or Bing, choose priority and save. Entering internal mode clears other provider checkboxes. Review them before saving. Google and Bing still receive the terms and the server IP. Studio fetches matching public pages directly under the existing domain rules. Explicit URLs and configured sites remain separate. Use the existing “without web” option for sensitive questions. No verification challenge is bypassed. A rate limit, access denial or provider outage can leave a turn without web evidence.
@@ -409,9 +420,9 @@ Ogni motore consultato può ricevere fino a 16 termini o 160 caratteri della dom
 
 ## GPU plugins · EL10 x86_64
 
-**Before installing plugins** run `dnf upgrade --refresh stratotensor-release-early` in a separate transaction. The original signed bootstrap has a pinned digest. Version 1-2 allows all seven plugins. Version 1-3 or newer also allows the required Lemonade daemon. If you customized the repo file, review the .rpmnew file and merge the includepkgs entry.
+**Before installing plugins** run `dnf upgrade --refresh stratotensor-release-early` in a separate transaction. The original signed bootstrap has a pinned digest. Version 1-2 allows all seven plugins. Version 1-3 or newer also allows the required Lemonade daemon. Version 1-4 adds the optional SearXNG plugin. If you customized the repo file, review the .rpmnew file and merge the includepkgs entry.
 
-**Prima di installare i plugin** eseguire `dnf upgrade --refresh stratotensor-release-early` in una transazione separata. Il pacchetto di configurazione iniziale conserva il digest originale. La versione 1-2 abilita i sette plugin. Dalla 1-3 è visibile anche il demone Lemonade richiesto. In caso di configurazione personalizzata confrontare il file .rpmnew e integrare la riga includepkgs.
+**Prima di installare i plugin** eseguire `dnf upgrade --refresh stratotensor-release-early` in una transazione separata. Il pacchetto di configurazione iniziale conserva il digest originale. La versione 1-2 abilita i sette plugin. Dalla 1-3 è visibile anche il demone Lemonade richiesto. La 1-4 aggiunge il plugin SearXNG opzionale. In caso di configurazione personalizzata confrontare il file .rpmnew e integrare la riga includepkgs.
 
 EL10 x86_64 utilizza plugin GPU distinti per il motore nativo e llama.cpp. Scegliere hip per AMD gfx1151 o gfx1103 e cuda per NVIDIA con capacità di calcolo 8.6, 8.9 o 12.0. DNF risolve le dipendenze runtime dai repository del produttore abilitati. Driver e accesso ai dispositivi rimangono a carico del sistema ospitante. Aggiornare Server models per rileggere i manifest installati. In modalità Auto i nuovi processi nativi devono superare i controlli su proiezioni e token. Riavviare il servizio dopo un aggiornamento o per sostituire il processo residente iniziale. La versione portabile GB10 resta separata.
 

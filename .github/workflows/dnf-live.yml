@@ -75,7 +75,7 @@ jobs:
           echo "Rejected modified metadata and package on Rocky Linux"
           dnf -qy --refresh upgrade stratotensor-release-early
           rpm -V stratotensor-release-early
-          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-3.el10.noarch ]]; then
+          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-[34].el10.noarch ]]; then
             if rpm -q stratotensor-lemonade-server; then exit 1; fi
             dnf -qy --refresh --best install stratotensor-plugin-npu-lemonade
             rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
@@ -87,6 +87,16 @@ jobs:
           # again, then inspect the three public HIP payloads without ROCm.
           dnf -qy --refresh --best upgrade stratotensor-studio-server
           rpm -V stratotensor-studio-server
+          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-4.el10.noarch ]]; then
+            dnf -qy --refresh --best install stratotensor-plugin-searxng
+            rpm -V stratotensor-plugin-searxng
+            server=$(rpm -q stratotensor-studio-server)
+            test "$(rpm -q stratotensor-plugin-searxng)" = "stratotensor-plugin-searxng-${server#stratotensor-studio-server-}"
+            runuser -u stratostudio -- python3 -IB -c 'import sys; sys.path.insert(0,"/usr/libexec/stratotensor-studio/tools"); import internal_search; assert internal_search.status()["ready"]'
+            echo "Verified embedded $(rpm -q stratotensor-plugin-searxng) as stratostudio from signed public DNF"
+            dnf -qy --noautoremove remove stratotensor-plugin-searxng
+            rpm -V stratotensor-studio-server
+          fi
           server=$(rpm -q stratotensor-studio-server)
           version=${server#stratotensor-studio-server-}
           [[ "$version" =~ ^[0-9.]+-0[.]early[.][0-9]+[.]el10[.]x86_64$ ]]

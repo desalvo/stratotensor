@@ -44,8 +44,8 @@ echo "59de2756078d110ac16a0f74593f57662bb7bb37bbcd2821bc546fcde2bce123  $dest/$b
 if [[ ! -f "$dest/stratotensor-release-early-1-2.el10.noarch.rpm" ]]; then
   top="$RUNNER_TEMP/rpm-release-v2"
   mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
-  sed 's/,stratotensor-lemonade-server$//' dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
-  sed 's/^Release: 3.el10$/Release: 2.el10/' dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
+  sed 's/,stratotensor-lemonade-server,stratotensor-plugin-searxng$//' dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
+  sed 's/^Release: 4.el10$/Release: 2.el10/' dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
   cp "$base/$key" LICENSE "$top/SOURCES/"
   rpmbuild -bb --define "_topdir $top" "$top/SPECS/release.spec"
   cp "$top/RPMS/noarch/stratotensor-release-early-1-2.el10.noarch.rpm" incoming/
@@ -55,9 +55,20 @@ if [[ ! -f "$dest/stratotensor-release-early-1-3.el10.noarch.rpm" ]] &&
      compgen -G "$dest/stratotensor-lemonade-server-*.rpm" >/dev/null; }; then
   top="$RUNNER_TEMP/rpm-release"
   mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
+  sed 's/,stratotensor-plugin-searxng$//' dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
+  sed 's/^Release: 4.el10$/Release: 3.el10/' dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
+  cp "$base/$key" LICENSE "$top/SOURCES/"
+  rpmbuild -bb --define "_topdir $top" "$top/SPECS/release.spec"
+  cp "$top/RPMS/noarch/stratotensor-release-early-1-3.el10.noarch.rpm" incoming/
+fi
+if [[ ! -f "$dest/stratotensor-release-early-1-4.el10.noarch.rpm" ]] &&
+   { compgen -G 'incoming/stratotensor-plugin-searxng-*.rpm' >/dev/null ||
+     compgen -G "$dest/stratotensor-plugin-searxng-*.rpm" >/dev/null; }; then
+  top="$RUNNER_TEMP/rpm-release-v4"
+  mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
   cp dnf/stratotensor-early.repo "$base/$key" LICENSE "$top/SOURCES/"
   rpmbuild -bb --define "_topdir $top" dnf/stratotensor-release-early.spec
-  cp "$top/RPMS/noarch/stratotensor-release-early-1-3.el10.noarch.rpm" incoming/
+  cp "$top/RPMS/noarch/stratotensor-release-early-1-4.el10.noarch.rpm" incoming/
 fi
 for f in incoming/*.rpm; do
   [[ "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$f")" == "${f##*/}" ]]

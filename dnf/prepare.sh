@@ -78,6 +78,9 @@ if [[ -n "${SOURCE_RUN:-}" ]]; then
       names+=(plugin-ggml-{hip,cuda})
     fi
   fi
+  if compgen -G 'verified/stratotensor-plugin-searxng-*.rpm' >/dev/null; then
+    names+=(plugin-searxng)
+  fi
   gh release download "$tag" -p "*-*.early.$BUILD.el10.x86_64.rpm" -D published
   for name in "${names[@]}"; do
     file="stratotensor-$name-0.1.0-0.early.$BUILD.el10.x86_64.rpm"
