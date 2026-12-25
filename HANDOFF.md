@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`f5ddc9a1eb9a80c5d591cdf704647949fd65dbdf`](https://github.com/desalvo/stratotensor/commit/f5ddc9a1eb9a80c5d591cdf704647949fd65dbdf).
+Baseline source commit: [`bb38bd4f3f91ecafece83b345f9897eb0fc1e0b5`](https://github.com/desalvo/stratotensor/commit/bb38bd4f3f91ecafece83b345f9897eb0fc1e0b5).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,14 @@ Baseline source commit: [`f5ddc9a1eb9a80c5d591cdf704647949fd65dbdf`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-119 · Signed Early.83 available on Rocky Linux 10
+
+The Early DNF channel now carries all ten signed EL10 x86_64 RPMs built from fa9cb49, including the optional embedded SearXNG worker. Upgrade stratotensor-release-early to 1-4 in its own transaction before updating Studio and installing the plugin. See the [installation steps](https://github.com/desalvo/stratotensor/blob/fa9cb49/rpm/README.md#embedded-searxng).
+
+[Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51704754091), macOS ARM64 and the [RPM build](https://github.com/desalvo/stratotensor/actions/runs/51704753978) passed on fa9cb49. The bb38bd4 merge changed only PDF publications and metadata. [Signing](https://github.com/desalvo/stratotensor/actions/runs/51713887076) verified all ten packages and tested the Early.74 to .83 upgrade and rollback with database preservation. The [public Rocky 10 test](https://github.com/desalvo/stratotensor/actions/runs/51715243890/job/159868612293) rejected tampered inputs, installed Studio and SearXNG Early.83, checked plugin startup as stratostudio, removed the plugin and verified Studio. Google and Bing dispatch used offline fixtures. Verify live provider behavior from the target network. NPU throughput remains nonblocking. No CT changes or RC designation.
+
+IT · Early.83 è disponibile sul canale firmato. Aggiornare prima la configurazione DNF alla 1-4, poi Studio e i plugin installati. Il plugin SearXNG è facoltativo e include il motore. Restano da verificare le risposte reali di Google e Bing dalla rete del CT.
 
 ## ST-119 · Early.83 embedded search delivery
 

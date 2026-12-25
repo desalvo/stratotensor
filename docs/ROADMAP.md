@@ -553,3 +553,11 @@ Package optional SearXNG with the Studio RPM workflow. Check its payload before 
 On a8a4f3f the [EL10 plugin](https://github.com/desalvo/stratotensor/actions/runs/51685969038) passed isolated startup and offline Google and Bing dispatch. Bootstrap, native preview, documentation and macOS validation passed, the latter on retry. The f5ddc9a merge changed publications only. All 12 local DNF tests passed. Signed Early.83 publication and public installation await CI. Live search still needs verification on the deployment network. NPU throughput remains nonblocking. No RC designation.
 
 IT · Il controllo del processo isolato è riuscito. Per Early.83 verificare firma e installazione pubblica, poi provare le ricerche dalla rete di destinazione. Aggiornare prima il pacchetto di configurazione DNF.
+
+### ST-119 · Signed Early.83 available on Rocky Linux 10
+
+The Early DNF channel now carries all ten signed EL10 x86_64 RPMs built from fa9cb49, including the optional embedded SearXNG worker. Upgrade stratotensor-release-early to 1-4 in its own transaction before updating Studio and installing the plugin. See the [installation steps](https://github.com/desalvo/stratotensor/blob/fa9cb49/rpm/README.md#embedded-searxng).
+
+[Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51704754091), macOS ARM64 and the [RPM build](https://github.com/desalvo/stratotensor/actions/runs/51704753978) passed on fa9cb49. The bb38bd4 merge changed only PDF publications and metadata. [Signing](https://github.com/desalvo/stratotensor/actions/runs/51713887076) verified all ten packages and tested the Early.74 to .83 upgrade and rollback with database preservation. The [public Rocky 10 test](https://github.com/desalvo/stratotensor/actions/runs/51715243890/job/159868612293) rejected tampered inputs, installed Studio and SearXNG Early.83, checked plugin startup as stratostudio, removed the plugin and verified Studio. Google and Bing dispatch used offline fixtures. Verify live provider behavior from the target network. NPU throughput remains nonblocking. No CT changes or RC designation.
+
+IT · Early.83 è disponibile sul canale firmato. Aggiornare prima la configurazione DNF alla 1-4, poi Studio e i plugin installati. Il plugin SearXNG è facoltativo e include il motore. Restano da verificare le risposte reali di Google e Bing dalla rete del CT.
