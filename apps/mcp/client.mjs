@@ -50,12 +50,69 @@ function local(signal){
   };
 }
 
-function remote(endpoint,bearer,signal){
+// One POST response, bounded across all SSE events. Never reconnect, dispatch
+// a remote action or let a notification stand in for the correlated result.
+async function eventReply(body,expected){
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  let bytes=0,events=0,lines=0,line="",data=[],skipLF=false;
+  function consume(){
+    if(++lines>16384)throw Error("MCP event line budget exceeded");
+    const current=line;
+    line="";
+    if(current===""){
+      if(!data.length)return;
+      check(++events<=128);
+      const raw=data.join("\n");
+      data=[];
+      if(!raw)return; // empty priming event
+      const msg=JSON.parse(raw);
+      check(msg?.jsonrpc==="2.0"&&!Array.isArray(msg));
+      if(Object.hasOwn(msg,"method")){
+        check(!Object.hasOwn(msg,"id")&&!Object.hasOwn(msg,"result")&&!Object.hasOwn(msg,"error")
+          &&typeof msg.method==="string"&&msg.method.startsWith("notifications/"));
+        return;
+      }
+      check(msg.id===expected);
+      return msg;
+    }
+    if(current.startsWith(":"))return;
+    const colon=current.indexOf(":");
+    const field=colon<0?current:current.slice(0,colon);
+    let value=colon<0?"":current.slice(colon+1);
+    if(value.startsWith(" "))value=value.slice(1);
+    if(field==="data")data.push(value);
+    if(field==="event")check(!value||value==="message");
+  }
+  for await(const part of body){
+    bytes+=part.byteLength;
+    check(bytes<=limit);
+    const chunk=decoder.decode(part,{stream:true});
+    let start=0;
+    for(let i=0;i<chunk.length;i++){
+      const c=chunk[i];
+      if(skipLF){
+        skipLF=false;
+        if(c==="\n"){start=i+1;continue;}
+      }
+      if(c!=="\r"&&c!=="\n")continue;
+      line+=chunk.slice(start,i);
+      start=i+1;
+      skipLF=c==="\r";
+      const result=consume();
+      if(result)return result;
+    }
+    line+=chunk.slice(start);
+  }
+  decoder.decode();
+  throw Error("Incomplete MCP event stream");
+}
+
+function remote(endpoint,bearer,signal,preferSse){
   const url=new URL(endpoint);
   check(url.href===url.origin+"/mcp"&&(url.protocol==="https:"||
     (url.protocol==="http:"&&url.hostname==="127.0.0.1")));
   check(typeof bearer==="string"&&/^[-_A-Za-z0-9.]{32,512}$/.test(bearer));
-  const headers={authorization:"Bearer "+bearer,accept:"application/json, text/event-stream",
+  const headers={authorization:"Bearer "+bearer,accept:preferSse?"text/event-stream, application/json":"application/json, text/event-stream",
     "content-type":"application/json"};
   let session;
   const request=(method,body)=>fetch(url,{method,headers,body,redirect:"error",signal,cache:"no-store"});
@@ -71,7 +128,10 @@ function remote(endpoint,bearer,signal){
           headers["mcp-protocol-version"]=VERSION;
         }else check(sid===null||sid===session);
         if(message.id===undefined){check(response.status===202);return;}
-        check(response.status===200&&response.headers.get("content-type")?.split(";")[0].trim()==="application/json");
+        check(response.status===200&&response.body);
+        const type=response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+        if(type==="text/event-stream")return await eventReply(response.body,message.id);
+        check(type==="application/json");
         return parse(await bounded(response.body,limit));
       }finally{await response.body?.cancel().catch(()=>{});}
     },
@@ -85,18 +145,18 @@ function remote(endpoint,bearer,signal){
   };
 }
 
-export async function exchange({endpoint,bearer,action,args={},timeout=15000}){
+export async function exchange({endpoint,bearer,action,args={},timeout=15000,preferSse=false}){
   check(Number.isInteger(timeout)&&timeout>0&&timeout<=30000);
   const call=allowed.has(action);
   check(args&&typeof args==="object"&&!Array.isArray(args)&&
     (call||(["list","guide","prompt"].includes(action)&&!Object.keys(args).length)));
   check(Buffer.byteLength(JSON.stringify(args))<=limit-1024);
   const signal=AbortSignal.timeout(timeout);
-  const transport=endpoint===undefined?local(signal):remote(endpoint,bearer,signal);
+  const transport=endpoint===undefined?local(signal):remote(endpoint,bearer,signal,preferSse);
   let id=0;
   async function rpc(method,params={}){
     const reply=await transport.send({jsonrpc:"2.0",method,id:++id,params});
-    check(reply?.jsonrpc==="2.0"&&reply.id===id&&!Object.hasOwn(reply,"error")&&
+    check(reply?.jsonrpc==="2.0"&&reply.id===id&&!Object.hasOwn(reply,"method")&&!Object.hasOwn(reply,"error")&&
       reply.result&&typeof reply.result==="object"&&!Array.isArray(reply.result));
     return reply.result;
   }
@@ -135,13 +195,13 @@ export async function exchange({endpoint,bearer,action,args={},timeout=15000}){
 
 export async function clientCommand([mode,action,endpoint,...extra]){
   check(process.env.STRATO_MCP==="1"&&!extra.length&&
-    ((mode==="stdio"&&endpoint===undefined)||(mode==="http"&&Boolean(endpoint))));
+    ((mode==="stdio"&&endpoint===undefined)||(["http","http-sse"].includes(mode)&&Boolean(endpoint))));
   const tool=allowed.has(action);
   check(tool||["list","guide","prompt"].includes(action));
   let ok=false;
   try{
     const args=tool&&action!=="strato_capabilities"?parse(await bounded(process.stdin,limit-1024)):{};
-    const value=await exchange({endpoint,bearer:mode==="http"?process.env.STRATO_MCP_TOKEN:undefined,action,args});
+    const value=await exchange({endpoint,bearer:mode==="stdio"?undefined:process.env.STRATO_MCP_TOKEN,preferSse:mode==="http-sse",action,args});
     console.log(JSON.stringify(value));
     ok=true;
   }catch{throw Error("MCP operation failed");}

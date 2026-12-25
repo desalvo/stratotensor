@@ -587,3 +587,13 @@ Local tests against dd3fd02 plus this change passed 59 XDNA, 21 pipe, 36 chat se
 Retain GPU routing. On a future authorized build compare --check-source with --check-assist and test --bench-moe --adaptive-realign. Verify actual Google and Bing responses on the deployment network. Per-process placement and RC criteria remain open.
 
 IT · Confermata la parità su 96 righe. La GPU da sola rimane più veloce. Il nuovo controllo evita rilanci tardivi e distingue gli indici non validi dalle classificazioni omesse. Verificare i percorsi modificati sul prossimo pacchetto autorizzato e i motori di ricerca sulla rete di destinazione.
+
+### ST-124 and ST-125 · Recovery and authenticated streaming
+
+Renewable job leases, verified training checkpoint migration, constrained TCP tests and bounded MCP SSE are implemented. Early.84 remains the installed-channel baseline. No release or tag.
+
+All four push workflows passed for 040aa02345caf2fb67426ebf5ce8f1be997c2839 including [macOS ARM64 attempt 2](https://github.com/desalvo/stratotensor/actions/runs/51798619855/job/160150149092). The first macOS job was cancelled. The subsequent 0566747 merge changed PDF publications only. On the new changes, 56 Node and 172 Python tests passed locally. Compare the new push and cluster runs before qualifying the ledger.
+
+Keep the 98/100 historical engineering estimate separate from release approval. Verify three independent hosts, physical accelerator coverage including Metal, large and distributed training, multimedia backends, mobile devices, signed stable delivery, supply-chain checks and manual Bootstrap and macOS RC jobs on a single candidate.
+
+IT · Il secondo tentativo macOS su 040aa02 è riuscito. Il registro supporta rinnovo, pausa e migrazione con checkpoint verificati. Il client MCP legge JSON ed eventi SSE con limiti. Le prove locali non sostituiscono le verifiche fisiche, la distribuzione firmata e i controlli manuali sulla revisione candidata.

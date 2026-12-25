@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`dd3fd020582bee05feee0fb20f67b17455f6a357`](https://github.com/desalvo/stratotensor/commit/dd3fd020582bee05feee0fb20f67b17455f6a357).
+Baseline source commit: [`056674731a3af4d8910f2cbef5dfca7ab817dfb4`](https://github.com/desalvo/stratotensor/commit/056674731a3af4d8910f2cbef5dfca7ab817dfb4).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -15,6 +15,16 @@ Baseline source commit: [`dd3fd020582bee05feee0fb20f67b17455f6a357`](https://git
 Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-124 and ST-125 · Recovery and authenticated streaming
+
+Renewable job leases, verified training checkpoint migration, constrained TCP tests and bounded MCP SSE are implemented. Early.84 remains the installed-channel baseline. No release or tag.
+
+All four push workflows passed for 040aa02345caf2fb67426ebf5ce8f1be997c2839 including [macOS ARM64 attempt 2](https://github.com/desalvo/stratotensor/actions/runs/51798619855/job/160150149092). The first macOS job was cancelled. The subsequent 0566747 merge changed PDF publications only. On the new changes, 56 Node and 172 Python tests passed locally. Compare the new push and cluster runs before qualifying the ledger.
+
+Keep the 98/100 historical engineering estimate separate from release approval. Verify three independent hosts, physical accelerator coverage including Metal, large and distributed training, multimedia backends, mobile devices, signed stable delivery, supply-chain checks and manual Bootstrap and macOS RC jobs on a single candidate.
+
+IT · Il secondo tentativo macOS su 040aa02 è riuscito. Il registro supporta rinnovo, pausa e migrazione con checkpoint verificati. Il client MCP legge JSON ed eventi SSE con limiti. Le prove locali non sostituiscono le verifiche fisiche, la distribuzione firmata e i controlli manuali sulla revisione candidata.
 
 ## ST-122 · Early.84 results and targeted checks
 

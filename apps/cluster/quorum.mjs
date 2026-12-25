@@ -9,6 +9,8 @@ import {once} from "node:events";
 import {createHash,randomBytes} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import https from "node:https";
+import {constrainedLink} from "./lab-link.mjs";
+import {checkpointStore} from "./ledger-cli.mjs";
 import {coordinator,gateway} from "./coordinator.mjs";
 
 const dir=await mkdtemp(join(tmpdir(),"strato-quorum-"));
@@ -132,6 +134,17 @@ try{
   const cancelled=await view[b].claim("cancel",[edge]);
   await view[leader].cancel("cancel");
   await assert.rejects(view[b].finish(cancelled,hash("late")),/Stale/);
+  const link=await constrainedLink(19379+10*a,async port=>{
+    const slow=coordinator(gateway("https://127.0.0.1:"+port,{...credentials,timeout:6000}),"alpha");
+    assert.equal((await slow.read("race")).digest,hash("valid"));
+    await slow.submit({...task,id:"limited-link"});
+    const worker=await slow.claim("limited-link",[edge,remote],60);
+    assert.equal(worker.node,"edge");
+    await slow.finish(worker,hash("over slow link"));
+    assert.equal((await view[b].read("limited-link")).digest,hash("over slow link"));
+  });
+  assert.ok(link.bytesUp>0&&link.bytesDown>0&&link.elapsedMs>=500);
+  console.log("Constrained mutual TLS ledger path",JSON.stringify(link));
   let checkpoint;
   for(const [i,capability] of ["training","inference","rag","mcp-read"].entries()){
     const api=view[i%3];
@@ -176,6 +189,39 @@ try{
   assert.equal(cli(...args,"--apply").applied,true);
   assert.equal((await fresh.read("active")).state,"paused");
   console.log("Authenticated CLI archive, dry run and explicit restore OK");
+  // Dedicated scope and private checkpoint roots prevent mixing tenants.
+  const source=coordinator(endpoints[a],"train"),target=coordinator(endpoints[b],"restored");
+  const sourceDir=path("source-blobs"),targetDir=path("target-blobs");
+  for(const [scope,checkpointDir] of [["train",sourceDir],["restored",targetDir]]){
+    await mkdir(checkpointDir,{mode:0o700});
+    await writeFile(path(scope+".json"),JSON.stringify({...config,scope,checkpointDir}),{mode:0o600});
+  }
+  await source.submit({...task,id:"restart",capability:"training"});
+  const lease=await source.claim("restart",[edge],60);
+  const extended=await coordinator(group,"train").renew(lease,120);
+  assert.ok(BigInt(extended.fence)>BigInt(lease.fence));
+  await assert.rejects(source.finish(lease,hash("stale")),/Conflict/);
+  const partial=execFileSync("python3",["-IB","apps/cluster/fixture.py","pause"],{timeout:30000});
+  await checkpointStore(sourceDir).saveCheckpoint(hash(partial),partial);
+  await source.pause(extended,hash(partial),checkpointStore(sourceDir).loadCheckpoint);
+  await assert.rejects(source.renew(extended),/Stale/);
+  const pack=cli("backup",path("train.json"),dir);
+  const restoreArgs=["restore",path("restored.json"),path(pack.name),"train"];
+  assert.equal(cli(...restoreArgs).checkpoints,1);
+  assert.deepEqual(await readdir(targetDir),[]);
+  assert.equal(cli(...restoreArgs,"--apply").paused,1);
+  const recovered=cli("status",path("restored.json"),"restart");
+  assert.equal(recovered.state,"paused");
+  await assert.rejects(target.claim("restart",[edge]),/unavailable/);
+  cli("resume",path("restored.json"),"restart",recovered.revision,"--apply");
+  const moved=await target.claim("restart",[{...remote,cachedModels:["tiny"]}],60);
+  assert.equal(moved.node,"fast");
+  const input=await checkpointStore(targetDir).loadCheckpoint(moved.checkpoint);
+  const resumed=execFileSync("python3",["-IB","apps/cluster/fixture.py","resume"],{input,timeout:30000});
+  assert.deepEqual(resumed,checkpoint);
+  await coordinator(group,"restored").finish(moved,hash(resumed));
+  assert.equal((await target.read("restart")).digest,hash(checkpoint));
+  console.log("Lease rotation, fenced checkpoint, private restore and deterministic CPU migration OK");
   if(process.env.STRATO_LAB_TIMER==="1"){
     assert.equal(process.env.HOME,"/home/stratoledger");
     const units=join(process.env.HOME,".config/systemd/user");

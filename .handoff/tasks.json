@@ -2562,5 +2562,46 @@
       "docs/benchmarks-gfx1151.md",
       "docs/accelerators.md"
     ]
+  },
+  {
+    "id": "ST-124",
+    "title": "Fence renewal, verified training pause and explicit restart with encrypted checkpoint archiving.",
+    "status": "done",
+    "evidence": [
+      "apps/cluster/coordinator.mjs",
+      "apps/cluster/ledger-cli.mjs",
+      "apps/cluster/lab-link.mjs",
+      "apps/cluster/quorum.mjs",
+      "apps/cluster/coordinator.test.mjs",
+      "apps/cluster/gateway.test.mjs"
+    ]
+  },
+  {
+    "id": "ST-125",
+    "title": "Exchange bounded authenticated JSON and SSE POST responses across the read-only MCP client, server and Knowledge.",
+    "status": "done",
+    "evidence": [
+      "apps/mcp/client.mjs",
+      "apps/mcp/client.test.mjs",
+      "apps/mcp/http.mjs",
+      "apps/mcp/http.test.mjs",
+      "benchmarks/mcp_counts.mjs"
+    ]
+  },
+  {
+    "id": "ST-126",
+    "title": "Qualify isolated link shaping and checkpoint migration across separate hosts using independently provisioned credentials and larger workloads.",
+    "status": "pending",
+    "evidence": [
+      "docs/cluster.md",
+      "docs/multimodal-studio.md",
+      "docs/rc-criteria.md",
+      "apps/cluster/coordinator.mjs",
+      "apps/cluster/ledger-cli.mjs",
+      "apps/cluster/lab-link.mjs",
+      "apps/cluster/quorum.mjs",
+      "apps/cluster/coordinator.test.mjs",
+      "apps/cluster/gateway.test.mjs"
+    ]
   }
 ]

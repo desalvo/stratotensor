@@ -52,3 +52,17 @@ test("deny foreign clusters, authorization failures and ambiguous write retries"
     assert.deepEqual(log.splice(0),["a/v3/maintenance/status","a/v3/"+op]);
   }
 });
+
+import {constrainedLink} from "./lab-link.mjs";
+test("loopback link carries actual response bytes with latency and bandwidth limits",async t=>{
+  const log=[];
+  const endpoint=await peer(t,log,"slow",()=>[]);
+  const report=await constrainedLink(Number(new URL(endpoint).port),async port=>{
+    const rpc=gateway("http://127.0.0.1:"+port,{localTest:true,timeout:3000});
+    const result=await rpc("kv/range",{key:Buffer.alloc(32768).toString("base64")});
+    assert.equal(result.header.revision,"5");
+  });
+  assert.equal(log.length,1);
+  assert.ok(report.bytesUp>=43692&&report.bytesDown>0);
+  assert.ok(report.elapsedMs>=400);
+});

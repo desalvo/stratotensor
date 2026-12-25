@@ -66,3 +66,12 @@ The [December 23 Qwen3 trial](benchmarks-gfx1151.md#qwen3-06b-on-xdna2--23-decem
 The [Early.67 sampled run](benchmarks-gfx1151.md#early67-sampled-qwen3-trial) found GPU and XDNA device activity in four of four parallel windows. Both per-engine sample counts remained zero. The [MoE memory check](benchmarks-gfx1151.md#checking-moe-memory-in-a-ct) refused loading before measurement. Keep ST-99 open.
 
 After resizing the CT and loading the NPU model, the [Early.67 Qwen4 MoE trial](benchmarks-gfx1151.md#early67-sampled-qwen4-moe-and-qwen3-flm) completed all eight pairs with stable per-model outputs and device activity in four parallel windows. Both engine-time counts remained zero. Per-process attribution and broader workload coverage remain open.
+
+## Recovery and interoperability checks · 25 December 2026
+
+[Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51798619839) and [macOS 26 ARM64 attempt 2](https://github.com/desalvo/stratotensor/actions/runs/51798619855/job/160150149092) passed on 040aa02. This was push validation. The manual RC jobs remain outstanding.
+
+- On the new source, the fixed CPU fixture produced byte-identical state after 120 uninterrupted steps and after a 60-step save followed by 60 resumed steps. The cluster workflow exercises lease rotation, mTLS traffic over a constrained client link, encrypted backup, isolated restore and reassignment. Verify its exact run before attributing these checks to a commit. Multiple independent hosts remain untested.
+- The local managed MCP client retrieved the same three approved counts and evidence digests over JSON and SSE. This covers authenticated read-only POST responses. External interoperability, remote agent permissions and modern lifecycle negotiation remain open.
+
+IT · Le prove automatiche del commit 040aa02 sono riuscite al secondo tentativo macOS. Il test CPU ha prodotto lo stesso stato finale con e senza ripresa. Su dati locali il client MCP ha restituito gli stessi tre valori e le stesse impronte in JSON e SSE. Restano aperte la qualificazione su host indipendenti, l’interoperabilità esterna e le verifiche manuali della RC.

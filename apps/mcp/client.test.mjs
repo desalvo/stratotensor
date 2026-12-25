@@ -82,3 +82,61 @@ test("no redirects, unmatched responses, oversize messages or indefinite waits",
   assert.equal(count,5);
   await assert.rejects(run(150));
 });
+
+test("SSE POST covers auth, discovery, tools, resources, prompts and session deletion",async t=>{
+  const bearer=secret(),probe=createServer();
+  const endpoint=await listen(t,probe),port=probe.address().port;
+  await new Promise(resolve=>probe.close(resolve));
+  const service=createMcpHttp(bearer,port,null,{sse:true});
+  let deletes=0,streams=0;
+  service.on("request",(req,res)=>res.on("finish",()=>{
+    if(res.statusCode===204)deletes++;
+    if(res.getHeader("Content-Type")?.startsWith("text/event-stream"))streams++;
+  }));
+  service.listen(port,"127.0.0.1");
+  await once(service,"listening");
+  t.after(()=>{service.closeAllConnections();service.close();});
+  const run=options=>exchange({endpoint,bearer,...options});
+  await assert.rejects(run({action:"list",bearer:secret()}));
+  assert.equal((await run({action,args}))[0].source,"notes");
+  for(const action of ["guide","prompt"])assert.match((await run({action})).text,/untrusted/);
+  assert.deepEqual([deletes,streams],[3,7]);
+});
+
+test("split UTF-8, mixed newlines, priming, multiline data and an open stream",async t=>{
+  let deleted=0;
+  const endpoint=await listen(t,createServer(async(req,res)=>{
+    if(req.method==="DELETE"){deleted++;return res.writeHead(204).end();}
+    let raw="";
+    for await(const part of req)raw+=part;
+    const msg=JSON.parse(raw);
+    if(!msg.id)return res.writeHead(202).end();
+    res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8","mcp-session-id":"one"});
+    res.write(": ready\rid: 1\rdata:\r\r");
+    res.write('data: {"jsonrpc":"2.0","method":"notifications/progress"}\r\n\r\n');
+    const result=msg.id===1?{protocolVersion:VERSION,capabilities:{resources:{}}}:
+      {contents:[{uri:guide,text:"città 🌍"}]};
+    const bytes=Buffer.from('event: message\r\ndata: {"jsonrpc":"2.0",\ndata: "id":'+msg.id+',"result":'+JSON.stringify(result)+'}\r\n\r\n');
+    const cut=bytes.indexOf(Buffer.from("🌍"))+1;
+    res.write(bytes.subarray(0,cut));
+    setTimeout(()=>res.write(bytes.subarray(cut)),5);
+  }));
+  assert.deepEqual(await exchange({endpoint,bearer:secret(),action:"guide",timeout:3000}),{text:"città 🌍"});
+  assert.equal(deleted,1);
+});
+
+test("reject SSE requests, invalid framing, mismatched IDs, bad encoding and flooding",async t=>{
+  let payload,deleted=0;
+  const endpoint=await listen(t,createServer((req,res)=>{
+    req.resume();
+    if(req.method==="DELETE"){deleted++;return res.writeHead(204).end();}
+    res.writeHead(200,{"content-type":"text/event-stream","mcp-session-id":"one"});
+    res.end(payload);
+  }));
+  const ok='data: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"'+VERSION+'","capabilities":{"tools":{}}}}';
+  const cases=[ok+"\n",ok.replace('"id":1','"id":9')+"\n\n","event: command\n"+ok+"\n\n",
+    'data: {"jsonrpc":"2.0","id":1,"method":"tools/call"}\n\n',Buffer.from([255,10,10]),
+    "data:\n\n".repeat(129)+ok+"\n\n",":"+"a".repeat(2097152)+"\n\n","data: invalid\n\n"];
+  for(payload of cases)await assert.rejects(exchange({endpoint,bearer:secret(),action:"list",timeout:3000}));
+  assert.equal(deleted,cases.length);
+});

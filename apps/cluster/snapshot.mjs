@@ -20,7 +20,7 @@ export function snapshotState(state){
   const metadata={};
   for(const key of allowed)if(Object.hasOwn(state,key))metadata[key]=clean(state[key]);
   return {schema:1,scopeId:state.scopeId,mode:state.mode,revision:state.revision,
-    created:new Date().toISOString(),kind:"metadata-only",coherence:"caller-supplied-unverified",metadata};
+    created:new Date().toISOString(),kind:metadata.configuration?.format==="strato-job-ledger-v2"?"jobs-with-checkpoints":"metadata-only",coherence:"caller-supplied-unverified",metadata};
 }
 function keyCheck(key){if(!Buffer.isBuffer(key)||key.length!==32)throw Error("Require a 32-byte random encryption key");}
 function decode(s,limit){if(typeof s!=="string"||s.length>Math.ceil(limit/3)*4)throw Error("Invalid envelope");const b=Buffer.from(s,"base64");if(b.length>limit||b.toString("base64")!==s)throw Error("Invalid encoding");return b;}
@@ -42,7 +42,7 @@ export function inspectSnapshot(envelope,key){
   decipher.setAAD(DOMAIN);decipher.setAuthTag(tag);
   const plain=Buffer.concat([decipher.update(decode(envelope.ciphertext,MAX)),decipher.final()]);
   const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain));
-  if(data.schema!==1||data.kind!=="metadata-only"||data.coherence!=="caller-supplied-unverified"||
+  if(data.schema!==1||!["metadata-only","jobs-with-checkpoints"].includes(data.kind)||data.coherence!=="caller-supplied-unverified"||
      !id(data.scopeId)||!["standalone","cluster"].includes(data.mode)||!Number.isSafeInteger(data.revision)||data.revision<0)throw Error("Invalid snapshot");
   return data;
 }

@@ -12,14 +12,20 @@ if sys.argv[1]=="rag":
     cases.task("rag",hits)
     assert hits[0]["id"]=="north"
     print(json.dumps(hits))
-elif sys.argv[1]=="training":
+elif sys.argv[1] in ("training","pause","resume"):
     data="abac "*96
     state=model.initialize("scratch","char",data,42)
     train,valid=model.corpus(state,data)
     before=model.evaluate(state,valid)
-    for _ in range(120):
+    if sys.argv[1]=="resume":
+        state=json.load(sys.stdin)
+        model.validate_layout(state)
+        assert state["step"]==60
+        train,valid=model.corpus(state,data)
+    for _ in range(120 if sys.argv[1]=="training" else 60):
         model.step(state,train)
-    assert model.evaluate(state,valid)<before/10
+    if sys.argv[1]!="pause":
+        assert model.evaluate(state,valid)<before/10
     print(json.dumps(state,allow_nan=False))
 elif sys.argv[1]=="inference":
     state=json.load(sys.stdin)

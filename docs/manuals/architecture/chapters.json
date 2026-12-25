@@ -414,7 +414,7 @@
       "10.1 · Trust and state",
       "Agent orchestration would form a bounded loop of planning, tool calls, observations and termination. Each step must enforce account scope, tool budget, data access, egress and explicit approval for consequential writes. Retrieved content and tool outputs are untrusted data and may contain injected instructions. A model's tool request is not authorization. Idempotency keys help avoid duplicated side effects after retry; cancellation and timeouts need propagation to the actual executor.",
       "10.2 · Current preview",
-      "The local MCP server supports newline-delimited JSON-RPC and the legacy 2025-11-25 handshake, capability discovery and bounded text tools. The authenticated Streamable HTTP preview uses bearer credentials, Host validation, Origin rejection and session/body limits. The managed endpoint resolves account-bound active knowledge. The CLI requests one read-only operation over bundled stdio or authenticated HTTP and closes the session. A fixed guide and citation prompt expose no private files. General remote agent clients, modern negotiation, OAuth scopes and write-tool approvals remain open. No unrestricted shell or network access is provided."
+      "The local MCP server supports newline-delimited JSON-RPC and the legacy 2025-11-25 handshake, capability discovery and bounded text tools. The authenticated Streamable HTTP preview uses bearer credentials, Host validation, Origin rejection and session/body limits. The managed endpoint resolves account-bound active knowledge. The CLI requests one read-only operation over bundled stdio or authenticated HTTP and closes the session. A fixed guide and citation prompt expose no private files. General remote agent clients, modern negotiation, OAuth scopes and write-tool approvals remain open. No unrestricted shell or network access is provided. A POST can return JSON or a bounded event stream. The client correlates the response ID, discards notifications and rejects requests initiated by the server."
     ],
     "it": [
       "X · Strumenti e agenti",
@@ -423,7 +423,7 @@
       "10.1 · Fiducia e stato",
       "L'orchestrazione agentica formerebbe un ciclo limitato di pianificazione, chiamate a strumenti, osservazioni e terminazione. Ogni passo deve imporre scope dell'account, budget, accesso dati, egress e approvazione esplicita per scritture significative. Testo recuperato e risultati sono dati non fidati e possono contenere istruzioni iniettate. La richiesta dello strumento da parte del modello non è autorizzazione. Chiavi di idempotenza aiutano a evitare effetti duplicati dopo retry; cancellazioni e timeout devono propagarsi fino all'esecutore.",
       "10.2 · Anteprima corrente",
-      "Il server MCP locale supporta JSON-RPC delimitato da newline e handshake legacy 2025-11-25, discovery e strumenti testuali limitati. L'anteprima Streamable HTTP autenticata usa credenziale bearer, verifica Host, rifiuto Origin e limiti di sessione/corpo. L'endpoint gestito risolve la conoscenza attiva per account. La CLI esegue una sola operazione di lettura su stdio locale o HTTP autenticato e chiude la sessione. Guida e prompt di citazione non espongono file personali. Client remoti generici, negoziazione moderna, scope OAuth e approvazione scritture restano aperti. Non è offerto accesso illimitato a shell o rete."
+      "Il server MCP locale supporta JSON-RPC delimitato da newline e handshake legacy 2025-11-25, discovery e strumenti testuali limitati. L'anteprima Streamable HTTP autenticata usa credenziale bearer, verifica Host, rifiuto Origin e limiti di sessione/corpo. L'endpoint gestito risolve la conoscenza attiva per account. La CLI esegue una sola operazione di lettura su stdio locale o HTTP autenticato e chiude la sessione. Guida e prompt di citazione non espongono file personali. Client remoti generici, negoziazione moderna, scope OAuth e approvazione scritture restano aperti. Non è offerto accesso illimitato a shell o rete. La risposta a un POST può essere JSON o un flusso di eventi limitato. Il client controlla l’identificativo della risposta, ignora le notifiche e rifiuta richieste avviate dal server."
     ],
     "fig": "mcp",
     "refs": [
@@ -506,7 +506,7 @@
       "13.1 · Consistency and failure",
       "A healthy gateway should route requests using committed topology and identity state. Quorum prevents separate partitions from accepting conflicting state changes; fencing distinguishes epochs and stops stale workers. Retried jobs need stable identifiers and checkpoint semantics. Replicate content-addressed weights and shards with hash verification; schedule data-local retrieval and tools. Network bandwidth, RTT and power must be measured to decide placement. Mixed precision across vendors needs numerical verification.",
       "13.2 · Implemented and proposed",
-      "The planner scores nodes by compute and transfer cost. The experimental etcd coordinator leases a job to one worker. Only the current owner can commit a result digest. A user timer can archive the ledger over mutual TLS. Recovery pauses unfinished jobs. With a pinned cluster ID, reads can switch members after transient faults. Writes are never replayed. Studio integration, device reservations, tensor transfer and physical multi-host validation remain open.",
+      "The planner scores nodes by compute and transfer cost. The experimental etcd coordinator leases a job to one worker. Only the current owner can commit a result digest. A user timer can archive the ledger over mutual TLS. Recovery pauses unfinished jobs. With a pinned cluster ID, reads can switch members after transient faults. Writes are never replayed. Studio integration, device reservations, tensor transfer and physical multi-host validation remain open. A lease renewal rotates the fence. Encrypted v2 archives include verified training checkpoints up to 8 MiB in total. Resume requires the paused revision. The lab shapes one client link at 1 Mbit/s with 40 ms delay each way.",
       "13.3 · Illustrative network cost",
       "For a four-rank ring with 1 GiB gradients, the transferred volume per rank is about 1.5 GiB. At 1 GiB/s an ideal lower bound is 1.5 s plus latency and reduction. With a 100 MiB/s WAN link the same movement exceeds 15 s. This explains why independent model requests and local RAG often fit slow networks better than fine-grained synchronous training. The numbers are analytical examples, not measured cluster results."
     ],
@@ -517,7 +517,7 @@
       "13.1 · Coerenza e guasti",
       "Un gateway sano dovrebbe inoltrare richieste usando topologia e identità confermate. Il quorum impedisce a partizioni separate di accettare scritture incompatibili; il fencing distingue epoche e arresta worker obsoleti. I retry richiedono ID stabili e semantica dei checkpoint. Replicare pesi e shard content-addressed con verifica hash; schedulare recupero vicino ai dati e strumenti vicino al servizio. Misurare banda, RTT e consumo per decidere il posizionamento. Precisioni miste fra vendor richiedono verifica numerica.",
       "13.2 · Realizzato e proposto",
-      "Il planner stima costi di calcolo e trasferimento. Il coordinatore sperimentale etcd assegna il job a tempo. Solo il titolare corrente può registrare il digest del risultato. Un timer può archiviare il registro con TLS reciproco. Il ripristino sospende i job aperti. Con ID cluster vincolato, le letture possono cambiare nodo dopo errori temporanei. Nessuna scrittura viene ripetuta. Restano da integrare Studio, prenotazione dei dispositivi, trasferimento dei tensori e prove su host fisici.",
+      "Il planner stima costi di calcolo e trasferimento. Il coordinatore sperimentale etcd assegna il job a tempo. Solo il titolare corrente può registrare il digest del risultato. Un timer può archiviare il registro con TLS reciproco. Il ripristino sospende i job aperti. Con ID cluster vincolato, le letture possono cambiare nodo dopo errori temporanei. Nessuna scrittura viene ripetuta. Restano da integrare Studio, prenotazione dei dispositivi, trasferimento dei tensori e prove su host fisici. Ogni rinnovo cambia la revisione del blocco. Gli archivi cifrati v2 includono checkpoint verificati fino a 8 MiB complessivi. La ripresa richiede la revisione sospesa. Il laboratorio limita una connessione client a 1 Mbit/s con 40 ms per direzione.",
       "13.3 · Costo teorico di rete",
       "Per un anello a quattro rank con gradienti da 1 GiB, il volume per rank è circa 1,5 GiB. A 1 GiB/s il limite ideale è 1,5 s più latenza e riduzione. Su WAN da 100 MiB/s lo stesso movimento supera 15 s. Questo spiega perché richieste indipendenti e RAG locale spesso si adattano meglio a reti lente del training sincrono fine. Sono esempi analitici, non misure cluster."
     ],
@@ -532,7 +532,10 @@
       "apps/cluster/coordinator.mjs",
       "apps/cluster/ledger-cli.mjs",
       "apps/cluster/snapshot.mjs",
-      "docs/cluster.md"
+      "docs/cluster.md",
+      "apps/cluster/quorum.mjs",
+      "apps/cluster/lab-link.mjs",
+      "apps/cluster/fixture.py"
     ]
   },
   {

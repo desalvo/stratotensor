@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // A disposable authenticated control server. No model or external requests.
+import {exchange} from "../apps/mcp/client.mjs";
 import {createControlServer} from "../apps/control/server.mjs";
 import {createServer} from "node:http";
 import {randomBytes,createHash} from "node:crypto";
@@ -73,6 +74,12 @@ try{
   assert.deepEqual(reference.map(r=>r.value),expected);
   assert.deepEqual(reference.map(r=>r.evidence.sha256),hashes);
   assert.deepEqual(await separate(),reference);
+  // Check authenticated client/server interoperability outside the timed trials.
+  for(const preferSse of [false,true]){
+    const verified=await exchange({endpoint:base+"/mcp",bearer:token,preferSse,
+      action:"strato_read_counts",args:{patterns}});
+    assert.deepEqual(verified.results,reference);
+  }
   const samples_ms={batch:[],separate:[]};
   const order=[batch,separate];
   for(let trial=0;trial<8;++trial){
