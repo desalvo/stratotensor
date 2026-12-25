@@ -75,3 +75,13 @@ After resizing the CT and loading the NPU model, the [Early.67 Qwen4 MoE trial](
 - The local managed MCP client retrieved the same three approved counts and evidence digests over JSON and SSE. This covers authenticated read-only POST responses. External interoperability, remote agent permissions and modern lifecycle negotiation remain open.
 
 IT · Le prove automatiche del commit 040aa02 sono riuscite al secondo tentativo macOS. Il test CPU ha prodotto lo stesso stato finale con e senza ripresa. Su dati locali il client MCP ha restituito gli stessi tre valori e le stesse impronte in JSON e SSE. Restano aperte la qualificazione su host indipendenti, l’interoperabilità esterna e le verifiche manuali della RC.
+
+## ST-127 · Recovery evidence on ad6dad2
+
+The [three-voter test](https://github.com/desalvo/stratotensor/actions/runs/51804206979/job/160154160997) on ad6dad2 passed leader loss, minority isolation, lease replacement, stale-owner rejection, checkpoint recovery and the systemd user timer. One client path at 1 Mbit/s and 40 ms per direction transferred 28,159 bytes upstream and 35,308 downstream in 2,034 ms for the full read, submit, claim and finish sequence. The deterministic CPU checkpoint matched 120 uninterrupted steps after a 60-step pause, encrypted archive, restore and reassignment. Managed MCP read the same three counts and source digests over JSON and SSE.
+
+[Bootstrap CI (success)](https://github.com/desalvo/stratotensor/actions/runs/51804207152) · [Cluster fault recovery (success)](https://github.com/desalvo/stratotensor/actions/runs/51804206979) · [Comparative performance (success)](https://github.com/desalvo/stratotensor/actions/runs/51804207202) · [Documentation preview (success)](https://github.com/desalvo/stratotensor/actions/runs/51804207134) · [macOS validation (queued at checkpoint)](https://github.com/desalvo/stratotensor/actions/runs/51804207162). The [first macOS job](https://github.com/desalvo/stratotensor/actions/runs/51804207162/job/160154204019) was cancelled in queue. Check [attempt 2](https://github.com/desalvo/stratotensor/actions/runs/51804207162/job/160160282697) for its final outcome.
+
+The five push workflows refer to source revision ad6dad2. A push does not invoke the manual RC gate. Keep the 98/100 historical engineering estimate separate from qualification.
+
+IT · La prova ha usato tre processi etcd su un host. Il traffico mTLS limitato a 1 Mbit/s con ritardo di 40 ms per direzione ha richiesto 2,034 s per l’intera sequenza. Dopo migrazione e ripresa, lo stato al passo 120 coincide byte per byte con quello continuo. I tre valori e le impronte delle fonti MCP coincidono fra JSON e SSE. Restano necessari host indipendenti e verifiche manuali sulla stessa revisione candidata.

@@ -2603,5 +2603,20 @@
       "apps/cluster/coordinator.test.mjs",
       "apps/cluster/gateway.test.mjs"
     ]
+  },
+  {
+    "id": "ST-127",
+    "title": "Verify scoped recovery, constrained client traffic and authenticated Knowledge reads in the three-voter CI lab.",
+    "status": "done",
+    "evidence": [
+      "docs/rc-criteria.md",
+      "apps/cluster/quorum.mjs",
+      "benchmarks/mcp_counts.mjs",
+      "https://github.com/desalvo/stratotensor/actions/runs/51804207202",
+      "https://github.com/desalvo/stratotensor/actions/runs/51804206979",
+      "https://github.com/desalvo/stratotensor/actions/runs/51804207152",
+      "https://github.com/desalvo/stratotensor/actions/runs/51804207134",
+      "https://github.com/desalvo/stratotensor/actions/runs/51804207162"
+    ]
   }
 ]
