@@ -1,5 +1,5 @@
 {
-  "commit": "90f076588d69dfb57fae804cc202e1347c19c00f",
+  "commit": "662c1e4e0f8fa770b7fe03bd6e80761d8e949140",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -299,58 +299,18 @@
     "tools/xdna_context.py": "b3e66d5c71ef82373ea50ef005a23e6934fc2b258229c263a4fb86d6b1fddb54",
     "tools/xdna_draft.py": "aae82bba04c6ce164f3fed48d2a60b5d2785911ddda567d9d3a095ace7da5d2e"
   },
-  "changed_since_previous_publication": [
-    "apps/control/accounts.test.mjs",
-    "apps/control/knowledge-proxy.mjs",
-    "apps/web/app.mjs",
-    "apps/web/index.html",
-    "apps/web/server-models.mjs",
-    "benchmarks/accelerator_overhead.py",
-    "benchmarks/test_draft_pipe.py",
-    "benchmarks/test_xdna_early81.py",
-    "docs/accelerators.md",
-    "docs/benchmarks-gfx1151.md",
-    "docs/manuals/architecture/chapters.json",
-    "include/strato/ggml_greedy.hpp",
-    "rpm/npu-lemonade.spec",
-    "src/ggml_greedy.cu",
-    "tools/chat_web.py",
-    "tools/lemonade_worker.py",
-    "tools/npu_plugins.py",
-    "tools/reference_service.py",
-    "tools/studio_ggml.py",
-    "tools/xdna_draft.py"
-  ],
+  "changed_since_previous_publication": [],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
-    "architecture": [
-      "tools/reference_service.py"
-    ],
-    "hardware": [
-      "tools/lemonade_worker.py",
-      "src/ggml_greedy.cu",
-      "include/strato/ggml_greedy.hpp",
-      "tools/studio_ggml.py",
-      "tools/reference_service.py",
-      "tools/npu_plugins.py",
-      "tools/xdna_draft.py",
-      "benchmarks/test_xdna_early81.py",
-      "docs/accelerators.md"
-    ],
-    "inference": [
-      "rpm/npu-lemonade.spec",
-      "tools/reference_service.py"
-    ],
+    "architecture": [],
+    "hardware": [],
+    "inference": [],
     "quant": [],
     "training": [],
-    "rag": [
-      "tools/chat_web.py"
-    ],
-    "mcp": [
-      "apps/control/knowledge-proxy.mjs"
-    ],
+    "rag": [],
+    "mcp": [],
     "memory": [],
     "multimodal": [],
     "cluster": [],
@@ -359,10 +319,6 @@
     "security": [],
     "deployment": [],
     "engineering": [],
-    "moe": [
-      "tools/reference_service.py",
-      "apps/control/knowledge-proxy.mjs",
-      "docs/benchmarks-gfx1151.md"
-    ]
+    "moe": []
   }
 }
