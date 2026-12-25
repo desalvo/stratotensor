@@ -1,5 +1,5 @@
 {
-  "commit": "662c1e4e0f8fa770b7fe03bd6e80761d8e949140",
+  "commit": "040aa02345caf2fb67426ebf5ce8f1be997c2839",
   "chapters": 19,
   "files": {
     ".handoff/cpu-training.md": "769c0c8bc32d8c4b2c2353cfa2ffbca9c3df55fab4e7dcae908f0fd78d90591f",
@@ -54,7 +54,7 @@
     "apps/shared/workflows.mjs": "8f8399bbe00def56fc399b30798437d1e6523cf083e9544b73f3630a192f4bd2",
     "apps/web/README.md": "708be19a151875699379e41d04d6a4f6740e77e44e73012408512924bbfe94d5",
     "apps/web/accounts.mjs": "125a13519d099504f0b72272c9fb2dee5b3e3820922218893c182d5c6af60898",
-    "apps/web/app.mjs": "b27ba9b56149239eec7130cc91cf6cd2d26230e2e3114a9ff3788a6e1627987e",
+    "apps/web/app.mjs": "62341e21b8072bf7ea06c1a51d16e213126f49cac1ba308bc9b8f7f433258fc0",
     "apps/web/artifact-export.mjs": "0d839a697161bda26ba6913f98549db7ae0bfe582b93822697d549551a2c1c05",
     "apps/web/artifact-export.test.mjs": "0cdde955d748898e0bbc5c89761e80ff2a59929a8ed2c52615464e534a040007",
     "apps/web/assets/hero.svg": "1fd6cd76c6684aa83f28f79e9f13122760438e01fb35baff6ba541794b2de152",
@@ -70,7 +70,7 @@
     "apps/web/login.css": "7b47cde66a837df9538da502774f611cb8015d24aad605bda225954ba8c8f186",
     "apps/web/login.mjs": "945bf97ed50fe43cd5cdbccc467a4e4768090f40e4ce0cbf4dce5a20b479458f",
     "apps/web/policies.html": "19691ca8db070159e4d6ca97e773c29dbf18368e853af914901408cee0814fb9",
-    "apps/web/server-models.mjs": "c63e5f259423c37bc98b16417f6d2737afe1b42227463ec7ecc95a18f1c0b2b2",
+    "apps/web/server-models.mjs": "94bfadc0c130e7cd240e76b4d2fb05f5f6a96a6d0da405935949a6a87b6b8f22",
     "apps/web/server-models.test.mjs": "f2d07838092ae0bdeaee2f80036d436beb1159f9b15b6037a3d2de220d1d150c",
     "apps/web/style.css": "44ad1f15c3e3dd000cd426dc8c0bcd15ed9cef297ceb8e38735aa3959378cb67",
     "apps/web/training.mjs": "83b74953a6fbde97e57d8c37fc4fed86329def23842d16afe9daff1553b3d082",
@@ -114,15 +114,15 @@
     "benchmarks/test_prefix_groups.py": "8b8aadc7a76a047ffb8e17314315b29358ebb2c5bc190abec48bec0f7c114744",
     "benchmarks/test_studio_moe.py": "8cab7691703897b5d73328508cef8bfcb899270ca90deb356b9db58506e8a947",
     "benchmarks/test_xdna_draft.py": "d85c320ccca858600820c18613e37239e5b0ae6148a3e69c36b7d997f8ec35f8",
-    "benchmarks/test_xdna_early81.py": "a2f6b63189ad69951fa1ea7e843c3a5fb3bddfa1f41c2457030509e3c3c5ed3f",
+    "benchmarks/test_xdna_early81.py": "d3a97c025ca48158f07e53877458f606e3218678c0807c327fc094b7e72d3ff4",
     "benchmarks/test_xdna_pair.py": "755908cb7ca96244262680fa173ab379ac648338ee01faf10430241f5638f1cf",
     "benchmarks/tokenizer_parity.py": "84b7dd7c838f9e0d4f536ef43da4f39d23b0cc446e0cde81dd22badd0449c50e",
     "benchmarks/verified_decode.py": "5dc2f536820ee47a81da1ce121d16ac82776cf98ca11928f31dc2514c1a79d6a",
     "benchmarks/xdna_pair.py": "753cf2f489d0c1794c5d568fd3e0359a3f5952c26a6dc189ab494c2a8cf94543",
     "docs/SECURITY.md": "2fe4605b8024a2b6df56f7a9537b524c8e0d247e0265263e3170f4f72cdd6ce7",
-    "docs/accelerators.md": "fbdb2b5eb621bfcebd0fc9fcf41fce511eba2cc96be71243d16cdd5fcf074e78",
+    "docs/accelerators.md": "5bbf60e6c6bfc1e0d9337cc742e3849e2551543cb40ff357a110b961799f5626",
     "docs/accounts.md": "2c20a9e6ddcbe969c54af34a53d222e742524da40b6b9ef238f2d2eb0b14cecd",
-    "docs/benchmarks-gfx1151.md": "9bf22c07bc5056eda7eb0ef6ebfbb6e689ee80b888b78de7951b80e2158d98b6",
+    "docs/benchmarks-gfx1151.md": "fa453a7aefbcb804a80e8ebed2d2d724b96c58eddd4f4107c23085360a431149",
     "docs/cluster.md": "20b62c97d601dc6b8a355e1f6b404c0908121039cf671a5b9c082c6d05592360",
     "docs/cpu-training.md": "a7da45c15b2f73bb875ec524deed757b92bbcac775529d260f8f5c4d80ff3ba5",
     "docs/decoder.md": "781536ba2d9a39780100dd9aeed2755d6b09f3edcaad8c70cda818d19ce73e75",
@@ -130,7 +130,7 @@
     "docs/hip-preview.md": "25d7c829657e746aad0d6fbdc93051face879db3f6062e7346e6ccf924b44a6a",
     "docs/manuals/architecture/README.md": "f8497c7c389d7b3251e190ccb2d61b00bb8aaee3d9282f0272373b9a1a4071d1",
     "docs/manuals/architecture/bibliography.json": "715dc67b2a9f42b4377f87370a685fc39c6b15975bd08b395c736a60b05b27e4",
-    "docs/manuals/architecture/chapters.json": "aa45ab3fc02c8a75b3e93d3763ca52a7e3b247e2601e6ea27c2ae827279981fb",
+    "docs/manuals/architecture/chapters.json": "67974bcdb2336991b7aea5900f4859d7f331745ad2f4111ccfe808328ab308c1",
     "docs/moe.md": "8efa7ff1a4a223482587ac363505aba745b4116a93b8781bcca1f1b403f1c06e",
     "docs/multimodal-studio.md": "c5d0e7ad48fde0a02f774c322e0633887cd04a31089ba21dac9e31ee0bfcebe4",
     "docs/native-abi.md": "447f05c709ab20351431b462d2e9a4309653afde0da22eb2f9b499af8b9b8e0f",
@@ -248,9 +248,9 @@
     "tools/benchmark_cases.py": "858ee10ba66e525a74239c6b67e03d0447630518bc865a87b42de8b343c39baa",
     "tools/capture-studio.sh": "e2d377bd19d8c2f4316230198e35c893bad786fe8a9e4c40fe3253ef1926043c",
     "tools/chat_messages.py": "e76bf8fb218623f6e482d203d1550d8ebf86ae70b329c6d34e5a0587c361d5d5",
-    "tools/chat_search.py": "45559742ac12a2d345eeed3ce655047c7511c9f8574217df10c64cbf4e4e73f7",
+    "tools/chat_search.py": "0508cb3788934708208c68ced117d69211e5646efabcac0acd0ea84cb11d8568",
     "tools/chat_weather.py": "63e45a294cc89ee7815ea2a0dd4d0b4ea044a6921923357277a8ec75be700cbf",
-    "tools/chat_web.py": "5203f5cd59337a84b2cea75fe28adbd5006934c0b1cb2c833af912dad5b181bc",
+    "tools/chat_web.py": "6306a9f797dbbe36dd56d593cfcc6e6fc871f92657f813167ffdc974017b65ac",
     "tools/device_memory.py": "1b8493127ed3762bd9e2757f0f00ede35a6aea02a968b99a660a0881bf595a0a",
     "tools/document_odf.py": "37e9cd26945e4c59107fa1a05b376e141595b2583921d9379fb035d1d458f3a4",
     "tools/document_office.py": "cb14a2eb631de9ad0b93901fc8e4f6b6aa32687000c4b4fec928c66dc73131b8",
@@ -296,20 +296,39 @@
     "tools/tiny_transformer.py": "c4ef746aa1d4a977d8071a0b995edf5dba77101d9a6d8d325ffdc092ac1ba7b7",
     "tools/training_jobs.py": "0382e8044c95834796dc313840a1c0efab1b70edbe71047b12ea9983f8a7fca9",
     "tools/workspace_store.py": "70c9844d0c09634b20a1fced460c135e5f9c4867fc571ae74dde057a174935ac",
-    "tools/xdna_context.py": "b3e66d5c71ef82373ea50ef005a23e6934fc2b258229c263a4fb86d6b1fddb54",
-    "tools/xdna_draft.py": "aae82bba04c6ce164f3fed48d2a60b5d2785911ddda567d9d3a095ace7da5d2e"
+    "tools/xdna_context.py": "220912f9cb839ce22dd159234e7771155fcacba31c0176170b78da0f51a7edba",
+    "tools/xdna_draft.py": "aaedf6933e49762c3913a9d757d429d44958b59ab1d333d2c4ce92b56c6d5ea7"
   },
-  "changed_since_previous_publication": [],
+  "changed_since_previous_publication": [
+    "apps/web/app.mjs",
+    "apps/web/server-models.mjs",
+    "benchmarks/test_xdna_early81.py",
+    "docs/accelerators.md",
+    "docs/benchmarks-gfx1151.md",
+    "docs/manuals/architecture/chapters.json",
+    "tools/chat_search.py",
+    "tools/chat_web.py",
+    "tools/xdna_context.py",
+    "tools/xdna_draft.py"
+  ],
   "chapter_review": {
     "foundations": [],
     "math": [],
     "transformer": [],
     "architecture": [],
-    "hardware": [],
+    "hardware": [
+      "tools/xdna_draft.py",
+      "tools/xdna_context.py",
+      "benchmarks/test_xdna_early81.py",
+      "docs/accelerators.md"
+    ],
     "inference": [],
     "quant": [],
     "training": [],
-    "rag": [],
+    "rag": [
+      "tools/chat_web.py",
+      "tools/chat_search.py"
+    ],
     "mcp": [],
     "memory": [],
     "multimodal": [],
@@ -319,6 +338,8 @@
     "security": [],
     "deployment": [],
     "engineering": [],
-    "moe": []
+    "moe": [
+      "docs/benchmarks-gfx1151.md"
+    ]
   }
 }
