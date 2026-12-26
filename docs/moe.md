@@ -204,3 +204,28 @@ La CLI separata lascia locali i lavori Studio. Usare nodi fidati e isolati, una 
 Preparare una CA dedicata, un certificato client per il coordinatore e un certificato server distinto per ogni nodo con indirizzo IP nel SAN. Le chiavi private restano sul proprio nodo con permessi 0600. Verificare le impronte SHA-256 dei certificati DER tramite un canale indipendente. Nel primo esempio indicare l’impronta del coordinatore e nel secondo quelle dei singoli nodi. Sono ammessi da due a otto processi con indirizzi locali o privati. Avviare `serve` su ciascuno e poi `train` sul coordinatore entro 120 secondi.
 
 Il limite `max_step_bytes` copre i dati applicativi di un passo, esclusi i protocolli di trasporto. Il controllo avviene prima della connessione. Ogni scambio ha 60 secondi. I limiti sono 4.194.304 parametri, contesto di 512 byte, otto strati, 32 esperti, fino a quattro attivi e 100.000 finestre per processo. L’accumulo deve prevedere almeno una finestra per nodo. La riduzione segue l’ordine seriale e applica un solo aggiornamento Adam. In caso di guasto riavviare i processi e usare `--resume` con i soli passi mancanti dall’ultimo salvataggio. Si può cambiare il numero di nodi. In assenza di checkpoint ricominciare da zero. Il comando `compare` controlla metadati, instradamento, pesi e momenti dei due file, poi valuta documenti indipendenti. La prova su un singolo host non qualifica una rete fisica.
+
+## Six-layer replay · 26 December 2026
+
+[Source revision](https://github.com/desalvo/stratotensor/commit/2ea948d4180261b3ca830c4ca552294841dd0333). One Linux host, NumPy 2.3.5, one OpenBLAS thread per process and independent loopback TLS identities. The corpus was the exact concatenation of the two documents below. Its SHA-256 was `c24ffdfaa6a97c0adbdcd00e43b002caa802d19de36cba32bd5423db39d5b5c5`. The two JSON configurations used a 104,857,600-byte ceiling per step. Start a fresh set of workers before each distributed command following the identity procedure above.
+
+```sh
+umask 077
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+cat docs/accounts.md docs/recovery.md > train.txt
+set -- --layers 6 --width 128 --context 256 --experts 8 --top-k 2 --seed 42 --accumulate 3
+python3 -IB tools/moe_pretrain.py serial.npz --train train.txt --steps 16 --save-every 8 "$@"
+python3 -IB tools/moe_workers.py train three.json job.npz --train train.txt --steps 8 "$@"
+python3 -IB tools/moe_workers.py train two.json job.npz --train train.txt --steps 8 --resume
+python3 -IB tools/moe_workers.py compare serial.npz job.npz --evaluate docs/it/README.md docs/architecture.md
+```
+
+| Path / Percorso | Steps / Passi | Final validation loss / Perdita finale | Application bytes / Byte applicativi |
+|---|---:|---:|---:|
+| Serial / Seriale | 1–16 | 2.876517 | 0 |
+| Three workers / Tre processi | 1–8 | 3.104984 | 617,229,880 |
+| Two workers after restart / Due processi dopo la ripresa | 9–16 | 2.876517 | 521,612,768 |
+
+The 3,643,392-parameter checkpoints had identical metadata, 387 identical tensors and the same NPZ SHA-256, `f42ea5eb3379dd48bdc16b7dee84b7ccec6b7646e389b1980bbc14ac5da1dc96`. The two held-out documents yielded 5.100795 and 5.087292 bits per byte respectively, 5.099023 weighted over 11,944 scored bytes. The two distributed segments exchanged 1,138,842,648 application bytes. This establishes local replay under the recorded conditions. It does not measure cross-host scaling or general model quality.
+
+Su una sola macchina Linux, il modello da 3.643.392 parametri ha completato otto passi con tre processi e otto con due. I 387 tensori, i metadati e l’impronta del checkpoint coincidono con il percorso seriale. La valutazione su documenti separati in italiano e inglese ha restituito 5,099023 bit per byte su 11.944 byte. Il traffico applicativo complessivo è stato di 1.138.842.648 byte. La scalabilità su host indipendenti e la qualità generale restano da misurare.

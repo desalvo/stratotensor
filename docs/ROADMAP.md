@@ -641,3 +641,13 @@ Previous Studio source e501671 passed [Bootstrap](https://github.com/desalvo/str
 Still required are independent physical hosts and accelerators, realistic corpora and performance trials, remaining model and device coverage, signed stable delivery and the manual candidate gates. Preserve the historical 98/100 engineering estimate separately from release qualification.
 
 IT · La CLI MoE distribuisce le finestre su CPU con TLS reciproco e limite di traffico. Passando da tre processi a due, tutti i 135 tensori hanno coinciso con l’esecuzione seriale. Dopo un guasto il passo incompleto non è stato applicato. Su un solo host la prova da 334.848 parametri ha dato 5,123211 bit per byte in entrambi i casi, con 203.082.184 byte di traffico. Il percorso seriale è risultato più veloce. Restano da qualificare macchine e acceleratori indipendenti.
+
+### ST-134 · Six-layer replay and native checks on 2ea948d
+
+The six-layer CPU trial reproduced the complete 3,643,392-parameter checkpoint after changing from three to two worker processes on one host. The 387 tensors and the NPZ SHA-256 matched a separate serial run. See the [replay commands](https://github.com/desalvo/stratotensor/blob/main/docs/moe.md#six-layer-replay--26-december-2026).
+
+On 2ea948d, [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51879789323) passed Linux x86-64, ARM64 and Windows builds. [Studio](https://github.com/desalvo/stratotensor/actions/runs/51879789323/job/160396226005) reproduced 5.123211 bits per byte and 203,082,184 application bytes for the smaller 334,848-parameter trial. Training took 0.226 s serial and 0.294 s over loopback on that runner. [macOS 26 ARM64](https://github.com/desalvo/stratotensor/actions/runs/51879789325/job/160396271244) passed all 18 CTest and 12 Rust tests. [DEB, RPM and OCI previews](https://github.com/desalvo/stratotensor/actions/runs/51879789358) passed on x86-64 and ARM64. [PDF and Pages jobs](https://github.com/desalvo/stratotensor/actions/runs/51879789384) were deliberately skipped. The manual rc-evidence gate did not run.
+
+The engineering estimate remains 98/100. Validate independent machines, real accelerator workloads, model and device coverage, signed distribution and manual gates for a single candidate before RC designation.
+
+IT · La prova locale a sei strati ha riprodotto i 387 tensori e l’impronta dell’intero archivio dopo il cambio del numero di processi. Sul commit 2ea948d sono riusciti Bootstrap, macOS ARM64, le prove dei pacchetti e le immagini OCI. La CI ha confermato il risultato del modello più piccolo. Nessuna pubblicazione. Restano necessari i test su host fisici indipendenti e i controlli manuali sulla revisione candidata.

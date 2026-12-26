@@ -2695,5 +2695,21 @@
       "docs/rc-criteria.md",
       "tools/moe_workers.py"
     ]
+  },
+  {
+    "id": "ST-134",
+    "status": "done",
+    "title": "Verify six-layer CPU replay on one host and record native, packaging and Studio CI for 2ea948d.",
+    "evidence": [
+      "docs/moe.md",
+      "docs/rc-criteria.md",
+      "tools/moe_workers.py",
+      "tests/test_moe_pretrain.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51879789323",
+      "https://github.com/desalvo/stratotensor/actions/runs/51879789323/job/160396226005",
+      "https://github.com/desalvo/stratotensor/actions/runs/51879789325/job/160396271244",
+      "https://github.com/desalvo/stratotensor/actions/runs/51879789358",
+      "https://github.com/desalvo/stratotensor/actions/runs/51879789384"
+    ]
   }
 ]
