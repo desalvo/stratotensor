@@ -43,6 +43,11 @@ class PortableTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             quality([Fixture(), Fixture(replies=("43", "28"))], crossover=True)
 
+    def test_focused_generation_is_measured_independently(self):
+        rows = quality([Fixture(replies=("28", "13")) for _ in range(2)], focused=True)
+        self.assertEqual([r["exact"] for r in rows], [True, False])
+        self.assertEqual([r["station_position"] for r in rows], [11, 2])
+
     def test_completeness_and_numeric_accuracy(self):
         self.assertTrue(all(r["exact"] for r in quality([Fixture(), Fixture()])))
         self.assertFalse(any(r["exact"] for r in quality([Fixture(finish="length") for _ in range(2)])))

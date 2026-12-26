@@ -221,4 +221,65 @@ inline Columns project_columns(const PackedMatrix& w,const Columns& input,RowTea
     }
     return out;
 }
+#ifdef STRATO_X86_TARGETS
+namespace detail {
+// The four partial sums represent the same successive offsets modulo four
+// as ggml_avx2_columns. Each SIMD lane now holds a distinct prompt position.
+// Reuse each dequantized block for the whole window before advancing.
+__attribute__((target("avx2,no-fma"))) inline void window_block(
+        const double* w,const float* x,double* sum){
+    __m256d a[4]{},b[4]{};
+    for(std::size_t i=0;i<256;i+=4){
+        for(std::size_t j=0;j<4;++j){
+            const auto v=_mm256_broadcast_sd(w+i+j);
+            const auto* p=x+(i+j)*8;
+            a[j]=_mm256_add_pd(a[j],_mm256_mul_pd(v,_mm256_cvtps_pd(_mm_loadu_ps(p))));
+            b[j]=_mm256_add_pd(b[j],_mm256_mul_pd(v,_mm256_cvtps_pd(_mm_loadu_ps(p+4))));
+        }
+    }
+    for(std::size_t j=1;j<4;++j){
+        a[0]=_mm256_add_pd(a[0],a[j]);
+        b[0]=_mm256_add_pd(b[0],b[j]);
+    }
+    _mm256_storeu_pd(sum,_mm256_add_pd(_mm256_loadu_pd(sum),a[0]));
+    _mm256_storeu_pd(sum+4,_mm256_add_pd(_mm256_loadu_pd(sum+4),b[0]));
+}
+}
+inline Columns project_window(const PackedMatrix& w,const Columns& input,RowTeam& team){
+    constexpr std::size_t stripe=8,block=256;
+    const auto n=input.size();
+    if(!w.vectorized()||ggml_layout(w.ggml_type()).width!=block||!n||n>64)
+        throw std::invalid_argument("invalid packed window");
+    const auto padded=(n+stripe-1)/stripe*stripe;
+    std::vector<float> packed(checked_product(padded,w.cols()));
+    for(std::size_t t=0;t<n;++t){
+        if(input[t].size()!=w.cols())throw std::invalid_argument("column width");
+        for(std::size_t i=0;i<w.cols();++i){
+            const auto v=input[t][i];
+            if(!std::isfinite(v))throw std::invalid_argument("nonfinite column");
+            packed[(i/block)*padded*block+(t/stripe)*stripe*block+(i%block)*stripe+t%stripe]=v;
+        }
+    }
+    const auto bytes=ggml_layout(w.ggml_type()).bytes;
+    const auto blocks=w.cols()/block;
+    Columns out(n,std::vector<float>(w.rows()));
+    team.rows(w.rows(),w.cols(),[&](std::size_t first,std::size_t last){
+        std::array<double,block> weights;
+        for(auto r=first;r<last;++r){
+            double sum[64]{};
+            for(std::size_t k=0;k<blocks;++k){
+                ggml_avx2_k<0>(w.ggml_type(),w.payload().data()+(r*blocks+k)*bytes,nullptr,0,nullptr,weights.data());
+                for(std::size_t t=0;t<n;t+=stripe)
+                    detail::window_block(weights.data(),packed.data()+(k*padded+t)*block,sum+t);
+            }
+            for(std::size_t t=0;t<n;++t){
+                if(!std::isfinite(sum[t])||std::abs(sum[t])>std::numeric_limits<float>::max())
+                    throw std::overflow_error("column projection overflow");
+                out[t][r]=static_cast<float>(sum[t]);
+            }
+        }
+    });
+    return out;
+}
+#endif
 }

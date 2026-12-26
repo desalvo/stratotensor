@@ -34,12 +34,14 @@ def verify_gpu_result(info, api, arch, device, budget_mib):
     budget = budget_mib * 1024 * 1024
     indices = ("device_weight_payload_bytes", "device_workspace_bytes",
                api+"_runtime_version", api+"_driver_version")
+    released = info.get("device_only_weight_payload_bytes", 0)
     if (info.get("backend") != api+"-ggml-hybrid-reference"
             or info.get("packed_kernel") != api+"-"+arch
             or info.get(api+"_architecture") != arch
             or type(info.get(api+"_device")) is not int or info[api+"_device"] != device
             or type(info.get("device_budget_bytes")) is not int or info["device_budget_bytes"] != budget
             or any(type(info.get(k)) is not int or info[k] <= 0 for k in indices)
+            or type(released) is not int or not 0 <= released <= info["device_weight_payload_bytes"]
             or info["device_weight_payload_bytes"] + info["device_workspace_bytes"] > budget
             or type(info.get("weight_payload_bytes")) is not int
             or info["device_weight_payload_bytes"] > info["weight_payload_bytes"]):

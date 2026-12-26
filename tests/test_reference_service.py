@@ -46,7 +46,10 @@ class ServiceTests(unittest.TestCase):
               "device_workspace_bytes":20,"weight_payload_bytes":130,"hip_runtime_version":70000000,
               "hip_driver_version":70000000}
         self.assertEqual(verify_hip_result(info,0,256)["hip_device"],0)
+        verify_hip_result(dict(info, device_only_weight_payload_bytes=120),0,256)
         for key,value in [("backend","cpu-ggml-packed-reference"),("device_weight_payload_bytes",131),
+                          ("device_only_weight_payload_bytes",121),("device_only_weight_payload_bytes",True),
+                          ("device_only_weight_payload_bytes",-1),
                           ("hip_device",False),("device_workspace_bytes",256*1024**2),("hip_architecture","gfx1100")]:
             with self.assertRaises(ValueError): verify_hip_result(dict(info,**{key:value}),0,256)
 

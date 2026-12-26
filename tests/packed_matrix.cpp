@@ -78,6 +78,75 @@ void test_half_conversion(){
         check(std::isnan(expected)?std::isnan(actual):std::bit_cast<std::uint32_t>(actual)==std::bit_cast<std::uint32_t>(expected));
     }
 }
+void test_finite_blocks(){
+    using namespace strato;
+    for(const auto type:{0u,1u,30u,2u,3u,6u,7u,8u,12u,13u,14u}){
+        const auto layout=ggml_layout(type);
+        std::vector<std::uint8_t> data(2*layout.bytes,0xff);
+        const auto start=type==14?208u:0u;
+        const bool pair=type==3||type==7||type==12||type==13;
+        const auto coefficient=[&](std::size_t offset,std::uint32_t bits){
+            for(unsigned i=0;i<(type==0?4u:2u);++i)
+                data[offset+i]=static_cast<std::uint8_t>(bits>>(i*8));
+        };
+        const auto inf=type==0?0x7f800000u:type==30?0x7f80u:0x7c00u;
+        const auto sign=type==0?0x80000000u:0x8000u;
+        for(auto offset:{0u,2u}){
+            if(offset&&!pair)break;
+            for(auto value:{0u,1u,inf-1,inf,inf+1,sign,sign|1u,sign|(inf-1),sign|inf,sign|(inf+1)}){
+                for(auto p:{std::size_t{0},layout.bytes}){
+                    coefficient(p+start,inf-1);
+                    if(pair)coefficient(p+2,sign|(inf-1));
+                }
+                coefficient(layout.bytes+start+offset,value);
+                std::array<float,256> weights{};
+                ggml_expand(type,data.data()+layout.bytes,weights.data());
+                const auto valid=std::all_of(weights.begin(),weights.end(),[](float v){return std::isfinite(v);});
+                check(valid==ggml_finite_block(type,data.data()+layout.bytes));
+                try{PackedMatrix matrix(2,layout.width,type,data);check(valid);}
+                catch(const std::invalid_argument&){check(!valid);}
+            }
+        }
+    }
+}
+void test_packed_windows(){
+#ifdef STRATO_X86_TARGETS
+    using namespace strato;
+    if(!packed_kernel_supported(PackedKernel::avx2))return;
+    std::mt19937 gen(58413);
+    RowTeam team(3);
+    constexpr std::size_t rows=89,cols=768;
+    for(const auto type:{12u,13u,14u}){
+        auto layout=ggml_layout(type);
+        std::vector<std::uint8_t> bytes(1+PackedMatrix::required_bytes(rows,cols,type));
+        for(auto& byte:bytes)byte=static_cast<std::uint8_t>(gen());
+        for(std::size_t p=1;p<bytes.size();p+=layout.bytes){
+            bytes[p+(type==14?209:1)]=static_cast<std::uint8_t>(gen()%124);
+            if(type!=14)bytes[p+3]=static_cast<std::uint8_t>(gen()%124);
+        }
+        auto owner=std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
+        auto w=PackedMatrix::view(rows,cols,type,std::shared_ptr<const std::uint8_t>(owner,owner->data()+1),
+                                  owner->size()-1,PackedKernel::avx2);
+        Columns input,reference;
+        for(std::size_t n=1;n<=64;++n){
+            auto& col=input.emplace_back(cols);
+            for(auto& v:col)v=float(static_cast<int>(gen()%8193)-4096)/4096;
+            reference.push_back(w.matvec(col));
+            if(n<=17||n==32||n==37||n>=57)check(project_window(w,input,team)==reference);
+        }
+        input.back().back()=std::numeric_limits<float>::infinity();
+        try{project_window(w,input,team);check(false);}catch(const std::invalid_argument&){}
+        input.back().pop_back();
+        try{project_window(w,input,team);check(false);}catch(const std::invalid_argument&){}
+        input.back().push_back(0);
+        input.emplace_back(cols);
+        try{project_window(w,input,team);check(false);}catch(const std::invalid_argument&){}
+        std::fill(input[0].begin(),input[0].end(),std::numeric_limits<float>::max());
+        input.pop_back();
+        try{project_window(w,input,team);check(false);}catch(const std::overflow_error&){}
+    }
+#endif
+}
 void test_packed_simd(){
     if(!strato::packed_kernel_supported(strato::PackedKernel::avx2)){
         try{strato::PackedMatrix unsupported(1,32,2,std::vector<std::uint8_t>(18),strato::PackedKernel::avx2);}
@@ -122,7 +191,7 @@ void test_packed_simd(){
 }
 int main(){
     try{
-        test_half_conversion();test_packed_simd();test_packed_views();
+        test_half_conversion();test_finite_blocks();test_packed_windows();test_packed_simd();test_packed_views();
         std::vector<std::uint8_t> q4(18,0xf0);
         q4[0]=0;q4[1]=60;
         strato::PackedMatrix a(1,32,2,q4);

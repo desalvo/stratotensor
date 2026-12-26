@@ -16,7 +16,7 @@ import time
 from reference_service import HipBenchmarkError, Unavailable, snapshot_model
 from studio_providers import LocalProvider
 from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes, location
-from qwen_catalog import LOCAL, gguf_plan
+from qwen_catalog import CONTEXTS, LOCAL, gguf_plan
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
 HIP_BINARY = BINARY.parent / "plugins/llamacpp-hip/llama-server-hip"
@@ -150,18 +150,18 @@ def hip_options(device, layers="all"):
             "--log-colors", "off", "--log-verbosity", "4"]
 
 
-def fit_options(device, plan):
+def fit_options(device, plan, context=4096):
     if plan.get("experts"):
         return [*hip_options(device),"--cpu-moe","--moe-cache-mib",str(plan["cache"])]
     # The pinned fitter handles expert tensor overrides as well as layers.
     # An explicit --gpu-layers would disable its search.
     return ["--device", device, "--fit", "on", "--fit-target", str(plan["margin"]),
-            "--fit-ctx", "4096", "--log-colors", "off", "--log-verbosity", "4"]
+            "--fit-ctx", str(context), "--log-colors", "off", "--log-verbosity", "4"]
 
 
-def server_command(binary, sock, model, name, threads, options):
+def server_command(binary, sock, model, name, threads, options, context=4096):
     return [str(binary), "--host", sock, "--model", str(model), "--alias", name,
-            "--threads", str(threads), "--threads-batch", str(threads), "--ctx-size", "4096",
+            "--threads", str(threads), "--threads-batch", str(threads), "--ctx-size", str(context),
             "--parallel", "1", "--no-ui", "--no-warmup", "--reasoning", "off",
             "--no-cache-prompt", "--cache-ram", "0", *options]
 
@@ -185,12 +185,15 @@ def audit_options(tile, no_checkpoints=False):
             *(["--ctx-checkpoints","0"] if no_checkpoints else [])]
 
 
-def admission_layout(state, name):
+def admission_layout(state, name, *, audit=False):
     """Use complete file sizes. A model's name or active expert count is not its footprint."""
     payload = installed_bytes(state, name)
     # Pinned recurrent Qwen4 has a separate workspace policy. Use the
     # attention planner only for conventional GQA and MHA architectures.
-    if name not in LOCAL and (name in QWEN_MOE or payload < 8 * 1024**3):
+    context = "4096" if audit else os.environ.get("STRATO_GGUF_CONTEXT", "4096")
+    cache = "f16" if audit else os.environ.get("STRATO_GGUF_KV", "f16")
+    if name not in LOCAL and (name in QWEN_MOE or
+                              (payload < 8 * 1024**3 and context == "4096" and cache == "f16")):
         return None, payload
     folder = location(state, name)
     paths = []
@@ -200,9 +203,11 @@ def admission_layout(state, name):
             raise Unavailable("incorrect local GGUF part size")
         paths.append(path)
     try:
-        layout = gguf_plan(paths)
+        if context not in tuple(map(str, CONTEXTS)):
+            raise ValueError("invalid GGUF context")
+        layout = gguf_plan(paths, context=int(context), cache=cache)
     except ValueError as exc:
-        raise Unavailable("unsupported GGUF geometry") from exc
+        raise Unavailable("unsupported GGUF geometry or cache profile") from exc
     if layout["weightsBytes"] != payload:
         raise Unavailable("GGUF size changed during planning")
     return layout, payload
@@ -233,13 +238,17 @@ class Bundled(LocalProvider):
             env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "LC_ALL": "C.UTF-8"}
             options = ["--log-disable"]
             self.layout = None
+            self.placement_limit = None
+            context = 4096
             if name in LARGE:
                 # Existing Qwen4 GPU callers have already measured all shards.
                 # Preserve the pre-hash GPU budget check for their recurrent layout.
                 if target and name in QWEN_MOE and type(payload) is int and payload > 0:
                     measured = payload
                 else:
-                    self.layout, measured = admission_layout(state, name)
+                    self.layout, measured = admission_layout(state, name, audit=audit_tile is not None)
+                    if self.layout:
+                        context = self.layout["context"]
                 if target and payload != measured:
                     raise Unavailable("GGUF size changed before admission")
                 if not target and (self.layout or name in QWEN_MOE):
@@ -253,9 +262,12 @@ class Bundled(LocalProvider):
                                LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
                 else:
                     env = hip_environment(folder, target[2])
+                diagnostics = {} if self.layout and fit is None else None
                 self.device = hip_device(folder, env, api=target[0], payload=payload, state=state, arch=target[1],
-                                         moe=name in QWEN_MOE, fit=fit, layout=self.layout)
-                options = hip_options(self.device) if fit is None else fit_options(self.device, fit)
+                                         moe=name in QWEN_MOE, fit=fit, layout=self.layout, diagnostics=diagnostics)
+                if diagnostics is not None:
+                    self.placement_limit = diagnostics["budgetMiB"]
+                options = hip_options(self.device) if fit is None else fit_options(self.device, fit, context)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
                 before_hash = time.perf_counter()
@@ -267,14 +279,17 @@ class Bundled(LocalProvider):
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
             if self.layout and audit_tile is None:
-                options.extend(["--cache-type-k", "f16", "--cache-type-v", "f16"])
+                cache = self.layout.get("cache", "f16")
+                options.extend(["--cache-type-k", cache, "--cache-type-v", cache])
+                if cache == "q8_0":
+                    options.extend(["--flash-attn", "on"])
             if audit_tile is not None:
                 if not target or fit is not None:
                     raise ValueError("invalid reference profile")
                 options.extend(audit_options(audit_tile,audit_no_checkpoints))
             elif audit_no_checkpoints:
                 raise ValueError("checkpoint switch requires an audit profile")
-            cmd = server_command(CUDA_BINARY if cuda else HIP_BINARY if target else BINARY, self.socket, model, name, threads, options)
+            cmd = server_command(CUDA_BINARY if cuda else HIP_BINARY if target else BINARY, self.socket, model, name, threads, options, context)
             self.process = subprocess.Popen(cmd,
                 cwd=folder, env=env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if target else subprocess.DEVNULL,
@@ -309,6 +324,7 @@ class Bundled(LocalProvider):
         buffer = re.compile(rb"\b" + re.escape(self.device.encode("ascii")) +
                             rb"\s+model buffer size\s*=\s*([0-9]{1,9}(?:\.[0-9]+)?) MiB", re.I)
         fit = getattr(self, "fit", None)
+        limit = getattr(self, "placement_limit", None)
         cache = re.compile(rb"\b" + re.escape(self.device.encode("ascii")) +
             rb"\s+MoE cache size =\s+([0-9]{1,9}\.[0-9]{2}) MiB for ([0-9]{1,9}\.[0-9]{2}) MiB of host experts")
         with self.process.stdout as stream:
@@ -350,12 +366,14 @@ class Bundled(LocalProvider):
                                 fit.update(resident=size,host=host)
                             self.confirmed.set()
                         continue
-                    # Wait for the end of model placement, summing every
-                    # buffer on the selected GPU. Never report CPU-only fit.
+                    limit = fit["limit"]
+                # Count every device buffer, including full placement with
+                # an operator profile. Never stop at the first positive line.
+                if limit is not None:
                     if b"constructing llama_context" in line:
                         if not self.layers or not self.buffer_mib:
                             self.failure = "placement"
-                        elif self.buffer_mib > fit["limit"]:
+                        elif self.buffer_mib > limit:
                             self.failure = "budget"
                         self.confirmed.set()
                 elif self.layers and self.buffer_mib:

@@ -60,8 +60,8 @@ __device__ inline void k_rows(double (&sums)[N],const std::uint8_t* data,
     constexpr unsigned bytes=hip_quant::k_bytes<Type>();
     const unsigned lane=threadIdx.x;
     for(unsigned base=0;base<cols;base+=256,data+=bytes){
-        const float a=hip_quant::value(Type,data,lane);
-        const float b=hip_quant::value(Type,data,lane+128);
+        float a,b;
+        hip_quant::lane2<Type>(data,lane,a,b);
         accumulate_positions(sums,a,x+base+lane,cols,count);
         accumulate_positions(sums,b,x+base+lane+128,cols,count);
     }
@@ -467,7 +467,7 @@ HipDeviceInfo hip_device_info(int ordinal){
 }
 struct HipProjectionContext::Impl {
     HipDeviceInfo info;
-    std::size_t budget,weight_bytes=0,workspace=0,max_input,max_output;
+    std::size_t budget,weight_bytes=0,device_only_bytes=0,workspace=0,max_input,max_output;
     float* input=nullptr;
     float* output=nullptr;
     std::size_t width=1;
@@ -601,7 +601,9 @@ struct HipProjectionContext::Impl {
         if(ib>budget||ob>budget-ib)throw std::length_error("GPU workspace exceeds device budget");
         width=std::min(HipPackedMatrix::tile,budget/(ib+ob));
         workspace=width*(ib+ob);
-        grouped=info.architecture=="gfx1151";
+        // All admitted targets have a 32-lane wave or warp. The grouped
+        // exact kernel competes per shape, including on CUDA and gfx1103.
+        grouped=true;
         if(const auto* raw=std::getenv("STRATO_HIP_LANE8");raw&&std::strcmp(raw,"0")==0)grouped=false;
         if(const auto* raw=std::getenv("STRATO_GPU_WAVE32");raw&&std::strcmp(raw,"0")==0)tune=false;
         if(const auto* raw=std::getenv("STRATO_GPU_PRUNE_PREFILL");raw&&std::strcmp(raw,"0")==0)prune_prefill=false;
@@ -684,6 +686,7 @@ HipProjectionContext::HipProjectionContext(int ordinal,std::size_t budget,std::s
 HipProjectionContext::~HipProjectionContext()=default;
 const HipDeviceInfo& HipProjectionContext::device()const noexcept{return p_->info;}
 std::size_t HipProjectionContext::device_weight_bytes()const noexcept{return p_->weight_bytes;}
+std::size_t HipProjectionContext::device_only_weight_bytes()const noexcept{return p_->device_only_bytes;}
 std::uint64_t HipProjectionContext::launches()const noexcept{return p_->launches;}
 bool HipProjectionContext::mapped_input()const noexcept{return p_->host_input!=nullptr;}
 bool HipProjectionContext::mapped_output()const noexcept{return p_->host_output!=nullptr;}
@@ -697,12 +700,13 @@ double HipProjectionContext::compute_return_seconds()const noexcept{return p_->c
 std::uint64_t HipProjectionContext::completed()const noexcept{return p_->completed;}
 std::size_t HipProjectionContext::workspace_bytes()const noexcept{return p_->workspace;}
 std::size_t HipProjectionContext::budget_bytes()const noexcept{return p_->budget;}
-struct HipPackedMatrix::Buffer {
+struct HipPackedMatrix::Buffer : hip_detail::UploadedProjection {
     std::shared_ptr<HipProjectionContext> context;
-    void* data;
-    std::size_t size;
-    Buffer(std::shared_ptr<HipProjectionContext> c,std::span<const std::uint8_t> payload)
-        :context(std::move(c)),data(context->p_->upload(payload)),size(payload.size()){}
+    Buffer(std::shared_ptr<HipProjectionContext> c,PackedMatrix& host,Role role)
+        :UploadedProjection(host,role,[&c](auto payload){return c->p_->upload(payload);}),
+         context(std::move(c)){
+        if(device_only)context->p_->device_only_bytes+=size;
+    }
     ~Buffer(){
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
         if(!context->p_->captured.empty()){
@@ -712,21 +716,30 @@ struct HipPackedMatrix::Buffer {
         }
 #endif
         context->p_->release(data);context->p_->weight_bytes-=size;
+        if(device_only)context->p_->device_only_bytes-=size;
     }
 };
 HipPackedMatrix::HipPackedMatrix()=default;
 HipPackedMatrix::HipPackedMatrix(PackedMatrix host):host_(std::move(host)){}
-HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context)
+HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context,Role role)
     :host_(std::move(host)),context_(std::move(context)){
     if(!context_||host_.empty()||host_.cols()>context_->p_->max_input||host_.rows()>context_->p_->max_output)
         throw std::invalid_argument("GPU packed matrix shape/workspace");
-    device_=std::make_unique<Buffer>(context_,host_.payload());
+    device_=std::make_unique<Buffer>(context_,host_,role);
 }
 HipPackedMatrix::~HipPackedMatrix()=default;
 HipPackedMatrix::HipPackedMatrix(HipPackedMatrix&&)noexcept=default;
 HipPackedMatrix& HipPackedMatrix::operator=(HipPackedMatrix&&)noexcept=default;
+std::size_t HipPackedMatrix::rows()const noexcept{return device_?device_->rows:host_.rows();}
+std::size_t HipPackedMatrix::cols()const noexcept{return device_?device_->cols:host_.cols();}
+std::size_t HipPackedMatrix::storage_bytes()const noexcept{return device_?device_->size:host_.storage_bytes();}
+std::uint32_t HipPackedMatrix::ggml_type()const noexcept{return device_?device_->type:host_.ggml_type();}
 bool HipPackedMatrix::can_prune_prefill()const noexcept{
-    return device_ && context_ && context_->p_->prune_prefill;
+    if(device_)return context_->p_->prune_prefill;
+    // A CPU spillover matrix in the GPU worker uses the same exact matvec
+    // for every position. It need not block pruning the final layer.
+    const auto* raw=std::getenv("STRATO_GPU_PRUNE_PREFILL");
+    return !host_.empty() && (!raw||std::strcmp(raw,"0")!=0);
 }
 bool HipPackedMatrix::fused_batch(std::span<const std::span<const float>> inputs,
         const HipPackedMatrix& up,const HipPackedMatrix& down,[[maybe_unused]] Columns& y)const {
@@ -736,7 +749,7 @@ bool HipPackedMatrix::fused_batch(std::span<const std::span<const float>> inputs
     for(const auto& x:inputs)if(x.size()!=cols())throw std::invalid_argument("GPU feed-forward width");
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     const auto supported=[](const HipPackedMatrix& m){
-        return m.device_ && (m.host_.ggml_type()>=12 && m.host_.ggml_type()<=14)
+        return m.device_ && (m.ggml_type()>=12 && m.ggml_type()<=14)
                && m.cols() && m.cols()%256==0;
     };
     if(context_ && up.context_==context_ && down.context_==context_ &&
@@ -746,9 +759,9 @@ bool HipPackedMatrix::fused_batch(std::span<const std::span<const float>> inputs
         auto& p=*context_->p_;
         for(const auto& x:inputs)for(float a:x)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
         const auto descriptor=[](const HipPackedMatrix& m) {
-            const auto bytes=static_cast<unsigned>(ggml_layout(m.host_.ggml_type()).bytes);
+            const auto bytes=static_cast<unsigned>(ggml_layout(m.ggml_type()).bytes);
             return Projection{static_cast<const std::uint8_t*>(m.device_->data),m.rows(),
-                              (m.cols()/256)*bytes,8u,bytes,m.host_.ggml_type()};
+                              (m.cols()/256)*bytes,8u,bytes,m.ggml_type()};
         };
         const Group pair{{descriptor(*this),descriptor(up),{}}},last{{descriptor(down),{},{}}};
         y.resize(n);
@@ -842,8 +855,42 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
     const auto n=inputs.size();
     std::vector<Outputs> result(n);
     if(!shared||rows_total>context_->p_->max_output||n>context_->p_->width){
-        for(std::size_t t=0;t<n;++t)
-            for(unsigned i=0;i<count;++i)result[t][i]=matrices[i]->matvec(inputs[t]);
+        // Preserve the full prompt tile for each resident subset. A partial
+        // QKV offload must not force a device round trip per token per matrix.
+        std::array<hip_detail::Placement,3> parts{};
+        for(unsigned i=0;i<count;++i){
+            const auto* m=matrices[i];
+            if(!m->device_)continue;
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+            const auto& policy=m->context_->p_->policy;
+            if(policy.single!=precision::accurate||policy.batch!=precision::accurate){
+                // Preserve both position order and call order for calibration.
+                for(std::size_t t=0;t<n;++t)
+                    for(unsigned j=0;j<count;++j)result[t][j]=matrices[j]->matvec(inputs[t]);
+                return result;
+            }
+#endif
+            parts[i]={m->context_.get(),m->rows()};
+        }
+        for(std::size_t i=0;i<count;){
+            auto* m=matrices[i];
+            if(!parts[i].context){
+                for(std::size_t t=0;t<n;++t)result[t][i]=m->matvec(inputs[t]);
+                ++i;
+                continue;
+            }
+            const auto& owner=*m->context_->p_;
+            const auto length=hip_detail::group_size({parts.data()+i,count-i},owner.max_output);
+            // Each subcall is now guaranteed to take the shared fast path.
+            for(std::size_t t=0;t<n;t+=owner.width){
+                const auto views=inputs.subspan(t,std::min(n-t,owner.width));
+                auto partial=m->project_views(views,length>1?matrices[i+1]:nullptr,
+                                              length>2?matrices[i+2]:nullptr);
+                for(std::size_t j=0;j<views.size();++j)
+                    for(std::size_t k=0;k<length;++k)result[t+j][i+k]=std::move(partial[j][k]);
+            }
+            i+=length;
+        }
         return result;
     }
     auto& p=*context_->p_;
@@ -858,11 +905,11 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
     Group batch{};
     for(unsigned i=0;i<count;++i){
         const auto& m=*matrices[i];
-        const auto layout=ggml_layout(m.host_.ggml_type());
+        const auto layout=ggml_layout(m.ggml_type());
         if(layout.width!=1&&layout.width!=32&&layout.width!=256)throw std::invalid_argument("GPU block width");
         const unsigned shift=layout.width==256?8u:layout.width==32?5u:0u;
         batch.part[i]={static_cast<const std::uint8_t*>(m.device_->data),m.rows(),
-                       (m.cols()>>shift)*layout.bytes,shift,static_cast<unsigned>(layout.bytes),m.host_.ggml_type()};
+                       (m.cols()>>shift)*layout.bytes,shift,static_cast<unsigned>(layout.bytes),m.ggml_type()};
     }
     ProjectionTrial* trial=nullptr;
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
@@ -944,11 +991,11 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
             check(STRATO_GPU_API(Memcpy)(p.input,activations.data(),activations.size()*sizeof(float),STRATO_GPU_API(MemcpyHostToDevice)),"GPU activation upload");
         }
         const auto submitted=std::chrono::steady_clock::now();
-        auto run=plan==2?launch_rows<16>:wave?(n==1?launch_wave<1>:n<=4?launch_wave<4>:launch_wave<8>):
-                            (n==1?launch_rows<1>:n<=4?launch_rows<4>:launch_rows<8>);
-#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
-        if(grouped)run=n==1?launch_wave<1,true>:n<=4?launch_wave<4,true>:launch_wave<8,true>;
-#endif
+        // Plan 2 is a wide row tile only when the shape has three base
+        // competitors. With two base plans it is already the grouped wave.
+        auto run=grouped?(n==1?launch_wave<1,true>:n<=4?launch_wave<4,true>:launch_wave<8,true>):
+                 plan==2?launch_rows<16>:wave?(n==1?launch_wave<1>:n<=4?launch_wave<4>:launch_wave<8>):
+                 (n==1?launch_rows<1>:n<=4?launch_rows<4>:launch_rows<8>);
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
         p.start_profile(nullptr);
         if(path){

@@ -4,6 +4,14 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-154 to ST-158 · RC4 performance and RC5 stability
+
+[RC3 receipt on 22da893](https://github.com/desalvo/stratotensor/actions/runs/51950231797) verified all 34 virtual jobs. RC4 and RC5 share a new candidate. Recheck all 34 on its exact main revision, including the two ordered manual runs. The separate CPU comparison also exercises F16 and Q8_0 on the packaged llama.cpp server. No tag, deployment, distribution signing, publication or CT changes.
+
+RC4 releases redundant HIP/CUDA host buffers after upload, groups partial offload, expands K-quant AVX2 prefill and bounds the XDNA2 helper by the GPU answer. RC5 adds Stop during cold load and helper I/O, checks full GPU placement, compares bilingual follow-ups with real 8B–32B profiles, and verifies batches of up to 16 literal numeric fields. Review [native](../docs/native-dense.md), [GPU](../docs/gpu-stability.md), [XDNA2](../docs/xdna-stability.md), [GGUF](../docs/large-models.md) and [retrieval](../docs/rag.md) for reproduction. Physical calibration, 70B and 120B inference, independent hosts and production checks remain open.
+
+La RC4 ottimizza le proiezioni e l’uso della memoria, la RC5 verifica annullamento, collocazione dei pesi e risposte su più turni. La prova virtuale va ripetuta sul nuovo commit. La qualifica stabile richiede ancora dispositivi fisici, host indipendenti, revisione e firme di produzione.
+
 ## 26 December 2026 · ST-152 and ST-153 · RC3 Linux mapped weights and CPU comparison
 
 The optional Linux CPU path maps a private GGUF read-only. Rust sends checked matrix offsets and inline norms through a private pipe. A 64-position prefill window reuses each matrix before proceeding. The 34-job matrix now requires real Qwen3 32B chat, cancellation and reuse, plus an 8B comparison with resident weights. The additional CPU comparison installs only the verified Studio server RPM on a disposable Rocky 10 guest.

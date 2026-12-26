@@ -34,6 +34,7 @@ public:
     HipProjectionContext& operator=(const HipProjectionContext&)=delete;
     const HipDeviceInfo& device()const noexcept;
     std::size_t device_weight_bytes()const noexcept;
+    std::size_t device_only_weight_bytes()const noexcept;
     std::uint64_t launches()const noexcept;
     std::uint64_t completed()const noexcept;
     bool mapped_input()const noexcept;
@@ -63,19 +64,24 @@ public:
                   const HipPackedMatrix* third=nullptr)const;
     HipPackedMatrix();
     explicit HipPackedMatrix(PackedMatrix host);
-    HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context);
+    // Lookup tables can be tied to the output projection. Only a pure
+    // projection can relinquish its CPU payload after a blocking upload.
+    enum class Role { lookup, projection };
+    HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context,Role role=Role::lookup);
     ~HipPackedMatrix();
     HipPackedMatrix(HipPackedMatrix&&)noexcept;
     HipPackedMatrix& operator=(HipPackedMatrix&&)noexcept;
     HipPackedMatrix(const HipPackedMatrix&)=delete;
     HipPackedMatrix& operator=(const HipPackedMatrix&)=delete;
     bool can_prune_prefill()const noexcept;
-    bool empty()const noexcept{return host_.empty();}
-    std::size_t rows()const noexcept{return host_.rows();}
-    std::size_t cols()const noexcept{return host_.cols();}
-    std::size_t storage_bytes()const noexcept{return host_.storage_bytes();}
+    bool empty()const noexcept{return !device_ && host_.empty();}
+    std::size_t rows()const noexcept;
+    std::size_t cols()const noexcept;
+    std::size_t storage_bytes()const noexcept;
+    std::size_t host_storage_bytes()const noexcept{return host_.storage_bytes();}
     std::vector<float> row(std::size_t r)const{return host_.row(r);}
 private:
+    std::uint32_t ggml_type()const noexcept;
     std::vector<Outputs> project_views(std::span<const std::span<const float>>,const HipPackedMatrix*,const HipPackedMatrix*)const;
     bool fused_batch(std::span<const std::span<const float>>,const HipPackedMatrix&,const HipPackedMatrix&,Columns&)const;
 public:
@@ -85,6 +91,41 @@ public:
 };
 
 namespace hip_detail {
+// Capture the checked layout before upload. The transfer must have completed
+// successfully before releasing the owning vector or its mapped slice.
+struct UploadedProjection {
+    std::size_t rows,cols,size;
+    std::uint32_t type;
+    bool device_only;
+    void* data;
+    template<class Upload>
+    UploadedProjection(PackedMatrix& host,HipPackedMatrix::Role role,Upload upload)
+        :rows(host.rows()),cols(host.cols()),size(host.storage_bytes()),type(host.ggml_type()),
+         device_only(role==HipPackedMatrix::Role::projection),data(upload(host.payload())){
+        if(!data)throw std::runtime_error("missing GPU weight allocation");
+        if(device_only)host=PackedMatrix{};
+    }
+};
+
+// For partial offload, form the largest legal consecutive group at each
+// offset. A null context denotes a CPU matrix.
+struct Placement {
+    const void* context;
+    std::size_t rows;
+};
+inline std::size_t group_size(std::span<const Placement> parts,std::size_t capacity){
+    if(parts.empty())throw std::invalid_argument("empty GPU placement");
+    if(!parts.front().context)return 1;
+    std::size_t count=0;
+    for(auto part:parts){
+        if(part.context!=parts.front().context||part.rows>capacity)break;
+        capacity-=part.rows;
+        ++count;
+    }
+    if(!count)throw std::invalid_argument("GPU projection exceeds workspace");
+    return count;
+}
+
 // A projection writes position-major columns, each containing up to three
 // matrices. Consume a synchronized mapped allocation before the next dispatch.
 // Every returned vector has its own storage, including on an FP64 retry.

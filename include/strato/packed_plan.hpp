@@ -30,9 +30,14 @@ class PackedPlan {
             if(it!=panels_.end())return fine_?it->second.apply<true>(x,team_,simd_,scratch):
                 it->second.apply<false>(x,team_,simd_,scratch);
         }
-        // For file-backed weights, reuse the pages of one matrix before
-        // moving to the next. Keep the original four-column reduction order.
+        // For large or file-backed weights, reuse one matrix before
+        // moving to the next. Larger K-quant windows amortize the cost of
+        // transposing the inputs and can reuse each block for all positions.
         if(prefill_==64&&x.size()>4){
+#ifdef STRATO_X86_TARGETS
+            if(x.size()>=16&&w.vectorized()&&ggml_layout(w.ggml_type()).width==256)
+                return project_window(w,x,team_);
+#endif
             Columns result;
             result.reserve(x.size());
             for(std::size_t begin=0;begin<x.size();begin+=4){
@@ -182,8 +187,8 @@ class PackedPlan {
         }
     }
 public:
-    explicit PackedPlan(std::size_t threads,bool low_latency=false,bool file_backed=false)
-        :team_(threads,low_latency),prefill_(file_backed?64:4){}
+    explicit PackedPlan(std::size_t threads,bool low_latency=false,bool wide_prefill=false)
+        :team_(threads,low_latency),prefill_(wide_prefill?64:4){}
     void build_index(const PackedDecoder& d,std::size_t budget,bool simd){
         if(bound_)throw std::logic_error("index already built");
         index_=std::make_unique<LayeredHead>(head(d),team_,budget,simd);

@@ -7,7 +7,7 @@ import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} f
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
 import {turnSpeed,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
-import {knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt,sourceRequest} from "./knowledge-session.mjs";
+import {exactRows,knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt,sourceRequest} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["chat-options","⚙","Chat options"],["library","▥","Library"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
@@ -340,8 +340,9 @@ $("native-send").addEventListener("click",async()=>{
   $("native-status").textContent=terminal.finish_reason==="length"?(terminal.context_limited?"Model context full. Start a new chat.":"Output limit reached · "+terminal.generated_tokens+" tokens. Choose a longer reply or ask to continue."):nativeBlocked?"Start a new chat.":"";
   if(terminal.draft){
    const {accepted,proposed,gpuMs,draftMs}=terminal.draft;
+   const skipped={short:"short answer",late:"draft expected too late",cooldown:"recent drafts did not help"}[terminal.draft.skipReason];
    const note=el("small",terminal.draft.bypassed?
-    "GPU only · FLM skipped · "+gpuMs.toFixed(0)+" ms"+(draftMs?" + "+draftMs.toFixed(0)+" ms verification":""):
+    "GPU only · FLM skipped"+(skipped?" ("+skipped+")":"")+" · "+gpuMs.toFixed(0)+" ms"+(draftMs?" + "+draftMs.toFixed(0)+" ms verification":""):
     "Verified GPU + NPU · "+(proposed?accepted+" of "+proposed+" proposed tokens accepted":
     terminal.draft.expired?"GPU continued before FLM was ready":"no usable draft prefix")+
     " · GPU alone "+gpuMs.toFixed(0)+" ms · with FLM "+draftMs.toFixed(0)+" ms");
@@ -366,20 +367,18 @@ function action(text,fn){const b=el("button",text);b.type="button";b.addEventLis
 $("exact-template").oninput=()=>{$("exact-result").textContent="";};
 $("exact-form").onsubmit=e=>{
  e.preventDefault();
- const output=$("exact-result"),template=$("exact-template").value;
+ const output=$("exact-result"),input=$("exact-template"),draft=input.value;
+ const templates=draft.split("\n").map(line=>line.trim()).filter(Boolean);
+ if(!templates.length||templates.length>16||templates.some(t=>[...t].length>180||t.split("{value}").length!==2)){
+  output.textContent="Enter 1 to 16 lines of up to 180 characters with one {value} each.";return;
+ }
  output.textContent="Checking active documents…";
  void indexOperation(async call=>{
-  const result=await call("rag-quotes",{template});
-  const hit=result.results?.[0];
-  if(result.mode!=="exact-integer-v1"||result.generated_tokens!==0||!hit)throw Error("Invalid lookup result.");
-  if(hit.status!=="unique")output.textContent=hit.status==="ambiguous"?"Multiple matches. Narrow your document selection.":"No exact match.";
-  else{
-   const source=indexSources.find(s=>s.id===hit.source_id&&s.active&&s.sha256===hit.sha256);
-   if(!source||!Number.isSafeInteger(hit.value)||hit.value<0||hit.text!==template.replace("{value}",String(hit.value)))throw Error("Source changed. Refresh your documents.");
-   output.textContent=hit.value+" · "+hit.text+" · "+source.label+" ("+source.id+") · characters ["+hit.value_start+", "+hit.value_end+") · SHA-256 "+hit.sha256+" · 0 generated tokens";
-  }
+  const result=await call("rag-quotes",templates.length===1?{template:templates[0]}:{templates});
+  const rows=exactRows(templates,result,indexSources);
+  if(input.value===draft)output.replaceChildren(...rows.map((text,i)=>el("p",rows.length===1?text:(i+1)+". "+text)));
   return "Exact lookup completed.";
- }).then(()=>{if($("index-status").textContent!=="Exact lookup completed.")output.textContent=$("index-status").textContent;});
+ }).then(()=>{if(input.value===draft&&$("index-status").textContent!=="Exact lookup completed.")output.textContent=$("index-status").textContent;});
 };
 function clearRag(){
  $("exact-result").textContent="";

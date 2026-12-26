@@ -96,6 +96,40 @@ PackedDecoder model(){
         convert(l.gate,8),convert(l.up,8),convert(l.down,12)});
     return PackedDecoder(strato_fixture::shape(),std::move(w),65536);
 }
+// Verify the 64-position plan across the SIMD threshold, tails and a
+// second prefill window. The next step checks the full cache via logits.
+void window_generation(){
+    if(!packed_kernel_supported(PackedKernel::avx2))return;
+    std::mt19937 gen(9135);
+    auto matrix=[&](std::size_t rows,std::uint32_t type){
+        auto layout=ggml_layout(type);
+        std::vector<std::uint8_t> data(PackedMatrix::required_bytes(rows,256,type));
+        for(auto& x:data)x=static_cast<std::uint8_t>(gen());
+        for(std::size_t i=0;i<data.size();i+=layout.bytes){
+            data[i+(type==14?209:1)]=4;
+            if(type!=14)data[i+3]=12;
+        }
+        return PackedMatrix(rows,256,type,std::move(data),PackedKernel::avx2);
+    };
+    DecoderShape shape{32,256,2,1,256,2,128,10000.,1e-5,false,128};
+    std::vector<float> norm(256,1),qn(128,1);
+    PackedDecoderWeights w{matrix(32,12),norm,matrix(32,14),{}};
+    for(std::size_t i=0;i<shape.layers;++i)
+        w.layers.push_back({norm,matrix(256,12),matrix(128,13),matrix(128,14),matrix(256,12),
+                           norm,matrix(256,12),matrix(256,13),matrix(256,14),qn,qn});
+    PackedDecoder decoder(shape,std::move(w),2<<20);
+    PackedPlan block(1),mapped(2,false,true);
+    for(const auto n:{15u,16u,37u,64u,65u,101u}){
+        Ids prompt(n);
+        for(auto& id:prompt)id=gen()%shape.vocab;
+        PlanStats stats;
+        auto expected=block.generate(decoder,prompt,3,shape.vocab,false,stats);
+        auto logits=decoder.step(expected.back());
+        auto reply=mapped.generate(decoder,prompt,3,shape.vocab,false,stats);
+        check(reply==expected&&stats.prefill_blocks==(n+63)/64);
+        check(decoder.step(reply.back())==logits);
+    }
+}
 void sequences(){
     auto a=model(),b=model();
     PackedPlan block(1),layered(2);
@@ -296,7 +330,7 @@ void columns(){
 }
 int main(){
     try{
-        activation();consensus();scores();columns();handoff();digits();sequences();
+        activation();consensus();scores();columns();handoff();digits();sequences();window_generation();
         std::cout<<"Packed plans: causal prefill, verified continuations, rewind, exact screening and row teams passed\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

@@ -54,8 +54,8 @@ kernel, removing both HIP options. Studio displays the reported backend only
 when the reference service confirms it.
 
 The candidate uploads packed projection weights once and reuses bounded
-device activation/output buffers. CPU retains validated packed host weights
-(including the embedding row path), attention, RMSNorm, KV cache, activations
+device activation/output buffers. After synchronous upload the CPU retains only
+embeddings and spillover weights, attention, RMSNorm, KV cache, activations
 and greedy selection. The GPU uses block-local GGML decode and FP64 reduction;
 there is no full dequantized GPU matrix. Each projection transfers input and
 output. Explicit device weights plus workspace must fit the supplied budget;

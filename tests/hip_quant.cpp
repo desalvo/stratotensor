@@ -61,7 +61,41 @@ int main(){
                 }
                 std::array<float,256> oracle{};
                 strato::ggml_expand(type,b.data(),oracle.data());
+                if(!rep){
+                    // A fake blocking copy exercises the real upload lifetime
+                    // and metadata. No GPU is required for this ownership test.
+                    using strato::hip_detail::UploadedProjection;
+                    using Role=strato::HipPackedMatrix::Role;
+                    strato::PackedMatrix host(1,l.width,type,b);
+                    try{
+                        UploadedProjection bad(host,Role::projection,[](auto)->void*{
+                            throw std::length_error("allocation failure");
+                        });
+                        require(false);
+                    }catch(const std::length_error&){}
+                    require(host.storage_bytes()==b.size());
+                    std::vector<std::uint8_t> copy;
+                    const auto upload=[&](auto payload){
+                        require(host.storage_bytes()==b.size());
+                        copy.assign(payload.begin(),payload.end());
+                        return copy.data();
+                    };
+                    const UploadedProjection lookup(host,Role::lookup,upload);
+                    require(!lookup.device_only && !host.empty() && host.row(0)[0]==oracle[0]);
+                    const UploadedProjection projection(host,Role::projection,upload);
+                    require(projection.device_only && host.empty() && host.payload().empty());
+                    require(projection.rows==1 && projection.cols==l.width && projection.type==type);
+                    require(projection.size==b.size() && projection.data==copy.data() && copy==b);
+                }
                 if(type==12||type==13||type==14){
+                    for(unsigned i=0;i<128;++i){
+                        float a,c;
+                        if(type==12)strato::hip_quant::lane2<12>(b.data(),i,a,c);
+                        else if(type==13)strato::hip_quant::lane2<13>(b.data(),i,a,c);
+                        else strato::hip_quant::lane2<14>(b.data(),i,a,c);
+                        require(std::bit_cast<std::uint32_t>(a)==std::bit_cast<std::uint32_t>(oracle[i]));
+                        require(std::bit_cast<std::uint32_t>(c)==std::bit_cast<std::uint32_t>(oracle[i+128]));
+                    }
                     const unsigned blocks=1+rep%11;
                     const unsigned stride=type==12?strato::hip_quant::k_bytes<12>():
                                           type==13?strato::hip_quant::k_bytes<13>():strato::hip_quant::k_bytes<14>();
@@ -136,6 +170,32 @@ int main(){
                 }
             }
         }
+        // Cover every three-way assignment to CPU and two GPU contexts.
+        // A group cannot span contexts, exceed capacity or skip a column.
+        using strato::hip_detail::Placement;
+        using strato::hip_detail::group_size;
+        int devices[2]{};
+        const void* choices[]={nullptr,&devices[0],&devices[1]};
+        for(auto a:choices)for(auto b:choices)for(auto c:choices){
+            const Placement parts[]={{a,97},{b,7},{c,103}};
+            for(std::size_t capacity:{103u,104u,109u,110u,206u,207u}){
+                for(std::size_t i=0;i<3;){
+                    const auto length=group_size({parts+i,3-i},capacity);
+                    require(length>=1 && length<=3-i);
+                    std::size_t rows=0;
+                    for(std::size_t j=0;j<length;++j){
+                        require(parts[i+j].context==parts[i].context);
+                        rows+=parts[i+j].rows;
+                    }
+                    require(rows<=capacity && (parts[i].context||length==1));
+                    if(i+length<3 && parts[i].context==parts[i+length].context && parts[i].context)
+                        require(rows+parts[i+length].rows>capacity);
+                    i+=length;
+                }
+            }
+        }
+        const Placement oversized[]={{devices,128}};
+        try{group_size(oversized,127);require(false);}catch(const std::invalid_argument&){}
         // The mapped tile is reused on the next launch. Check all tails,
         // dissimilar projections and an in-place replacement after a retry.
         using strato::hip_detail::split_projection;

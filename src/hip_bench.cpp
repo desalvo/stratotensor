@@ -120,9 +120,12 @@ int main(int argc,char** argv){
             const strato::PackedMatrix cpu(rows,cols,type,bytes);
             const auto start=Clock::now();
             {
-                strato::HipPackedMatrix hip(strato::PackedMatrix(rows,cols,type,bytes),context);
+                strato::HipPackedMatrix hip(strato::PackedMatrix(rows,cols,type,bytes),context,
+                                             strato::HipPackedMatrix::Role::projection);
                 const auto load=std::chrono::duration<double>(Clock::now()-start).count();
                 require(context->device_weight_bytes()==bytes.size());
+                require(context->device_only_weight_bytes()==bytes.size() && hip.host_storage_bytes()==0);
+                require(!hip.empty() && hip.storage_bytes()==bytes.size() && hip.rows()==rows && hip.cols()==cols);
                 double max_error=0,checksum=0;
                 for(unsigned rep=0;rep<4;++rep){
                     std::vector<float> x(cols);
@@ -146,7 +149,7 @@ int main(int argc,char** argv){
                                 if(n>8&&d.architecture=="gfx1151")
                                     require(baseline==hip.batch(tile,&other,&hip));
                                 const auto prior=context->grouped_launches();
-                                const bool grouped=d.architecture=="gfx1151"&&!disabled("STRATO_HIP_LANE8")&&!disabled("STRATO_GPU_WAVE32");
+                                const bool grouped=!disabled("STRATO_HIP_LANE8")&&!disabled("STRATO_GPU_WAVE32");
                                 if(grouped)require(baseline==hip.batch(tile,&other,&hip));
                                 require(context->grouped_launches()-prior==(grouped?1u:0u));
                                 require(context->wave_launches()-before==(disabled("STRATO_GPU_WAVE32")?0u:grouped?2u:1u));
@@ -159,6 +162,18 @@ int main(int argc,char** argv){
                         require(context->launches()==launches+1&&context->completed()==completed+48);
                         for(std::size_t t=0;t<tile.size();++t)
                             require(outputs[t]==hip.group(tile[t],&tail,&hip));
+                        // Mixed offload keeps the adjacent resident pair in
+                        // a single launch and the host column in its slot.
+                        const strato::HipPackedMatrix spill(cpu);
+                        require(spill.can_prune_prefill()==!disabled("STRATO_GPU_PRUNE_PREFILL"));
+                        const auto start_mixed=context->launches();
+                        const auto mixed=spill.batch(tile,&tail,&hip);
+                        require(context->launches()==start_mixed+1);
+                        for(std::size_t t=0;t<tile.size();++t){
+                            require(mixed[t][0]==cpu.matvec(tile[t]));
+                            require(mixed[t][1]==outputs[t][1] && mixed[t][2]==outputs[t][2]);
+                        }
+                        require(tail.host_storage_bytes()==tail.storage_bytes() && tail.row(0).size()==cols);
                         for(unsigned n:{15u,9u,8u,7u,4u,3u,2u}){
                             tile.resize(n);
                             auto partial=hip.batch(tile,&tail,&hip);
@@ -195,7 +210,7 @@ int main(int argc,char** argv){
                          <<",\"repetitions\":"<<repetitions<<",\"device_weight_payload_bytes\":"<<bytes.size()
                          <<",\"max_abs_error\":"<<max_error<<",\"checksum\":"<<checksum<<",\"equal\":true}\n";
             }
-            require(context->device_weight_bytes()==0);
+            require(context->device_weight_bytes()==0 && context->device_only_weight_bytes()==0);
         }
         if(d.architecture=="gfx1151" && context->mapped_input() && context->mapped_output()){
             const auto create=[&](unsigned type){

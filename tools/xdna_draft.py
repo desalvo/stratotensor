@@ -23,7 +23,8 @@ if __name__ == "__main__":
 import benchmark_cases
 import ggml_field as g
 import npu_plugins
-from reference_service import BadRequest, DraftMismatch, Unavailable, pack_messages
+from reference_service import (BadRequest, DraftMismatch, Unavailable, PipeCancelled,
+                               cancelled_before_generation, pack_messages)
 
 HELPER = "qwen3-0.6b-FLM"
 TASKS = ("count", "analysis", "italian", "code", "long")
@@ -125,7 +126,7 @@ def continuation(messages, prefix):
 
 
 def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
-         deadline_ms=None, failure=None, cancelled=None):
+         deadline_ms=None, failure=None, cancelled=None, helper_limit=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
     pack_messages(messages)
@@ -146,6 +147,11 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     first_poll=None
     fast=getattr(gpu,"fast_stream",False) is True
     cap=min(budget,32 if fast else 256)
+    if helper_limit is not None:
+        # Bound FLM work by the reference answer in live chat only. The
+        # tokenizers can differ, so this is a cost ceiling, never an EOS
+        # prediction or a change to the full target verification budget.
+        cap=min(cap,max(3,helper_limit))
 
     def stopping():
         return stop.is_set() or (cancelled is not None and cancelled.is_set())
@@ -165,7 +171,10 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                     return False
                 latest=candidate
                 return True
-        receipt=client.stream(turns,cap,piece,**({"fast":True} if fast else {}))
+        flags={"fast":True} if fast else {}
+        if cancelled is not None and isinstance(client,npu_plugins.DraftSession):
+            flags["cancelled"]=cancelled
+        receipt=client.stream(turns,cap,piece,**flags)
         if second:
             metrics["continuation"]=receipt
         else:
@@ -176,6 +185,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
             r["placementMs"]+r["requestMs"] for r in calls))
 
     def propose():
+        if cancelled is not None and cancelled.is_set():
+            raise PipeCancelled("draft cancelled")
         client = gpu.helper(provider) if hasattr(gpu,"draft_protocol") else provider
         if streaming:
             start_stream(client,messages)
@@ -194,6 +205,12 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
         # finish after a GPU error and must never overwrite that diagnosis.
         try:
             return future.result(timeout=timeout)
+        except PipeCancelled:
+            # Complete the GPU protocol normally. An interrupted FLM pipe
+            # must never terminate the resident target mid-handshake.
+            if step=="flm-poll" and streaming and cancelled is not None and cancelled.is_set():
+                return None
+            raise
         except Exception:
             if failure is not None:
                 failure["step"] = step
@@ -324,8 +341,12 @@ class CheckedChat:
             raise BadRequest("unsupported draft request")
         start = time.perf_counter()
         try:
+            if cancelled.is_set():
+                return cancelled_before_generation()
             if preflight(self.provider):
                 raise Unavailable("FLM unavailable")
+            if cancelled.is_set():
+                return cancelled_before_generation()
             with ThreadPoolExecutor(max_workers=1) as pool:
                 info, answer = compare(self.gpu,self.provider,pool,self.messages,n,chat=True,cancelled=cancelled)
         except (KeyError,TypeError,AttributeError) as error:
@@ -342,20 +363,23 @@ class CheckedChat:
                       seconds=time.perf_counter()-start)
         if not stop:
             result["draft"] = {k:info[k] for k in ("accepted","proposed","gpuMs","draftMs","expired","bypassed")}
+            if info["bypassed"] and info.get("skipReason") in ("short","late","cooldown"):
+                result["draft"]["skipReason"]=info["skipReason"]
         return result
 
 
 def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None, failure=None):
     deadline_ms = None
 
-    def run(mode, trial=None, control_ms=None):
+    def run(mode, trial=None, control_ms=None, helper_limit=None):
         if failure is not None:
             failure.clear()
             failure.update(phase="warmup" if trial is None else "measured", mode=mode, step="prepare")
             if trial is not None:
                 failure["trial"] = trial
         result = turn(gpu,provider,pool,messages,budget,mode,control_ms=control_ms,failure=failure,
-                      deadline_ms=deadline_ms if mode=="draft" else None,cancelled=cancelled)
+                      deadline_ms=deadline_ms if mode=="draft" else None,cancelled=cancelled,
+                      helper_limit=helper_limit)
         if failure is not None:
             failure["step"] = "parity"
         return result
@@ -373,10 +397,17 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     # reference text private and leave all measured benchmark passes intact.
     if adaptive(gpu) and not getattr(gpu,"force_stream",False):
         deadline_ms=poll_deadline_ms(reference,budget,gpu.moe)
-    if chat and skip_reason(gpu,min(budget,summary["generated"]),reference["callMs"],deadline_ms):
+    reason=skip_reason(gpu,min(budget,summary["generated"]),reference["callMs"],deadline_ms) if chat else None
+    if reason:
         return dict(status="matched",proposed=0,accepted=0,gpuMs=reference["callMs"],
-                    draftMs=0,expired=False,bypassed=True,**summary), text
-    probe, candidate, candidate_ids = run("draft",control_ms=reference["callMs"])
+                    draftMs=0,expired=False,bypassed=True,skipReason=reason,**summary), text
+    try:
+        probe, candidate, candidate_ids = run("draft",control_ms=reference["callMs"],
+                                              helper_limit=summary["generated"] if chat else None)
+    except PipeCancelled:
+        if not chat or cancelled is None or not cancelled.is_set():
+            raise
+        return dict(status="cancelled",**summary), None
     if candidate_ids != ids or not same(reference,probe) or candidate != text:
         return dict(status="different-output",stage="initial"), None
     if chat:

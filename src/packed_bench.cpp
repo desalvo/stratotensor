@@ -1,8 +1,48 @@
 // SPDX-License-Identifier: EUPL-1.2
-#include "strato/packed_matrix.hpp"
+#include "strato/packed_columns.hpp"
 #include <chrono>
 #include <iostream>
 #include <random>
+
+#ifdef STRATO_X86_TARGETS
+// Match the 37 input positions in the dense Qwen smoke test. Both variants
+// include the cost of staging inputs. Neither includes disk or tokenization.
+static void window_trial(const strato::PackedMatrix& m){
+    constexpr std::size_t positions=37;
+    std::mt19937 gen(9271);
+    strato::Columns input(positions,std::vector<float>(m.cols()));
+    for(auto& col:input)for(auto& x:col)x=float(int(gen()%8193)-4096)/4096;
+    strato::RowTeam team(1);
+    auto previous=[&]{
+        strato::Columns out;
+        out.reserve(positions);
+        for(std::size_t i=0;i<positions;i+=4){
+            strato::Columns group(input.begin()+i,input.begin()+std::min(i+4,positions));
+            for(auto& col:strato::project_columns(m,group,team))out.push_back(std::move(col));
+        }
+        return out;
+    };
+    auto candidate=[&]{return strato::project_window(m,input,team);};
+    const auto reference=previous();
+    auto timed=[&](auto fn){
+        const auto start=std::chrono::steady_clock::now();
+        const auto result=fn();
+        const auto stop=std::chrono::steady_clock::now();
+        if(result!=reference)throw std::runtime_error("packed prefill mismatch");
+        return std::chrono::duration<double>(stop-start).count();
+    };
+    std::array<double,5> four{},wide{};
+    for(std::size_t i=0;i<four.size();++i){
+        if(i%2==0){four[i]=timed(previous);wide[i]=timed(candidate);}
+        else{wide[i]=timed(candidate);four[i]=timed(previous);}
+    }
+    std::sort(four.begin(),four.end());std::sort(wide.begin(),wide.end());
+    std::cout<<R"(,"prefill":{"positions":)"<<positions
+             <<R"(,"threads":1,"trials":)"<<four.size()
+             <<R"(,"four_median_seconds":)"<<four[2]
+             <<R"(,"window_median_seconds":)"<<wide[2]<<R"(,"equal":true})";
+}
+#endif
 
 int main(){
     try{
@@ -52,7 +92,11 @@ int main(){
                      <<",\"rows\":"<<rows<<",\"cols\":"<<cols
                      <<",\"repetitions_per_trial\":"<<repetitions<<",\"trials\":"<<st.size()
                      <<",\"scalar_median_seconds\":"<<st[2]<<",\"avx2_median_seconds\":"<<vt[2]
-                     <<",\"max_abs_error\":"<<max_error<<",\"checksum\":"<<checksum<<"}\n";
+                     <<",\"max_abs_error\":"<<max_error<<",\"checksum\":"<<checksum;
+#ifdef STRATO_X86_TARGETS
+            if(layout.width==256)window_trial(simd);
+#endif
+            std::cout<<"}\n";
         }
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

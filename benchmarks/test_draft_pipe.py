@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch, Mock
 
@@ -51,6 +52,10 @@ class Handler(BaseHTTPRequestHandler):
         self.server.calls.append(self.path)
         body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.body=body
+        if body.get("stream") and hasattr(self.server,"stall"):
+            self.server.stall.set()
+            self.server.resume.wait(8)
+            return
         if self.server.change:
             self.server.device="cpu"
         if body.get("stream") and hasattr(self.server,"stream"):
@@ -184,6 +189,46 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
         r=self.pipe.stream(MESSAGES,192,lambda t:False)
         self.assertTrue(r["stopped"])
         self.assertEqual(r["chunks"],1)
+        self.assertEqual(self.ask()["text"],"candidate")
+
+    @unittest.skipUnless(os.name=="posix","POSIX accelerator pipes")
+    def test_checked_chat_stop_before_first_chunk_retires_only_flm_pipe(self):
+        # A real local adapter process is blocked waiting for HTTP headers.
+        # Stop must reach it even if the provider never sends an SSE delta.
+        self.server.stall=threading.Event()
+        self.server.resume=threading.Event()
+        cancelled=threading.Event()
+        gpu=SimpleNamespace(name=trial.g.MOE,backend="test",moe=True,draft_policy="stream",
+                            draft_protocol=3,helper=lambda provider:self.pipe)
+        budgets=[]
+        def target(name,backend,messages,budget,*,draft,policy=None):
+            budgets.append(budget)
+            if draft:
+                self.assertTrue(self.server.stall.wait(3))
+                cancelled.set()
+                self.assertIsNone(draft(5))
+            gpu.audit_ids=([1,2],list(range(13)))
+            gpu.timings=dict(ggmlDecisions=13,ggmlReset=False,firstMs=.01)
+            return dict(text="private answer",finish_reason="eos",prompt_tokens=2,
+                        native_generated_tokens=12,reused_tokens=0,seconds=.0001)
+        gpu.complete=target
+        chat=trial.CheckedChat(gpu,self.provider,MESSAGES)
+        events=[]
+        with patch.object(trial,"preflight",return_value=None), ThreadPoolExecutor(max_workers=1) as pool:
+            result=pool.submit(chat.stream,"chatml",b"",512,events.append,cancelled)
+            try:
+                receipt=result.result(timeout=5)
+            finally:
+                self.server.resume.set()
+        self.assertEqual(receipt["finish_reason"],"cancelled")
+        self.assertNotIn("draft",receipt)
+        self.assertIsNone(gpu.audit_ids)
+        self.assertEqual(events,[dict(type="completion",text="",generated_tokens=12)])
+        self.assertEqual(budgets,[512,512])
+        self.assertEqual(self.server.body["max_tokens"],12)
+        self.assertFalse(self.pipe.alive)
+        self.pipe=npu_plugins.DraftSession(self.provider)
+        self.addCleanup(self.pipe.close)
         self.assertEqual(self.ask()["text"],"candidate")
 
     def test_releasing_after_stop(self):

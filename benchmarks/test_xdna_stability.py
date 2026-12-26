@@ -45,6 +45,7 @@ class TimingTests(unittest.TestCase):
             info,answer=draft.compare(gpu,None,None,MESSAGES,192,chat=True)
         self.assertEqual(turn.call_count,1)
         self.assertTrue(info["bypassed"])
+        self.assertEqual(info["skipReason"],"late")
         self.assertEqual(answer,"verified")
         gpu.force_stream=True
         self.assertIsNone(draft.skip_reason(gpu,192,4900,deadline))

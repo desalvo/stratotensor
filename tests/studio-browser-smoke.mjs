@@ -699,6 +699,10 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   await page.locator("#exact-form button").click();
   await page.locator("#exact-result").filter({hasText:"28 · Station 11 has 28 sensors · Shared article"}).waitFor();
   assert.match(await page.locator("#exact-result").textContent(),/0 generated tokens/);
+  await page.locator("#exact-template").fill("Station 7 has {value} sensors\nStation 11 has {value} sensors");
+  await page.locator("#exact-form button").click();
+  await page.locator("#exact-result p").filter({hasText:"2. 28 · Station 11 has 28 sensors"}).waitFor();
+  assert.match(await page.locator("#exact-result").textContent(),/1. No exact match/);
   await page.locator("#native-rag-search").click();
   await page.locator("#native-rag-results input").waitFor();
   assert.equal(await page.locator("#native-rag-results p").textContent(),"Sirius is bright. Station 11 has 28 sensors.");

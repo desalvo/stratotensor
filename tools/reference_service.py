@@ -216,7 +216,7 @@ class Worker:
             if type(obj.get("gpu_projections")) is not int or obj["gpu_projections"] <= 0:
                 raise Unavailable("missing completed GPU operations")
             fields = HIP_FIELDS if backend.startswith("hip-") else CUDA_FIELDS
-            if any(obj.get(k) != self.ready_info.get(k) for k in fields):
+            if any(obj.get(k) != self.ready_info.get(k) for k in (*fields, "device_only_weight_payload_bytes")):
                 raise Unavailable("GPU worker backend changed")
         return obj
 
@@ -300,10 +300,19 @@ class Worker:
             raise Unavailable("worker unavailable") from None
 
 
+class PipeCancelled(Unavailable):
+    """A cancelled private exchange cannot safely reuse a partial frame."""
+
+
+def cancelled_before_generation():
+    """Zero counters are reserved for a request stopped before any inference."""
+    return dict(finish_reason="cancelled", native_generated_tokens=0, prompt_tokens=0, seconds=0)
+
+
 class AcceleratorPipe(Worker):
     """Serial ggml and FLM pipes. Keep one deadline across a whole exchange."""
 
-    def read(self, timeout, frame=None, *, limit=MAX_REPLY):
+    def read(self, timeout, frame=None, *, limit=MAX_REPLY, cancelled=None):
         if not hasattr(select, "poll") or os.name != "posix":
             return super().read(timeout, frame, limit=limit)
         deadline = time.monotonic() + timeout
@@ -316,13 +325,19 @@ class AcceleratorPipe(Worker):
                 self._pending = bytearray()
 
             def wait(fd, event):
-                left = deadline - time.monotonic()
-                if left <= 0:
-                    raise TimeoutError
                 poller = select.poll()
                 poller.register(fd, event)
-                if not poller.poll(math.ceil(left * 1000)):
-                    raise TimeoutError
+                while True:
+                    if cancelled is not None and cancelled.is_set():
+                        raise PipeCancelled("accelerator exchange cancelled")
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        raise TimeoutError
+                    # Check Stop even before a slow FLM server sends its
+                    # first byte. Keep uninterruptible reads at one poll.
+                    ms = math.ceil(left * 1000)
+                    if poller.poll(ms if cancelled is None else min(50, ms)):
+                        return
 
             if frame is not None:
                 view = memoryview(frame)
@@ -356,6 +371,9 @@ class AcceleratorPipe(Worker):
             if not isinstance(obj, dict):
                 raise ValueError("invalid response")
             return obj
+        except PipeCancelled:
+            self.close()
+            raise
         except (OSError, ValueError, RecursionError, OverflowError) as error:
             self.close()
             raise Unavailable("worker unavailable") from error
@@ -792,7 +810,7 @@ def create_server(engine, token, port, models=None):
             except (ValueError, RecursionError, TypeError) as error:
                 raise BadRequest("invalid request ID") from error
 
-        def stream_response(self, rid, args, cancelled, selected, *, paired=False):
+        def stream_response(self, rid, args, cancelled, selected):
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Cache-Control", "no-store")
@@ -811,16 +829,21 @@ def create_server(engine, token, port, models=None):
                     # this HTTP/1.0 connection has exactly one request.
                     if select.select([self.connection], [], [], 0)[0]:
                         raise OSError("stream peer closed or extra input")
-                    if paired and event["type"] == "completion":
-                        # The two managed providers emit one aggregate answer.
+                    if event["type"] in ("completion", "done", "error"):
+                        # Managed providers and the exclusive GPU+NPU profile
+                        # both publish one aggregate answer. End the Stop
+                        # window on its release or the first terminal event.
                         # Serialize the decision to expose it with /v1/cancel,
                         # without holding the admission lock during socket I/O.
                         # Keep the reservation until the terminal event drains.
                         with state_lock:
                             lane, scope, _ = active[rid]
                             active[rid] = (lane, scope, None)
-                            if cancelled.is_set():
+                            if cancelled.is_set() and event["type"] == "completion":
                                 event = dict(event, text="")
+                            elif cancelled.is_set() and event["type"] == "done":
+                                event = dict(event, finish_reason="cancelled")
+                                event.pop("draft", None)
                     data = json.dumps(event, ensure_ascii=False, allow_nan=False).encode("utf-8") + b"\n"
                     size += len(data)
                     if len(data) > MAX_REPLY or size > MAX_STREAM:
@@ -832,14 +855,14 @@ def create_server(engine, token, port, models=None):
                 except OSError:
                     disconnected = True
                     cancelled.set()
+            stopped_at_load = cancelled.is_set()
             emit({"type": "start", "request_id": rid})
             # A disconnect before the first token should not start work.
             if disconnected:
                 return
             try:
-                result = selected.stream(*args, emit, cancelled)
-                if paired and cancelled.is_set():
-                    result = dict(result, finish_reason="cancelled")
+                result = (cancelled_before_generation() if stopped_at_load else
+                          selected.stream(*args, emit, cancelled))
                 emit({"type": "done", **result, "generated_tokens": count})
             except BadRequest:
                 emit({"type": "error", "error": "invalid or unsupported generation request"})
@@ -942,7 +965,7 @@ def create_server(engine, token, port, models=None):
                                 if models.adaptive:
                                     selected = models.automatic()
                                 models.current = selected
-                            self.stream_response(rid, args, cancelled, selected, paired=lane in ("gpu", "npu"))
+                            self.stream_response(rid, args, cancelled, selected)
                         except OSError:
                             cancelled.set()
                 finally:

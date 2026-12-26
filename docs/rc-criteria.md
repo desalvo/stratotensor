@@ -1,6 +1,6 @@
 # First release candidate acceptance
 
-No RC tag is permitted until the required functionality and evidence exist. RC2 and RC3 are development checkpoints in one cycle. The receipt is bound to the exact candidate.
+No RC tag is permitted until the required functionality and evidence exist. RC2 through RC5 are development checkpoints. RC4 and RC5 share one verification cycle. The receipt is bound to the exact candidate.
 
 ## Virtual qualification for 0.1.0 / Qualifica virtuale della 0.1.0
 
@@ -15,7 +15,7 @@ On 26 December 2026 the owner accepted virtual trials and disposable test signat
 | Native package preview | 4 | AMD64 and ARM64 DEB, RPM and OCI including disposable signature tests |
 | Comparative performance | 4 | HIP and CUDA cross-builds, software Vulkan, CPU kernels and model baselines |
 | Repository signing preview | 1 | Isolated test signatures for APT and DNF |
-| Native Qwen3 | 4 | Dense 4B CPU quality, grounding, attention replay, 8B and 14B serial parity, 8B mapped replay and [32B mapped generation and recovery](native-dense.md) |
+| Native Qwen3 | 4 | Dense 4B CPU quality, grounding, attention replay, 8B and 14B serial parity, 8B mapped replay and [32B mapped generation and recovery](native-dense.md), bilingual multi-turn scoring on 8B, 14B and 32B |
 
 Run `python3 -IB tools/rc_checks.py "$(git rev-parse HEAD)" --virtual-rc` for the 34-job matrix. The command reads the latest eligible runs on main and does not dispatch. The narrower `--extended` mode preserves the 23-job comparison with d5cd3ee. Never add duplicate push runs to the denominator. The virtual CI percentage counts successful required jobs on the same SHA only. Failed checks, missing results, a changed revision or an incomplete job list block a positive receipt. The two manual workflows must be ordered as below. The other workflows accept main push or manual runs. Use the hosted CPU option when dispatching performance manually.
 

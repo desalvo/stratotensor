@@ -43,3 +43,21 @@ Con il worker llama.cpp incluso, Studio può usare in chat e nei benchmark model
 Si sommano tutti i file, compresi gli esperti inattivi. La stima della cache in byte è `4096 × blocchi × teste KV × (dimensione chiave + dimensione valore) × 2`. Si aggiungono la riserva configurata e 1024 MiB di lavoro per i modelli densi oppure 4096 MiB per i MoE. I consumi effettivi del backend possono variare. Lo stesso piano di attenzione vale per i Qwen densi da 8 GiB con il worker incluso. CPU e ripartizione automatica richiedono spazio sul sistema per tutto il modello e la riserva. Con memoria condivisa si usa il margine minimo tra driver, sistema e limiti cgroup v2 visibili, compreso `memory.high`. Resta valido il limite GPU configurato. La ripartizione CPU + GPU non aumenta la memoria condivisa.
 
 Le prove automatiche verificano dimensioni simulate di 42.000 e 70.000 MiB rispetto a un sistema da 64.000 MiB, piccoli GGUF divisi in parti, impronte effettive e un server simulato con rapporto di collocamento. Restano da qualificare i pesi reali da 70B e 120B e gli acceleratori fisici.
+
+## RC4 · Context length and quantized KV
+
+For conventional attention models in the bundled server, set `STRATO_GGUF_CONTEXT` to 1024, 2048, 4096 (default), 8192, 16384 or 32768. The model must declare at least that many positions. Set `STRATO_GGUF_KV=q8_0` to request quantized keys and values with flash attention. Keep `f16` for the default. These settings apply at worker creation to the pinned Qwen dense catalogue and local GGUF sets. Recurrent Qwen4, audited comparisons, direct ggml, native workers and external providers retain their own policies. Service input and output limits still apply. The selected engine and device must implement the profile. A rejected launch does not switch precision.
+
+Inspect the same geometry offline before changing a service.
+
+```sh
+python3 -IB tools/qwen_catalog.py --context 8192 --cache q8_0 /trusted/model.gguf
+```
+
+Q8_0 stores 32 values and one half-precision scale in 34 bytes per block. Each head width must be divisible by 32. For 80 layers, eight KV heads and widths of 128, an 8192-token cache uses an estimated 1360 MiB compared with 2560 MiB in F16. Only the cache changes. The worker reserves scratch and verified file sizes separately, supplies identical context limits to the fitter and server, and sums all reported model buffers on the selected GPU before accepting placement. Actual allocations, throughput and accuracy require a model-specific check. Reduce context or restore F16 if necessary.
+
+## RC4 · Contesto e cache KV quantizzata
+
+Nel server incluso, `STRATO_GGUF_CONTEXT` accetta 1024, 2048, 4096 (predefinito), 8192, 16384 o 32768 posizioni entro il limite dichiarato dal modello. Per chiavi e valori Q8_0 con flash attention impostare `STRATO_GGUF_KV=q8_0`. La scelta predefinita è `f16`. I due parametri riguardano il catalogo Qwen denso e i GGUF locali all’avvio del processo. Restano separati Qwen4 ricorrente, profili di riferimento, ggml diretto, processi nativi e provider esterni. Rimangono i limiti di ingresso e uscita del servizio. Il backend deve supportare il profilo richiesto.
+
+Il comando precedente verifica i metadati senza avviare il modello. Q8_0 impiega 34 byte per 32 valori inclusa la scala. La larghezza di ogni testa deve essere multipla di 32. Con 80 strati, otto teste KV, larghezze di 128 e 8192 posizioni, la stima scende da 2560 a 1360 MiB per la sola cache. Pesi e memoria di lavoro restano separati. Il calcolo della ripartizione usa lo stesso contesto del server. Il controllo finale somma tutti i buffer del modello sulla GPU scelta. Verificare su ciascun modello memoria effettiva, qualità e prestazioni.

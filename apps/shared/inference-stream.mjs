@@ -41,6 +41,12 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
   if(x.type==="error"&&["invalid or unsupported generation request","inference unavailable","draft verification failed"].includes(x.error)){
    terminal={type:"error",error:x.error};return;
   }
+  // Stop during model startup or placement checks. No token was produced,
+  // so never forward throughput, draft counters or storage metadata.
+  if(x.type==="done"&&x.finish_reason==="cancelled"&&!count&&x.generated_tokens===0&&
+     x.native_generated_tokens===0&&x.prompt_tokens===0&&x.seconds===0){
+   terminal={type:"done",finish_reason:"cancelled",generated_tokens:0,native_generated_tokens:0,prompt_tokens:0,seconds:0};return;
+  }
   if(x.type==="done"&&["length","eos","cancelled"].includes(x.finish_reason)&&x.generated_tokens===count&&
      int(x.native_generated_tokens,1,maxTokens)&&int(x.prompt_tokens,1,aggregate?1048576:4096)&&Number.isFinite(x.seconds)&&x.seconds>=0&&
      (x.finish_reason==="cancelled"?x.native_generated_tokens>=count&&x.native_generated_tokens<=count+1:
@@ -54,7 +60,10 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
        ((Number.isFinite(d.draftMs)&&d.draftMs>0&&d.draftMs<660000)||
         (d.draftMs===0&&d.bypassed===true&&!d.proposed&&!d.accepted))){
      terminal.draft={proposed:d.proposed,accepted:d.accepted,gpuMs:d.gpuMs,draftMs:d.draftMs};
-     if(d.bypassed===true&&!d.proposed)terminal.draft.bypassed=true;
+     if(d.bypassed===true&&!d.proposed){
+      terminal.draft.bypassed=true;
+      if(["short","late","cooldown"].includes(d.skipReason))terminal.draft.skipReason=d.skipReason;
+     }
      else if(d.expired===true&&!d.proposed)terminal.draft.expired=true;
     }
     for(const k of ["prompt_tps","response_tps"])

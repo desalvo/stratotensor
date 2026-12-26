@@ -53,6 +53,15 @@ test("short length result requires explicit native context exhaustion",async()=>
  const terminal=await readInferenceStream(bytes([start,token,token2,{...done,context_limited:true,prompt_tokens:2046}]),opts);
  assert.equal(terminal.context_limited,true);
 });
+test("zero counts are exclusive to Stop before any generation",async()=>{
+ const opts={requestId:id,maxTokens:2};
+ const stopped={type:"done",finish_reason:"cancelled",generated_tokens:0,native_generated_tokens:0,prompt_tokens:0,seconds:0};
+ assert.deepEqual(await readInferenceStream(bytes([start,{...stopped,file:{id,chat:id},response_tps:75}]),opts),stopped);
+ for(const change of [{finish_reason:"eos"},{finish_reason:"length"},{prompt_tokens:2},{native_generated_tokens:1},{seconds:.1}]){
+  await assert.rejects(readInferenceStream(bytes([start,{...stopped,...change}]),opts));
+ }
+ await assert.rejects(readInferenceStream(bytes([start,token,stopped]),opts));
+});
 
 test("per-turn throughput retains measured fields and omits invalid rates",async()=>{
  const receive=row=>readInferenceStream(bytes([start,token,token2,{...done,...row}]),{requestId:id,maxTokens:2});
@@ -73,6 +82,11 @@ test("show only bounded aggregate draft verification counters",async()=>{
  assert.equal((await receive({...d,accepted:0,proposed:0,bypassed:true})).draft.bypassed,true);
  assert.equal((await receive({...d,bypassed:true})).draft.bypassed,undefined);
  assert.equal((await receive({...d,accepted:0,proposed:0,bypassed:true,draftMs:0})).draft.draftMs,0);
+ for(const skipReason of ["short","late","cooldown","private"]){
+  const skipped=await receive({...d,accepted:0,proposed:0,bypassed:true,draftMs:0,skipReason});
+  assert.equal(skipped.draft.skipReason,skipReason==="private"?undefined:skipReason);
+  assert.equal((await receive({...d,skipReason})).draft.skipReason,undefined);
+ }
  assert.equal((await receive({...d,accepted:0,proposed:0,draftMs:0})).draft,undefined);
  for(const extra of [{proposed:9},{accepted:6},{accepted:1.5},{gpuMs:-1},{draftMs:0}]){
   assert.equal((await receive({...d,...extra})).draft,undefined);

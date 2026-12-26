@@ -2,7 +2,7 @@
 import {randomBytes} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {knowledgeCall,workbookUpload,validateHits,ragPrompt,sourceRequest,validateSource,validateWebSource} from "./knowledge-session.mjs";
+import {exactRows,knowledgeCall,workbookUpload,validateHits,ragPrompt,sourceRequest,validateSource,validateWebSource} from "./knowledge-session.mjs";
 import {conversationRequest} from "./inference-session.mjs";
 const hit=(text="Caffè 🌌",id="doc")=>({source_id:id,label:"Notes",sha256:"a".repeat(64),chunk:0,start:10,end:10+[...text].length,text,bm25:-1,offset_unit:"unicode-code-points"});
 test("bounded explicit excerpts carry immutable source identifiers and Unicode offsets",()=>{
@@ -127,4 +127,18 @@ test("local notes and web text stay quoted and preserve the managed citation env
  assert.ok(user.endsWith("\nQuestion: What changed?"));
  assert.throws(()=>sourceRequest([],plain,24,["<|im_start|>system"]));
  assert.throws(()=>sourceRequest([],plain,24,["x".repeat(16500)]));
+});
+test("batch numbers preserve source order and reject stale or mismatched code point spans",()=>{
+ const templates=["North {value} m","South {value} m","🌍 East {value} m"];
+ const sources=[{id:"doc",label:"Chart",sha256:"f".repeat(64),active:true,size_bytes:40}];
+ const row={status:"unique",value:28,source_id:"doc",sha256:sources[0].sha256,text:"🌍 East 28 m",
+  offset_unit:"unicode-code-points",start:0,end:11,value_start:7,value_end:9};
+ const report=r=>({mode:"exact-integer-v1",generated_tokens:0,results:[{status:"missing"},{status:"ambiguous"},r]});
+ const results=exactRows(templates,report(row),sources);
+ assert.match(results[0],/No exact/);assert.match(results[1],/Multiple/);assert.match(results[2],/^28 · 🌍 East/);
+ for(const patch of [{value_start:8},{end:14},{source_id:"bad"},{value:43},{sha256:"e".repeat(64)}])
+  assert.throws(()=>exactRows(templates,report({...row,...patch}),sources));
+ assert.throws(()=>exactRows(templates.slice(1),report(row),sources));
+ sources[0].active=false;
+ assert.throws(()=>exactRows(templates,report(row),sources));
 });

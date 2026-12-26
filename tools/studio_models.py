@@ -849,6 +849,8 @@ class StudioModels:
                         details["lane8Launches"] = result["gpu_lane8_launches"]
                 details["computeReturnMs"] = result["gpu_compute_return_seconds"] * 1000
             details["gpuBytes"] = info.get("device_weight_payload_bytes", 0)
+            if "device_only_weight_payload_bytes" in info:
+                details["deviceOnlyWeightBytes"] = info["device_only_weight_payload_bytes"]
             details["firstMs"] = result["first_token_seconds"]*1000
             decode = result["decode_seconds"]
             if tokens > 1 and decode > 0:

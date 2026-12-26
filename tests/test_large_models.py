@@ -124,6 +124,73 @@ class LargeModels(unittest.TestCase):
         self.assertEqual(moe["kvMiB"], 960)
         self.assertEqual(memory.gguf_policy(self.root, False, moe)["reserveMiB"], 256 + 4096 + 960)
 
+    def test_quantized_cache_and_long_context(self):
+        for context in (1024, 2048, 4096, 8192):
+            plan = catalog.gguf_plan(self.paths, context=context, cache="q8_0")
+            self.assertEqual((plan["kvMiB"], plan["f16MiB"]), (170*context//1024, 320*context//1024))
+        for ctx, cache in ((0,"f16"), (16384,"f16"), (4096.0,"f16"), (1024,"auto")):
+            with self.assertRaises(ValueError):
+                catalog.gguf_plan(self.paths, context=ctx, cache=cache)
+        for key in ("key_length", "value_length"):
+            self.paths[0].write_bytes(gguf(0, 2, custom={"llama.attention."+key: 127}))
+            with self.assertRaises(ValueError):
+                catalog.gguf_plan(self.paths, cache="q8_0")
+
+    def test_cache_opt_in_precedes_hash_and_placement(self):
+        # 8192 tokens in Q8_0 fit, while 8192 tokens in F16 exceed the pool.
+        process = Mock()
+        process.poll.return_value = None
+        process.stdout = io.BytesIO(b"offloaded 48/81 layers to GPU\nROCm0 model buffer size = 200.00 MiB\n"
+                                    b"constructing llama_context\n")
+        with patch.dict(os.environ, STRATO_GGUF_CONTEXT="8192", STRATO_GGUF_KV="f16"), \
+                patch("device_memory.available",return_value=3000*MIB), \
+                patch("studio_bundled.subprocess.run") as probe, \
+                patch("studio_bundled.subprocess.Popen", return_value=process) as launch, \
+                patch.object(bundled.Bundled, "request", return_value={"status":"ok"}):
+            with patch("studio_bundled.verified_path") as verify:
+                with self.assertRaises(Unavailable):
+                    bundled.Bundled(self.root, NAME, 1)
+                for key, value in (("STRATO_GGUF_CONTEXT", "9000"), ("STRATO_GGUF_KV", "Q4")):
+                    with patch.dict(os.environ, {key:value}), self.assertRaises(Unavailable):
+                        bundled.Bundled(self.root, NAME, 1)
+                verify.assert_not_called()
+                launch.assert_not_called()
+            os.environ["STRATO_GGUF_KV"] = "q8_0"
+            probe.return_value = subprocess.CompletedProcess([], 0, b"ROCm0: GPU (114688 MiB, 110000 MiB free)")
+            worker = bundled.Bundled(self.root, NAME, 1, target=("hip","gfx1151",0),
+                                     payload=sum(p.stat().st_size for p in self.paths), fit={})
+            try:
+                cmd = launch.call_args.args[0]
+                for arg, expected in (("--ctx-size","8192"), ("--fit-ctx","8192"),
+                                      ("--cache-type-k","q8_0"), ("--cache-type-v","q8_0"),
+                                      ("--flash-attn","on")):
+                    self.assertEqual(cmd.count(arg), 1)
+                    self.assertEqual(cmd[cmd.index(arg)+1], expected)
+                self.assertEqual(worker.fit["limit"], 3000-256-1024-1360)
+                self.assertEqual(worker.layout["cache"], "q8_0")
+                audit, _ = bundled.admission_layout(self.root, NAME, audit=True)
+                self.assertEqual(audit, catalog.gguf_plan(self.paths))
+            finally:
+                process.poll.return_value = 0
+                worker.close()
+
+    def test_full_offload_requires_sum_of_all_device_buffers(self):
+        for layers, limit, failure in ((81, 42000, None), (81, 41999, "budget"), (80, 42000, "placement")):
+            worker = object.__new__(bundled.Bundled)
+            worker.device = "CUDA0"
+            worker.placement_limit = limit
+            worker.failure = None
+            worker.layers = worker.total_layers = worker.buffer_mib = 0
+            worker.confirmed = bundled.threading.Event()
+            worker.process = Mock(stdout=io.BytesIO(
+                f"offloaded {layers}/81 layers to GPU\nCUDA0 model buffer size = 40000.00 MiB\n"
+                "CUDA1 model buffer size = 2000.00 MiB\nCUDA0 model buffer size = 2000.00 MiB\n"
+                "constructing llama_context\n".encode()))
+            worker.read_placement()
+            self.assertTrue(worker.confirmed.is_set())
+            self.assertEqual(worker.buffer_mib, 42000)
+            self.assertEqual(worker.failure, failure)
+
     def test_dense_qwen3_single_file_planner(self):
         for layers, heads, width in ((36, 32, 4096), (40, 40, 5120)):
             self.paths[0].write_bytes(gguf(arch="qwen3", custom={

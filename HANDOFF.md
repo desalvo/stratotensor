@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`e85e937933ccf099af1cee955031dd1040845c06`](https://github.com/desalvo/stratotensor/commit/e85e937933ccf099af1cee955031dd1040845c06).
+Baseline source commit: [`22da89329315c6be81282f43fecc6b7e0a27f7df`](https://github.com/desalvo/stratotensor/commit/22da89329315c6be81282f43fecc6b7e0a27f7df).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`e85e937933ccf099af1cee955031dd1040845c06`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-154 to ST-158 · RC4 performance and RC5 stability
+
+[RC3 receipt on 22da893](https://github.com/desalvo/stratotensor/actions/runs/51950231797) verified all 34 virtual jobs. RC4 and RC5 share a new candidate. Recheck all 34 on its exact main revision, including the two ordered manual runs. The separate CPU comparison also exercises F16 and Q8_0 on the packaged llama.cpp server. No tag, deployment, distribution signing, publication or CT changes.
+
+RC4 releases redundant HIP/CUDA host buffers after upload, groups partial offload, expands K-quant AVX2 prefill and bounds the XDNA2 helper by the GPU answer. RC5 adds Stop during cold load and helper I/O, checks full GPU placement, compares bilingual follow-ups with real 8B–32B profiles, and verifies batches of up to 16 literal numeric fields. Review [native](docs/native-dense.md), [GPU](docs/gpu-stability.md), [XDNA2](docs/xdna-stability.md), [GGUF](docs/large-models.md) and [retrieval](docs/rag.md) for reproduction. Physical calibration, 70B and 120B inference, independent hosts and production checks remain open.
+
+La RC4 ottimizza le proiezioni e l’uso della memoria, la RC5 verifica annullamento, collocazione dei pesi e risposte su più turni. La prova virtuale va ripetuta sul nuovo commit. La qualifica stabile richiede ancora dispositivi fisici, host indipendenti, revisione e firme di produzione.
 
 ## ST-152 and ST-153 · RC3 Linux mapped weights and CPU comparison
 

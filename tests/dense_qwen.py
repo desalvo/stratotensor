@@ -25,10 +25,48 @@ EOS = 151645
 EXPECTED = [19, EOS]  # 4, <|im_end|>
 
 
-def exercise(model, name, layers, ids, plan, threads, *, mapped=False):
+def records(tokenizer):
+    """Fixed public bilingual follow-ups spanning multiple prefill windows."""
+    result = []
+    for language, value, order in (("en", 28, range(1, 21)), ("it", 43, [*range(10, 21), *range(1, 10)])):
+        facts = " ".join(f"Station {i} has {value if i == 11 else 50+i} sensors." for i in order)
+        question = ("How many sensors does station 11 have? Reply with only the number."
+                    if language == "en" else "Quanti sensori ha la stazione 11? Rispondi solo con il numero.")
+        frame = pack_messages([dict(role="system", content="Use only the supplied station report."),
+                               dict(role="user", content=facts + " How many sensors does station 3 have?"),
+                               dict(role="assistant", content="53"), dict(role="user", content=question)])
+        ids = list(map(int, subprocess.check_output([*tokenizer, "chatml"], input=frame, timeout=60).split()))
+        if not 128 < len(ids) <= CONTEXT - 8:
+            raise ValueError("unexpected record panel length")
+        result.append((ids, dict(language=language, expected=str(value), prompt_tokens=len(ids),
+                                 station_position=order.index(11)+1, prompt_sha256=hashlib.sha256(frame).hexdigest())))
+    return result
+
+
+def followups(worker, tokenizer, panel):
+    results = []
+    for ids, meta in panel:
+        row = worker.generate(ids, 8)
+        tokens = row["tokens"]
+        eos = tokens[-1] == EOS
+        answer = subprocess.check_output([*tokenizer, "decode"], text=True, timeout=60,
+                                         input=" ".join(map(str, tokens[:-1] if eos else tokens)))
+        # Do not silently substitute direct lookup for model accuracy.
+        result = dict(meta, generation=row, answer=answer, eos=eos,
+                      exact=eos and answer.strip() == meta["expected"])
+        print("station follow-up", meta["language"], "tokens", len(ids), "exact", result["exact"],
+              "seconds", row["prefill_and_generate_seconds"], flush=True)
+        results.append(result)
+    return results
+
+
+def exercise(model, name, layers, ids, plan, threads, *, mapped=False, panel=()):
     print(name, "starting", plan, "with", threads, "thread(s)", flush=True)
     export = [RUST / "strato-export-decoder", model, str(CONTEXT), "--packed"]
     options = ["--packed-kernel=avx2", f"--plan={plan}", f"--threads={threads}", f"--eos={EOS}"]
+    baseline = name == "Qwen3-8B-Q4_K_M" and plan == "block" and not mapped
+    if baseline:
+        options.append("--prefill-width=4")
     if mapped:
         export[-1] = "--packed-index"
     worker = packed_worker(export, DECODER, options, CONTEXT, 1200 if mapped else 600,
@@ -38,8 +76,9 @@ def exercise(model, name, layers, ids, plan, threads, *, mapped=False):
         expected = dict(backend="cpu-ggml-packed-reference", packed_kernel="avx2",
                         plan=plan, threads=threads, index_bytes=0,
                         kv_payload_bytes=2 * layers * CONTEXT * 8 * 128 * 4)
+        expected["prefill_width"] = 1 if plan == "serial" else 4 if baseline else 64
         if mapped:
-            expected.update(file_backed=True, prefill_width=64)
+            expected.update(file_backed=True)
         ready = worker.ready_info
         if any(ready.get(k) != v for k, v in expected.items()) or ready["weight_payload_bytes"] <= 2**32:
             raise ValueError(f"unexpected large worker handshake {ready}")
@@ -65,6 +104,7 @@ def exercise(model, name, layers, ids, plan, threads, *, mapped=False):
             if stream["cancelled"] or prefixes != [EXPECTED[:1], EXPECTED] or stream["tokens"] != row["tokens"]:
                 raise ValueError(f"inconsistent streamed answer {stream}")
             result["stream"] = stream
+            result["followups"] = followups(worker, [RUST / "strato-tokenize", model], panel)
         if mapped:
             status = Path(f"/proc/{worker.process.pid}/status").read_text()
             result["peakRssKiB"] = int(next(line.split()[1] for line in status.splitlines()
@@ -101,9 +141,14 @@ def measure(state, size):
         raise ValueError("invalid ChatML prompt size")
     # Keep only one worker alive. The 32B weights exceed the hosted runner's
     # RAM. Compare mapped and resident modes on 8B, then validate 32B in place.
-    block = exercise(model, name, layers, ids, "block", 4, mapped=size == "32B")
+    panel = records(tokenizer)
+    block = exercise(model, name, layers, ids, "block", 4, mapped=size == "32B", panel=panel)
     serial = None if size == "32B" else exercise(model, name, layers, ids, "serial", 1)
-    replay = exercise(model, name, layers, ids, "block", 4, mapped=True) if size == "8B" else None
+    replay = exercise(model, name, layers, ids, "block", 4, mapped=True, panel=panel) if size == "8B" else None
+    if replay:
+        for left, right in zip(block["followups"], replay["followups"], strict=True):
+            if left["generation"]["tokens"] != right["generation"]["tokens"]:
+                raise ValueError("resident and mapped follow-up tokens differ")
     tokens = block["generation"]["tokens"]
     answer = subprocess.check_output([*tokenizer, "decode"], text=True, timeout=60,
                                      input=" ".join(map(str, tokens[:-1])))

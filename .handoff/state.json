@@ -2,16 +2,24 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "e85e937933ccf099af1cee955031dd1040845c06",
+  "baseline_source_commit": "22da89329315c6be81282f43fecc6b7e0a27f7df",
   "status": "active",
   "updated_at": "2026-12-26",
   "last_agent": "ChatGPT",
-  "summary": "The optional Linux CPU path maps a private GGUF read-only. Rust sends checked matrix offsets and inline norms through a private pipe. A 64-position prefill window reuses each matrix before proceeding. The 34-job matrix now requires real Qwen3 32B chat, cancellation and reuse, plus an 8B comparison with resident weights. The additional CPU comparison installs only the verified Studio server RPM on a disposable Rocky 10 guest.",
+  "summary": "RC4 reclaims duplicate projection storage on HIP and CUDA, groups partial offload and extends AVX2 prefill. RC5 bounds FLM work and cancellation, verifies GGUF cache budgets, adds bilingual 8B–32B follow-ups and checks multi-field retrieval.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "On e85e937, native 4B passed 5/5, grounded answers scored 2/3 plain and 3/3 with policy. The 8B and 14B CPU trials on real weights returned 4 and EOS after cancellation and matched serial generation. All three Portable trials, Bootstrap push, four-guest recovery and five GPU build targets passed. The separate CPU comparison failed during install because it included optional HIP packages. Repeat on this candidate. Only a fresh ordered 34/34 receipt qualifies its virtual RC checks. No publication or CT changes.",
+  "ci_status": "22da893 passed all 34 prior virtual jobs. Local candidate tests passed 147 benchmark tests, 132 Node tests, 15 large-model fixtures and host projection and cache parity. This sandbox denies Unix sockets, so the three private provider integration cases require hosted CI. Obtain a fresh receipt and check Qwen CPU comparison separately. Physical and production qualification remains open.",
   "evidence": [
     ".handoff/virtual-rc.md",
+    "https://github.com/desalvo/stratotensor/actions/runs/51950231797",
+    "https://github.com/desalvo/stratotensor/actions/runs/51946618920",
+    "https://github.com/desalvo/stratotensor/actions/runs/51946618939",
+    "docs/rag.md",
+    "tests/hip_quant.cpp",
+    "tests/packed_plan.cpp",
+    "benchmarks/test_draft_pipe.py",
+    "tests/test_large_models.py",
     "https://github.com/desalvo/stratotensor/actions/runs/51944092214",
     "https://github.com/desalvo/stratotensor/actions/runs/51944092150",
     "https://github.com/desalvo/stratotensor/actions/runs/51944092126",
@@ -450,7 +458,8 @@
     "docs/native-dense.md",
     "docs/large-models.md",
     "docs/gpu-stability.md",
-    "docs/xdna-stability.md"
+    "docs/xdna-stability.md",
+    "docs/rag.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md",
   "virtual_rc": {
@@ -460,8 +469,8 @@
     "verify": "python3 -IB tools/rc_checks.py \"$(git rev-parse HEAD)\" --virtual-rc",
     "applies_to": "exact verified main commit only",
     "publication_authorized": false,
-    "previous_verified_sha": "d578bcc94c3be80c97f48fb7be714184313fc420",
-    "previous_verified_jobs": 29,
-    "previous_receipt": "https://github.com/desalvo/stratotensor/actions/runs/51937272582"
+    "previous_verified_sha": "22da89329315c6be81282f43fecc6b7e0a27f7df",
+    "previous_verified_jobs": 34,
+    "previous_receipt": "https://github.com/desalvo/stratotensor/actions/runs/51950231797"
   }
 }

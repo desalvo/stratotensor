@@ -173,12 +173,17 @@ def _gguf_metadata(stream, size):
     return fields, tensors
 
 
-def gguf_plan(paths):
-    """Dimension a single 4096-token F16 KV cache for supported attention layouts.
+CONTEXTS = (1024, 2048, 4096, 8192, 16384, 32768)
+CACHES = ("f16", "q8_0")
+
+
+def gguf_plan(paths, *, context=4096, cache="f16"):
+    """Dimension a single KV cache for a uniform attention layout.
 
     Weights use the complete file footprint including all mixed-quantization
     tensors. The pinned llama.cpp backend still validates the tensor directory.
     """
+    _check(type(context) is int and context in CONTEXTS and cache in CACHES)
     _check(1 <= len(paths) <= 64)
     total = tensors = 0
     declared = None
@@ -210,7 +215,7 @@ def gguf_plan(paths):
     heads = positive("attention.head_count", 1024)
     kv_heads = positive("attention.head_count_kv", heads, heads)
     width = positive("embedding_length", 262144)
-    _check(heads % kv_heads == 0 and positive("context_length", 2**31) >= 4096)
+    _check(heads % kv_heads == 0 and positive("context_length", 2**31) >= context)
     default = width // heads if width % heads == 0 else None
     key = positive("attention.key_length", 4096, default)
     value = positive("attention.value_length", 4096, default)
@@ -218,18 +223,30 @@ def gguf_plan(paths):
     _check(type(experts) is int and 0 <= experts <= 65536)
     active = positive("expert_used_count", experts) if experts else 0
     _check(arch not in ("qwen3moe", "gpt-oss") or experts > 0)
-    kv_bytes = 4096 * layers * kv_heads * (key + value) * 2
-    return dict(architecture=arch, parts=len(paths), weightsBytes=total, context=4096,
+    # All contexts are multiples of the backend's 256-position padding.
+    # Require complete Q8_0 blocks within each head. Each has 32 signed
+    # bytes and one 16-bit scale, for both keys and values.
+    elements = context * layers * kv_heads * (key + value)
+    kv_bytes = elements * 2
+    if cache == "q8_0":
+        _check(key % 32 == value % 32 == 0)
+        kv_bytes = elements // 32 * 34
+    plan = dict(architecture=arch, parts=len(paths), weightsBytes=total, context=context,
                 layers=layers, experts=experts, activeExperts=active,
                 kvMiB=(kv_bytes + 1048575) // 1048576)
+    if cache != "f16":
+        plan.update(cache=cache, f16MiB=(elements * 2 + 1048575) // 1048576)
+    return plan
 
 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Inspect local GGUF metadata offline without loading weights.")
+    parser.add_argument("--context", type=int, choices=CONTEXTS, default=4096)
+    parser.add_argument("--cache", choices=CACHES, default="f16")
     parser.add_argument("parts", nargs="+", type=Path, help="all parts, in numerical order")
     args = parser.parse_args()
     try:
-        print(json.dumps(dict(gguf_plan(args.parts), metadataOnly=True), sort_keys=True))
+        print(json.dumps(dict(gguf_plan(args.parts, context=args.context, cache=args.cache), metadataOnly=True), sort_keys=True))
     except (ValueError, OSError):
         parser.error("unsupported or unreadable GGUF metadata")

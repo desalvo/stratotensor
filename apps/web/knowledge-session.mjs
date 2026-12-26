@@ -131,3 +131,24 @@ export async function knowledgeCall(action,credential,body={}){
  if(action==="delete"&&typeof result?.deleted!=="boolean")throw Error("Invalid deletion result.");
  return result;
 }
+// Preserve row order even when only some requested fields were found.
+// Validate every receipt before exposing any value to the page.
+export function exactRows(templates,result,sources){
+ if(!Array.isArray(templates)||!templates.length||templates.length>16||
+    result?.mode!=="exact-integer-v1"||result.generated_tokens!==0||
+    !Array.isArray(result.results)||result.results.length!==templates.length)throw Error("Invalid lookup result.");
+ return templates.map((template,i)=>{
+  const hit=result.results[i];
+  if(hit?.status==="ambiguous")return "Multiple matches. Narrow your document selection.";
+  if(hit?.status==="missing")return "No exact match.";
+  if(hit?.status!=="unique")throw Error("Invalid lookup result.");
+  const source=sources.find(s=>s.id===hit.source_id&&s.active&&s.sha256===hit.sha256);
+  const start=hit.start+[...template.split("{value}")[0]].length;
+  if(!source||!Number.isSafeInteger(hit.value)||hit.value<0||hit.text!==template.replace("{value}",String(hit.value))||
+     hit.offset_unit!=="unicode-code-points"||!Number.isSafeInteger(hit.start)||hit.start<0||
+     hit.end!==hit.start+[...hit.text].length||hit.end>source.size_bytes||
+     hit.value_start!==start||hit.value_end!==start+String(hit.value).length)
+   throw Error("Source changed. Refresh your documents.");
+  return hit.value+" · "+hit.text+" · "+source.label+" ("+source.id+") · characters ["+start+", "+hit.value_end+") · SHA-256 "+hit.sha256+" · 0 generated tokens";
+ });
+}

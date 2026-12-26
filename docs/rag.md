@@ -141,3 +141,9 @@ Italiano · Con fonti locali, MCP o web Studio chiede di indicare subito la font
 [Native Qwen3 4B Q4_K_M at cd0f335](https://github.com/desalvo/stratotensor/actions/runs/50853746426/job/156957207392) passed two of three cases with generic instructions and all three with Studio source instructions. Both independent cases passed in both conditions. On handover, citation and distractor exclusion changed from failures to passes, bringing the score from two to four of four. All six responses reached EOS. The legacy packaged benchmark retains its own prompt and results.
 
 Italiano · Nella prova nativa su CPU le risposte corrette secondo i controlli letterali sono passate da due a tre su tre. Il miglioramento riguarda la consegna operativa con citazione e identificativi obsoleti. Entrambi i casi indipendenti erano già corretti.
+
+## RC5 · Comparing numeric records
+
+In Chat options, activate the documents, open **Read numbers directly from active documents**, then enter one literal template per line. Use 1 to 16 lines of up to 180 characters each. For example, enter `Station 11 has {value} sensors` and `Station 12 has {value} sensors` on separate lines. Each result keeps the input order. Missing and ambiguous records remain explicit. Studio checks the active source digest, text and Unicode offsets before displaying the batch. No model is called.
+
+In Opzioni chat attivare i documenti e inserire da 1 a 16 modelli letterali, uno per riga, fino a 180 caratteri ciascuno. Scrivere ad esempio `La stazione 11 ha {value} sensori`. L’ordine delle risposte corrisponde a quello delle righe, anche in caso di dati mancanti o ambigui. Studio controlla impronta della fonte attiva, testo e posizioni Unicode prima di mostrare i dati. La verifica non usa il modello generativo.

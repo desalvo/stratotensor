@@ -94,6 +94,29 @@ STRATO_HD constexpr unsigned k_bytes() noexcept {
     return Type==12 ? 144u : Type==13 ? 176u : 210u;
 }
 
+// Each lane of the 128-thread path consumes i and i+128. In Q4_K and
+// Q5_K the upper pair of scale bits in the first two metadata bytes
+// belongs to the second weight. Load these bytes and both deltas once.
+template<unsigned Type>
+STRATO_HD inline void lane2(const std::uint8_t* b,unsigned i,float& first,float& second) noexcept {
+    static_assert(Type==12 || Type==13 || Type==14);
+    if constexpr(Type==14){
+        first=value(Type,b,i);
+        second=value(Type,b,i+128);
+    }else{
+        const unsigned g=i/32,lane=i%32,shift=(g%2)*4;
+        const unsigned scale=b[4+g],offset=b[8+g],extra=b[12+g];
+        const unsigned high=Type==13?b[16+lane]>>g:0u;
+        const auto* low=b+(Type==13?48:16)+(g/2)*32+lane;
+        const unsigned a=((low[0]>>shift)&15u)|((high&1u)<<4);
+        const unsigned c=((low[64]>>shift)&15u)|(high&16u);
+        const float d=half(b),m=half(b+2);
+        first=(d*float(scale&63u))*float(a)-m*float(offset&63u);
+        second=(d*float((extra&15u)|((scale>>6)<<4)))*float(c)-
+               m*float((extra>>4)|((offset>>6)<<4));
+    }
+}
+
 // Decode the eight columns owned by one wave32 lane from one K block.
 // Q4_K has four packed bytes per lane. Q5_K adds a single byte containing
 // the fifth bits of all eight values. Q6_K has four low and two high.

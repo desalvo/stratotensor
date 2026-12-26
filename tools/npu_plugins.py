@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from reference_service import Unavailable, AcceleratorPipe
+from reference_service import Unavailable, AcceleratorPipe, PipeCancelled
 
 ROOT = Path(__file__).resolve().parents[1]
 RESERVED = {"openai", "ollama", "llamacpp", "vllm", "hf"}
@@ -166,7 +166,7 @@ class DraftSession(AcceleratorPipe):
             raise
 
 
-    def stream(self, messages, budget, on_piece, *, fast=False):
+    def stream(self, messages, budget, on_piece, *, fast=False, cancelled=None):
         import time
         try:
             if (type(budget) is not int or not 3<=budget<=256 or self.installed()!=self.identity):
@@ -185,7 +185,9 @@ class DraftSession(AcceleratorPipe):
                 if left<=0:
                     raise Unavailable("draft deadline")
                 try:
-                    record=self.read(left,frame,limit=32768)
+                    record=self.read(left,frame,limit=32768,cancelled=cancelled)
+                except PipeCancelled:
+                    raise
                 except Unavailable as exc:
                     raise DraftFailure("flm-pipe") from exc
                 if set(record)=={"failure"}:

@@ -2,6 +2,14 @@
 
 Updated 2026-12-26 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-154 to ST-158 · RC4 performance and RC5 stability
+
+[RC3 receipt on 22da893](https://github.com/desalvo/stratotensor/actions/runs/51950231797) verified all 34 virtual jobs. RC4 and RC5 share a new candidate. Recheck all 34 on its exact main revision, including the two ordered manual runs. The separate CPU comparison also exercises F16 and Q8_0 on the packaged llama.cpp server. No tag, deployment, distribution signing, publication or CT changes.
+
+RC4 releases redundant HIP/CUDA host buffers after upload, groups partial offload, expands K-quant AVX2 prefill and bounds the XDNA2 helper by the GPU answer. RC5 adds Stop during cold load and helper I/O, checks full GPU placement, compares bilingual follow-ups with real 8B–32B profiles, and verifies batches of up to 16 literal numeric fields. Review [native](native-dense.md), [GPU](gpu-stability.md), [XDNA2](xdna-stability.md), [GGUF](large-models.md) and [retrieval](rag.md) for reproduction. Physical calibration, 70B and 120B inference, independent hosts and production checks remain open.
+
+La RC4 ottimizza le proiezioni e l’uso della memoria, la RC5 verifica annullamento, collocazione dei pesi e risposte su più turni. La prova virtuale va ripetuta sul nuovo commit. La qualifica stabile richiede ancora dispositivi fisici, host indipendenti, revisione e firme di produzione.
+
 ## Instructions to the next developer or chat
 Read this file, README.md, docs/ROADMAP.md, docs/rc-criteria.md, docs/architecture.md, docs/adr/0001-language-and-kernel-strategy.md, docs/accelerators.md, docs/raspberry-pi.md, docs/native-abi.md, docs/model-optimization.md, docs/multimodal-studio.md, docs/plugins-and-updates.md, docs/SECURITY.md and compliance/. Inspect current main and GitHub Actions before editing; do not assume CI passed. User authorized direct commits and CI creation on main; use compact one-line English commit messages, avoid release tags until the RC gates actually pass. Update docs/HANDOFF.md each development cycle with implemented scope, unresolved issues, test evidence, commit references and next steps. Keep README in English, manuals IT/EN. No credentials, signing keys, personal data or model weights in source archives. User may transfer the entire repository snapshot to another chat/account; this file plus sources is the portable context. A GitHub source ZIP contains tracked files, not Git history; to preserve history use a Git bundle. CI creates a source ZIP + COMMIT + SHA256SUMS after the bootstrap gate, retained 10 days. No background work is assumed.
 

@@ -114,7 +114,7 @@ struct ExecutionBackend {
     std::string_view plan="serial";
     std::size_t threads=1,index_bytes=0;
     strato::PackedKernel kernel=strato::PackedKernel::scalar;
-    bool file_backed=false;
+    bool file_backed=false,wide_prefill=false;
     std::size_t device_weights=0,device_workspace=0,device_budget=0;
     int device=-1,runtime=0,driver=0;
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
@@ -139,6 +139,9 @@ void backend_fields(const ExecutionBackend& backend){
     std::cout<<",\"device_weight_payload_bytes\":"<<backend.device_weights
              <<",\"device_workspace_bytes\":"<<backend.device_workspace
              <<",\"device_budget_bytes\":"<<backend.device_budget;
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+    if(backend.gpu)std::cout<<",\"device_only_weight_payload_bytes\":"<<backend.gpu->device_only_weight_bytes();
+#endif
     if(backend.hip)std::cout<<",\"" STRATO_GPU_NAME "_device\":"<<backend.device
         <<",\"" STRATO_GPU_NAME "_architecture\":\"" STRATO_GPU_ARCH "\",\"" STRATO_GPU_NAME "_runtime_version\":"<<backend.runtime
         <<",\"" STRATO_GPU_NAME "_driver_version\":"<<backend.driver;
@@ -210,7 +213,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
     std::unique_ptr<strato::PackedPlan> plan;
     const bool digit=backend.plan=="digit8"||backend.plan=="digit16"||backend.plan=="digit16-draft"||backend.plan=="digit16-activation";
     if(backend.plan!="serial")plan=std::make_unique<strato::PackedPlan>(
-        backend.threads,digit,backend.file_backed);
+        backend.threads,digit,backend.wide_prefill);
     if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
         if(digit)
             plan->compile(decoder,s.qwen_dim?4*budget:budget-cache-weights,backend.plan!="digit8",backend.kernel==strato::PackedKernel::avx2);
@@ -389,7 +392,7 @@ int main(int argc,char** argv){
                      <<"}\n";
             return 0;
         }
-        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|" STRATO_GPU_NAME "] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=N] [--" STRATO_GPU_NAME "-device=N --" STRATO_GPU_NAME "-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
+        if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|" STRATO_GPU_NAME "] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=N] [--prefill-width=4] [--" STRATO_GPU_NAME "-device=N --" STRATO_GPU_NAME "-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
         // An inherited Linux pipe keeps model bytes separate from worker commands.
         std::string source(argv[1]);
         bool piped=false;
@@ -455,7 +458,7 @@ int main(int argc,char** argv){
         auto kernel=strato::PackedKernel::scalar;
         std::string_view plan="serial";
         std::size_t threads=1;
-        bool plan_set=false,threads_set=false;
+        bool plan_set=false,threads_set=false,four_columns=false;
         bool eos_set=false,kernel_set=false,hip=false;
         std::size_t hip_device=std::numeric_limits<std::size_t>::max(),hip_budget_mib=0;
         bool hip_device_set=false,hip_budget_set=false;
@@ -479,6 +482,8 @@ int main(int argc,char** argv){
             }else if(option.starts_with("--plan=")&&!plan_set&&packed){
                 plan_set=true;plan=option.substr(7);
                 if(plan!="serial"&&plan!="draft"&&plan!="block"&&plan!="layered"&&plan!="digit8"&&plan!="digit16"&&plan!="digit16-draft"&&plan!="digit16-activation")throw std::invalid_argument("invalid CPU plan");
+            }else if(option=="--prefill-width=4"&&!four_columns){
+                four_columns=true;
             }else if(option.starts_with("--threads=")&&!threads_set&&packed){
                 threads_set=true;threads=parse(option.substr(10));
                 if(!threads||threads>strato::row_team_limit())throw std::invalid_argument("invalid thread count");
@@ -488,6 +493,9 @@ int main(int argc,char** argv){
                 hip_budget_set=true;hip_budget_mib=parse(option.substr(option.find('=')+1));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
+        const bool large_block=qwen&&s.hidden>2560&&plan=="block"&&!hip&&kernel==strato::PackedKernel::avx2;
+        if(four_columns&&!large_block)
+            throw std::invalid_argument("four-column override requires large Qwen3 AVX2 block plan");
         if(indexed&&(mapped_fd<0||hip||plan!="block"||!worker))
             throw std::invalid_argument("index requires mapped block worker");
         if(qwen&&s.hidden>2560&&plan=="digit16")throw std::invalid_argument("large Qwen requires bounded block or serial plan");
@@ -532,6 +540,7 @@ int main(int argc,char** argv){
         const auto begin=Clock::now();
         ExecutionBackend backend;backend.packed=packed;backend.kernel=kernel;backend.hip=hip;
         backend.plan=plan;backend.threads=threads;
+        backend.wide_prefill=(indexed||large_block)&&!four_columns;
         if(packed){
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
             if(hip){
@@ -543,13 +552,14 @@ int main(int argc,char** argv){
                     strato::PackedKernel::avx2:strato::PackedKernel::scalar;
                 auto w=load_packed<strato::HipPackedMatrix>(in,s,tied!=0,left,[&](std::size_t rows,std::size_t cols){
                     auto host=packed_tensor(in,rows,cols,left,host_kernel);
-                    const bool input_only=embedding&&!tied;
+                    const bool lookup=embedding;
                     embedding=false;
                     // Keep the host lookup table and overflow tensors on CPU for Qwen.
                     const auto room=context->budget_bytes()-context->workspace_bytes()-context->device_weight_bytes();
-                    if(qwen&&(input_only||host.storage_bytes()>room))
+                    if(qwen&&((lookup&&!tied)||host.storage_bytes()>room))
                         return strato::HipPackedMatrix(std::move(host));
-                    return strato::HipPackedMatrix(std::move(host),context);
+                    using Role=strato::HipPackedMatrix::Role;
+                    return strato::HipPackedMatrix(std::move(host),context,lookup?Role::lookup:Role::projection);
                 });
                 in.close();
                 if(!context->device_weight_bytes())throw std::length_error("no GPU tensors fit");

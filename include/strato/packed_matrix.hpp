@@ -94,6 +94,21 @@ inline void ggml_expand(std::uint32_t type,const std::uint8_t* b,float* out){
         default:throw std::invalid_argument("unsupported GGML type");
     }
 }
+// A quant block contains only integer codes and one or two binary16
+// coefficients. Even the conservative bound 65504 * (128 * 128 + 128)
+// fits binary32. Check every coefficient directly instead of expanding up
+// to 256 weights per block during loading. Reject unknown layouts.
+inline bool ggml_finite_block(std::uint32_t type,const std::uint8_t* b){
+    const auto half=[](const std::uint8_t* p){return (p[1]&0x7cu)!=0x7cu;};
+    switch(type){
+        case 0:return (ggml_word(b)&0x7f800000u)!=0x7f800000u;
+        case 30:return (b[1]&0x7fu)!=0x7fu||(b[0]&0x80u)==0;
+        case 1:case 2:case 6:case 8:return half(b);
+        case 3:case 7:case 12:case 13:return half(b)&&half(b+2);
+        case 14:return half(b+208);
+        default:throw std::invalid_argument("unsupported GGML type");
+    }
+}
 // Packed and internal Q4 layouts differ. Never dispatch GGML blocks to
 // the internal Q4 kernels. An explicit AVX2 request specializes the most
 // common K-quants; unsupported formats use the same validated scalar path.
@@ -125,12 +140,16 @@ __attribute__((target("avx2,no-fma"))) inline __m256d ggml_accumulate8(__m256d a
     acc=_mm256_add_pd(acc,_mm256_mul_pd(lo,_mm256_cvtps_pd(_mm_loadu_ps(x))));
     return _mm256_add_pd(acc,_mm256_mul_pd(hi,_mm256_cvtps_pd(_mm_loadu_ps(x+4))));
 }
-// A weight vector feeds all live positions before it leaves the registers.
-// Keep each position's reduction in the exact order of the single-token kernel.
+__attribute__((target("avx2,no-fma"))) inline void ggml_store8(double* expanded,__m256 w){
+    _mm256_storeu_pd(expanded,_mm256_cvtps_pd(_mm256_castps256_ps128(w)));
+    _mm256_storeu_pd(expanded+4,_mm256_cvtps_pd(_mm256_extractf128_ps(w,1)));
+}
+// The wide prefill path (N == 0) stages a single expanded K block.
+// Smaller projections consume the identical vectors directly.
 template<std::size_t N>
-__attribute__((target("avx2,no-fma"))) inline void ggml_avx2_columns(
-        std::uint32_t type,const std::uint8_t* b,const float* const* x,std::size_t x_offset,double* output){
-    __m256d acc[N]{};
+__attribute__((target("avx2,no-fma"))) inline void ggml_avx2_k(
+        std::uint32_t type,const std::uint8_t* b,const float* const* x,std::size_t x_offset,
+        __m256d* acc,double* expanded){
     const auto mask15=_mm256_set1_epi32(15);
     if(type==12||type==13){
         const float d=ggml_half(b),m=ggml_half(b+2);
@@ -149,10 +168,11 @@ __attribute__((target("avx2,no-fma"))) inline void ggml_avx2_columns(
                     code=_mm256_or_si256(code,high);
                 }
                 const auto w=_mm256_sub_ps(_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code)),dm);
-                for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],w,x[t]+x_offset+g*32+lane);
+                if constexpr(N==0)ggml_store8(expanded+g*32+lane,w);
+                else for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],w,x[t]+x_offset+g*32+lane);
             }
         }
-    }else if(type==14){
+    }else{
         const float d=ggml_half(b+208);
         for(std::size_t h=0;h<2;++h)for(std::size_t g=0;g<4;++g){
             for(std::size_t lane=0;lane<32;lane+=8){
@@ -163,9 +183,22 @@ __attribute__((target("avx2,no-fma"))) inline void ggml_avx2_columns(
                 const auto code=_mm256_sub_epi32(_mm256_or_si256(lo,high),_mm256_set1_epi32(32));
                 const auto i=h*128+g*32+lane;
                 const auto ds=_mm256_set1_ps(d*static_cast<float>(signed_byte(b[192+i/16])));
-                for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code)),x[t]+x_offset+i);
+                const auto w=_mm256_mul_ps(ds,_mm256_cvtepi32_ps(code));
+                if constexpr(N==0)ggml_store8(expanded+i,w);
+                else for(std::size_t t=0;t<N;++t)acc[t]=ggml_accumulate8(acc[t],w,x[t]+x_offset+i);
             }
         }
+    }
+}
+// A weight vector feeds all live positions before it leaves the registers.
+// Keep each position's reduction in the exact order of the single-token kernel.
+template<std::size_t N>
+__attribute__((target("avx2,no-fma"))) inline void ggml_avx2_columns(
+        std::uint32_t type,const std::uint8_t* b,const float* const* x,std::size_t x_offset,double* output){
+    __m256d acc[N]{};
+    const auto mask15=_mm256_set1_epi32(15);
+    if(type==12||type==13||type==14){
+        ggml_avx2_k<N>(type,b,x,x_offset,acc,nullptr);
     }else if(type==2||type==8){
         const auto d=_mm256_set1_ps(ggml_half(b));
         for(std::size_t i=0;i<32;i+=8){
@@ -229,12 +262,8 @@ class PackedMatrix {
         layout_=ggml_layout(type);
         dot_=select_packed_dot(kernel,type);
         const auto* base=payload().data();
-        std::array<float,256> block{};
-        for(std::size_t p=0;p<bytes;p+=layout_.bytes){
-            ggml_expand(type_,base+p,block.data());
-            for(std::size_t i=0;i<layout_.width;++i)
-                if(!std::isfinite(block[i]))throw std::invalid_argument("nonfinite packed weight");
-        }
+        for(std::size_t p=0;p<bytes;p+=layout_.bytes)
+            if(!ggml_finite_block(type_,base+p))throw std::invalid_argument("nonfinite packed weight");
     }
 public:
     PackedMatrix()=default;

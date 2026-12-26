@@ -33,3 +33,15 @@ La chat ordinaria mantiene la GPU selezionata. Il profilo sperimentale richiede 
 Nella RC3, dopo i controlli iniziali, “Usa solo [2] e [1].” seleziona direttamente gli estratti autorizzati nell’ordine richiesto, senza generare parole chiave o chiedere una classifica. Questa sintassi consente fino a tre ID distinti e rifiuta riferimenti mancanti o in conflitto. Fornire solo estratti che entrambi i modelli possono leggere. Se la NPU restituisce indici non validi, subentra la selezione locale. Il campo `rankingIssue` distingue formato, quantità, tipo, intervallo e duplicati senza conservare il testo generato. La selezione diretta ha `rankingValid=null`.
 
 Il comando facoltativo riportato sopra richiede un host autorizzato, libero e già configurato, l’account del servizio Studio, Qwen4-35B-A3B-Q4_K_M con 41 strati HIP e qwen3-0.6b-FLM già caricato su XDNA2. Verifica arresto e riuso dello streaming, quattro criteri sulle fonti per ciascuna modalità e 48 coppie di risultati su sei casi. Per ogni modalità confrontare la latenza con il proprio controllo GPU. Un aumento indica un rallentamento. Controllare separatamente validità della classifica, chiamate saltate e proposte accettate. Il codice 2 segnala una prova incompleta. Le misure Early.84 precedono la modifica. Le prove locali usano tempi e guasti simulati. Il vantaggio effettivo e l’uso dei dispositivi da parte del singolo processo richiedono misure fisiche.
+
+## RC4 and RC5 · Stopping a paired request
+
+The checked live profile caps FLM output at the number of GPU reference decisions. Both GPU runs keep the original limit. A short answer, late proposal or cooldown is reported separately. Stop interrupts a stalled POSIX helper exchange by checking cancellation between polls of up to 50 ms. A partial response retires the helper. The GPU and independent conversations can continue. Model selection and in-flight device work can take longer. The poll interval is not a bound on total latency.
+
+The service serializes aggregate answer delivery with cancellation. Stop accepted during loading returns a cancelled terminal with zero counters and no generation. A late cancellation cannot retract a published answer. These tests use private pipes and a simulated provider. The impact on physical XDNA2 utilization remains to be measured.
+
+## RC4 e RC5 · Arresto di una richiesta abbinata
+
+Nella chat con verifica, il limite FLM segue il numero effettivo di decisioni del riferimento GPU. Le due esecuzioni GPU conservano il limite iniziale. Studio distingue risposte brevi, proposte tardive e sospensione temporanea. Su POSIX il controllo di arresto durante lo scambio con l’assistente avviene a intervalli di attesa fino a 50 ms. Se lo scambio rimane incompleto si chiude solo l’assistente. La selezione del modello e il lavoro già avviato sul dispositivo possono durare più a lungo.
+
+Il servizio coordina arresto e consegna della risposta. Se accetta l’arresto durante il caricamento, termina con contatori a zero senza generare testo. Una risposta già consegnata rimane acquisita. Le prove con pipe e provider simulato richiedono conferma su XDNA2.

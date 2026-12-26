@@ -2961,5 +2961,54 @@
       "benchmarks/qwen/compare.py",
       "https://github.com/desalvo/stratotensor/actions/runs/51944977999"
     ]
+  },
+  {
+    "id": "ST-154",
+    "title": "Release uploaded HIP/CUDA host matrices and batch compatible partial offloads.",
+    "status": "done",
+    "evidence": [
+      "docs/gpu-stability.md",
+      "tests/hip_quant.cpp",
+      "src/hip_matrix.hip"
+    ]
+  },
+  {
+    "id": "ST-155",
+    "title": "Reuse K-quant blocks across AVX2 Qwen prefill windows and measure exact projections.",
+    "status": "done",
+    "evidence": [
+      "tests/packed_plan.cpp",
+      "tests/packed_matrix.cpp",
+      "src/packed_bench.cpp"
+    ]
+  },
+  {
+    "id": "ST-156",
+    "title": "Bound checked XDNA2 proposals and serialize Stop with aggregate delivery and stalled helper reads.",
+    "status": "done",
+    "evidence": [
+      "tests/test_paired_stability.py",
+      "benchmarks/test_draft_pipe.py",
+      "docs/xdna-stability.md"
+    ]
+  },
+  {
+    "id": "ST-157",
+    "title": "Plan context and Q8_0 KV for bundled GGUF sets and verify aggregate GPU allocation.",
+    "status": "done",
+    "evidence": [
+      "tests/test_large_models.py",
+      "docs/large-models.md"
+    ]
+  },
+  {
+    "id": "ST-158",
+    "title": "Add multi-turn dense scoring, focused generation and ordered multi-field validation in Studio.",
+    "status": "done",
+    "evidence": [
+      "tests/dense_qwen.py",
+      "apps/web/knowledge-session.test.mjs",
+      "benchmarks/test_portable_cpu.py"
+    ]
   }
 ]

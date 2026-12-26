@@ -108,6 +108,34 @@ def native_trials(model, threads):
     return trial
 
 
+def cache_trials(binary, model, threads):
+    """Exercise the packaged backend with both long-context cache profiles."""
+    url = "http://127.0.0.1:18088"
+    request = dict(model=MODEL, temperature=0, max_tokens=8, stream=False,
+                   chat_template_kwargs={"enable_thinking": False},
+                   messages=[dict(role="system", content="Reply with just the number."),
+                             dict(role="user", content="What is 2 + 2?")])
+    profiles = {}
+    for cache in ("f16", "q8_0"):
+        command = [str(binary), "--model", str(model), "--alias", MODEL,
+                   "--host", "127.0.0.1", "--port", "18088", "--ctx-size", "8192",
+                   "--parallel", "1", "--threads", str(threads), "--threads-batch", str(threads),
+                   "--reasoning", "off", "--no-cache-prompt", "--cache-ram", "0", "--no-ui",
+                   "--flash-attn", "on", "--cache-type-k", cache, "--cache-type-v", cache]
+        with process(command, url+"/health"):
+            query = urllib.request.Request(url+"/v1/chat/completions", data=json.dumps(request).encode(),
+                                           headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(query, timeout=180) as response:
+                data = json.load(response)
+            choice = data["choices"][0]
+            text = choice["message"]["content"].strip()
+            if text != "4" or choice["finish_reason"] != "stop":
+                raise RuntimeError(f"incomplete or incorrect {cache} cache reply")
+            profiles[cache] = dict(context=8192, answer=text, usage=data["usage"])
+            print("CPU KV profile", cache, profiles[cache], flush=True)
+    return profiles
+
+
 def main(state):
     sys.path.insert(0, str(STUDIO / "tools"))
     from reference_service import cpu_limit
@@ -157,6 +185,7 @@ def main(state):
                 if i:
                     results["runs"].setdefault(label, []).append(result)
     # Stop all providers before measuring resident workers. Their rates have a separate scope.
+    results["cacheTrial"] = cache_trials(BINARY, path, threads)
     results["native"] = json.loads(subprocess.check_output(
         [sys.executable, "-IB", __file__, "--native", str(path), str(threads)], timeout=1200))
     for label, rows in results["runs"].items():

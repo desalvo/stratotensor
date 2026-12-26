@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -36,9 +37,19 @@ class Provider:
 class PairedStability(unittest.TestCase):
     def test_paired_stop_boundary_and_isolation(self):
         providers = {}
+        loading, loaded = threading.Event(), threading.Event()
+        def select(profile, messages, resident_only=False):
+            device = profile["device"]
+            self.assertEqual(resident_only, device in ("gpu", "npu"))
+            if device == "cold":
+                loading.set()
+                if not loaded.wait(4):
+                    raise Unavailable("test timeout")
+            return providers[device]
+
         models = SimpleNamespace(
             paired_lane=lambda profile: profile["device"],
-            select=lambda profile, messages, resident_only: providers[profile["device"]] if resident_only else None)
+            select=select)
         token = secrets.token_hex(32)
         with patch.dict(os.environ, STRATO_PAIRED_CHAT="1"):
             server = create_server(SimpleNamespace(alive=True), token, 0, models)
@@ -73,6 +84,40 @@ class PairedStability(unittest.TestCase):
         # Reuse IDs and scopes on each round, alternating the first lane.
         a, b = "1" * 32, "2" * 32
         x, y = "a" * 64, "b" * 64
+        # A stop accepted during a cold load must not start generation or
+        # invent a prompt length for a request the worker never saw.
+        providers["cold"] = SimpleNamespace(stream=lambda *args: self.fail("unexpected generation"))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(start, a, "cold", None)
+            try:
+                self.assertTrue(loading.wait(3))
+                stopped(a, 202)
+                busy(b, "npu", y)
+            finally:
+                loaded.set()
+            with pending.result(timeout=3) as response:
+                self.assertEqual(json.loads(response.readline()), dict(type="start", request_id=a))
+                self.assertEqual(json.loads(response.read()), dict(type="done", generated_tokens=0,
+                    native_generated_tokens=0, prompt_tokens=0, seconds=0, finish_reason="cancelled"))
+        # The verified GPU + NPU profile owns both resources exclusively.
+        # Its public answer crosses the same Stop boundary as a single lane.
+        for cancel in (True, False):
+            combined = providers["draft"] = Provider("verified")
+            try:
+                with start(a, "draft", None) as response:
+                    self.assertEqual(json.loads(response.readline())["type"], "start")
+                    busy(b, "npu", y)
+                    if cancel:
+                        stopped(a, 202)
+                    combined.ready.set()
+                    self.assertEqual(json.loads(response.readline())["text"], "" if cancel else "verified")
+                    stopped(a, 409)
+                    busy(b, "gpu", x)
+                    combined.finish.set()
+                    self.assertEqual(json.loads(response.read())["finish_reason"], "cancelled" if cancel else "length")
+            finally:
+                combined.ready.set()
+                combined.finish.set()
         for i in range(48):
             first, second = ("gpu", "npu") if i % 2 else ("npu", "gpu")
             left = providers[first] = Provider("discard " + str(i))
@@ -104,7 +149,7 @@ class PairedStability(unittest.TestCase):
                         stopped(a, 409)
                         stopped(b, 409)
             finally:
-                for provider in providers.values():
+                for provider in (left, right):
                     provider.ready.set()
                     provider.finish.set()
 

@@ -82,6 +82,22 @@ class Draft(unittest.TestCase):
         self.assertFalse(self.events[0]["text"])
         self.provider.complete.assert_not_called()
 
+    def test_stop_during_placement_check_avoids_both_models(self):
+        cancelled = threading.Event()
+        def inspect():
+            cancelled.set()
+            return self.info
+        self.provider.inspect_npu.side_effect = inspect
+        self.target.complete = Mock()
+        for _ in range(2):
+            result = self.chat.stream("chatml",b"",32,self.events.append,cancelled)
+            self.assertEqual(result,dict(finish_reason="cancelled",native_generated_tokens=0,
+                                         prompt_tokens=0,seconds=0))
+        self.provider.inspect_npu.assert_called_once()
+        self.provider.complete.assert_not_called()
+        self.target.complete.assert_not_called()
+        self.assertFalse(self.events)
+
     def test_benchmark(self):
         with ThreadPoolExecutor(max_workers=1) as pool:
             report, answer = trial.compare(self.target,self.provider,pool,self.messages,32)

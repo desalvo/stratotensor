@@ -11,12 +11,15 @@ import statistics
 import subprocess
 import sys
 import time
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from autodetect import panel
 from chat_messages import pack_messages
 from reference_service import ResidentModel
+from knowledge_index import KnowledgeIndex
+from rag_plugin import integer
 
 MODEL_SHA = "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"
 
@@ -53,7 +56,7 @@ def measure(engines, rounds=4):
     return results
 
 
-def quality(engines, *, crossover=False):
+def quality(engines, *, crossover=False, focused=False):
     # Preserve the historical pair. The two crossed controls allow comparison
     # at constant record order or constant target value in the same run.
     values = (43, 28) if crossover else (28, 43)
@@ -61,6 +64,15 @@ def quality(engines, *, crossover=False):
     results = []
     for value, order in zip(values, orders):
         facts = " ".join(f"Station {i} has {value if i == 11 else 50+i} sensors." for i in order)
+        if focused:
+            # Exercise the real exact-field reader without interpolating
+            # expected answers in the question or replacing model output.
+            with tempfile.TemporaryDirectory() as root, KnowledgeIndex(Path(root)) as index:
+                index.ingest("report", "Stations", facts.encode())
+                hit = integer(index, "Station 11 has {value} sensors", {"report"})["results"][0]
+                if hit["status"] != "unique":
+                    raise RuntimeError("no unique record")
+                facts = hit["text"] + "."
         frame = pack_messages([{"role":"system","content":"Reply with the number only."},
                                {"role":"user","content":facts+" How many sensors does station 11 have?"}])
         left, right = [e.generate("chatml", frame, 48) for e in engines]
@@ -94,7 +106,8 @@ def main():
                       model_sha256=MODEL_SHA, plan="digit16", kernel="scalar", threads=2,
                       metric="resident pipe wall time including prefill, excluding tokenizer and load",
                       cases=measure(engines), answers=quality(engines),
-                      crossover=quality(engines, crossover=True))
+                      crossover=quality(engines, crossover=True),
+                      focused=quality(engines, focused=True)+quality(engines, focused=True, crossover=True))
         print(json.dumps(report, indent=2, allow_nan=False))
 
 
