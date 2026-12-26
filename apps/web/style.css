@@ -162,3 +162,5 @@ main{max-width:1800px;padding:1.15rem;min-width:0}footer{font-size:.75rem;paddin
 .audio-clip .actions button:first-child{color:var(--on);background:var(--accent)}
 .audio-clip #clip-status:empty{display:none}
 #clip-open,.audio-clip input[type=file]{min-width:0;max-width:100%}
+.audio-clip .clip-preview:not([hidden]){display:grid;gap:8px;grid-template-columns:minmax(0,1fr);justify-items:start}
+.audio-clip .clip-preview video{width:100%;aspect-ratio:16/9;border-radius:12px;background:#0b1628}

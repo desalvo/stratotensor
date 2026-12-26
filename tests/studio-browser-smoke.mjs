@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
+import {markPulse,verifyRecording} from "./webm-timing.mjs";
 import {waveBytes} from "../apps/web/audio-clip.mjs";
 import {randomBytes} from "node:crypto";
 import {execFileSync} from "node:child_process";
@@ -134,7 +135,7 @@ let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.STRATO_CHROME||"/usr/bin/chromium",headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
- // Poll from Node using locator APIs; no page-world eval or CSP relaxation.
+ // Poll from Node without relaxing the Studio content security policy.
  async function waitUntil(check,description){
   const end=Date.now()+15000;
   while(Date.now()<end){if(await check())return;await new Promise(r=>setTimeout(r,100));}
@@ -901,6 +902,7 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   // Synthetic PCM and a mock audio-capable endpoint exercise transport only.
   const pcm=Buffer.alloc(32000);
   pcm.writeInt16LE(-32768,8000);pcm.writeInt16LE(32767,23998);
+  markPulse(pcm);
   const wav=Buffer.from(waveBytes({rate:8000,channels:1,samples:new DataView(pcm.buffer,pcm.byteOffset,pcm.length)}));
   const wavInput={name:"field.wav",mimeType:"audio/wav",buffer:wav};
   const clip=page.locator(".audio-clip");
@@ -941,13 +943,22 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   const recording=await exportClip("Record WebM");
   assert.equal(recording.subarray(0,4).toString("hex"),"1a45dfa3");
   assert.ok(recording.includes("V_VP8")&&recording.includes("A_OPUS"));
+  const player=clip.locator("video");
+  await player.waitFor();
+  await waitUntil(async()=>player.evaluate(el=>el.readyState>=1&&el.videoWidth===960&&el.videoHeight===540&&el.paused),"local WebM metadata");
+  assert.match(await player.getAttribute("src"),/^blob:/);
+  await player.scrollIntoViewIfNeeded();
+  await verifyRecording(player,recording);
+  await page.locator("#clip-end").fill("1450");
+  assert.equal(await player.count(),0);
+  await page.locator("#clip-end").fill("1500");
   await clipButton("Attach captions to chat").click();
   await page.locator("#attached-name").filter({hasText:"field-clip.vtt"}).waitFor();
   await page.click("#detach");
   await page.selectOption("#chat-engine","openai/audio-fixture");
   await page.setViewportSize({width:1440,height:1000});
   await nav("library");
-  await page.locator("#clip-open").setInputFiles(wavInput);
+  await page.locator("#library-files .workspace-row").filter({hasText:"field.wav"}).getByText("Edit clip").click();
   await page.locator("#clip-start").fill("500");
   await page.locator("#clip-end").fill("1500");
   const beforeAudio=turns.length;

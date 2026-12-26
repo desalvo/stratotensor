@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`6a6a0f07221f19e3ebc8da3918f211430f5d2768`](https://github.com/desalvo/stratotensor/commit/6a6a0f07221f19e3ebc8da3918f211430f5d2768).
+Baseline source commit: [`9007029a5159e08b48c92bd09677250433ff9801`](https://github.com/desalvo/stratotensor/commit/9007029a5159e08b48c92bd09677250433ff9801).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -16,13 +16,25 @@ Estimated implementation progress is 98/100. Historical implementation estimate 
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
 
+## ST-139 · Review and measure the exported recording
+
+Studio now offers local playback of a WebM recording using a temporary Blob URL. The player pauses on a hidden tab and releases the preview on edit or close. The Chromium test decodes the exported Opus pulse, reads the moving playhead from VP8 video frames and requires less than 180 ms of offset. It stages a WAV excerpt from a private Library entry for explicit confirmation against a synthetic endpoint.
+
+The local run passed 114 Node tests across Studio, control, MCP and cluster, plus 77 Python tests for accounts, web, retrieval, workspace and recovery. A one-second cut preserved both full-scale samples. The browser test requires Chrome in CI because the local launcher has no installed binary.
+
+On 9007029, [three-member quorum recovery](https://github.com/desalvo/stratotensor/actions/runs/51884300559/job/160410746514) and [132 benchmark tests and native CPU kernels](https://github.com/desalvo/stratotensor/actions/runs/51884300508/job/160410747108) passed. The [existing Early repository check](https://github.com/desalvo/stratotensor/actions/runs/51884322577) passed. [Package previews](https://github.com/desalvo/stratotensor/actions/runs/51884300513), [Docker recovery](https://github.com/desalvo/stratotensor/actions/runs/51884300559), [baseline comparison](https://github.com/desalvo/stratotensor/actions/runs/51884300508) and [macOS](https://github.com/desalvo/stratotensor/actions/runs/51884300524) have separate results. Review the latest Bootstrap matrix on the new commit. Push concurrency replaces a pending [earlier Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51884300576).
+
+Keep ST-129 open for physical devices and actual audio inference. Keep ST-133 open for independent training hosts. The 98/100 historical engineering estimate remains separate from the mandatory manual CI, model, accelerator, licensing and signed delivery criteria. No publication.
+
+IT · Studio consente di rivedere la registrazione WebM in locale. Il test confronta un impulso audio con il cursore del video e controlla che per inviare un estratto privato occorra confermare. Superati 114 test Node e 77 Python. Restano da verificare il comportamento sui dispositivi fisici e il risultato di modelli audio reali.
+
 ## ST-135 to ST-138 · Recovery, provenance and candidate checks
 
 The CPU MoE recovery lab now supports a private Docker bridge and loopback. Native evidence can be rebuilt from a pinned Git archive. The preview verifier checks package contents against separate build records and ties the OCI software inventory to an image configuration. The manual CI checker validates both workflows for a single main commit.
 
 54 local tests passed, including eight generated DEBs, tamper detection and simulated Actions responses. On x86-64, scalar, AVX2 and AVX-512 Q4 and five packed AVX2 formats had zero maximum absolute error on the fixed inputs. In a separate loopback trial the third worker stopped during step five. Two workers resumed from step four. All 135 tensors and the checkpoint digest matched serial training at step 12, with 5.306523 bits per byte over 11,944 prediction targets.
 
-On 6a6a0f0, [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51880536018) and [macOS](https://github.com/desalvo/stratotensor/actions/runs/51880536068) completed successfully. Check the [new runs](https://github.com/desalvo/stratotensor/actions) against the current SHA before recording their results. The [feed-only] marker suppresses PDF and Pages updates.
+On 6a6a0f0, [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51880536018) and the [macOS scope decision](https://github.com/desalvo/stratotensor/actions/runs/51880536068) completed successfully. The application-only scope skipped the native matrices on that commit. Check the [new runs](https://github.com/desalvo/stratotensor/actions) against the current SHA before recording their results. The [feed-only] marker suppresses PDF and Pages updates.
 
 The 98/100 engineering estimate is separate from RC acceptance. A single host cannot qualify multi-host resilience. Physical accelerators, broader model and media trials, distribution signatures, and both manual CI checks require independent evidence. No tag or publication.
 

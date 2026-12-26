@@ -2753,5 +2753,21 @@
       "tests/test_rc_checks.py",
       "docs/rc-criteria.md"
     ]
+  },
+  {
+    "id": "ST-139",
+    "title": "Add local playback, clip lifecycle cleanup and a decoded WebM timing regression to Studio.",
+    "status": "done",
+    "evidence": [
+      "apps/web/audio-clip.mjs",
+      "apps/control/server.mjs",
+      "apps/control/server.test.mjs",
+      "apps/web/index.html",
+      "apps/web/style.css",
+      "tests/studio-browser-smoke.mjs",
+      "tests/webm-timing.mjs",
+      "docs/multimodal-studio.md",
+      "docs/rc-criteria.md"
+    ]
   }
 ]

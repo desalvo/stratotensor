@@ -268,7 +268,30 @@ export function clipPanel(parent,name,raw,download,attach,stage){
  const stop=tag("button","Stop");stop.type="button";stop.hidden=true;
  const playback=typeof AudioContext==="function";
  const video=playback&&typeof canvas.captureStream==="function"&&globalThis.MediaRecorder?.isTypeSupported?.(codec);
- let active,cache;
+ const preview=tag("div");preview.className="clip-preview";preview.hidden=true;
+ let active,cache,player,previewURL;
+ function clearPreview(){
+  if(!player)return;
+  player.onerror=null;player.pause();player.removeAttribute("src");player.load();
+  URL.revokeObjectURL(previewURL);
+  player=previewURL=undefined;
+  preview.replaceChildren();preview.hidden=true;
+ }
+ function review(blob){
+  clearPreview();
+  player=tag("video");
+  player.controls=true;player.playsInline=true;player.preload="metadata";
+  player.setAttribute("aria-label","Last recorded WebM");
+  player.onerror=()=>{
+   clearPreview();
+   status.textContent="The recorded WebM could not be played in this browser.";
+  };
+  previewURL=URL.createObjectURL(blob);
+  player.src=previewURL;
+  const remove=tag("button","Close preview");remove.type="button";remove.onclick=clearPreview;
+  preview.replaceChildren(tag("strong","Review WebM recording"),player,remove);
+  preview.hidden=false;
+ }
  function plan(){
   const clip=selectClip(wav,start.valueAsNumber,end.valueAsNumber);
   const cues=trimCues(captions(text.value,wav.millis),clip);
@@ -287,6 +310,7 @@ export function clipPanel(parent,name,raw,download,attach,stage){
   return {clip,cues,stats};
  }
  function refresh(){
+  clearPreview();
   try{plan();status.textContent="";}catch(e){
    details.replaceChildren();canvas.getContext("2d").clearRect(0,0,960,540);status.textContent=e.message;
   }
@@ -309,6 +333,7 @@ export function clipPanel(parent,name,raw,download,attach,stage){
   const btn=tag("button",title);btn.type="button";
   btn.onclick=async()=>{
    if(active)return;
+   if(timed)clearPreview();else player?.pause();
    const session=active=new AbortController();
    status.textContent="";
    const controls=[start,end,text,pick,...actions.children];
@@ -321,6 +346,7 @@ export function clipPanel(parent,name,raw,download,attach,stage){
      const [ext,blob]=result;
      if(!blob?.size||blob.size>maxBytes)throw Error("Output missing or too large.");
      download(stem+"."+ext,[blob]);
+     if(ext==="webm"&&root.isConnected)review(blob);
     }
     if(timed){paint(canvas,current);status.textContent=session.signal.aborted?"Stopped.":"Finished.";}
    }catch(e){status.textContent=e.message;}
@@ -330,7 +356,7 @@ export function clipPanel(parent,name,raw,download,attach,stage){
  }
  const cancel=()=>active?.abort();
  stop.onclick=cancel;
- function visible(){if(document.hidden)cancel();}
+ function visible(){if(document.hidden){cancel();player?.pause();}}
  const progress=ms=>{status.textContent=stamp(ms);};
  if(playback)action("Play", (current,signal)=>play(canvas,current,false,signal,progress),true);
  action("Download WAV",({clip})=>["wav",new Blob([waveBytes(clip)],{type:"audio/wav"})]);
@@ -348,8 +374,8 @@ export function clipPanel(parent,name,raw,download,attach,stage){
   attach(stem+".vtt",transcript);
  });
  root.append(title,tag("small","Local processing · "+wav.millis+" ms · Only explicit attachments go to chat. Review before sending."),
-  canvas,details,fields,importLabel,label,tag("small","A cue crossing a cut keeps its full text. Review captions before sharing."),actions,stop,status,tag("small",video?"WebM records the selection in real time (1–60 seconds). Keep this tab visible.":"WebM recording unavailable in this browser."));
+  canvas,details,fields,importLabel,label,tag("small","A cue crossing a cut keeps its full text. Review captions before sharing."),actions,stop,status,preview,tag("small",video?"WebM records the selection in real time (1–60 seconds). Keep this tab visible.":"WebM recording unavailable in this browser."));
  if(!playback)root.append(tag("small","Audio playback unavailable in this browser."));
  parent.append(root);refresh();document.addEventListener("visibilitychange",visible);
- return ()=>{cancel();document.removeEventListener("visibilitychange",visible);root.remove();};
+ return ()=>{cancel();clearPreview();document.removeEventListener("visibilitychange",visible);root.remove();};
 }

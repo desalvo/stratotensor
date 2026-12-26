@@ -117,7 +117,7 @@ export function createControlServer({port=8765,network=null,activity=null,studio
    if(!s.isFile()||s.size>2*1024*1024)return reply(404,{error:"asset unavailable"});
    const type=mime[path.split(".").pop()];
    res.setHeader("Content-Type",type);
-   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://huggingface.co; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://huggingface.co; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
    if(managed&&path.endsWith("/web/index.html")){
     return res.end((await readFile(path,"utf8")).replace("<html lang=", "<html data-login lang="));
    }

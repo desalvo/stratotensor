@@ -491,7 +491,7 @@
       "12.2 · Present artifact pipeline",
       "Studio validates multimodal request drafts and catalog metadata. Actual managed document exports include TXT, Markdown, HTML, JSON, CSV, PDF and six editable office formats through bounded local parsers and renderers. Importers restrict parsing, archive sizes and provenance. The native text decoder does not perform vision, speech or video generation. A production media worker needs validated model weights, hardware qualification, isolated codecs, output verification and job quotas. Distinguish draft routing from real execution.",
       "12.3 · Client-side audio",
-      "Managed Library verifies byte ranges and the SHA-256 digest before opening a private recording. A local file stays in the browser. Strict 16-bit PCM parsing bounds the input to 32 MiB and ten minutes. Sample-aligned selection preserves the audio in a fresh WAV and drives per-channel peak, RMS and PNG rendering. The client rebases overlapping caption times and preserves the entire text of each included cue. Review the text before export. Optional real-time WebM uses canvas capture and Web Audio. Sending audio to a configured model is a separate user action."
+      "Managed Library verifies byte ranges and the SHA-256 digest before opening a private recording. A local file stays in the browser. Strict 16-bit PCM parsing bounds the input to 32 MiB and ten minutes. Sample-aligned selection preserves the audio in a fresh WAV and drives per-channel peak, RMS and PNG rendering. The client rebases overlapping caption times and preserves the entire text of each included cue. Review the text before export. Optional real-time WebM uses canvas capture and Web Audio. Sending audio to a configured model is a separate user action. Studio can replay the newly recorded WebM from a local Blob URL. The preview pauses on a hidden tab and releases the URL on edit or close. The browser test measures the offset between a known audio pulse and the playhead decoded from the recorded video."
     ],
     "it": [
       "XII · Multimodalità",
@@ -502,7 +502,7 @@
       "12.2 · Pipeline artefatti corrente",
       "Studio valida bozze di richieste multimodali e metadati del catalogo. Le esportazioni documentali gestite effettive comprendono TXT, Markdown, HTML, JSON, CSV, PDF e sei formati editabili tramite parser e renderer locali limitati. Gli importatori restringono parsing, dimensione archivi e provenienza. Il decoder nativo testuale non genera immagini, parlato o video. Un worker multimediale di produzione richiede pesi validati, qualifica hardware, codec isolati, verifica dell'uscita e quote lavori. Distinguere routing in bozza ed esecuzione reale.",
       "12.3 · Audio nel browser",
-      "La Libreria gestita verifica gli intervalli di byte e l’impronta SHA-256 prima di aprire una registrazione privata. I file locali restano nel browser. Il lettore PCM a 16 bit limita gli ingressi a 32 MiB e dieci minuti. I tagli allineati ai campioni conservano l’audio in un nuovo WAV e determinano picco, RMS per canale e grafico PNG. I sottotitoli inclusi conservano tutto il testo con tempi relativi al ritaglio. Controllarli prima di esportarli. WebM usa la cattura del grafico e Web Audio in tempo reale. L’invio a un modello configurato richiede un’azione separata."
+      "La Libreria gestita verifica gli intervalli di byte e l’impronta SHA-256 prima di aprire una registrazione privata. I file locali restano nel browser. Il lettore PCM a 16 bit limita gli ingressi a 32 MiB e dieci minuti. I tagli allineati ai campioni conservano l’audio in un nuovo WAV e determinano picco, RMS per canale e grafico PNG. I sottotitoli inclusi conservano tutto il testo con tempi relativi al ritaglio. Controllarli prima di esportarli. WebM usa la cattura del grafico e Web Audio in tempo reale. L’invio a un modello configurato richiede un’azione separata. Studio può riprodurre il WebM appena registrato tramite un URL Blob locale. L’anteprima si ferma quando la scheda è nascosta e libera l’URL alla modifica o alla chiusura. Il test nel browser misura lo scarto fra un impulso audio noto e il cursore decodificato dal video registrato."
     ],
     "eq": [
       "x_t=\\sqrt{\\bar\\alpha_t}x_0+\\sqrt{1-\\bar\\alpha_t}\\epsilon",
@@ -517,7 +517,11 @@
       "tools/document_pdf.py",
       "apps/web/audio-clip.mjs",
       "apps/web/workspace.mjs",
-      "apps/web/audio-clip.test.mjs"
+      "apps/web/audio-clip.test.mjs",
+      "tests/webm-timing.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "apps/control/server.mjs",
+      "apps/control/server.test.mjs"
     ]
   },
   {
