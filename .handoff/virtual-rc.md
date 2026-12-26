@@ -1,0 +1,17 @@
+# Virtual RC · 0.1.0
+
+**Source of truth** · [Virtual RC receipt](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml) on the exact commit of main. Check the commit in the job summary. The JSON artifact identifies every mandatory job. Use [the read-only checker](../docs/rc-criteria.md) to verify freshness. A different commit, a later failed attempt or a missing run requires fresh evidence.
+
+The [29 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms and the four-guest replay. A passing receipt for this revision completes virtual CI, including ST-142 and ST-145. A failed or absent receipt leaves the gate open. Hardware, production checks and distribution signatures remain mandatory for stable. The owner has authorized no release, publication, deployment or CT changes.
+
+Per la qualifica virtuale contano soltanto i 29 job della revisione esaminata. Il riepilogo di Virtual RC receipt conserva i collegamenti alle esecuzioni. Il file JSON elenca i job. Verificare sempre lo SHA e la presenza di tentativi più recenti. In assenza di una verifica positiva restano aperte le prove. La qualifica della stabile richiede le prove fisiche e produttive e le firme di distribuzione.
+
+## 26 December 2026 · Repeat after the coordinator fault
+
+The four Linux guests use the same CPU and BLAS profile and check FP32 before training. Portable Studio verifies four direct readings, including two crossed controls. The Virtual RC receipt workflow can attest all 29 jobs on one main commit without changing that revision.
+
+On a49e867 the Bootstrap push passed, including 51 provider tests, 128 Node tests, the speech consent check and 65 mapped technical controls. Qwen3 passed 5/5 native cases. Vulkan software and paravirtual Metal each matched 222/222 outputs. DEB, RPM and OCI passed on two architectures with disposable test signatures and APT/DNF verification. Docker matched 135 tensors and quorum passed. The guest coordinator exited on SIGSEGV after three listeners started. Its cause requires an instrumented replay. SmolLM2 matched decoder tokens but failed the four free numeric responses. See the run links for the snapshot at checkpoint time.
+
+[Portable Studio trial (queued)](https://github.com/desalvo/stratotensor/actions/runs/51929736575) · [Comparative performance (in_progress)](https://github.com/desalvo/stratotensor/actions/runs/51929736526) · [Native package preview (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736527) · [macOS validation (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736534) · [Bootstrap CI (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736577) · [Repository signing preview (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736520) · [Native Qwen3 (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736525) · [Cluster fault recovery (failure)](https://github.com/desalvo/stratotensor/actions/runs/51929736604)
+
+Le quattro VM condividono un profilo CPU e BLAS con verifica FP32 iniziale. Il trial controlla la lettura esatta su quattro combinazioni di ordine e valore. Su a49e867 restano quattro errori numerici di SmolLM2 in generazione libera. La ripresa Docker ha confermato 135 tensori, mentre il coordinatore nelle VM si è arrestato. La verifica della revisione corrente si legge su GitHub Actions. Restano esclusi tag, pubblicazione e modifiche al CT.

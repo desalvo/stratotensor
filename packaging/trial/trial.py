@@ -175,8 +175,7 @@ def check_station_fields(request):
             raise RuntimeError("Invalid direct lookup or missing-field response")
         return report["results"][0]
 
-    observations = []
-    for doc, value, order in (("ordered", 28, range(1, 21)), ("rotated", 43, [*range(10, 21), *range(1, 10)])):
+    def observe(doc, value, order):
         facts = " ".join(f"Station {i} has {value if i == 11 else 50+i} sensors." for i in order)
         # Non-ASCII prefix distinguishes byte offsets from Unicode positions.
         source = "Città 🗺\n" + facts
@@ -192,15 +191,21 @@ def check_station_fields(request):
                         value_start=number, value_end=number+len(str(value)))
         if any(hit.get(k) != v for k, v in expected.items()):
             raise RuntimeError("Direct lookup value, document or citation mismatch")
-        observations.append(expected)
-    request(route + "activate", dict(ids=["ordered", "rotated"]))
-    if lookup() != {"status": "ambiguous"}:
-        raise RuntimeError("Conflicting active sources should yield no value")
+        return {key: hit[key] for key in expected}
+
+    # Keep the original pair and cross the counts without changing either list order.
+    ordered, rotated = range(1, 21), [*range(10, 21), *range(1, 10)]
+    observations = [observe("ordered", 28, ordered), observe("rotated", 43, rotated)]
+    crossover = [observe("ordered-cross", 43, ordered), observe("rotated-cross", 28, rotated)]
+    for pair in (observations, crossover):
+        request(route + "activate", dict(ids=[hit["source_id"] for hit in pair]))
+        if lookup() != {"status": "ambiguous"}:
+            raise RuntimeError("Conflicting active sources should yield no value")
     request(route + "activate", dict(ids=["sample"]))
     if lookup() != {"status": "missing"}:
         raise RuntimeError("Inactive sources should yield no value")
     return dict(mode="exact-integer-v1", generated_tokens=0, results=observations,
-                conflict="ambiguous", inactive="missing")
+                crossover=crossover, conflict="ambiguous", inactive="missing")
 
 
 def native_inventory(inventory):

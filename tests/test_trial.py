@@ -52,9 +52,11 @@ class PortableTrial(unittest.TestCase):
 
         call("sandbox-plugin-set", dict(name="rag", enabled=True))
         call("ingest", dict(id="sample", label="Example", text="turquoise"))
-        responses = []
+        responses, sources = [], {}
         def request(path, data):
             self.assertTrue(path.startswith("/api/v1/knowledge/"))
+            if path.endswith("/ingest"):
+                sources[data["id"]] = data["text"]
             result = call(path.split("/")[-1], data)
             responses.append(result)
             return result
@@ -62,14 +64,25 @@ class PortableTrial(unittest.TestCase):
         receipt = trial.check_station_fields(request)
         self.assertEqual(receipt["generated_tokens"], 0)
         self.assertEqual([x["value"] for x in receipt["results"]], [28, 43])
+        self.assertEqual([x["value"] for x in receipt["crossover"]], [43, 28])
+        combined = receipt["results"] + receipt["crossover"]
+        self.assertEqual(len({x["sha256"] for x in combined}), 4)
+        self.assertEqual(len(sources), 4)
+        for hit, position in zip(combined, (11, 2, 11, 2), strict=True):
+            text = sources[hit["source_id"]]
+            self.assertEqual(text[:hit["start"]].count("Station ") + 1, position)
+            self.assertEqual(text[hit["start"]:hit["end"]], f"Station 11 has {hit['value']} sensors")
+            self.assertEqual(text[hit["value_start"]:hit["value_end"]], str(hit["value"]))
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), hit["sha256"])
         self.assertEqual(receipt["conflict"], "ambiguous")
         self.assertEqual(receipt["inactive"], "missing")
         # A correct number without matching source evidence cannot pass.
-        for change in (dict(value=51), dict(sha256="0"*64), dict(value_start=0), dict(source_id="rotated")):
-            with self.subTest(change=change):
+        for target, change in zip(combined, (dict(value=51), dict(sha256="0"*64), dict(value_start=0),
+                                             dict(source_id="ordered")), strict=True):
+            with self.subTest(target=target["source_id"], change=change):
                 def replay():
                     for row in responses:
-                        if row.get("results") and row["results"][0]["status"] == "unique":
+                        if row.get("results") and row["results"][0].get("source_id") == target["source_id"]:
                             yield dict(row, results=[dict(row["results"][0], **change), row["results"][1]])
                         else:
                             yield row

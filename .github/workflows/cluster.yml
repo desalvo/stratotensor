@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.handoff/virtual-rc.md'
       - 'apps/cluster/**'
       - 'docs/examples/stratotensor-ledger.*'
       - '.github/workflows/cluster.yml'

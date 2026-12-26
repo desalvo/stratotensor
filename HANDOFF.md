@@ -4,7 +4,9 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`d5cd3ee15fdab23fe6afe65f3425d43802f3410c`](https://github.com/desalvo/stratotensor/commit/d5cd3ee15fdab23fe6afe65f3425d43802f3410c).
+Baseline source commit: [`a49e867325c42818c90a10c6e8480d7911c21864`](https://github.com/desalvo/stratotensor/commit/a49e867325c42818c90a10c6e8480d7911c21864).
+
+[Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -12,9 +14,19 @@ Baseline source commit: [`d5cd3ee15fdab23fe6afe65f3425d43802f3410c`](https://git
 
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
-Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
+The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-146 · Repeatable guest profiles and a read-only RC receipt
+
+The four Linux guests use the same CPU and BLAS profile and check FP32 before training. Portable Studio verifies four direct readings, including two crossed controls. The Virtual RC receipt workflow can attest all 29 jobs on one main commit without changing that revision.
+
+On a49e867 the Bootstrap push passed, including 51 provider tests, 128 Node tests, the speech consent check and 65 mapped technical controls. Qwen3 passed 5/5 native cases. Vulkan software and paravirtual Metal each matched 222/222 outputs. DEB, RPM and OCI passed on two architectures with disposable test signatures and APT/DNF verification. Docker matched 135 tensors and quorum passed. The guest coordinator exited on SIGSEGV after three listeners started. Its cause requires an instrumented replay. SmolLM2 matched decoder tokens but failed the four free numeric responses. See the run links for the snapshot at checkpoint time.
+
+[Portable Studio trial (queued)](https://github.com/desalvo/stratotensor/actions/runs/51929736575) · [Comparative performance (in_progress)](https://github.com/desalvo/stratotensor/actions/runs/51929736526) · [Native package preview (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736527) · [macOS validation (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736534) · [Bootstrap CI (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736577) · [Repository signing preview (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736520) · [Native Qwen3 (success)](https://github.com/desalvo/stratotensor/actions/runs/51929736525) · [Cluster fault recovery (failure)](https://github.com/desalvo/stratotensor/actions/runs/51929736604)
+
+Le quattro VM condividono un profilo CPU e BLAS con verifica FP32 iniziale. Il trial controlla la lettura esatta su quattro combinazioni di ordine e valore. Su a49e867 restano quattro errori numerici di SmolLM2 in generazione libera. La ripresa Docker ha confermato 135 tensori, mentre il coordinatore nelle VM si è arrestato. La verifica della revisione corrente si legge su GitHub Actions. Restano esclusi tag, pubblicazione e modifiche al CT.
 
 ## ST-140 to ST-145 · Virtual RC matrix
 

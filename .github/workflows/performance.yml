@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.handoff/virtual-rc.md'
       - 'src/**'
       - 'include/**'
       - 'rust/**'
@@ -24,8 +25,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # A documentation or ordinary push must not cancel an active full model comparison.
-  group: performance-${{ github.workflow }}-${{ github.ref }}-${{ inputs.hardware || 'hosted' }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]') && 'full' || github.event_name == 'push' && contains(github.event.head_commit.message, '[paired-ci]') && format('paired-{0}', github.sha) || github.event_name == 'push' && contains(github.event.head_commit.message, '[panel-ci]') && 'panel' || 'quick' }}
+  # Keep each full comparison bound to its candidate, including across corrective pushes.
+  group: performance-${{ github.workflow }}-${{ github.ref }}-${{ inputs.hardware || 'hosted' }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]') && format('full-{0}', github.sha) || github.event_name == 'push' && contains(github.event.head_commit.message, '[paired-ci]') && format('paired-{0}', github.sha) || github.event_name == 'push' && contains(github.event.head_commit.message, '[panel-ci]') && 'panel' || 'quick' }}
   cancel-in-progress: true
 jobs:
   hosted:

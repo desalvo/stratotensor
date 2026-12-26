@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.handoff/virtual-rc.md'
       - 'packaging/trial/**'
       - 'tools/knowledge_rpc.py'
       - 'tests/test_knowledge_limits.py'
@@ -69,6 +70,7 @@ jobs:
           assert report["commit"] == os.environ["GITHUB_SHA"]
           assert report["native"]["machine"] == platform.machine()
           assert [hit["value"] for hit in report["direct_lookup"]["results"]] == [28, 43]
+          assert [hit["value"] for hit in report["direct_lookup"]["crossover"]] == [43, 28]
           probe = report["backend_probe"]
           assert re.search(r"\bRome\b", report["answer"]["text"], re.I)
           assert set(probe["cpu"]["median_ms"]) == {"short", "unicode", "records"}

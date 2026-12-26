@@ -32,6 +32,8 @@ fi
 exec </dev/ttyS0 >/dev/ttyS0 2>&1
 /bin/busybox mount -t proc proc /proc
 /bin/busybox mount -t sysfs sysfs /sys
+/bin/busybox mkdir -p /dev/shm
+/bin/busybox mount -t tmpfs -o mode=1777,size=32m tmpfs /dev/shm
 /bin/busybox chmod 1777 /tmp
 /bin/busybox chown -R 10001:10001 /job
 /bin/busybox chmod 700 /job
@@ -150,7 +152,9 @@ def images(work, run):
 def command(kernel, image, rank, fds, accel):
     args = ["qemu-system-x86_64", "-nodefaults", "-no-user-config", "-no-reboot",
             "-display", "none", "-serial", "stdio", "-monitor", "none", "-m", "768M",
-            "-accel", accel, "-cpu", "host" if accel == "kvm" else "max",
+            # A common SSE4.2 target keeps BLAS and NumPy dispatch independent
+            # of the host and the TCG "max" model's optional SIMD features.
+            "-accel", accel, "-cpu", "Nehalem",
             "-kernel", str(kernel), "-initrd", str(image), "-append",
             "console=ttyS0,115200 quiet loglevel=3 panic=1 net.ifnames=0 rdinit=/init"]
     for i, (mac, fd) in enumerate(zip(network(rank), fds, strict=True)):
@@ -180,8 +184,9 @@ def receive(proc, marker, deadline):
         if line == b"FAILED":
             break
         if line and not line.startswith(b"REPORT "):
+            line = re.sub(rb"[a-fA-F0-9]{32,}", b"[redacted]", line)
             diagnostics.append(line[:240].decode(errors="replace"))
-            diagnostics = diagnostics[-12:]
+            diagnostics = diagnostics[-40:]
     raise RuntimeError(f"guest failed waiting for {marker!r}: " + " ".join(diagnostics))
 
 
@@ -208,11 +213,13 @@ def main():
                                         bufsize=0, cwd=work)
                 stack.callback(lab.finish, proc)
                 guests.append(proc)
+        print(f"Four guest kernels via {accel}, CPU and BLAS profile Nehalem", file=sys.stderr, flush=True)
         deadline = time.monotonic() + 680
         master = guests[0]
         receive(master, b"COORDINATOR", deadline)
         for proc in guests[1:]:
             receive(proc, b'{"port": 9541}', deadline)
+        print("Guest FP32 preflight passed, three listeners ready", file=sys.stderr, flush=True)
         master.stdin.write(b"start\n")
         for rank, proc in enumerate(guests[1:], 1):
             receive(master, f"SEND {rank}".encode(), deadline)
@@ -225,7 +232,8 @@ def main():
         result = json.loads(receive(master, b"VERIFIED ", deadline))
         lab.require(result["observedBoots"] == 4 and result["physicalHostQualification"] is False,
                     "invalid guest result")
-        result.update(virtualMachines=4, physicalHosts=1, accelerator=accel, kernel=platform.release())
+        result.update(virtualMachines=4, physicalHosts=1, accelerator=accel, kernel=platform.release(),
+                      guestCPU="Nehalem", blasCore="Nehalem")
     print(json.dumps(result, sort_keys=True, allow_nan=False))
 
 

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: EUPL-1.2
+name: Virtual RC receipt
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require ordered manual checks and every virtual trial on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB tools/rc_checks.py "$GITHUB_SHA" --virtual-rc | tee "$RUNNER_TEMP/virtual-rc.json"
+          python3 -IB - "$RUNNER_TEMP/virtual-rc.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, pathlib, sys
+          data = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+          print(f"## Virtual RC · {data['verifiedJobs']}/{data['requiredJobs']} checks passed")
+          print(f"\nCommit `{data['commit']}`\n")
+          for name, run in data['workflows'].items():
+              print(f"- [{name}]({run['url']}) · {len(run['jobs'])} jobs · attempt {run['attempt']}")
+          print("\nThis receipt applies only to virtual CI and disposable test signatures.")
+          print("Physical and production qualification remains open for stable. No release authorized.")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: virtual-rc-${{ github.sha }}
+          path: ${{ runner.temp }}/virtual-rc.json
+          if-no-files-found: error
+          retention-days: 30

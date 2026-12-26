@@ -23,6 +23,12 @@ The runtime scope includes supported CPU inference, authenticated retrieval and 
 
 Per decisione del 26 dicembre 2026 la RC accetta prove virtuali e firme di prova. Restano obbligatorie sulla stessa revisione le verifiche manuali ordinate, compresa macOS 26 ARM64. La percentuale della matrice virtuale conta i 29 job della tabella. La stima storica di sviluppo è separata. Le prove hardware su acceleratori e dispositivi multimediali, gli host fisici indipendenti, i consumi e le condizioni termiche reali, la revisione produttiva e le firme di distribuzione restano obbligatori per la stabile. Nessun risultato virtuale autorizza tag, pubblicazione o interventi sul CT.
 
+## Recording the result / Registrazione del risultato
+
+Update the [candidate record](../.handoff/virtual-rc.md) in the same commit as candidate fixes to select the six extra workflows. Include `[full-ci]` in the commit message for the two hosted performance jobs. After both manual checks have passed, run [Virtual RC receipt](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml) on main. This read-only summary records workflow links and job identifiers for the checked revision without advancing main. It adds no job to the 29 under test. Inspect the latest runs again if main moves or any workflow is repeated.
+
+Aggiornare la scheda della revisione insieme alle modifiche da qualificare e includere `[full-ci]` nel messaggio del commit. Dopo i due controlli manuali, avviare Virtual RC receipt su main. Il riepilogo raccoglie i collegamenti alle otto esecuzioni e il JSON conserva gli identificativi dei job per 30 giorni. Ripetere la verifica se cambia main o se si ripete un controllo.
+
 ## Verifying one candidate / Verifica di una revisione candidata
 
 After all push checks finish, use an authenticated GitHub CLI in a trusted checkout. Compare the full SHA with the authorized main revision. Run the first command for read-only inspection. Use the second only when authorized to start both manual checks.

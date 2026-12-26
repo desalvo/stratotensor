@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.handoff/virtual-rc.md'
       - 'packaging/repositories/**'
       - '.github/workflows/repository-test.yml'
       - 'packaging/oci/preview_signature.py'

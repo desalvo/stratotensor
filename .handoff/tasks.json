@@ -20,6 +20,7 @@
     "title": "Investigate wrong numeric associations on reordered long prompts, keep strict EOS checks and reduce VNNI prefill latency.",
     "status": "in_progress",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736575/job/160555793908",
       "https://github.com/desalvo/stratotensor/actions/runs/51928018919/job/160550385879",
       "benchmarks/portable_cpu.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50294004052",
@@ -2808,8 +2809,9 @@
   {
     "id": "ST-141",
     "title": "Verify Studio speech consent with a pinned CPU model and inspect image-conditioned PNG and WebM exports.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736577",
       "apps/web/audio-clip.mjs",
       "tests/media_speech.py",
       "tests/studio-browser-smoke.mjs",
@@ -2821,6 +2823,7 @@
     "title": "Recover a CPU training job across four separately booted virtual guests.",
     "status": "in_progress",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736604/job/160555793843",
       "apps/cluster/moe_hosts.py",
       "apps/cluster/moe_vm_lab.py",
       "apps/cluster/moe_vm_guest.py",
@@ -2832,8 +2835,10 @@
   {
     "id": "ST-143",
     "title": "Exercise software Vulkan and compile the Apple Metal Q4_K projection.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736526",
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736534",
       "benchmarks/projection/q4.inc",
       "benchmarks/projection/vulkan.cpp",
       "benchmarks/projection/metal.mm",
@@ -2843,8 +2848,11 @@
   {
     "id": "ST-144",
     "title": "Run mapped controls, review pinned wheels and exercise disposable APT, DNF and OCI signatures.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736577",
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736527",
+      "https://github.com/desalvo/stratotensor/actions/runs/51929736520",
       "compliance/virtual_checks.py",
       "compliance/test_virtual_checks.py",
       "packaging/oci/preview_signature.py",
@@ -2857,9 +2865,24 @@
     "title": "Verify the complete virtual RC matrix on one commit and keep physical acceptance separate.",
     "status": "in_progress",
     "evidence": [
+      ".github/workflows/virtual-rc.yml",
+      ".handoff/virtual-rc.md",
       "tools/rc_checks.py",
       "tests/test_rc_checks.py",
       "docs/rc-criteria.md"
+    ]
+  },
+  {
+    "id": "ST-146",
+    "title": "Pin the guest CPU and BLAS profile, preflight matrix products, verify crossed source readings and capture a read-only RC receipt.",
+    "status": "done",
+    "evidence": [
+      "apps/cluster/moe_vm_guest.py",
+      "tests/test_moe_vm.py",
+      "tests/test_trial.py",
+      "packaging/trial/trial.py",
+      ".github/workflows/virtual-rc.yml",
+      ".handoff/virtual-rc.md"
     ]
   }
 ]
