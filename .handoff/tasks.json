@@ -20,6 +20,8 @@
     "title": "Investigate wrong numeric associations on reordered long prompts, keep strict EOS checks and reduce VNNI prefill latency.",
     "status": "in_progress",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51928018919/job/160550385879",
+      "benchmarks/portable_cpu.py",
       "https://github.com/desalvo/stratotensor/actions/runs/50294004052",
       "benchmarks/portable_cpu.py",
       "benchmarks/test_portable_cpu.py",
@@ -2140,8 +2142,13 @@
   {
     "id": "ST-105",
     "title": "Verify the independent macOS 26 ARM64 job, portable trial and same-revision RC evidence on hosted runners.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51886986796",
+      "https://github.com/desalvo/stratotensor/actions/runs/51887377461",
+      "https://github.com/desalvo/stratotensor/actions/runs/51928018919",
+      "https://github.com/desalvo/stratotensor/actions/runs/51887045977",
+      "https://github.com/desalvo/stratotensor/actions/runs/51887076449",
       "https://github.com/desalvo/stratotensor/actions/runs/51649002905",
       "https://github.com/desalvo/stratotensor/actions/runs/51649003020/job/159704959123",
       ".github/workflows/ci.yml",
@@ -2593,6 +2600,12 @@
     "title": "Qualify isolated link shaping and checkpoint migration across separate hosts using independently provisioned credentials and larger workloads.",
     "status": "pending",
     "evidence": [
+      "apps/cluster/moe_hosts.py",
+      "apps/cluster/moe_vm_lab.py",
+      "apps/cluster/moe_vm_guest.py",
+      "tests/test_moe_hosts.py",
+      "tests/test_moe_vm.py",
+      "docs/moe-vm-lab.md",
       "docs/cluster.md",
       "docs/multimodal-studio.md",
       "docs/rc-criteria.md",
@@ -2636,6 +2649,10 @@
     "title": "Qualify browser playback, WebM recording and explicit transfer of private excerpts to audio models on supported devices.",
     "status": "in_progress",
     "evidence": [
+      "apps/web/audio-clip.mjs",
+      "tests/media_speech.py",
+      "tests/studio-browser-smoke.mjs",
+      "docs/multimodal-studio.md",
       "apps/web/audio-clip.mjs",
       "apps/web/audio-clip.test.mjs",
       "apps/web/workspace.mjs",
@@ -2690,6 +2707,12 @@
     "status": "pending",
     "title": "Measure the same workload across independently provisioned physical nodes, with latency, throughput, resource use and host loss.",
     "evidence": [
+      "apps/cluster/moe_hosts.py",
+      "apps/cluster/moe_vm_lab.py",
+      "apps/cluster/moe_vm_guest.py",
+      "tests/test_moe_hosts.py",
+      "tests/test_moe_vm.py",
+      "docs/moe-vm-lab.md",
       "docs/moe.md",
       "docs/cluster.md",
       "docs/rc-criteria.md",
@@ -2767,6 +2790,75 @@
       "tests/studio-browser-smoke.mjs",
       "tests/webm-timing.mjs",
       "docs/multimodal-studio.md",
+      "docs/rc-criteria.md"
+    ]
+  },
+  {
+    "id": "ST-140",
+    "title": "Build repeatable portable kits, check evidence offsets, audit binary identity and report loaded fallback accurately.",
+    "status": "in_progress",
+    "evidence": [
+      "packaging/trial/build.py",
+      "packaging/trial/trial.py",
+      "tests/test_trial.py",
+      "benchmarks/portable_cpu.py",
+      "tests/trial_systemd.py"
+    ]
+  },
+  {
+    "id": "ST-141",
+    "title": "Verify Studio speech consent with a pinned CPU model and inspect image-conditioned PNG and WebM exports.",
+    "status": "in_progress",
+    "evidence": [
+      "apps/web/audio-clip.mjs",
+      "tests/media_speech.py",
+      "tests/studio-browser-smoke.mjs",
+      "docs/multimodal-studio.md"
+    ]
+  },
+  {
+    "id": "ST-142",
+    "title": "Recover a CPU training job across four separately booted virtual guests.",
+    "status": "in_progress",
+    "evidence": [
+      "apps/cluster/moe_hosts.py",
+      "apps/cluster/moe_vm_lab.py",
+      "apps/cluster/moe_vm_guest.py",
+      "tests/test_moe_hosts.py",
+      "tests/test_moe_vm.py",
+      "docs/moe-vm-lab.md"
+    ]
+  },
+  {
+    "id": "ST-143",
+    "title": "Exercise software Vulkan and compile the Apple Metal Q4_K projection.",
+    "status": "in_progress",
+    "evidence": [
+      "benchmarks/projection/q4.inc",
+      "benchmarks/projection/vulkan.cpp",
+      "benchmarks/projection/metal.mm",
+      "docs/rc-hardware.md"
+    ]
+  },
+  {
+    "id": "ST-144",
+    "title": "Run mapped controls, review pinned wheels and exercise disposable APT, DNF and OCI signatures.",
+    "status": "in_progress",
+    "evidence": [
+      "compliance/virtual_checks.py",
+      "compliance/test_virtual_checks.py",
+      "packaging/oci/preview_signature.py",
+      "packaging/oci/test_oci_signing.py",
+      ".github/workflows/repository-test.yml"
+    ]
+  },
+  {
+    "id": "ST-145",
+    "title": "Verify the complete virtual RC matrix on one commit and keep physical acceptance separate.",
+    "status": "in_progress",
+    "evidence": [
+      "tools/rc_checks.py",
+      "tests/test_rc_checks.py",
       "docs/rc-criteria.md"
     ]
   }

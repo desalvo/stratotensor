@@ -163,6 +163,58 @@ def conversation(prompt):
             {"role": "user", "content": prompt}]
 
 
+def check_station_fields(request):
+    """Test direct extraction separately from free generation in portable_cpu."""
+    route = "/api/v1/knowledge/"
+    templates = ["Station 11 has {value} sensors", "Station 111 has {value} sensors"]
+
+    def lookup():
+        report = request(route + "rag-quotes", dict(templates=templates))
+        if (report.get("mode") != "exact-integer-v1" or report.get("generated_tokens") != 0
+                or len(report["results"]) != 2 or report["results"][1] != {"status": "missing"}):
+            raise RuntimeError("Invalid direct lookup or missing-field response")
+        return report["results"][0]
+
+    observations = []
+    for doc, value, order in (("ordered", 28, range(1, 21)), ("rotated", 43, [*range(10, 21), *range(1, 10)])):
+        facts = " ".join(f"Station {i} has {value if i == 11 else 50+i} sensors." for i in order)
+        # Non-ASCII prefix distinguishes byte offsets from Unicode positions.
+        source = "Città 🗺\n" + facts
+        request(route + "ingest", dict(id=doc, label="Station report", text=source))
+        request(route + "activate", dict(ids=[doc]))
+        hit = lookup()
+        phrase = f"Station 11 has {value} sensors"
+        start = source.index(phrase)
+        number = start + phrase.index(str(value))
+        digest = hashlib.sha256(source.encode()).hexdigest()
+        expected = dict(status="unique", source_id=doc, sha256=digest, text=phrase, value=value,
+                        offset_unit="unicode-code-points", start=start, end=start+len(phrase),
+                        value_start=number, value_end=number+len(str(value)))
+        if any(hit.get(k) != v for k, v in expected.items()):
+            raise RuntimeError("Direct lookup value, document or citation mismatch")
+        observations.append(expected)
+    request(route + "activate", dict(ids=["ordered", "rotated"]))
+    if lookup() != {"status": "ambiguous"}:
+        raise RuntimeError("Conflicting active sources should yield no value")
+    request(route + "activate", dict(ids=["sample"]))
+    if lookup() != {"status": "missing"}:
+        raise RuntimeError("Inactive sources should yield no value")
+    return dict(mode="exact-integer-v1", generated_tokens=0, results=observations,
+                conflict="ambiguous", inactive="missing")
+
+
+def native_inventory(inventory):
+    machine = platform.machine()
+    arch = "arm64" if machine == "aarch64" else machine
+    if inventory.get("available") is not True or dict(id="cpu:0", name=arch, state="ready") not in inventory["devices"]:
+        raise RuntimeError("Missing or incompatible native device inventory")
+    binaries = {}
+    for name in ("strato-devices", "strato-decode", "strato-tokenize", "strato-export-decoder"):
+        with (BIN / name).open("rb") as stream:
+            binaries[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return dict(machine=machine, binaries=binaries)
+
+
 def smoke(port, password, info, probe):
     token = None
 
@@ -197,6 +249,7 @@ def smoke(port, password, info, probe):
     if (quote["generated_tokens"] != 0 or quote["results"][0]["text"] != "turquoise"
             or quote["results"][1]["status"] != "missing"):
         raise RuntimeError("Quote or abstention failed")
+    station_fields = check_station_fields(request)
     result = request(api + "inference/generate", payload)
     answer = result["text"]
     if (not any(c.isalnum() for c in answer)
@@ -204,7 +257,8 @@ def smoke(port, password, info, probe):
             or "\ufffd" in answer or not 1 <= result["generated_tokens"] <= 24):
         raise RuntimeError("Invalid generated answer")
     for _ in range(10):
-        activity = json.loads(request(api + "devices")).get("activity")
+        inventory = json.loads(request(api + "devices"))
+        activity = inventory.get("activity")
         if activity and activity.get("last"):
             break
         time.sleep(0.3)
@@ -215,7 +269,9 @@ def smoke(port, password, info, probe):
     print(json.dumps(dict(commit=(ROOT / "COMMIT").read_text().strip(), sha256=SHA,
                           platform=platform.platform(), python=platform.python_version(),
                           checks=["login-page", "anonymous-denied", "login", "ingestion",
-                                  "exact-quote", "missing-quote", "chatml", "authenticated-activity"],
+                                  "exact-quote", "missing-quote", "station-fields", "conflict",
+                                  "inactive-source", "chatml", "authenticated-activity", "native-inventory"],
+                          direct_lookup=station_fields, native=native_inventory(inventory),
                           runtime=receipt(info), backend_probe=probe, gpu_projections=activity["last"]["gpu_projections"],
                           hardware=activity["hardware"], decision=activity["decision"],
                           answer={k: result[k] for k in ("text", "generated_tokens", "prompt_tokens",
@@ -229,6 +285,20 @@ def receipt(info):
     elif info["backend"] == "cuda-ggml-hybrid-reference":
         fields += CUDA_FIELDS
     return {key: info[key] for key in fields}
+
+
+def load_selected(factory, selected, reason, requested, probe, qualified):
+    try:
+        return factory(selected), selected, reason
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        if not selected or requested != "auto":
+            raise
+        print(f"GPU became unavailable after qualification: {exc}", file=sys.stderr)
+        # Preserve the measured probe results but report what actually loaded.
+        if probe is not None:
+            probe.update(failed_load=probe["selected"], selected="cpu")
+        qualified[:] = [target for target in qualified if target != selected]
+        return factory(None), None, reason + " · CPU after GPU load failure"
 
 
 def main():
@@ -310,15 +380,7 @@ def main():
     qualified = []
     selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe,
                                     qualified=qualified, tuning=tuning if not args.threads and not args.self_test else None)
-    try:
-        resident = factory(selected)
-    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
-        if not selected or args.backend != "auto":
-            raise
-        print(f"GPU became unavailable after qualification: {exc}", file=sys.stderr)
-        selected = None
-        reason += " · CPU after GPU load failure"
-        resident = factory(None)
+    resident, selected, reason = load_selected(factory, selected, reason, args.backend, probe, qualified)
     with resident as engine:
         engine.hardware, engine.decision = hardware, reason
         if not args.self_test:

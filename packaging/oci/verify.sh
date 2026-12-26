@@ -15,7 +15,7 @@ docker run "${limits[@]}" --entrypoint /bin/sh "$image" -ec '
   python3 -B /qa/native_server_smoke.py /usr/bin/strato-native-server /usr/bin/strato-decode /usr/libexec/stratotensor
   python3 -B /qa/package_documents.py /usr
 '
-# Emit unsigned preview evidence only for a CI run or an explicitly identified local replay.
+# Emit preview evidence and run the disposable signing check only for a CI run or an explicitly identified local replay.
 if [[ -n "${GITHUB_RUN_ID:-}" && -n "${GITHUB_SHA:-}" ]]; then
   test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
   # With a containerd-backed daemon --iidfile can name the manifest. Resolve
@@ -31,9 +31,14 @@ if [[ -n "${GITHUB_RUN_ID:-}" && -n "${GITHUB_SHA:-}" ]]; then
     dpkg-query -W -f="\${Package}\\t\${Version}\\t\${Architecture}\\t\${db:Status-Status}\\n"
   ' > "$tmp/runtime"
   docker image save --output "$tmp/preview.tar" "$image"
-  python3 -IB packaging/oci_inventory.py oci-evidence "$tmp/preview.tar" "$image" "$tmp/runtime" "$GITHUB_SHA" "$GITHUB_RUN_ID"
-  anchor="$(sha256sum oci-evidence/SHA256SUMS | cut -d' ' -f1)"
-  python3 -IB packaging/audit_preview.py oci-evidence oci "$GITHUB_SHA" "$GITHUB_RUN_ID" \
+  python3 -IB packaging/oci/test_oci_signing.py
+  mkdir -m 700 oci-evidence
+  docker image inspect -f '{{json .RootFS.Layers}}' "$image" > "$tmp/layers.json"
+  python3 -IB packaging/oci_inventory.py oci-evidence/materials "$tmp/preview.tar" "$image" "$tmp/runtime" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+  anchor="$(sha256sum oci-evidence/materials/SHA256SUMS | cut -d' ' -f1)"
+  python3 -IB packaging/audit_preview.py oci-evidence/materials oci "$GITHUB_SHA" "$GITHUB_RUN_ID" \
     "$(dpkg --print-architecture)" "$anchor" --image-id "$image"
+  python3 -IB packaging/oci/preview_signature.py oci-evidence "$GITHUB_SHA" "$GITHUB_RUN_ID" \
+    "$(dpkg --print-architecture)" "$anchor" "$image" --exercise "$tmp/layers.json"
   echo "OCI config ID: $image"
 fi

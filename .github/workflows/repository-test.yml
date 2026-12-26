@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - 'packaging/repositories/**'
+      - '.github/workflows/repository-test.yml'
+      - 'packaging/oci/preview_signature.py'
       - 'CMakeLists.txt'
       - 'packaging/update-policy.example.json'
 permissions:

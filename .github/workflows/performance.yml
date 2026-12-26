@@ -36,6 +36,16 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s benchmarks -p 'test_*.py' -v
+      - name: Verify the shared quantized projection on software Vulkan
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get -qy install libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools
+          mkdir -p benchmark-results
+          glslangValidator -V benchmarks/projection/q4.comp -o "$RUNNER_TEMP/q4.spv"
+          spirv-val "$RUNNER_TEMP/q4.spv"
+          g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude benchmarks/projection/vulkan.cpp -lvulkan -o "$RUNNER_TEMP/project"
+          "$RUNNER_TEMP/project" "$RUNNER_TEMP/q4.spv" cpu | tee benchmark-results/vulkan-cpu.jsonl
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --target strato-kernel-bench strato-quant-bench strato-packed-bench --parallel 2
       - run: |

@@ -1340,3 +1340,13 @@ On 9007029, [three-member quorum recovery](https://github.com/desalvo/stratotens
 Keep ST-129 open for physical devices and actual audio inference. Keep ST-133 open for independent training hosts. The 98/100 historical engineering estimate remains separate from the mandatory manual CI, model, accelerator, licensing and signed delivery criteria. No publication.
 
 IT · Studio consente di rivedere la registrazione WebM in locale. Il test confronta un impulso audio con il cursore del video e controlla che per inviare un estratto privato occorra confermare. Superati 114 test Node e 77 Python. Restano da verificare il comportamento sui dispositivi fisici e il risultato di modelli audio reali.
+
+### ST-140 to ST-145 · Virtual RC matrix
+
+The owner accepts virtual trials and disposable test signatures for the RC. Physical and production qualification remains mandatory for stable. The read-only --virtual-rc check requires 29 jobs on one SHA across eight workflows. No release, deployment or CT changes.
+
+On d5cd3ee all 23 extended checks passed, including the three extracted kits, Rocky 10.3 and a real systemd user restart. The ARM64 comparison preserved token parity but neither free numeric answer passed strict scoring. Check the current commit independently. Local checks passed 18 CTest, 133 benchmark tests, 65 mapped technical controls and 36 wheel records. Three provider tests require Unix sockets denied locally. The focused Chromium trial recognized all four words and measured 35.2 ms WebM offset. Vulkan on llvmpipe matched 222 scalar values exactly.
+
+[ci.yml](https://github.com/desalvo/stratotensor/actions/runs/51886986796) · [macos.yml](https://github.com/desalvo/stratotensor/actions/runs/51887377461) · [trial.yml](https://github.com/desalvo/stratotensor/actions/runs/51928018919) · [cluster.yml](https://github.com/desalvo/stratotensor/actions/runs/51887045977) · [package-preview.yml](https://github.com/desalvo/stratotensor/actions/runs/51887076449)
+
+La RC ammette prove virtuali e firme di test. Le prove fisiche e produttive sono obbligatorie per la stabile. La revisione d5cd3ee ha superato i 23 controlli precedenti. Ripetere i controlli sulla nuova revisione con la matrice di 29 job. I risultati numerici del modello restano distinti dall’estrazione esatta. Nessuna pubblicazione o modifica al CT.

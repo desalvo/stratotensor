@@ -61,6 +61,10 @@ Sign in to managed Studio and open **Library → Audio clips & captions**. Choos
 4. Playback uses Web Audio. With browser support for canvas capture and VP8/Opus, record 1–60 seconds as WebM in real time. Only the generated waveform and selected audio enter the recorder. No microphone is needed. Stop, close or hide the tab to cancel. A recording over 32 MiB fails. Encoding, timing and codec support depend on the browser. Use WAV for sample-accurate work. After a successful recording, use the inline player to review the downloaded WebM without uploading it. Playback pauses when the tab is hidden. Close the preview or edit the timing or captions to release the local video. The downloaded copy remains on your device.
 5. To prepare a message, attach the selected WebVTT (up to 12,000 bytes), or select a configured audio-capable model in Chat first and attach WAV (up to 3 MiB). Check the model, attachments and question before sending. Attaching alone never starts inference. The provider handles any transcription. Local analysis does not involve a generative model.
 
+### Add a cover to a waveform
+
+Choose **Local PNG cover** in the clip editor. Use a single static 8-bit RGB or RGBA PNG up to 4 MiB, 4 million pixels and 4096 pixels per side. The browser crops a centered square, composites it over black at 224 × 224 pixels, measures mean Rec. 709 luma and maps it to a navy and mint palette. Check the preview and luma before saving the 960 × 540 PNG or recording WebM. The original image stays on the device. WAV, captions and chat attachments omit the cover. **Remove cover** restores the full waveform. A rejected replacement also clears the cover. This deterministic rendering uses the browser's image decoder and canvas.
+
 ## Ritagli audio e sottotitoli
 
 Accedere a Studio e aprire **Library → Audio clips & captions** per lavorare su un WAV locale senza caricarlo. Per un file privato già presente scegliere **Edit clip**. Il browser controlla i blocchi e l’impronta SHA-256 prima della lettura. Per questo percorso serve un contesto sicuro. Gli originali rimangono invariati.
@@ -70,3 +74,29 @@ Accedere a Studio e aprire **Library → Audio clips & captions** per lavorare s
 3. Scrivere una riga per sottotitolo, per esempio `0 1500 Benvenuti`, oppure importare SRT o WebVTT UTF-8 fino a 64 KiB con ore a due cifre e millisecondi. Sono ammesse 300 righe ordinate senza sovrapposizioni, fino a 100 caratteri ciascuna e 32.768 in totale. Stili, marcatori e impostazioni dei sottotitoli sono esclusi. Controllare i testi a cavallo dei tagli perché restano interi. I tempi vengono ritagliati e riferiti all’inizio della selezione.
 4. Nei browser compatibili usare Web Audio per l’ascolto e registrare in tempo reale da 1 a 60 secondi in WebM VP8/Opus, fino a 32 MiB. La registrazione usa il grafico e l’audio selezionato senza microfono. Per annullare premere Stop, chiudere la finestra o nascondere la scheda. Usare WAV per la precisione al campione. Dopo la registrazione usare il lettore integrato per rivedere il WebM scaricato senza caricarlo sul server. Nascondendo la scheda si sospende la riproduzione. Chiudendo l’anteprima o modificando tempi o sottotitoli si libera il video locale. La copia scaricata resta sul dispositivo.
 5. Allegare il WebVTT selezionato alla chat entro 12.000 byte oppure scegliere prima un modello abilitato all’audio e allegare il WAV entro 3 MiB. Verificare modello e contenuto prima dell’invio. Allegare il file non avvia l’inferenza. L’eventuale trascrizione dipende dal modello configurato.
+
+### Aggiungere una copertina alla forma d’onda
+
+Scegliere **Copertina PNG locale** nell’editor. Usare un PNG statico RGB o RGBA a 8 bit fino a 4 MiB, 4 milioni di pixel e 4096 pixel per lato. Il browser ritaglia un quadrato centrale, lo ridimensiona su sfondo nero a 224 × 224 pixel, misura la luma media secondo la Rec. 709 e applica una scala dal blu scuro al verde menta. Verificare anteprima e luma prima di salvare il PNG da 960 × 540 o registrare il WebM. L’immagine originale resta sul dispositivo. WAV, sottotitoli e allegati alla chat escludono la copertina. **Rimuovi copertina** ripristina la forma d’onda a larghezza piena. Anche un file sostitutivo non valido rimuove la copertina. L’elaborazione deterministica usa il decodificatore di immagini e il canvas del browser.
+
+## Local speech recognition trial / Prova locale di riconoscimento vocale
+
+The [Studio browser test](../tests/studio-browser-smoke.mjs) can run an English speech check on a disposable Linux x86-64 host with CPython 3.13. Install Chrome or Chromium and Node.js 22+ first. The account tests reserve 6 GB, so place `TMPDIR` on a volume with at least 7 GB free. From the repository root run the same checks as [Bootstrap CI](../.github/workflows/ci.yml).
+
+```sh
+lab=$(mktemp -d)
+python3.13 -m venv "$lab/speech"
+"$lab/speech/bin/python" -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/media-requirements.txt
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$lab" --no-audit --no-fund playwright@1.51.1
+STRATO_PLAYWRIGHT_MODULE="$lab/node_modules/playwright/index.mjs" \
+  STRATO_CHROME="$(command -v google-chrome || command -v chromium)" \
+  STRATO_TEST_SPEECH="$lab/speech/bin/python" node tests/studio-browser-smoke.mjs
+```
+
+The [test helper](../tests/media_speech.py) verifies the SHA-256 of the [PocketSphinx 5.1.1](https://pypi.org/project/pocketsphinx/5.1.1/) source archive and reads only its public speech sample. The browser uploads this sample into a temporary user's private Library, selects 250–2650 ms and first declines the send. After confirmation a single request passes through Studio's authenticated bridge and the production audio attachment converter. The helper checks the exact PCM digest, runs the US English decoder on CPU and returns its transcript to Chat. The test compares all four displayed words. The HTTP service and token counters are synthetic. This test measures one utterance and leaves microphone capture, physical playback, provider transport and wider recognition accuracy open. Without `STRATO_TEST_SPEECH`, the browser exercises only the synthetic audio path.
+
+Per la prova occorrono Linux x86-64, Python 3.13, Node.js 22 o successivo e Chrome o Chromium. I comandi installano Playwright e PocketSphinx in un ambiente temporaneo. Scegliere per `TMPDIR` un volume con almeno 7 GB liberi per le quote dei due utenti di prova. Lo script controlla l’impronta dell’archivio e legge il solo campione vocale pubblico. Studio lo importa nella Libreria privata di un account di prova e seleziona 2,4 secondi. Il primo rifiuto impedisce l’invio. Dopo la conferma il test controlla che arrivi una sola richiesta, verifica i 38.400 campioni e confronta le quattro parole mostrate nella chat con il testo atteso. Il riconoscimento usa il modello inglese locale su CPU. Il servizio HTTP e i contatori dei token sono simulati. Restano da provare microfono, riproduzione fisica, connessione a un fornitore e accuratezza su un insieme ampio. Senza `STRATO_TEST_SPEECH` la prova audio usa soltanto il servizio simulato.
+
+The wheel and source archive retain their upstream license notices. The CI runner fetches both for this test. StratoTensor packages include neither the model nor the recording.
+
+Il pacchetto Python e l’archivio dei sorgenti mantengono le licenze originali. La CI li scarica per la sola prova. Il modello e la registrazione restano esclusi dai pacchetti StratoTensor.

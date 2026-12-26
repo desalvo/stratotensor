@@ -158,7 +158,7 @@
       "Verified single answer",
       "On a qualified gfx1151 host a fresh Qwen4 MoE chat prefers ggml HIP. FLM assistance requires opt-in. The GPU checks each proposal against its own vocabulary and compares the answer to an independent control. Early.82 records initial agreement and later divergence separately. The snapshot test can use up to 128 MiB of spare host memory after reserves. Recovery replays inputs if no usable snapshot exists. Run --check-moe-recovery for context selection and recovery. NPU speed is optional for RC. The optional adaptive realignment trial compares the observed FLM delay with the remaining GPU polling window before requesting a continuation. A skipped retry still requires full output parity.",
       "Native measurements",
-      "The collector compiles the chosen revision in a temporary directory. CPU tests check element errors and compare the available SIMD outputs. GPU tests require an explicit device and memory cap. With local model weights the collector compares token IDs and verifies cancellation and reuse."
+      "The collector compiles the chosen revision in a temporary directory. CPU tests check element errors and compare the available SIMD outputs. GPU tests require an explicit device and memory cap. With local model weights the collector compares token IDs and verifies cancellation and reuse. The Vulkan and Metal probes share a Q4_K projection. They compare 222 outputs with scalar block decoding. Software Vulkan tests the shader, while a missing Metal device leaves execution unmeasured."
     ],
     "it": [
       "V · Hardware",
@@ -177,7 +177,7 @@
       "Una risposta verificata",
       "Su gfx1151 idoneo una nuova chat Qwen4 MoE preferisce ggml HIP. FLM richiede una scelta esplicita. La GPU verifica ogni proposta nel proprio vocabolario e confronta la risposta con un controllo indipendente. Early.82 separa la prima concordanza dalla divergenza successiva. La prova snapshot usa fino a 128 MiB di RAM oltre le riserve. Se manca uno stato utilizzabile, il motore ricalcola gli ingressi. --check-moe-recovery prova selezione delle fonti e recupero. La RC non richiede un guadagno NPU. La prova facoltativa di riallineamento adattivo confronta il ritardo osservato di FLM con il tempo residuo di interrogazione della GPU prima di chiedere una continuazione. Anche se si salta il rilancio resta obbligatoria la parità completa.",
       "Misure native",
-      "Il programma compila la revisione scelta in una cartella temporanea. Su CPU controlla gli errori numerici e confronta i risultati SIMD disponibili. Su GPU richiede il dispositivo e un limite di memoria espliciti. Con pesi locali confronta gli identificatori dei token e verifica annullamento e riuso."
+      "Il programma compila la revisione scelta in una cartella temporanea. Su CPU controlla gli errori numerici e confronta i risultati SIMD disponibili. Su GPU richiede il dispositivo e un limite di memoria espliciti. Con pesi locali confronta gli identificatori dei token e verifica annullamento e riuso. Le prove Vulkan e Metal condividono una proiezione Q4_K. Confrontano 222 risultati con la decodifica scalare. Vulkan su CPU verifica lo shader. In assenza di Metal la misura resta aperta."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -213,7 +213,12 @@
       "benchmarks/rc_hardware.py",
       "benchmarks/test_rc_hardware.py",
       "benchmarks/hosted_cpu.sh",
-      "docs/rc-hardware.md"
+      "docs/rc-hardware.md",
+      "benchmarks/projection/panel.hpp",
+      "benchmarks/projection/q4.inc",
+      "benchmarks/projection/q4.comp",
+      "benchmarks/projection/metal.mm",
+      "benchmarks/projection/vulkan.cpp"
     ]
   },
   {
@@ -387,7 +392,7 @@
       "9.3 · Batch contract",
       "POST /api/v1/knowledge/rag-quotes with {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} as properly quoted JSON. Independent statuses are returned in request order. Sixteen fields can require one read instead of sixteen, while their matching still consumes CPU. Tests assert one records iterator invocation, Unicode provenance, conflicting values, absent fields and denial across accounts. Duplicate frames in the same or different documents invalidate uniqueness.",
       "9.4 · Web sources in chat",
-      "Explicit URL import supports PDF and office documents on approved hosts. Workbooks require the operator CLI or a reviewed upload. Managed Chat applies local Italian and English rules to the current message. It can read public links, rank configured pages or send short search terms to DuckDuckGo, Brave, Wikipedia or SearXNG, including Google and Bing through an external instance or the optional embedded worker. The worker receives only one engine and short terms over a private socket pair. The administrator can test each enabled internal engine with the fixed terms “Rocky Linux” without fetching result pages. Administrators drag sources to set the fallback order. Open-Meteo handles explicit daily forecasts and asks which place to use for namesakes. The search provider receives no prior turns, memory or files. Rules filter common personal chat references and short date-only follow-ups. Avoid sensitive terms. Say “without web” to skip a lookup. Plugin Manager controls engines, connectors and domain filters. Studio shows up to five readable results and passes up to three excerpts to the model. If retrieval fails it warns before relying on the local model. Internal search distinguishes an engine blocked by local policy, rejected result URLs and a remote denial. The local MoE context tool can answer from a single specified excerpt. A skipped ranking has no validity score."
+      "Explicit URL import supports PDF and office documents on approved hosts. Workbooks require the operator CLI or a reviewed upload. Managed Chat applies local Italian and English rules to the current message. It can read public links, rank configured pages or send short search terms to DuckDuckGo, Brave, Wikipedia or SearXNG, including Google and Bing through an external instance or the optional embedded worker. The worker receives only one engine and short terms over a private socket pair. The administrator can test each enabled internal engine with the fixed terms “Rocky Linux” without fetching result pages. Administrators drag sources to set the fallback order. Open-Meteo handles explicit daily forecasts and asks which place to use for namesakes. The search provider receives no prior turns, memory or files. Rules filter common personal chat references and short date-only follow-ups. Avoid sensitive terms. Say “without web” to skip a lookup. Plugin Manager controls engines, connectors and domain filters. Studio shows up to five readable results and passes up to three excerpts to the model. If retrieval fails it warns before relying on the local model. Internal search distinguishes an engine blocked by local policy, rejected result URLs and a remote denial. The local MoE context tool can answer from a single specified excerpt. A skipped ranking has no validity score. The portable test binds exact field results to source digests and Unicode offsets. Inactive and conflicting data yield no number. Separate crossed prompts measure generation quality."
     ],
     "it": [
       "IX · Conoscenza e recupero",
@@ -400,7 +405,7 @@
       "9.3 · Contratto batch",
       "Inviare POST /api/v1/knowledge/rag-quotes con {templates: [Station 11 has {value} sensors, Station 12 has {value} sensors]} in JSON correttamente quotato. Stati indipendenti in ordine di richiesta. Sedici campi possono richiedere una lettura invece di sedici, mentre il matching consuma ancora CPU. I test verificano una sola invocazione dell'iteratore, provenienza Unicode, valori conflittuali, assenti e isolamento account. Frasi duplicate nello stesso o in diversi documenti invalidano l'unicità.",
       "9.4 · Fonti web in chat",
-      "Da URL autorizzati si importano PDF e documenti da ufficio. Per i fogli di calcolo usare la CLI operatore o il caricamento con anteprima. La chat con account applica regole locali in italiano e inglese al messaggio corrente. Può aprire link pubblici, cercare nelle pagine configurate o inviare termini a DuckDuckGo, Brave, Wikipedia o SearXNG, che consente di scegliere Google e Bing tramite istanza esterna o plugin integrato. Il processo locale riceve solo il nome del motore e i termini su una coppia di socket privati. L’amministratore può provare ogni motore interno abilitato con i termini fissi «Rocky Linux» senza aprire le pagine risultanti. Gli amministratori trascinano le fonti per stabilire l’ordine. Per il meteo giornaliero Open-Meteo richiede di scegliere tra località omonime. La ricerca esclude cronologia, memoria e file. Le regole filtrano riferimenti comuni a chat personali e brevi domande con sole date. Evitare dati riservati. Scrivere «senza web» per saltare la ricerca. Plugin Manager controlla motori, connettori e domini. Studio mostra fino a cinque risultati leggibili e passa al modello fino a tre estratti. Se la ricerca fallisce avvisa che la risposta usa soltanto il modello locale. La ricerca interna distingue il blocco locale del motore, i link scartati dai filtri e il rifiuto remoto. Lo strumento locale MoE può rispondere da un solo estratto indicato esplicitamente. Una classificazione omessa non riceve un punteggio di validità."
+      "Da URL autorizzati si importano PDF e documenti da ufficio. Per i fogli di calcolo usare la CLI operatore o il caricamento con anteprima. La chat con account applica regole locali in italiano e inglese al messaggio corrente. Può aprire link pubblici, cercare nelle pagine configurate o inviare termini a DuckDuckGo, Brave, Wikipedia o SearXNG, che consente di scegliere Google e Bing tramite istanza esterna o plugin integrato. Il processo locale riceve solo il nome del motore e i termini su una coppia di socket privati. L’amministratore può provare ogni motore interno abilitato con i termini fissi «Rocky Linux» senza aprire le pagine risultanti. Gli amministratori trascinano le fonti per stabilire l’ordine. Per il meteo giornaliero Open-Meteo richiede di scegliere tra località omonime. La ricerca esclude cronologia, memoria e file. Le regole filtrano riferimenti comuni a chat personali e brevi domande con sole date. Evitare dati riservati. Scrivere «senza web» per saltare la ricerca. Plugin Manager controlla motori, connettori e domini. Studio mostra fino a cinque risultati leggibili e passa al modello fino a tre estratti. Se la ricerca fallisce avvisa che la risposta usa soltanto il modello locale. La ricerca interna distingue il blocco locale del motore, i link scartati dai filtri e il rifiuto remoto. Lo strumento locale MoE può rispondere da un solo estratto indicato esplicitamente. Una classificazione omessa non riceve un punteggio di validità. La prova portabile verifica valori, impronte e posizioni Unicode. Fonti inattive o in conflitto non restituiscono numeri. Richieste incrociate misurano separatamente la generazione."
     ],
     "eq": [
       "\\cos(q,d)=\\frac{q\\cdot d}{\\|q\\|_2\\|d\\|_2}",
@@ -418,7 +423,9 @@
       "tools/internal_search.py",
       "packaging/searxng/worker.py",
       "tools/chat_weather.py",
-      "tools/benchmark_cases.py"
+      "tools/benchmark_cases.py",
+      "packaging/trial/trial.py",
+      "benchmarks/portable_cpu.py"
     ]
   },
   {
@@ -491,7 +498,7 @@
       "12.2 · Present artifact pipeline",
       "Studio validates multimodal request drafts and catalog metadata. Actual managed document exports include TXT, Markdown, HTML, JSON, CSV, PDF and six editable office formats through bounded local parsers and renderers. Importers restrict parsing, archive sizes and provenance. The native text decoder does not perform vision, speech or video generation. A production media worker needs validated model weights, hardware qualification, isolated codecs, output verification and job quotas. Distinguish draft routing from real execution.",
       "12.3 · Client-side audio",
-      "Managed Library verifies byte ranges and the SHA-256 digest before opening a private recording. A local file stays in the browser. Strict 16-bit PCM parsing bounds the input to 32 MiB and ten minutes. Sample-aligned selection preserves the audio in a fresh WAV and drives per-channel peak, RMS and PNG rendering. The client rebases overlapping caption times and preserves the entire text of each included cue. Review the text before export. Optional real-time WebM uses canvas capture and Web Audio. Sending audio to a configured model is a separate user action. Studio can replay the newly recorded WebM from a local Blob URL. The preview pauses on a hidden tab and releases the URL on edit or close. The browser test measures the offset between a known audio pulse and the playhead decoded from the recorded video."
+      "Managed Library verifies byte ranges and the SHA-256 digest before opening a private recording. A local file stays in the browser. Strict 16-bit PCM parsing bounds the input to 32 MiB and ten minutes. Sample-aligned selection preserves the audio in a fresh WAV and drives per-channel peak, RMS and PNG rendering. The client rebases overlapping caption times and preserves the entire text of each included cue. Review the text before export. Optional real-time WebM uses canvas capture and Web Audio. Sending audio to a configured model is a separate user action. Studio can replay the newly recorded WebM from a local Blob URL. The preview pauses on a hidden tab and releases the URL on edit or close. The browser test measures the offset between a known audio pulse and the playhead decoded from the recorded video. A local PNG cover supplies a bounded crop for two-color rendering in the exported waveform. An isolated CPU speech test transcribes a private sample only after the user confirms the transfer."
     ],
     "it": [
       "XII · Multimodalità",
@@ -502,7 +509,7 @@
       "12.2 · Pipeline artefatti corrente",
       "Studio valida bozze di richieste multimodali e metadati del catalogo. Le esportazioni documentali gestite effettive comprendono TXT, Markdown, HTML, JSON, CSV, PDF e sei formati editabili tramite parser e renderer locali limitati. Gli importatori restringono parsing, dimensione archivi e provenienza. Il decoder nativo testuale non genera immagini, parlato o video. Un worker multimediale di produzione richiede pesi validati, qualifica hardware, codec isolati, verifica dell'uscita e quote lavori. Distinguere routing in bozza ed esecuzione reale.",
       "12.3 · Audio nel browser",
-      "La Libreria gestita verifica gli intervalli di byte e l’impronta SHA-256 prima di aprire una registrazione privata. I file locali restano nel browser. Il lettore PCM a 16 bit limita gli ingressi a 32 MiB e dieci minuti. I tagli allineati ai campioni conservano l’audio in un nuovo WAV e determinano picco, RMS per canale e grafico PNG. I sottotitoli inclusi conservano tutto il testo con tempi relativi al ritaglio. Controllarli prima di esportarli. WebM usa la cattura del grafico e Web Audio in tempo reale. L’invio a un modello configurato richiede un’azione separata. Studio può riprodurre il WebM appena registrato tramite un URL Blob locale. L’anteprima si ferma quando la scheda è nascosta e libera l’URL alla modifica o alla chiusura. Il test nel browser misura lo scarto fra un impulso audio noto e il cursore decodificato dal video registrato."
+      "La Libreria gestita verifica gli intervalli di byte e l’impronta SHA-256 prima di aprire una registrazione privata. I file locali restano nel browser. Il lettore PCM a 16 bit limita gli ingressi a 32 MiB e dieci minuti. I tagli allineati ai campioni conservano l’audio in un nuovo WAV e determinano picco, RMS per canale e grafico PNG. I sottotitoli inclusi conservano tutto il testo con tempi relativi al ritaglio. Controllarli prima di esportarli. WebM usa la cattura del grafico e Web Audio in tempo reale. L’invio a un modello configurato richiede un’azione separata. Studio può riprodurre il WebM appena registrato tramite un URL Blob locale. L’anteprima si ferma quando la scheda è nascosta e libera l’URL alla modifica o alla chiusura. Il test nel browser misura lo scarto fra un impulso audio noto e il cursore decodificato dal video registrato. Una copertina PNG fornisce un ritaglio limitato per la resa a due colori nella forma d’onda esportata. La prova vocale isolata su CPU trascrive il campione privato solo dopo la conferma."
     ],
     "eq": [
       "x_t=\\sqrt{\\bar\\alpha_t}x_0+\\sqrt{1-\\bar\\alpha_t}\\epsilon",
@@ -521,7 +528,8 @@
       "tests/webm-timing.mjs",
       "tests/studio-browser-smoke.mjs",
       "apps/control/server.mjs",
-      "apps/control/server.test.mjs"
+      "apps/control/server.test.mjs",
+      "tests/media_speech.py"
     ]
   },
   {
@@ -537,7 +545,7 @@
       "13.3 · Illustrative network cost",
       "For a four-rank ring with 1 GiB gradients, the transferred volume per rank is about 1.5 GiB. At 1 GiB/s an ideal lower bound is 1.5 s plus latency and reduction. With a 100 MiB/s WAN link the same movement exceeds 15 s. This explains why independent model requests and local RAG often fit slow networks better than fine-grained synchronous training. The numbers are analytical examples, not measured cluster results.",
       "13.4 · Interrupted optimizer step",
-      "A worker stops after receiving part of a step. The coordinator must keep the previous checkpoint intact. Two workers resume training, then every tensor and the complete archive digest are compared with serial execution. Four isolated network namespaces still share a host."
+      "A worker stops after receiving part of a step. The coordinator must keep the previous checkpoint intact. Two workers resume training, then every tensor and the complete archive digest are compared with serial execution. Four isolated network namespaces still share a host. The four-guest lab isolates kernel boots and links. The coordinator verifies the interrupted checkpoint, fresh TLS sessions and final document scores. Different boots alone cannot establish independent physical machines."
     ],
     "it": [
       "XIII · Calcolo distribuito",
@@ -550,7 +558,7 @@
       "13.3 · Costo teorico di rete",
       "Per un anello a quattro rank con gradienti da 1 GiB, il volume per rank è circa 1,5 GiB. A 1 GiB/s il limite ideale è 1,5 s più latenza e riduzione. Su WAN da 100 MiB/s lo stesso movimento supera 15 s. Questo spiega perché richieste indipendenti e RAG locale spesso si adattano meglio a reti lente del training sincrono fine. Sono esempi analitici, non misure cluster.",
       "13.4 · Interruzione di un passo",
-      "Un nodo si arresta dopo aver ricevuto parte del lavoro. Il coordinatore deve conservare il checkpoint precedente. Due nodi riprendono il training. La prova confronta tutti i tensori e il digest dell’archivio con quelli del calcolo seriale. I quattro ambienti di rete isolati condividono la macchina fisica."
+      "Un nodo si arresta dopo aver ricevuto parte del lavoro. Il coordinatore deve conservare il checkpoint precedente. Due nodi riprendono il training. La prova confronta tutti i tensori e il digest dell’archivio con quelli del calcolo seriale. I quattro ambienti di rete isolati condividono la macchina fisica. Il laboratorio con quattro VM separa kernel e collegamenti. Il coordinatore verifica il checkpoint interrotto, le nuove sessioni TLS e i punteggi finali. Kernel distinti possono condividere la stessa macchina fisica."
     ],
     "eq": [
       "g=\\frac{1}{n}\\sum_{i=1}^{n}g_i",
@@ -568,7 +576,11 @@
       "apps/cluster/lab-link.mjs",
       "apps/cluster/fixture.py",
       "apps/cluster/moe-lab.py",
-      "docs/moe-lab.md"
+      "docs/moe-lab.md",
+      "apps/cluster/moe_hosts.py",
+      "apps/cluster/moe_vm_guest.py",
+      "apps/cluster/moe_vm_lab.py",
+      "docs/moe-vm-lab.md"
     ]
   },
   {
@@ -722,7 +734,7 @@
       "18.2 · RC criteria",
       "Release candidate acceptance covers trained model parity, real accelerator tests, secure account isolation, RAG and MCP interoperation, large-model training and recovery, multimodal artifacts, cluster failover and signed distribution. Small CPU CPU-training and portable Studio are validated previews. Test counts and an implementation percentage are engineering measures, not independent safety certifications. The official gate remains docs/rc-criteria.md. Read the current handoff for exact verified revisions and open work.",
       "18.3 · Verifying a revision",
-      "The checker reads both manual workflows for a single main commit. With explicit permission it can launch Bootstrap first and then macOS. It rejects missing jobs and a skipped evidence step. The package audit compares file contents, manifests and inventories with a separate build record. Distribution signatures still require a trusted signer."
+      "The checker reads both manual workflows for a single main commit. With explicit permission it can launch Bootstrap first and then macOS. It rejects missing jobs and a skipped evidence step. The package audit compares file contents, manifests and inventories with a separate build record. Distribution signatures still require a trusted signer. The virtual RC matrix binds 29 jobs to one commit. Disposable keys test the package and OCI signature paths. Production signing and physical trials remain mandatory for stable."
     ],
     "it": [
       "XVIII · Ingegneria ed evoluzione",
@@ -733,7 +745,7 @@
       "18.2 · Criteri RC",
       "L'accettazione della release candidate copre parità su modelli addestrati, prove reali degli acceleratori, isolamento account, interoperabilità RAG/MCP, training di modelli grandi e recupero, artefatti multimodali, failover cluster e distribuzione firmata. Il piccolo training CPU e Studio portatile sono anteprime validate. Conteggi dei test e percentuale di implementazione sono misure ingegneristiche, non certificazioni indipendenti di sicurezza. Il gate ufficiale è docs/rc-criteria.md. Consultare l'handoff aggiornato per revisioni verificate e lavoro aperto.",
       "18.3 · Verifica di una revisione",
-      "Lo strumento legge le due esecuzioni manuali per lo stesso commit di main. Su autorizzazione può avviare prima Bootstrap e poi macOS. Respinge prove mancanti o saltate. Il controllo dei pacchetti confronta contenuti, manifesti e inventari con un rapporto di build separato. Per la distribuzione occorre anche una firma attendibile."
+      "Lo strumento legge le due esecuzioni manuali per lo stesso commit di main. Su autorizzazione può avviare prima Bootstrap e poi macOS. Respinge prove mancanti o saltate. Il controllo dei pacchetti confronta contenuti, manifesti e inventari con un rapporto di build separato. Per la distribuzione occorre anche una firma attendibile. La matrice virtuale della RC collega 29 job alla stessa revisione. Chiavi temporanee verificano le firme dei pacchetti e delle immagini OCI. La stabile richiede firme di produzione e prove fisiche."
     ],
     "fig": "updates",
     "refs": [
@@ -748,7 +760,9 @@
       "packaging/test_evidence.py",
       "docs/supply-chain-evidence.md",
       "tools/rc_checks.py",
-      "tests/test_rc_checks.py"
+      "tests/test_rc_checks.py",
+      "compliance/virtual_checks.py",
+      "packaging/oci/preview_signature.py"
     ],
     "eq": []
   },

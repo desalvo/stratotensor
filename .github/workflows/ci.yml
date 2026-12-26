@@ -136,6 +136,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/moe"
           "$RUNNER_TEMP/moe/bin/python" -m pip install --only-binary=:all: --no-deps numpy==2.3.5
           "$RUNNER_TEMP/moe/bin/python" -B tests/test_moe_pretrain.py
+          OPENBLAS_NUM_THREADS=1 "$RUNNER_TEMP/moe/bin/python" -IB tests/test_moe_hosts.py
           OPENBLAS_NUM_THREADS=1 "$RUNNER_TEMP/moe/bin/python" -IB tests/moe_transfer.py
       - run: python3 -IB tests/test_chat_web.py
       - run: python3 -IB tests/test_studio_bundled.py
@@ -143,10 +144,44 @@ jobs:
       - run: python3 -IB tests/test_hip_field.py
       - run: python3 -IB tests/test_ggml_field.py
       - run: node --check apps/web/app.mjs && node --test apps/web/*.test.mjs apps/mcp/*.test.mjs apps/control/*.test.mjs apps/cluster/*.test.mjs
-      - name: Studio browser conversation smoke (synthetic service)
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        id: speech-python
+        with:
+          python-version: '3.13'
+          architecture: x64
+          update-environment: false
+      - name: Studio browser conversation smoke (synthetic service and local speech recognition)
         run: |
+          "${{ steps.speech-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/speech"
+          "$RUNNER_TEMP/speech/bin/python" -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/media-requirements.txt
+          export STRATO_TEST_SPEECH="$RUNNER_TEMP/speech/bin/python"
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/strato-browser-test" --save-exact --no-audit --no-fund playwright@1.51.1
           STRATO_PLAYWRIGHT_MODULE="$RUNNER_TEMP/strato-browser-test/node_modules/playwright/index.mjs" STRATO_CHROME="$(command -v google-chrome || command -v chromium)" node tests/studio-browser-smoke.mjs
+  assurance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run mapped security controls and review pinned wheels
+        run: |
+          set -euo pipefail
+          python3 -IB compliance/test_virtual_checks.py
+          python3 -IB compliance/virtual_checks.py > "$RUNNER_TEMP/assurance.json"
+          python3 -IB - "$RUNNER_TEMP/assurance.json" <<'PYREPORT'
+          import json, sys
+          with open(sys.argv[1]) as file:
+              report = json.load(file)
+          print("Technical checks", sum(len(r["tests"]) for r in report["controls"].values()))
+          print("Reviewed distribution records", sum(map(len, report["pins"].values())))
+          PYREPORT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: virtual-controls
+          path: ${{ runner.temp }}/assurance.json
+          if-no-files-found: error
+          retention-days: 10
   memory-recheck:
     # Explicit, lightweight follow-up for profile changes on trusted main. Only
     # reuse a successful native package when its compiled inputs still match.
@@ -188,7 +223,7 @@ jobs:
           retention-days: 10
   bootstrap-gate:
     if: always()
-    needs: [scope, build, sanitizer, rust-ffi, model-parser, studio]
+    needs: [scope, build, sanitizer, rust-ffi, model-parser, studio, assurance]
     runs-on: ubuntu-24.04
     steps:
       - env:
@@ -199,10 +234,12 @@ jobs:
           RUST_FFI: ${{ needs.rust-ffi.result }}
           MODEL_PARSER: ${{ needs.model-parser.result }}
           STUDIO: ${{ needs.studio.result }}
+          ASSURANCE: ${{ needs.assurance.result }}
         run: |
           set -eu
           test "$SCOPE_RESULT" = success
           test "$STUDIO" = success
+          test "$ASSURANCE" = success
           case "$SUITE" in
             full) expected=success ;;
             studio) expected=skipped ;;

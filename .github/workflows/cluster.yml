@@ -16,6 +16,32 @@ on:
 permissions:
   contents: read
 jobs:
+  virtual-training:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Replay interrupted training across four Linux guests
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 busybox-static cpio zstd kmod python3-venv
+          if ! modprobe --show-depends virtio_net || ! modprobe --show-depends virtio_pci; then
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+          fi
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/moe-vm"
+          "$RUNNER_TEMP/moe-vm/bin/python" -m pip install --only-binary=:all: --no-deps numpy==2.3.5
+          sudo cat "/boot/vmlinuz-$(uname -r)" > "$RUNNER_TEMP/moe-vmlinuz"
+          python3 -IB tests/test_moe_vm.py
+          "$RUNNER_TEMP/moe-vm/bin/python" -IB apps/cluster/moe_vm_lab.py "$RUNNER_TEMP/moe-vmlinuz" | tee "$RUNNER_TEMP/guests.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: four-guest-recovery
+          path: ${{ runner.temp }}/guests.json
+          if-no-files-found: error
+          retention-days: 10
   distributed-training:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

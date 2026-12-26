@@ -142,29 +142,83 @@ export async function readVerified(item,read){
  return raw;
 }
 
+// Admit only bounded, single-frame 8-bit RGB(A) PNGs. The browser decodes pixels.
+const coverLimit=4*1024*1024;
+export function coverSize(raw){
+ const reject=()=>{throw Error("Invalid cover PNG");};
+ if(!(raw instanceof Uint8Array)||raw.length<45||raw.length>coverLimit||
+     raw.subarray(0,8).join()!=="137,80,78,71,13,10,26,10")reject();
+ const view=new DataView(raw.buffer,raw.byteOffset,raw.length);
+ const w=view.getUint32(16),h=view.getUint32(20);
+ if(!w||!h||w>4096||h>4096||w*h>4000000||raw[24]!==8||![2,6].includes(raw[25]))reject();
+ let pixels=false;
+ for(let p=8,n=0;p+12<=raw.length;){
+  const length=view.getUint32(p),kind=label(view,p+4);
+  if(++n>512||p+length+12>raw.length||["acTL","fcTL","fdAT"].includes(kind))reject();
+  if(p===8?(kind!=="IHDR"||length!==13):kind==="IHDR")reject();
+  p+=length+12;
+  if(kind==="IDAT"&&length)pixels=true;
+  if(kind==="IEND"){
+   if(length||p!==raw.length||!pixels)reject();
+   return {w,h};
+  }
+ }
+ reject();
+}
+
+export function duotone(pixels){
+ // Rec. 709 luma over the opaque center crop. Map black to navy and white to mint.
+ let total=0;
+ for(let i=0;i<pixels.length;i+=4){
+  const y=(.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2])/255;
+  total+=y;
+  pixels[i]=16+92*y;pixels[i+1]=34+197*y;pixels[i+2]=61+148*y;
+ }
+ return total/(pixels.length/4);
+}
+
+async function makeCover(file){
+ if(file.size>coverLimit)throw Error("Cover too large");
+ const bytes=new Uint8Array(await file.arrayBuffer()),{w,h}=coverSize(bytes);
+ const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/png"}));
+ try{
+  if(bitmap.width!==w||bitmap.height!==h)throw Error("Invalid cover dimensions");
+  const image=document.createElement("canvas");image.width=image.height=224;
+  const ctx=image.getContext("2d"),side=Math.min(w,h);
+  ctx.fillStyle="black";ctx.fillRect(0,0,224,224);
+  ctx.drawImage(bitmap,(w-side)/2,(h-side)/2,side,side,0,0,224,224);
+  const crop=ctx.getImageData(0,0,224,224);
+  const mean=duotone(crop.data);
+  ctx.putImageData(crop,0,0);
+  return {image,mean,w,h};
+ }finally{bitmap.close();}
+}
+
 const codec="video/webm;codecs=vp8,opus";
 const db=value=>value?(20*Math.log10(value)).toFixed(2)+" dBFS":"silence";
-function paint(canvas,{clip,stats,cues},ms=null){
+function paint(canvas,{clip,stats,cues,cover},ms=null){
  const ctx=canvas.getContext("2d");
  ctx.fillStyle="#0b1628";ctx.fillRect(0,0,960,540);
  ctx.font="bold 22px system-ui";ctx.fillStyle="#70e8d2";
  ctx.fillText("STRATOTENSOR   /   AUDIO",32,50);
  ctx.font="20px system-ui";ctx.fillStyle="#e9f4ff";
  ctx.fillText(clip.rate+" Hz   ·   "+(clip.channels===2?"Stereo":"Mono"),690,50);
+ const left=cover?288:32,width=928-left;
+ if(cover)ctx.drawImage(cover.image,32,128);
  stats.forEach(({peak,rms,envelope},ch)=>{
   const center=stats.length===1?242:164+ch*161,half=stats.length===1?126:55;
-  ctx.fillStyle="#30435b";ctx.fillRect(32,center,896,1);
+  ctx.fillStyle="#30435b";ctx.fillRect(left,center,width,1);
   ctx.fillStyle=ch?"#80adff":"#70e8d2";
   envelope.forEach((value,i)=>{
    const h=Math.round(value*half);
-   if(h)ctx.fillRect(32+i,center-h,1,2*h);
+   if(h)ctx.fillRect(left+i,center-h,1,2*h);
   });
   ctx.font="18px system-ui";ctx.fillStyle="#d4e5f7";
-  ctx.fillText(["Mono","L","R"][stats.length===1?0:ch+1]+"   ·   Peak "+db(peak)+"   ·   RMS "+db(rms),32,center-half-10);
+  ctx.fillText(["Mono","L","R"][stats.length===1?0:ch+1]+"   ·   Peak "+db(peak)+"   ·   RMS "+db(rms),left,center-half-10,width);
  });
  const length=clip.end-clip.start;
  if(ms!==null){
-  ctx.fillStyle="white";ctx.fillRect(32+Math.round(896*ms/length),84,2,312);
+  ctx.fillStyle="white";ctx.fillRect(left+Math.round(width*ms/length),84,2,312);
  }
  ctx.fillStyle="#b6cbdf";ctx.font="18px monospace";
  ctx.fillText(stamp(ms??0),32,425);ctx.fillText(stamp(length),785,425);
@@ -292,13 +346,49 @@ export function clipPanel(parent,name,raw,download,attach,stage){
   preview.replaceChildren(tag("strong","Review WebM recording"),player,remove);
   preview.hidden=false;
  }
+ const it=document.getElementById("login-language")?.value==="it";
+ const coverLabel=tag("label",it?"Copertina PNG locale · ritaglio centrale a due colori":"Local PNG cover · duotone center crop");
+ const art=tag("input");art.type="file";art.accept="image/png";art.id="clip-cover";
+ const coverInfo=tag("p");coverInfo.id="clip-cover-info";coverInfo.setAttribute("role","status");
+ const clearArt=tag("button",it?"Rimuovi copertina":"Remove cover");clearArt.type="button";clearArt.hidden=true;
+ coverLabel.append(art);
+ const hint=tag("small",it?"Solo per PNG e WebM. PNG statico RGB/RGBA a 8 bit, fino a 4 MiB e 4 MP.":"PNG and WebM only. Static 8-bit RGB/RGBA PNG up to 4 MiB and 4 MP.");
+ coverLabel.append(hint);
+ const artwork=tag("div");artwork.append(coverLabel,coverInfo,clearArt);
+ artwork.hidden=typeof globalThis.createImageBitmap!=="function";
+ let cover,loading=false;
+ clearArt.onclick=()=>{
+  if(loading||active)return;
+  cover=undefined;clearArt.hidden=true;coverInfo.textContent="";refresh();
+ };
+ art.onchange=async()=>{
+  const file=art.files[0];art.value="";
+  if(!file||active||loading)return;
+  loading=true;clearPreview();
+  for(const control of [art,clearArt,...actions.children])control.disabled=true;
+  cover=undefined;clearArt.hidden=true;
+  coverInfo.textContent=it?"Lettura della copertina…":"Reading cover…";
+  try{
+   const selected=await makeCover(file);
+   if(!root.isConnected)return;
+   cover=selected;clearArt.hidden=false;
+   coverInfo.textContent=cover.w+" × "+cover.h+(it?" · Luma media del ritaglio ":" · Mean crop luma ")+(cover.mean*100).toFixed(1)+"%";
+  }catch{
+   coverInfo.textContent=it?"PNG non valido o non supportato. Copertina rimossa.":"Invalid or unsupported PNG. Cover removed.";
+  }finally{
+   loading=false;
+   for(const control of [art,clearArt,...actions.children])control.disabled=false;
+   if(root.isConnected)refresh();
+  }
+ };
  function plan(){
   const clip=selectClip(wav,start.valueAsNumber,end.valueAsNumber);
   const cues=trimCues(captions(text.value,wav.millis),clip);
-  if(!cache||cache.start!==clip.start||cache.end!==clip.end)
-   cache={start:clip.start,end:clip.end,stats:analyze(clip)};
+  const bins=cover?640:896;
+  if(!cache||cache.start!==clip.start||cache.end!==clip.end||cache.bins!==bins)
+   cache={start:clip.start,end:clip.end,bins,stats:analyze(clip,bins)};
   const stats=cache.stats;
-  paint(canvas,{clip,cues,stats});
+  paint(canvas,{clip,cues,stats,cover});
   details.replaceChildren(tag("p",clip.frames+" frames · "+clip.rate+" Hz · "+cues.length+" captions"));
   stats.forEach(({peak,rms,rails},i)=>details.append(tag("p","Channel "+(i+1)+" · Peak "+db(peak)+" · RMS "+db(rms)+" · "+rails+" full-scale samples")));
   if(cues.length){
@@ -307,7 +397,7 @@ export function clipPanel(parent,name,raw,download,attach,stage){
    for(const c of cues)review.append(tag("p",stamp(c.start)+" – "+stamp(c.end)+" · "+c.text));
    details.append(review);
   }
-  return {clip,cues,stats};
+  return {clip,cues,stats,cover};
  }
  function refresh(){
   clearPreview();
@@ -332,11 +422,11 @@ export function clipPanel(parent,name,raw,download,attach,stage){
  function action(title,work,timed=false){
   const btn=tag("button",title);btn.type="button";
   btn.onclick=async()=>{
-   if(active)return;
+   if(active||loading)return;
    if(timed)clearPreview();else player?.pause();
    const session=active=new AbortController();
    status.textContent="";
-   const controls=[start,end,text,pick,...actions.children];
+   const controls=[start,end,text,pick,art,clearArt,...actions.children];
    for(const c of controls)c.disabled=true;
    stop.hidden=!timed;
    try{
@@ -374,7 +464,7 @@ export function clipPanel(parent,name,raw,download,attach,stage){
   attach(stem+".vtt",transcript);
  });
  root.append(title,tag("small","Local processing · "+wav.millis+" ms · Only explicit attachments go to chat. Review before sending."),
-  canvas,details,fields,importLabel,label,tag("small","A cue crossing a cut keeps its full text. Review captions before sharing."),actions,stop,status,preview,tag("small",video?"WebM records the selection in real time (1–60 seconds). Keep this tab visible.":"WebM recording unavailable in this browser."));
+  canvas,details,fields,artwork,importLabel,label,tag("small","A cue crossing a cut keeps its full text. Review captions before sharing."),actions,stop,status,preview,tag("small",video?"WebM records the selection in real time (1–60 seconds). Keep this tab visible.":"WebM recording unavailable in this browser."));
  if(!playback)root.append(tag("small","Audio playback unavailable in this browser."));
  parent.append(root);refresh();document.addEventListener("visibilitychange",visible);
  return ()=>{cancel();clearPreview();document.removeEventListener("visibilitychange",visible);root.remove();};

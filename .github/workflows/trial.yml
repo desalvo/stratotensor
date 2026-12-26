@@ -11,6 +11,7 @@ on:
       - 'tools/autodetect.py'
       - 'tests/test_autodetect.py'
       - 'tests/trial_systemd.py'
+      - 'tests/test_trial.py'
       - 'include/strato/digit_panel.hpp'
       - 'benchmarks/portable_cpu.py'
       - '.github/workflows/trial.yml'
@@ -43,7 +44,12 @@ jobs:
           python3.12 -B tests/test_activity.py
           python3.12 -B tests/test_autodetect.py
           python3.12 -B tests/test_knowledge_limits.py
+          python3.12 -IB tests/test_trial.py
           python3.12 packaging/trial/build.py
+          cp out/SHA256SUMS "$RUNNER_TEMP/first.sha256"
+          python3.12 packaging/trial/build.py
+          cmp out/SHA256SUMS "$RUNNER_TEMP/first.sha256"
+          (cd out && shasum -a 256 -c SHA256SUMS)
       - name: Run extracted trial with pinned weights
         run: |
           mkdir -p "$RUNNER_TEMP/clean trial" "$RUNNER_TEMP/demo"
@@ -57,9 +63,12 @@ jobs:
           python3.12 -IB trial.py --ask 'What is the capital of France?' | tee "$out/answer.txt"
           grep -iwq 'Paris' "$out/answer.txt"
           python3.12 -IB - "$out/tested.json" <<'PYTEST'
-          import json, re, sys
+          import json, os, platform, re, sys
           with open(sys.argv[1]) as stream:
               report = json.load(stream)
+          assert report["commit"] == os.environ["GITHUB_SHA"]
+          assert report["native"]["machine"] == platform.machine()
+          assert [hit["value"] for hit in report["direct_lookup"]["results"]] == [28, 43]
           probe = report["backend_probe"]
           assert re.search(r"\bRome\b", report["answer"]["text"], re.I)
           assert set(probe["cpu"]["median_ms"]) == {"short", "unicode", "records"}
@@ -135,6 +144,15 @@ jobs:
           cmake --build reference-build --target strato-decode --parallel 2
           python3.12 -IB benchmarks/portable_cpu.py "$RUNNER_TEMP/demo/.stratotensor-trial/"*.gguf \
             reference-trial reference-build/strato-decode | tee portable-cpu.json
+          python3.12 -IB - <<'PYTEST'
+          import json, os, pathlib
+          measured = json.loads(pathlib.Path("portable-cpu.json").read_bytes())
+          trial = json.loads(pathlib.Path("out/tested.json").read_bytes())
+          assert measured["commits"][1] == trial["commit"] == os.environ["GITHUB_SHA"]
+          assert measured["binaries"][1] == trial["native"]["binaries"]["strato-decode"]
+          assert measured["model_sha256"] == trial["sha256"]
+          assert len(measured["answers"]) == len(measured["crossover"]) == 2
+          PYTEST
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: matrix.os == 'ubuntu-24.04-arm'
         with:

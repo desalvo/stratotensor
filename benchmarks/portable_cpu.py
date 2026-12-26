@@ -53,11 +53,13 @@ def measure(engines, rounds=4):
     return results
 
 
-def quality(engines):
-    # The same station moves within the prompt, and the expected value changes.
-    # A truncated number or an answer with contradictory counts gets no credit.
+def quality(engines, *, crossover=False):
+    # Preserve the historical pair. The two crossed controls allow comparison
+    # at constant record order or constant target value in the same run.
+    values = (43, 28) if crossover else (28, 43)
+    orders = (range(1, 21), [*range(10, 21), *range(1, 10)])
     results = []
-    for value, order in [(28, range(1, 21)), (43, [*range(10, 21), *range(1, 10)])]:
+    for value, order in zip(values, orders):
         facts = " ".join(f"Station {i} has {value if i == 11 else 50+i} sensors." for i in order)
         frame = pack_messages([{"role":"system","content":"Reply with the number only."},
                                {"role":"user","content":facts+" How many sensors does station 11 have?"}])
@@ -66,7 +68,12 @@ def quality(engines):
             raise RuntimeError("answer parity failure")
         complete = right["finish_reason"] == "eos"
         answer = right["text"].strip()
-        results.append(dict(expected=value, text=answer, eos=complete,
+        # A first mention is diagnostic only. Contradictions or missing EOS
+        # never count as an exact answer, even with a correct first mention.
+        first = re.match(r"(?:Station 11 has )?([0-9]{1,15})\b", answer, re.I)
+        results.append(dict(expected=value, station_position=order.index(11)+1,
+                            prompt_frame_sha256=hashlib.sha256(frame).hexdigest(),
+                            first_count=int(first[1]) if first else None, text=answer, eos=complete,
                             prompt_tokens=right["prompt_tokens"], generated_tokens=len(right["tokens"]),
                             exact=complete and bool(re.fullmatch(str(value)+r"[.]?", answer))))
     return results
@@ -86,7 +93,8 @@ def main():
         report = dict(machine=platform.machine(), commits=commits, binaries=list(map(digest, binaries)),
                       model_sha256=MODEL_SHA, plan="digit16", kernel="scalar", threads=2,
                       metric="resident pipe wall time including prefill, excluding tokenizer and load",
-                      cases=measure(engines), answers=quality(engines))
+                      cases=measure(engines), answers=quality(engines),
+                      crossover=quality(engines, crossover=True))
         print(json.dumps(report, indent=2, allow_nan=False))
 
 

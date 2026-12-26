@@ -2,7 +2,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {analyze,captions,importCaptions,maxBytes,parseWave,readVerified,selectClip,subtitles,trimCues,waveBytes} from "./audio-clip.mjs";
+import {analyze,captions,coverSize,duotone,importCaptions,maxBytes,parseWave,readVerified,selectClip,subtitles,trimCues,waveBytes} from "./audio-clip.mjs";
 
 function samples(n=16,channels=2,rate=8000){
  const data=new DataView(new ArrayBuffer(n*channels*2));
@@ -94,4 +94,24 @@ test("reject malformed subtitle imports before replacing text",()=>{
    "WEBVTT\n\n"+valid+"\na\nb", "WEBVTT\n\n"+valid+"\n&lt;tag", "WEBVTT\n\n"+valid+"\nA\n\n"+valid+"\nB",
    "00:00:00,000 --> 00:00:60,000\nwrong",Buffer.alloc(65537),Buffer.from([255])])
   assert.throws(()=>importCaptions(Buffer.from(value),600000));
+});
+
+test("duotone crop measures input luma and preserves opaque endpoints",()=>{
+ const rgba=new Uint8ClampedArray([0,0,0,255,255,255,255,255]);
+ assert.ok(Math.abs(duotone(rgba)-.5)<1e-12);
+ assert.deepEqual([...rgba],[16,34,61,255,108,231,209,255]);
+});
+
+test("cover preflight rejects animation, oversized or malformed PNG before decode",()=>{
+ // Minimal chunk structure. CRC checks and pixel decoding belong to the browser.
+ const png=Buffer.alloc(58);png.set([137,80,78,71,13,10,26,10]);png.writeUInt32BE(13,8);
+ png.write("IHDR",12);png.writeUInt32BE(2000,16);png.writeUInt32BE(2000,20);
+ png[24]=8;png[25]=2;png.writeUInt32BE(1,33);png.write("IDAT",37);png.write("IEND",50);
+ assert.deepEqual(coverSize(png),{w:2000,h:2000});
+ for(const mutate of [b=>b.write("acTL",37),b=>b.writeUInt32BE(2001,20),b=>b.writeUInt32BE(0,16),
+   b=>b.writeUInt32BE(0xffffffff,33),b=>b[24]=16,b=>b[25]=3,b=>b[0]=1]){
+  const copy=Buffer.from(png);mutate(copy);assert.throws(()=>coverSize(copy));
+ }
+ assert.throws(()=>coverSize(png.subarray(0,57)));
+ assert.throws(()=>coverSize(Buffer.alloc(4*1024*1024+1)));
 });

@@ -2,6 +2,27 @@
 
 No RC tag is permitted until the required functionality and evidence exist. The current development state is not an RC.
 
+## Virtual qualification for 0.1.0 / Qualifica virtuale della 0.1.0
+
+On 26 December 2026 the owner accepted virtual trials and disposable test signatures for the RC. Physical and production checks move to stable. This decision supersedes earlier timing requirements below, including physical Metal. Keep the two ordered manual checks on the identical source SHA. No tag, publication, deployment or CT change is authorized.
+
+| Workflow | Required jobs | Scope |
+|---|---:|---|
+| Bootstrap CI, manual | 12 | Studio, browser consent and speech, scoped security controls, CPU matrices, parsers, sanitizer, FFI and gate |
+| macOS validation, manual | 3 | ARM64 native build and tests, Metal build, same-SHA validation |
+| Portable Studio | 3 | Linux x86-64 and ARM64, macOS 26, pinned GGUF, Rocky 10 and systemd |
+| Cluster fault recovery | 3 | Quorum, private Docker bridge and [four Linux guests](moe-vm-lab.md) |
+| Native package preview | 4 | AMD64 and ARM64 DEB, RPM and OCI including disposable signature tests |
+| Comparative performance | 2 | Software Vulkan, CPU kernels and model baselines |
+| Repository signing preview | 1 | Isolated test signatures for APT and DNF |
+| Native Qwen3 | 1 | Dense 4B CPU answers, grounding and attention replay |
+
+Run `python3 -IB tools/rc_checks.py "$(git rev-parse HEAD)" --virtual-rc` for the 29-job matrix. The command reads the latest eligible runs on main and does not dispatch. The narrower `--extended` mode preserves the 23-job comparison with d5cd3ee. Never add duplicate push runs to the denominator. The virtual CI percentage counts successful required jobs on the same SHA only. Failed checks, missing results, a changed revision or an incomplete job list block a positive receipt. The two manual workflows must be ordered as below. The other workflows accept main push or manual runs. Use the hosted CPU option when dispatching performance manually.
+
+The runtime scope includes supported CPU inference, authenticated retrieval and read-only MCP, managed training, local audio, image-conditioned rendering and WebM, local speech recognition in the test harness and explicit refusal of unsupported combinations. Keep unconstrained model accuracy separate from exact field extraction. Record remaining feature limitations even on a green matrix. Lab signatures do not establish production trust. Never infer accelerator support from a CPU or virtual result.
+
+Per decisione del 26 dicembre 2026 la RC accetta prove virtuali e firme di prova. Restano obbligatorie sulla stessa revisione le verifiche manuali ordinate, compresa macOS 26 ARM64. La percentuale della matrice virtuale conta i 29 job della tabella. La stima storica di sviluppo è separata. Le prove hardware su acceleratori e dispositivi multimediali, gli host fisici indipendenti, i consumi e le condizioni termiche reali, la revisione produttiva e le firme di distribuzione restano obbligatori per la stabile. Nessun risultato virtuale autorizza tag, pubblicazione o interventi sul CT.
+
 ## Verifying one candidate / Verifica di una revisione candidata
 
 After all push checks finish, use an authenticated GitHub CLI in a trusted checkout. Compare the full SHA with the authorized main revision. Run the first command for read-only inspection. Use the second only when authorized to start both manual checks.
@@ -20,13 +41,16 @@ Con GitHub CLI autenticata, verificare lo SHA completo di main e attendere la fi
 
 ## macOS validation for every RC
 
-Before tagging an RC, manually run **Bootstrap CI** on the exact candidate commit. After it passes, dispatch **macOS validation** on the same commit with `require_rc_evidence` enabled. Require the `rc-evidence` job to pass. It checks the latest manually dispatched Bootstrap run for that SHA. Record both run URLs and verify both source SHAs. Require a successful **macOS 26 ARM64 build and model parser** job with passing CMake, CTest and offline Cargo steps. A skipped, cancelled, pending or failed job blocks the RC. A successful Early RPM publication alone cannot qualify a candidate. The separate physical Apple Metal requirement still applies.
+Before tagging an RC, manually run **Bootstrap CI** on the exact candidate commit. After it passes, dispatch **macOS validation** on the same commit with `require_rc_evidence` enabled. Require the `rc-evidence` job to pass. It checks the latest manually dispatched Bootstrap run for that SHA. Record both run URLs and verify both source SHAs. Require a successful **macOS 26 ARM64 build and model parser** job with passing CMake, CTest and offline Cargo steps. A skipped, cancelled, pending or failed job blocks the RC. A successful Early RPM publication alone cannot qualify a candidate. Physical Apple Metal evidence is required for stable.
 
 For ordinary pushes the two workflows use the same scope classifier. Pull requests and manual dispatches receive full native validation. Early EL10 packages still require successful Bootstrap CI on the exact push, Rocky and CUDA package checks, and signed repository verification. They can proceed independently of Apple runner availability.
 
-Per ogni RC eseguire manualmente **Bootstrap CI**. Dopo il successo avviare **macOS validation** sullo stesso commit candidato con `require_rc_evidence` attivo e verificare che `rc-evidence` sia superato. Registrare gli URL e verificare gli SHA. CMake, CTest e Cargo sul runner ARM64 devono riuscire. Se il controllo manca, è in coda, viene annullato o fallisce, la RC resta bloccata. La prova fisica Apple Metal resta obbligatoria. La pubblicazione Early per EL10 segue i controlli dedicati e può procedere indipendentemente da macOS.
+Per ogni RC eseguire manualmente **Bootstrap CI**. Dopo il successo avviare **macOS validation** sullo stesso commit candidato con `require_rc_evidence` attivo e verificare che `rc-evidence` sia superato. Registrare gli URL e verificare gli SHA. CMake, CTest e Cargo sul runner ARM64 devono riuscire. Se il controllo manca, è in coda, viene annullato o fallisce, la RC resta bloccata. La prova fisica Apple Metal è obbligatoria per la stabile. La pubblicazione Early per EL10 segue i controlli dedicati e può procedere indipendentemente da macOS.
 
-## Required evidence
+## Required evidence across RC and stable
+
+Use the virtual substitutes above for physical and production work until stable. Functional gaps and unavailable combinations must remain visible.
+
 - Complete end-to-end inference for at least one openly licensed transformer model, verified tokenizer and weights, numerical parity and reproducible prompts.
 - CPU reference plus native Strix Halo HIP/Vulkan, with real-device prefill/decode, memory budget and fallback tests. NVIDIA CUDA, Apple Metal and ARM64/Raspberry Vulkan coverage; other accelerator backends must be labeled unsupported until qualified. XDNA2 is a priority, not an assumed capability.
 - RAG ingestion of PDF/text/Office/OpenDocument and approved web URLs, retrieval, model generation, provenance/citations, access control, cache correctness and quality evaluation.
@@ -55,7 +79,7 @@ La seconda esecuzione su ff1b83f ha superato compilazione macOS 26 ARM64, CTest 
 
 ## Current evidence · 22 December 2026
 
-All requirements above remain in force. The [handoff](../HANDOFF.md) uses a historical 100-point implementation estimate. A green run applies only to its own workload, environment and source revision.
+This historical evidence predates the virtual RC decision above. The [handoff](../HANDOFF.md) uses a historical 100-point implementation estimate. A green run applies only to its own workload, environment and source revision.
 
 | Area | Verified scope | Still required |
 |---|---|---|

@@ -30,3 +30,21 @@ Su Linux predisporre hipcc per gfx1151 o nvcc per sm_86, sm_89 e sm_120. Specifi
 Due richieste fisse confrontano CPU e GPU, token, streaming, annullamento e riuso. I tempi riguardano il primo token e la decodifica successiva. Restano da verificare prestazioni ripetute, condizioni termiche, ripiego automatico e installazione reale. Registrare separatamente macchina, driver, profilo energetico e condizioni operative. Confrontare a parità di revisione, modello e carico. Proteggere i rapporti JSON privi di firma.
 
 Il codice 0 vale solo per le prove richieste. Controllare i campi `scope` e `status`. Dispositivi o modello esclusi restano senza prova. Metal e Vulkan non sono supportati da questo programma. Il codice 2 segnala parametri errati o una destinazione non supportata e 1 una verifica fallita, un programma mancante o un checkout diverso. La qualificazione RC resta separata.
+
+## Q4_K on Vulkan and Metal / Q4_K su Vulkan e Metal
+
+The [projection](../benchmarks/projection/q4.inc) uses a 37 × 768 GGML Q4_K matrix with one and five input vectors. Compare 222 outputs with scalar block dot products, tolerance 0.0001. Nonfinite values, writes outside the expected output and input changes fail the test. The timer includes submission and waiting only. Compile trusted sources locally.
+
+~~~sh
+glslangValidator -V benchmarks/projection/q4.comp -o q4.spv
+spirv-val q4.spv
+c++ -std=c++20 -O2 -Iinclude benchmarks/projection/vulkan.cpp -lvulkan -o vk-probe
+./vk-probe q4.spv cpu
+
+xcrun clang++ -fobjc-arc -std=c++20 -O2 -Iinclude benchmarks/projection/metal.mm -framework Metal -framework Foundation -o metal-probe
+./metal-probe benchmarks/projection/q4.inc
+~~~
+
+Linux CI deliberately selects CPU Vulkan. Use the gpu argument in place of cpu for a provisioned integrated or discrete device. Metal returns 77 for a missing device. The hosted build records that skip separately. The stable test requires physical results. Studio routing remains unchanged.
+
+La prova verifica 37 righe con 768 pesi ciascuna e uno o cinque vettori. Le 222 uscite devono corrispondere al riferimento scalare entro 0,0001. La CI Linux usa Vulkan su CPU. La selezione gpu richiede un dispositivo grafico. In assenza di Metal il codice 77 identifica una prova non eseguita. La stabile richiede misure sui dispositivi reali, con modelli e limiti di memoria.

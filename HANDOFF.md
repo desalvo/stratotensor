@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`9007029a5159e08b48c92bd09677250433ff9801`](https://github.com/desalvo/stratotensor/commit/9007029a5159e08b48c92bd09677250433ff9801).
+Baseline source commit: [`d5cd3ee15fdab23fe6afe65f3425d43802f3410c`](https://github.com/desalvo/stratotensor/commit/d5cd3ee15fdab23fe6afe65f3425d43802f3410c).
 
 [Studio and Linux server trial](packaging/trial/README.md) · [Istruzioni in italiano](packaging/trial/LEGGIMI.md). [Linux and Rocky evidence](.handoff/lxc-trial.md) verified on b3182a8. [Linux Auto verification](.handoff/auto.md) passed for x86_64, ARM64 and Rocky 10.3 at 7289d3b. [Portable Studio validation](.handoff/portable.md) passed on dd325b1 including macOS 15 and the Linux systemd user service restart. ARM64 latency dropped by 66.7–80.4% on three fixed inputs. Both numeric questions failed on both revisions. Linux GPU candidates require physical validation. NPU inference and model management use the local Lemonade adapter. Physical placement needs independent verification. No RC designation.
 
@@ -12,9 +12,19 @@ Baseline source commit: [`9007029a5159e08b48c92bd09677250433ff9801`](https://git
 
 [Managed CPU training](docs/cpu-training.md) includes sample generation and opt-in adaptation. [Training measurements](.handoff/cpu-training.md) cover both adaptation and replay. Local verification now covers 94 Python and 56 Node tests. [Verified integer lookup](docs/rag.md#reading-an-integer-verbatim) is separate from generative quality.
 
-Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification and remaining feature gaps are unresolved. See [criteria and open evidence](docs/rc-criteria.md).
+Estimated implementation progress is 98/100. Historical implementation estimate on a 100-point scale. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-140 to ST-145 · Virtual RC matrix
+
+The owner accepts virtual trials and disposable test signatures for the RC. Physical and production qualification remains mandatory for stable. The read-only --virtual-rc check requires 29 jobs on one SHA across eight workflows. No release, deployment or CT changes.
+
+On d5cd3ee all 23 extended checks passed, including the three extracted kits, Rocky 10.3 and a real systemd user restart. The ARM64 comparison preserved token parity but neither free numeric answer passed strict scoring. Check the current commit independently. Local checks passed 18 CTest, 133 benchmark tests, 65 mapped technical controls and 36 wheel records. Three provider tests require Unix sockets denied locally. The focused Chromium trial recognized all four words and measured 35.2 ms WebM offset. Vulkan on llvmpipe matched 222 scalar values exactly.
+
+[ci.yml](https://github.com/desalvo/stratotensor/actions/runs/51886986796) · [macos.yml](https://github.com/desalvo/stratotensor/actions/runs/51887377461) · [trial.yml](https://github.com/desalvo/stratotensor/actions/runs/51928018919) · [cluster.yml](https://github.com/desalvo/stratotensor/actions/runs/51887045977) · [package-preview.yml](https://github.com/desalvo/stratotensor/actions/runs/51887076449)
+
+La RC ammette prove virtuali e firme di test. Le prove fisiche e produttive sono obbligatorie per la stabile. La revisione d5cd3ee ha superato i 23 controlli precedenti. Ripetere i controlli sulla nuova revisione con la matrice di 29 job. I risultati numerici del modello restano distinti dall’estrazione esatta. Nessuna pubblicazione o modifica al CT.
 
 ## ST-139 · Review and measure the exported recording
 

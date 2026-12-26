@@ -28,6 +28,21 @@ class PortableTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             measure([Fixture(), Fixture(2)])
 
+    def test_position_and_count_are_independent(self):
+        original = quality([Fixture(), Fixture()])
+        opposite = quality([Fixture(replies=("43", "28")) for _ in range(2)], crossover=True)
+        rows = original + opposite
+        self.assertEqual([(r["expected"], r["station_position"]) for r in rows],
+                         [(28, 11), (43, 2), (43, 11), (28, 2)])
+        self.assertEqual(len({r["prompt_frame_sha256"] for r in rows}), 4)
+        self.assertTrue(all(r["exact"] for r in rows))
+        replies = ("Station 11 has 28 sensors. Station 11 has 43 sensors.", "60")
+        bad = quality([Fixture(replies=replies) for _ in range(2)])
+        self.assertEqual([r["first_count"] for r in bad], [28, 60])
+        self.assertFalse(any(r["exact"] for r in bad))
+        with self.assertRaises(RuntimeError):
+            quality([Fixture(), Fixture(replies=("43", "28"))], crossover=True)
+
     def test_completeness_and_numeric_accuracy(self):
         self.assertTrue(all(r["exact"] for r in quality([Fixture(), Fixture()])))
         self.assertFalse(any(r["exact"] for r in quality([Fixture(finish="length") for _ in range(2)])))

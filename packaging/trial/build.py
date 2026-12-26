@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Assemble the portable CPU trial from a clean checkout and release binaries."""
+import gzip
 import hashlib
 from pathlib import Path
 import platform
@@ -10,6 +11,16 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+
+
+def packed_entry(entry):
+    """Fix metadata, including directory permissions and PAX fractions, for repeatable kits."""
+    if not (entry.isfile() or entry.isdir()):
+        raise ValueError(f"Unexpected archive entry: {entry.name}")
+    entry.uid = entry.gid = entry.mtime = 0
+    entry.uname = entry.gname = ""
+    entry.mode = 0o755 if entry.isdir() or entry.mode & 0o111 else 0o644
+    return entry
 
 
 def build(native, rust, out):
@@ -38,7 +49,8 @@ def build(native, rust, out):
             for name in ("include", "src"):
                 shutil.copytree(ROOT / name, kit / "native" / name)
             shutil.copyfile(ROOT / "CMakeLists.txt", kit / "native/CMakeLists.txt")
-        shutil.copytree(ROOT / "apps", kit / "apps", ignore=shutil.ignore_patterns("*.test.mjs", "node_modules", "quorum.mjs", "fixture.py"))
+        shutil.copytree(ROOT / "apps", kit / "apps", ignore=shutil.ignore_patterns(
+            "*.test.mjs", "node_modules", "quorum.mjs", "fixture.py", "*.pyc", "__pycache__", ".DS_Store"))
         (kit / "tools").mkdir()
         for src in (ROOT / "tools").glob("*.py"):
             if not src.name.startswith(("generate-", "render-")):
@@ -48,8 +60,9 @@ def build(native, rust, out):
         cover = Path("docs/manuals/assets/cover-lab.jpg")
         (kit / cover).parent.mkdir(parents=True)
         shutil.copyfile(ROOT / cover, kit / cover)
-        with tarfile.open(archive, "w:gz") as tar:
-            tar.add(kit, arcname=kit.name)
+        with archive.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w") as tar:
+                tar.add(kit, arcname=kit.name, filter=packed_entry)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     (out / "SHA256SUMS").write_text(f"{digest}  {archive.name}\n")
 

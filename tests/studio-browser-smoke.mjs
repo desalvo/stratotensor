@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Optional interactive browser smoke: uses a synthetic upstream, never claimed as model output.
+// Synthetic upstream. Only the optional speech trial decodes audio with a real local model.
 import {markPulse,verifyRecording} from "./webm-timing.mjs";
 import {waveBytes} from "../apps/web/audio-clip.mjs";
 import {randomBytes} from "node:crypto";
@@ -15,6 +15,9 @@ import {join} from "node:path";
 import {createControlServer} from "../apps/control/server.mjs";
 const {chromium}=await import(process.env.STRATO_PLAYWRIGHT_MODULE||"playwright");
 const upstreamToken=randomBytes(32).toString("hex"),clientToken=randomBytes(32).toString("hex"),knowledgeToken=randomBytes(32).toString("hex");
+const speechPython=process.env.STRATO_TEST_SPEECH;
+const speech=(mode,input)=>execFileSync(speechPython,["-IB","tests/media_speech.py",mode],{input,timeout:90000});
+let speechTrial=false;
 const turns=[];let benchmarkCalls=0,npuDeletes=0;
 let active=null,stop,removed=false,outputTokens=512,limitMiB=0;
 const upstream=createServer(async(req,res)=>{
@@ -67,6 +70,14 @@ const upstream=createServer(async(req,res)=>{
  res.writeHead(200,{"Content-Type":"application/x-ndjson"});
  const emit=x=>res.write(JSON.stringify(x)+"\n");
  emit({type:"start",request_id:active});
+ if(speechTrial){
+  const {text,seconds}=JSON.parse(speech("--recognize",body));
+  // Map word counts to the synthetic upstream's required stream counters.
+  const words=text.split(/\s+/).length;
+  emit({type:"completion",text,generated_tokens:words});
+  emit({type:"done",native_generated_tokens:words,generated_tokens:words,prompt_tokens:1,seconds,finish_reason:"eos"});
+  active=null;res.end();return;
+ }
  if(data.profile?.device==="draft:hip:gfx1151:0"){
   assert.equal(data.profile.threads,8);
   emit({type:"completion",text:"Target answer",generated_tokens:4});
@@ -558,7 +569,11 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   await page.locator("#group-add button").click();
   await page.locator('[data-group="team"]').waitFor();
   assert.equal(await page.locator('#nav [data-page="knowledge"]').isVisible(),false);
+  // The initial network read fills the form just before the policy request.
+  // Wait for that request to avoid overwriting the test's freshly typed origin.
+  const settingsReady=page.waitForResponse(r=>r.url().endsWith("/sandbox/policy"));
   await nav("settings");
+  assert.equal((await settingsReady).status(),200);
   const key=join(root,"proxy.key"),cert=join(root,"proxy.crt");
   execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=127.0.0.1","-keyout",key,"-out",cert],{stdio:"ignore"});
   const edge=createTLS({key:readFileSync(key),cert:readFileSync(cert)},(req,res)=>{
@@ -952,6 +967,42 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   await page.locator("#clip-end").fill("1450");
   assert.equal(await player.count(),0);
   await page.locator("#clip-end").fill("1500");
+  // Distinct halves establish measured luma and independently decoded output colors.
+  const sourcePNG=await page.evaluate(()=>{
+   const image=document.createElement("canvas");image.width=32;image.height=16;
+   const ctx=image.getContext("2d");
+   ctx.fillStyle="black";ctx.fillRect(0,0,16,16);
+   ctx.fillStyle="white";ctx.fillRect(16,0,16,16);
+   return image.toDataURL("image/png").split(",")[1];
+  });
+  const imageInput=page.locator("#clip-cover"),coverInfo=page.locator("#clip-cover-info");
+  await imageInput.setInputFiles({name:"cover.png",mimeType:"image/png",buffer:Buffer.from(sourcePNG,"base64")});
+  await coverInfo.filter({hasText:"%"}).waitFor();
+  const luma=Number(/([\d.]+)%/.exec(await coverInfo.textContent())[1]);
+  assert.ok(Math.abs(luma-50)<1,"Unexpected luma after browser resampling");
+  const coverPNG=await exportClip("Download PNG");
+  await exportClip("Record WebM");
+  await player.evaluate(async el=>{el.muted=true;await el.play();});
+  await waitUntil(async()=>player.evaluate(el=>el.readyState>=2&&el.currentTime>.15),"cover video decoded");
+  const samples=await player.evaluate(async(video,png)=>{
+   const image=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:"image/png"}));
+   video.pause();
+   const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+   const read=(media,x)=>{
+    ctx.drawImage(media,x,200,1,1,0,0,1,1);
+    return Array.from(ctx.getImageData(0,0,1,1).data.slice(0,3));
+   };
+   try{return [image,video].map(m=>[read(m,64),read(m,220)]);}
+   finally{image.close();}
+  },coverPNG.toString("base64"));
+  console.log("Duotone crop · "+luma+"% luma · PNG and decoded VP8 RGB",JSON.stringify(samples));
+  assert.deepEqual(samples[0],[[16,34,61],[108,231,209]]);
+  // Allow the lossy VP8 YUV conversion to move a channel by under 10% of full scale.
+  for(let i=0;i<2;i++)assert.ok(samples[1][i].every((v,c)=>Math.abs(v-samples[0][i][c])<=24));
+  await clipButton("Remove cover").click();
+  assert.equal(await player.count(),0);
+  await imageInput.setInputFiles({name:"broken.png",mimeType:"image/png",buffer:Buffer.from("broken")});
+  await coverInfo.filter({hasText:"Invalid or unsupported PNG"}).waitFor();
   await clipButton("Attach captions to chat").click();
   await page.locator("#attached-name").filter({hasText:"field-clip.vtt"}).waitFor();
   await page.click("#detach");
@@ -973,6 +1024,32 @@ runpy.run_path(sys.argv[0],run_name="__main__")
   assert.equal(turns.at(-1).media.data,clipped.toString("base64"));
   assert.equal(await page.isVisible("#media-chip"),false);
   console.log("Local and Library PCM, WAV, PNG, SRT, WebVTT, VP8/Opus WebM, cancellation and scoped audio chat passed.");
+  if(speechPython){
+   const source=speech("--fixture");
+   const samples=new DataView(source.buffer,source.byteOffset,source.length);
+   const buffer=Buffer.from(waveBytes({rate:16000,channels:1,samples}));
+   await page.click("#native-reset");
+   await page.selectOption("#chat-engine","openai/audio-fixture");
+   await nav("library");
+   await page.locator("#library-upload").setInputFiles({name:"speech.wav",mimeType:"audio/wav",buffer});
+   await page.locator("#library-files .workspace-row").filter({hasText:"speech.wav"}).getByText("Edit clip").click();
+   await page.locator("#clip-start").fill("250");
+   await page.locator("#clip-end").fill("2650");
+   const before=turns.length;
+   speechTrial=true;
+   await clipButton("Attach WAV to chat").click();
+   await page.locator("#media-chip").waitFor();
+   await page.locator("#native-prompt").fill("Transcribe the audio.");
+   page.once("dialog", dialog=>dialog.dismiss());
+   await page.click("#native-send");
+   assert.equal(turns.length,before);
+   page.once("dialog", dialog=>dialog.accept());
+   await page.click("#native-send");await turnsReady(2);
+   speechTrial=false;
+   assert.equal(turns.length,before+1);
+   assert.equal(await page.locator(".native-turn").last().locator("p").first().textContent(),"go forward ten meters");
+   console.log("PocketSphinx 5.1.1 CPU recognized all four words of the approved private 38,400-frame WAV. One send after consent.");
+  }
   console.log("Account browser smoke passed: provision, approve, group grant, sign out, user-only controls, inactive and active retrieval.");
  }finally{await close(managed);}
  assert.deepEqual(errors,[]);

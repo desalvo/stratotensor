@@ -159,13 +159,16 @@ def gradient_keys(routes):
     yield "token"
 
 
-def process(channel):
+def process(channel, *, ready=None, before_forward=None):
+    """Optional in-process lab observers are never read from a job configuration."""
     deadline = time.monotonic() + TIMEOUT
     if channel.read(32, deadline) != revision():
         raise ValueError("training code or NumPy mismatch")
     cfg = dict(zip(FIELDS, CONFIG.unpack(channel.read(CONFIG.size, deadline))))
     shapes = bounded(cfg)
     channel.send(revision(), deadline)
+    if ready is not None:
+        ready(channel)
     previous = None
     while True:
         deadline = time.monotonic() + TIMEOUT
@@ -180,6 +183,8 @@ def process(channel):
         if refresh:
             weights = read_tensors(channel, shapes, shapes, deadline)
         window = np.frombuffer(channel.read(cfg["context"] + 1, deadline), dtype=np.uint8)
+        if before_forward is not None:
+            before_forward(seq)
         gradient = {}
         loss, penalty, counts = model.forward(weights, cfg, window[:-1], window[1:], gradient)
         if list(gradient) != list(gradient_keys(counts)):

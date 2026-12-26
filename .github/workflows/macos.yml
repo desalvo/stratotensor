@@ -47,6 +47,24 @@ jobs:
       - name: Test the Rust model parser
         if: ${{ !cancelled() }}
         run: cargo test --manifest-path rust/strato-model/Cargo.toml --locked --offline
+      - name: Build the Metal probe and check Q4_K when a device is exposed
+        run: |
+          set -euo pipefail
+          xcrun clang++ -fobjc-arc -std=c++20 -O2 -Iinclude benchmarks/projection/metal.mm -framework Metal -framework Foundation -o "$RUNNER_TEMP/project"
+          rc=0
+          "$RUNNER_TEMP/project" benchmarks/projection/q4.inc > "$RUNNER_TEMP/metal.jsonl" || rc=$?
+          cat "$RUNNER_TEMP/metal.jsonl"
+          if [[ "$rc" == 77 ]]; then
+            echo "Metal execution skipped. No device on this runner." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$rc" != 0 ]]; then
+            exit "$rc"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: macos-metal-probe
+          path: ${{ runner.temp }}/metal.jsonl
+          if-no-files-found: error
+          retention-days: 10
   rc-evidence:
     if: always() && github.event_name == 'workflow_dispatch' && inputs.require_rc_evidence
     needs: [scope, macos]

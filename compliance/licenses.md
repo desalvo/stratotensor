@@ -28,3 +28,11 @@ The cluster test extracts Ubuntu 24.04's authenticated etcd-server package on a 
 ## CI secret scanning
 
 Bootstrap downloads the standalone [Gitleaks 8.30.1 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) for Linux x86-64 and verifies its archive SHA-256 before extraction. It runs in a separate process under the upstream [MIT license](https://github.com/gitleaks/gitleaks/blob/v8.30.1/LICENSE). No scanner binary or linked dependency is included in Studio, installers or published source archives. Recheck the license, upstream release and checksum together when updating the tool.
+
+## Virtual qualification inventory (26 December 2026)
+
+The disposable speech test uses PocketSphinx 5.1.1 on CPython 3.13 x86-64, a pinned wheel and a digest-checked test utterance from its source archive. Preserve upstream and acoustic model notices. The optional SearXNG package carries upstream source, license and pip inventory. The [metadata check](virtual_checks.py) covers its 35 wheel pins and the speech wheel. It rejects missing hashes, changed versions, unavailable or withdrawn wheels, unrecognized license metadata and active advisory records. It handles the certifi MPL declaration, the dual python-dateutil declaration and the isodate BSD classifier separately. Stable review must include linked libraries, data, notices and optional components.
+
+Ubuntu test runners provision QEMU, BusyBox, Python, the kernel and Vulkan. These components, temporary VM images and test credentials stay on the disposable runner. The Metal build uses Apple's operator-installed frameworks. No system SDK, third-party model or speech recording is added to the portable archives.
+
+La verifica tecnica esamina versioni, impronte, licenze dichiarate e avvisi per i pacchetti Python fissati. La revisione per la stabile comprende codice nativo, dipendenze indirette, dati, licenze e avvisi da distribuire. Immagini delle VM, chiavi di prova, modello acustico e registrazione rimangono nel laboratorio.

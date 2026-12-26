@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Disposable GitHub runner account only. Run inside the extracted Linux kit."""
+import hashlib
 import http.client
 import json
 import os
@@ -66,13 +67,21 @@ def main():
         credentials = dict(name="admin", password=password)
         token = request("account/login", credentials)["token"]
         request("sandbox/plugin-set", dict(name="rag", enabled=True), token)
-        request("knowledge/ingest", dict(id="station", label="Station", text="ultramarine"), token)
+        source = "ultramarine\nStation 11 has 28 sensors."
+        request("knowledge/ingest", dict(id="station", label="Station", text=source), token)
         request("knowledge/activate", dict(ids=["station"]), token)
+        field = dict(template="Station 11 has {value} sensors")
+        before = request("knowledge/rag-quotes", field, token)
+        if (before["generated_tokens"] != 0 or before["results"][0]["value"] != 28
+                or before["results"][0]["sha256"] != hashlib.sha256(source.encode()).hexdigest()):
+            raise RuntimeError("Unverified station field before restart")
         systemctl("restart", UNIT)
         second = ready()
         if second == first or systemctl("is-active", UNIT) != "active":
             raise RuntimeError("No replacement service process")
         token = request("account/login", credentials)["token"]
+        if request("knowledge/rag-quotes", field, token) != before:
+            raise RuntimeError("Numeric value or citation changed across restart")
         quote = request("knowledge/rag-quotes", dict(queries=["ultramarine", "violet"]), token)
         if (quote["generated_tokens"] != 0 or quote["results"][0]["text"] != "ultramarine"
                 or quote["results"][1]["status"] != "missing"):
@@ -88,7 +97,7 @@ def main():
             raise RuntimeError("Reinstall attempt disrupted the existing service")
         print(json.dumps(dict(commit=Path("COMMIT").read_text().strip(), backend="cpu",
                               checks=["user-install", "restart-new-pid", "anonymous-denied", "login",
-                                      "persistent-quote", "missing-quote", "generation", "no-overwrite"],
+                                      "persistent-quote", "persistent-field", "missing-quote", "generation", "no-overwrite"],
                               generated_tokens=answer["generated_tokens"])))
     finally:
         subprocess.run(["systemctl", "--user", "disable", "--now", UNIT], timeout=30, check=True)

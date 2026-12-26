@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: EUPL-1.2
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x=32) in;
+layout(std430,binding=0) buffer Panel { uint buf[]; };
+#define LOW_HALF(a) unpackHalf2x16(a).x
+#define HIGH_HALF(a) unpackHalf2x16(a).y
+#define TO_FLOAT(a) uintBitsToFloat(a)
+#define TO_UINT(a) floatBitsToUint(a)
+void main(){
+    uint index=gl_GlobalInvocationID.x;
+    #include "q4.inc"
+}
