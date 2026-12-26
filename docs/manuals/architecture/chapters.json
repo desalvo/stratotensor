@@ -156,7 +156,9 @@
       "Accelerator communication",
       "On Linux the ggml and FLM pipes exchange bounded chunks under a shared deadline for each request and response. The packaged Lemonade adapter checks the model and NPU before and after generation in one process. The direct GPU kernel merges partial maxima with 32 lanes per row and breaks ties by original token index.",
       "Verified single answer",
-      "On a qualified gfx1151 host a fresh Qwen4 MoE chat prefers ggml HIP. FLM assistance requires opt-in. The GPU checks each proposal against its own vocabulary and compares the answer to an independent control. Early.82 records initial agreement and later divergence separately. The snapshot test can use up to 128 MiB of spare host memory after reserves. Recovery replays inputs if no usable snapshot exists. Run --check-moe-recovery for context selection and recovery. NPU speed is optional for RC. The optional adaptive realignment trial compares the observed FLM delay with the remaining GPU polling window before requesting a continuation. A skipped retry still requires full output parity."
+      "On a qualified gfx1151 host a fresh Qwen4 MoE chat prefers ggml HIP. FLM assistance requires opt-in. The GPU checks each proposal against its own vocabulary and compares the answer to an independent control. Early.82 records initial agreement and later divergence separately. The snapshot test can use up to 128 MiB of spare host memory after reserves. Recovery replays inputs if no usable snapshot exists. Run --check-moe-recovery for context selection and recovery. NPU speed is optional for RC. The optional adaptive realignment trial compares the observed FLM delay with the remaining GPU polling window before requesting a continuation. A skipped retry still requires full output parity.",
+      "Native measurements",
+      "The collector compiles the chosen revision in a temporary directory. CPU tests check element errors and compare the available SIMD outputs. GPU tests require an explicit device and memory cap. With local model weights the collector compares token IDs and verifies cancellation and reuse."
     ],
     "it": [
       "V · Hardware",
@@ -173,7 +175,9 @@
       "Comunicazione con gli acceleratori",
       "Su Linux ggml e FLM scambiano blocchi di dimensione limitata con una scadenza comune per ciascuna richiesta e risposta. L’adattatore Lemonade verifica modello e NPU prima e dopo la generazione in un solo processo. Il kernel GPU combina i massimi parziali con 32 corsie per riga e risolve i pareggi con l’indice originale del token.",
       "Una risposta verificata",
-      "Su gfx1151 idoneo una nuova chat Qwen4 MoE preferisce ggml HIP. FLM richiede una scelta esplicita. La GPU verifica ogni proposta nel proprio vocabolario e confronta la risposta con un controllo indipendente. Early.82 separa la prima concordanza dalla divergenza successiva. La prova snapshot usa fino a 128 MiB di RAM oltre le riserve. Se manca uno stato utilizzabile, il motore ricalcola gli ingressi. --check-moe-recovery prova selezione delle fonti e recupero. La RC non richiede un guadagno NPU. La prova facoltativa di riallineamento adattivo confronta il ritardo osservato di FLM con il tempo residuo di interrogazione della GPU prima di chiedere una continuazione. Anche se si salta il rilancio resta obbligatoria la parità completa."
+      "Su gfx1151 idoneo una nuova chat Qwen4 MoE preferisce ggml HIP. FLM richiede una scelta esplicita. La GPU verifica ogni proposta nel proprio vocabolario e confronta la risposta con un controllo indipendente. Early.82 separa la prima concordanza dalla divergenza successiva. La prova snapshot usa fino a 128 MiB di RAM oltre le riserve. Se manca uno stato utilizzabile, il motore ricalcola gli ingressi. --check-moe-recovery prova selezione delle fonti e recupero. La RC non richiede un guadagno NPU. La prova facoltativa di riallineamento adattivo confronta il ritardo osservato di FLM con il tempo residuo di interrogazione della GPU prima di chiedere una continuazione. Anche se si salta il rilancio resta obbligatoria la parità completa.",
+      "Misure native",
+      "Il programma compila la revisione scelta in una cartella temporanea. Su CPU controlla gli errori numerici e confronta i risultati SIMD disponibili. Su GPU richiede il dispositivo e un limite di memoria espliciti. Con pesi locali confronta gli identificatori dei token e verifica annullamento e riuso."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -205,7 +209,11 @@
       "tools/ggml_field.py",
       "docs/hip-preview.md",
       "docs/accelerators.md",
-      "include/strato/hip_precision.hpp"
+      "include/strato/hip_precision.hpp",
+      "benchmarks/rc_hardware.py",
+      "benchmarks/test_rc_hardware.py",
+      "benchmarks/hosted_cpu.sh",
+      "docs/rc-hardware.md"
     ]
   },
   {
@@ -523,7 +531,9 @@
       "13.2 · Implemented and proposed",
       "The planner scores nodes by compute and transfer cost. The experimental etcd coordinator leases a job to one worker. Only the current owner can commit a result digest. A user timer can archive the ledger over mutual TLS. Recovery pauses unfinished jobs. With a pinned cluster ID, reads can switch members after transient faults. Writes are never replayed. Studio integration, device reservations, tensor transfer and physical multi-host validation remain open. A lease renewal rotates the fence. Encrypted v2 archives include verified training checkpoints up to 8 MiB in total. Resume requires the paused revision. The lab shapes one client link at 1 Mbit/s with 40 ms delay each way.",
       "13.3 · Illustrative network cost",
-      "For a four-rank ring with 1 GiB gradients, the transferred volume per rank is about 1.5 GiB. At 1 GiB/s an ideal lower bound is 1.5 s plus latency and reduction. With a 100 MiB/s WAN link the same movement exceeds 15 s. This explains why independent model requests and local RAG often fit slow networks better than fine-grained synchronous training. The numbers are analytical examples, not measured cluster results."
+      "For a four-rank ring with 1 GiB gradients, the transferred volume per rank is about 1.5 GiB. At 1 GiB/s an ideal lower bound is 1.5 s plus latency and reduction. With a 100 MiB/s WAN link the same movement exceeds 15 s. This explains why independent model requests and local RAG often fit slow networks better than fine-grained synchronous training. The numbers are analytical examples, not measured cluster results.",
+      "13.4 · Interrupted optimizer step",
+      "A worker stops after receiving part of a step. The coordinator must keep the previous checkpoint intact. Two workers resume training, then every tensor and the complete archive digest are compared with serial execution. Four isolated network namespaces still share a host."
     ],
     "it": [
       "XIII · Calcolo distribuito",
@@ -534,7 +544,9 @@
       "13.2 · Realizzato e proposto",
       "Il planner stima costi di calcolo e trasferimento. Il coordinatore sperimentale etcd assegna il job a tempo. Solo il titolare corrente può registrare il digest del risultato. Un timer può archiviare il registro con TLS reciproco. Il ripristino sospende i job aperti. Con ID cluster vincolato, le letture possono cambiare nodo dopo errori temporanei. Nessuna scrittura viene ripetuta. Restano da integrare Studio, prenotazione dei dispositivi, trasferimento dei tensori e prove su host fisici. Ogni rinnovo cambia la revisione del blocco. Gli archivi cifrati v2 includono checkpoint verificati fino a 8 MiB complessivi. La ripresa richiede la revisione sospesa. Il laboratorio limita una connessione client a 1 Mbit/s con 40 ms per direzione.",
       "13.3 · Costo teorico di rete",
-      "Per un anello a quattro rank con gradienti da 1 GiB, il volume per rank è circa 1,5 GiB. A 1 GiB/s il limite ideale è 1,5 s più latenza e riduzione. Su WAN da 100 MiB/s lo stesso movimento supera 15 s. Questo spiega perché richieste indipendenti e RAG locale spesso si adattano meglio a reti lente del training sincrono fine. Sono esempi analitici, non misure cluster."
+      "Per un anello a quattro rank con gradienti da 1 GiB, il volume per rank è circa 1,5 GiB. A 1 GiB/s il limite ideale è 1,5 s più latenza e riduzione. Su WAN da 100 MiB/s lo stesso movimento supera 15 s. Questo spiega perché richieste indipendenti e RAG locale spesso si adattano meglio a reti lente del training sincrono fine. Sono esempi analitici, non misure cluster.",
+      "13.4 · Interruzione di un passo",
+      "Un nodo si arresta dopo aver ricevuto parte del lavoro. Il coordinatore deve conservare il checkpoint precedente. Due nodi riprendono il training. La prova confronta tutti i tensori e il digest dell’archivio con quelli del calcolo seriale. I quattro ambienti di rete isolati condividono la macchina fisica."
     ],
     "eq": [
       "g=\\frac{1}{n}\\sum_{i=1}^{n}g_i",
@@ -550,7 +562,9 @@
       "docs/cluster.md",
       "apps/cluster/quorum.mjs",
       "apps/cluster/lab-link.mjs",
-      "apps/cluster/fixture.py"
+      "apps/cluster/fixture.py",
+      "apps/cluster/moe-lab.py",
+      "docs/moe-lab.md"
     ]
   },
   {
@@ -702,7 +716,9 @@
       "18.1 · Reproducibility and traceability",
       "Each architecture chapter points to concrete files. The handbook generator hashes and inventories those files, reads all recorded benchmark data from the repository, and builds both language editions with the same diagrams, formulas and provenance. A source change triggers documentation regeneration; hash differences highlight changes requiring editorial review. Automated extraction cannot understand changed semantics. Human or AI contributors must update both explanatory texts and the benchmark evidence when behavior changes. UAHP preserves exact GitHub revision and actual test results irrespective of the AI model used.",
       "18.2 · RC criteria",
-      "Release candidate acceptance covers trained model parity, real accelerator tests, secure account isolation, RAG and MCP interoperation, large-model training and recovery, multimodal artifacts, cluster failover and signed distribution. Small CPU CPU-training and portable Studio are validated previews. Test counts and an implementation percentage are engineering measures, not independent safety certifications. The official gate remains docs/rc-criteria.md. Read the current handoff for exact verified revisions and open work."
+      "Release candidate acceptance covers trained model parity, real accelerator tests, secure account isolation, RAG and MCP interoperation, large-model training and recovery, multimodal artifacts, cluster failover and signed distribution. Small CPU CPU-training and portable Studio are validated previews. Test counts and an implementation percentage are engineering measures, not independent safety certifications. The official gate remains docs/rc-criteria.md. Read the current handoff for exact verified revisions and open work.",
+      "18.3 · Verifying a revision",
+      "The checker reads both manual workflows for a single main commit. With explicit permission it can launch Bootstrap first and then macOS. It rejects missing jobs and a skipped evidence step. The package audit compares file contents, manifests and inventories with a separate build record. Distribution signatures still require a trusted signer."
     ],
     "it": [
       "XVIII · Ingegneria ed evoluzione",
@@ -711,7 +727,9 @@
       "18.1 · Riproducibilità e tracciabilità",
       "Ogni capitolo rimanda a file concreti. Il generatore calcola hash e inventario dei file, legge le misure registrate nel repository e genera entrambe le edizioni con medesimi diagrammi, formule e provenienza. Un cambio sorgente attiva la rigenerazione; le differenze di hash evidenziano modifiche che richiedono revisione editoriale. L'estrazione automatica non comprende la semantica modificata. Contributori umani o AI devono aggiornare entrambi i testi e le evidenze benchmark quando cambia il comportamento. UAHP preserva revisione GitHub esatta ed esiti reali dei test indipendentemente dal modello AI utilizzato.",
       "18.2 · Criteri RC",
-      "L'accettazione della release candidate copre parità su modelli addestrati, prove reali degli acceleratori, isolamento account, interoperabilità RAG/MCP, training di modelli grandi e recupero, artefatti multimodali, failover cluster e distribuzione firmata. Il piccolo training CPU e Studio portatile sono anteprime validate. Conteggi dei test e percentuale di implementazione sono misure ingegneristiche, non certificazioni indipendenti di sicurezza. Il gate ufficiale è docs/rc-criteria.md. Consultare l'handoff aggiornato per revisioni verificate e lavoro aperto."
+      "L'accettazione della release candidate copre parità su modelli addestrati, prove reali degli acceleratori, isolamento account, interoperabilità RAG/MCP, training di modelli grandi e recupero, artefatti multimodali, failover cluster e distribuzione firmata. Il piccolo training CPU e Studio portatile sono anteprime validate. Conteggi dei test e percentuale di implementazione sono misure ingegneristiche, non certificazioni indipendenti di sicurezza. Il gate ufficiale è docs/rc-criteria.md. Consultare l'handoff aggiornato per revisioni verificate e lavoro aperto.",
+      "18.3 · Verifica di una revisione",
+      "Lo strumento legge le due esecuzioni manuali per lo stesso commit di main. Su autorizzazione può avviare prima Bootstrap e poi macOS. Respinge prove mancanti o saltate. Il controllo dei pacchetti confronta contenuti, manifesti e inventari con un rapporto di build separato. Per la distribuzione occorre anche una firma attendibile."
     ],
     "fig": "updates",
     "refs": [
@@ -720,7 +738,13 @@
       "apps/control/cli.mjs",
       "docs/plugins-and-updates.md",
       "docs/rc-criteria.md",
-      "AGENTS.md"
+      "AGENTS.md",
+      "packaging/audit_preview.py",
+      "packaging/oci_inventory.py",
+      "packaging/test_evidence.py",
+      "docs/supply-chain-evidence.md",
+      "tools/rc_checks.py",
+      "tests/test_rc_checks.py"
     ],
     "eq": []
   },

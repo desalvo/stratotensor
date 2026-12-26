@@ -2,6 +2,22 @@
 
 No RC tag is permitted until the required functionality and evidence exist. The current development state is not an RC.
 
+## Verifying one candidate / Verifica di una revisione candidata
+
+After all push checks finish, use an authenticated GitHub CLI in a trusted checkout. Compare the full SHA with the authorized main revision. Run the first command for read-only inspection. Use the second only when authorized to start both manual checks.
+
+```sh
+sha=$(git rev-parse HEAD)
+python3 -IB tools/rc_checks.py "$sha"
+python3 -IB tools/rc_checks.py "$sha" --start
+```
+
+The second command starts Bootstrap, waits for success, then requests macOS with the evidence check enabled. It reports links and job IDs in JSON. The checker rejects an incomplete matrix, a changed main branch, superseded runs and a skipped evidence step. A timeout does not cancel running jobs. Inspect Actions before retrying. This command never tags or publishes.
+
+Con GitHub CLI autenticata, verificare lo SHA completo di main e attendere la fine delle prove automatiche. Il primo comando legge i risultati. Il secondo avvia Bootstrap e, solo dopo il successo, macOS con il controllo della stessa revisione. Conservare il JSON con gli indirizzi delle esecuzioni. Alla scadenza del tempo controllare lo stato prima di ripetere il comando. Nessun tag e nessuna pubblicazione.
+
+[Native hardware / Hardware nativo](rc-hardware.md) · [Worker recovery / Ripristino del training](moe-lab.md) · [Preview provenance / Provenienza dei pacchetti](supply-chain-evidence.md)
+
 ## macOS validation for every RC
 
 Before tagging an RC, manually run **Bootstrap CI** on the exact candidate commit. After it passes, dispatch **macOS validation** on the same commit with `require_rc_evidence` enabled. Require the `rc-evidence` job to pass. It checks the latest manually dispatched Bootstrap run for that SHA. Record both run URLs and verify both source SHAs. Require a successful **macOS 26 ARM64 build and model parser** job with passing CMake, CTest and offline Cargo steps. A skipped, cancelled, pending or failed job blocks the RC. A successful Early RPM publication alone cannot qualify a candidate. The separate physical Apple Metal requirement still applies.

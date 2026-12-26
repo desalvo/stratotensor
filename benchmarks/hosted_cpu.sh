@@ -55,6 +55,10 @@ if [[ "${1:-}" == "--paired" ]]; then
   test -x "$2"
   lscpu > "$root/benchmark-results/host.txt"
 else
+if [[ -n "${GITHUB_SHA:-}" ]]; then
+  python3 -IB "$root/benchmarks/rc_hardware.py" --commit "$GITHUB_SHA" \
+    --model "$work/model.gguf" --sha256 "$model_sha" | tee "$root/benchmark-results/rc-cpu-model.json"
+fi
 python3 "$root/benchmarks/managed_rag.py" "$root/rust/strato-model/target/release" "$work/model.gguf" "$model_sha" "$work/strato-build/strato-decode" "$work/strato-build/strato-native-server" > "$root/benchmark-results/managed-rag.json"
 cargo run --release --manifest-path "$root/rust/strato-model/Cargo.toml" --locked --offline --bin strato-export-decoder -- "$work/model.gguf" 64 > "$work/reference.bin"
 "$work/strato-build/strato-decode" "$work/reference.bin" 4 1 2 3 > "$root/benchmark-results/strato-reference-tokens.json"

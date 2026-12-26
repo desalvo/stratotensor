@@ -82,3 +82,9 @@ jobs:
           persist-credentials: false
       - run: docker build --iidfile "$RUNNER_TEMP/strato-image" -f packaging/oci/Dockerfile -t strato-preview .
       - run: bash packaging/oci/verify.sh "$(cat "$RUNNER_TEMP/strato-image")"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: preview-${{ matrix.os }}-OCI
+          path: oci-evidence/
+          if-no-files-found: error
+          retention-days: 10

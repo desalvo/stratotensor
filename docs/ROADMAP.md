@@ -651,3 +651,15 @@ On 2ea948d, [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/518
 The engineering estimate remains 98/100. Validate independent machines, real accelerator workloads, model and device coverage, signed distribution and manual gates for a single candidate before RC designation.
 
 IT · La prova locale a sei strati ha riprodotto i 387 tensori e l’impronta dell’intero archivio dopo il cambio del numero di processi. Sul commit 2ea948d sono riusciti Bootstrap, macOS ARM64, le prove dei pacchetti e le immagini OCI. La CI ha confermato il risultato del modello più piccolo. Nessuna pubblicazione. Restano necessari i test su host fisici indipendenti e i controlli manuali sulla revisione candidata.
+
+### ST-135 to ST-138 · Recovery, provenance and candidate checks
+
+The CPU MoE recovery lab now supports a private Docker bridge and loopback. Native evidence can be rebuilt from a pinned Git archive. The preview verifier checks package contents against separate build records and ties the OCI software inventory to an image configuration. The manual CI checker validates both workflows for a single main commit.
+
+54 local tests passed, including eight generated DEBs, tamper detection and simulated Actions responses. On x86-64, scalar, AVX2 and AVX-512 Q4 and five packed AVX2 formats had zero maximum absolute error on the fixed inputs. In a separate loopback trial the third worker stopped during step five. Two workers resumed from step four. All 135 tensors and the checkpoint digest matched serial training at step 12, with 5.306523 bits per byte over 11,944 prediction targets.
+
+On 6a6a0f0, [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51880536018) and [macOS](https://github.com/desalvo/stratotensor/actions/runs/51880536068) completed successfully. Check the [new runs](https://github.com/desalvo/stratotensor/actions) against the current SHA before recording their results. The [feed-only] marker suppresses PDF and Pages updates.
+
+The 98/100 engineering estimate is separate from RC acceptance. A single host cannot qualify multi-host resilience. Physical accelerators, broader model and media trials, distribution signatures, and both manual CI checks require independent evidence. No tag or publication.
+
+IT · Superati 54 test locali. Dopo la perdita di un processo al quinto passo, due processi hanno ripreso dal quarto e riprodotto tutti i 135 tensori e il digest del controllo seriale. Il laboratorio può isolare i nodi in quattro contenitori su un solo host. Le nuove verifiche coprono il contenuto dei pacchetti, la provenienza delle immagini, i calcoli nativi e la corrispondenza delle revisioni in CI. Le verifiche fisiche e le firme restano separate.

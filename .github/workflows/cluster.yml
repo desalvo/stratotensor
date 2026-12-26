@@ -9,11 +9,30 @@ on:
       - '.github/workflows/cluster.yml'
       - 'benchmarks/mcp_counts.mjs'
       - 'tools/tiny_transformer.py'
+      - 'tools/moe_workers.py'
+      - 'tools/moe_pretrain.py'
       - 'tools/benchmark_cases.py'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  distributed-training:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Recover training after losing a worker on a private bridge
+        run: |
+          set -euo pipefail
+          python3 -IB apps/cluster/moe-lab.py --docker | tee "$RUNNER_TEMP/moe-replay.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: isolated-moe-replay
+          path: ${{ runner.temp }}/moe-replay.json
+          if-no-files-found: error
+          retention-days: 10
   quorum:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

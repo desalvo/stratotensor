@@ -2711,5 +2711,47 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51879789358",
       "https://github.com/desalvo/stratotensor/actions/runs/51879789384"
     ]
+  },
+  {
+    "id": "ST-135",
+    "status": "done",
+    "title": "Exercise CPU MoE worker loss and checkpoint replay over loopback and provide an isolated Docker lab.",
+    "evidence": [
+      "apps/cluster/moe-lab.py",
+      "docs/moe-lab.md",
+      "docs/cluster.md"
+    ]
+  },
+  {
+    "id": "ST-136",
+    "status": "done",
+    "title": "Independently validate preview artifacts and bind the OCI software inventory to the image configuration.",
+    "evidence": [
+      "packaging/audit_preview.py",
+      "packaging/oci_inventory.py",
+      "packaging/test_evidence.py",
+      "docs/supply-chain-evidence.md"
+    ]
+  },
+  {
+    "id": "ST-137",
+    "status": "done",
+    "title": "Build native CPU and optional GPU probes from the selected commit and verify numerical and model parity.",
+    "evidence": [
+      "benchmarks/rc_hardware.py",
+      "benchmarks/test_rc_hardware.py",
+      "benchmarks/hosted_cpu.sh",
+      "docs/rc-hardware.md"
+    ]
+  },
+  {
+    "id": "ST-138",
+    "status": "done",
+    "title": "Check the latest ordered manual Bootstrap and macOS results and reject missing, stale or skipped jobs.",
+    "evidence": [
+      "tools/rc_checks.py",
+      "tests/test_rc_checks.py",
+      "docs/rc-criteria.md"
+    ]
   }
 ]

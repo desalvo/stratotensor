@@ -69,3 +69,9 @@ Assegnare a ogni spazio una directory privata distinta, con permessi 0700, indic
 The [operator CPU trainer](moe.md#synchronous-cpu-training-over-mutual-tls) moves weight snapshots and selected causal windows over dedicated mutual TLS connections. The job ledger does not initiate these transfers. Use the same approved trust boundary for all peers. A failed wave cannot commit a partial Adam step. Resume from the last published NPZ checkpoint after starting a fresh pool. Keep this traffic off slow links. The operator sets a byte ceiling before any connection. The CLI reports per-worker payload counts.
 
 Il [training CPU distribuito](moe.md#synchronous-cpu-training-over-mutual-tls) usa connessioni TLS dedicate, indipendenti dal registro dei lavori. Usare nodi fidati e una rete veloce. Una risposta mancante impedisce di applicare un aggiornamento parziale. Ripartire dall’ultimo checkpoint NPZ con un nuovo gruppo. L’operatore limita il traffico prima della connessione e riceve i contatori per processo.
+
+## Worker loss during training / Perdita di un nodo di calcolo
+
+The [recovery lab](moe-lab.md) tests synchronous CPU training and a partial step interrupted before its optimizer update. Control-plane quorum and training replay are separate experiments.
+
+Nel [laboratorio](moe-lab.md#italiano) il coordinatore conserva lo stato precedente a un aggiornamento incompleto. La prova su un singolo host non misura la latenza fra macchine fisiche.

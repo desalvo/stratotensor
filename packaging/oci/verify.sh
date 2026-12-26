@@ -15,3 +15,25 @@ docker run "${limits[@]}" --entrypoint /bin/sh "$image" -ec '
   python3 -B /qa/native_server_smoke.py /usr/bin/strato-native-server /usr/bin/strato-decode /usr/libexec/stratotensor
   python3 -B /qa/package_documents.py /usr
 '
+# Emit unsigned preview evidence only for a CI run or an explicitly identified local replay.
+if [[ -n "${GITHUB_RUN_ID:-}" && -n "${GITHUB_SHA:-}" ]]; then
+  test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+  # With a containerd-backed daemon --iidfile can name the manifest. Resolve
+  # the selected local image to its content-addressed configuration ID.
+  image="$(docker image inspect -f '{{.Id}}' "$image")"
+  [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  docker run "${limits[@]}" --entrypoint /bin/sh "$image" -ec '
+    export LC_ALL=C
+    /usr/local/bin/node --version
+    sha256sum /usr/local/bin/node | cut -d" " -f1
+    dpkg-query -W -f="\${Package}\\t\${Version}\\t\${Architecture}\\t\${db:Status-Status}\\n"
+  ' > "$tmp/runtime"
+  docker image save --output "$tmp/preview.tar" "$image"
+  python3 -IB packaging/oci_inventory.py oci-evidence "$tmp/preview.tar" "$image" "$tmp/runtime" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+  anchor="$(sha256sum oci-evidence/SHA256SUMS | cut -d' ' -f1)"
+  python3 -IB packaging/audit_preview.py oci-evidence oci "$GITHUB_SHA" "$GITHUB_RUN_ID" \
+    "$(dpkg --print-architecture)" "$anchor" --image-id "$image"
+  echo "OCI config ID: $image"
+fi
