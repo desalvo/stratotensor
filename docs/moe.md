@@ -28,9 +28,9 @@ python3 -c 'print("gamma beta alpha "*1024)' > adapt.txt
 python3 tools/moe_pretrain.py child.npz --train adapt.txt --base base.npz --lr 0.001 --steps 40
 ```
 
-One training step samples one causal window from the first 80% of a memory-mapped byte stream. Validation uses the first window of the last 20%. Split whole documents independently for an actual evaluation. Checkpoints include FP32 weights, two Adam moments, architecture, digest, step and route counts. Saving occurs every 100 steps and at completion. Parameter count is 256d + Cd + 256d + L(4d² + dE + 4Ed²) for width d, context C, depth L and E experts. Allow at least 12 bytes per parameter for weights and moments plus gradients, attention matrices, activations and temporary arrays. Choose sizes that fit the host before starting. CPU only, one causal attention head per layer, no distributed training, no import of Qwen weights.
+One training step samples one causal window from the first 80% of a memory-mapped byte stream. Validation uses the first window of the last 20%. Split whole documents independently for an actual evaluation. Checkpoints include FP32 weights, two Adam moments, architecture, digest, step and route counts. Saving occurs every 100 steps and at completion. Parameter count is 256d + Cd + 256d + L(4d² + dE + 4Ed²) for width d, context C, depth L and E experts. Allow at least 12 bytes per parameter for weights and moments plus gradients, attention matrices, activations and temporary arrays. Choose sizes that fit the host before starting. CPU only, one causal attention head per layer, no import of Qwen weights. For explicit data parallelism see the separate worker CLI below.
 
-Ogni passo usa una finestra causale sul primo 80% del file di byte mappato in memoria. La validazione usa la prima finestra del restante 20%. Per la valutazione reale separare documenti interi. Il checkpoint contiene pesi FP32, due momenti Adam, architettura, digest, passo e conteggi di routing. Salvataggio ogni 100 passi e alla fine. Prevedere almeno 12 byte per parametro per pesi e momenti, oltre a gradienti, matrici di attenzione, attivazioni e copie temporanee. Scegliere dimensioni compatibili con l’host. Solo CPU, una testa causale per strato, senza distribuzione o importazione dei pesi di Qwen.
+Ogni passo usa una finestra causale sul primo 80% del file di byte mappato in memoria. La validazione usa la prima finestra del restante 20%. Per la valutazione reale separare documenti interi. Il checkpoint contiene pesi FP32, due momenti Adam, architettura, digest, passo e conteggi di routing. Salvataggio ogni 100 passi e alla fine. Prevedere almeno 12 byte per parametro per pesi e momenti, oltre a gradienti, matrici di attenzione, attivazioni e copie temporanee. Scegliere dimensioni compatibili con l’host. Solo CPU, una testa causale per strato, senza importazione dei pesi di Qwen. Per la distribuzione esplicita vedere la CLI separata più avanti.
 
 ## Evidence / Evidenze
 
@@ -143,3 +143,64 @@ Con limite zero il server calcola automaticamente il budget. Ai 256 MiB predefin
 The benchmark reports the failed pre-load check when it has a valid measurement. The usable budget already excludes the reserve. For a shared pool with 31,642 MiB usable, 31,387 MiB of files and a 256 MiB minimum extra cache, the cache is short by 1 MiB. The ordinary full profile has no extra expert cache. A host check includes cgroup limits. A zero GPU setting requests automatic sizing subject to any operator ceiling. A missing measurement or a later allocation failure does not establish a numeric shortfall.
 
 Il benchmark riporta il controllo fallito prima del caricamento quando dispone di una misura valida. Il budget utile esclude già la riserva. Con 31.642 MiB utili in memoria condivisa e 31.387 MiB di file, restano 255 MiB. Per la cache sperimentale manca 1 MiB. Il profilo completo ordinario non richiede questa cache. Il controllo sull’host comprende i limiti del cgroup. Il valore zero richiede il calcolo automatico entro l’eventuale limite dell’operatore. Se la misura manca o l’allocazione fallisce in seguito, il deficit resta ignoto.
+
+## Synchronous CPU training over mutual TLS
+
+The optional training component includes `moe_workers.py`. Only an operator running this separate CLI can start a listener or contact other hosts. The default trainer and managed Studio jobs remain local. Use a private, fast network and approved single-tenant machines. Every worker receives the complete model and selected training windows. Treat them as sensitive. The optimizer, corpus file, evaluation partition and checkpoint stay on the coordinator. Workers are trusted to compute honest gradients.
+
+### Prepare a run
+
+Install identical copies of both Python files, Python 3.11+ with TLS 1.3, NumPy 2.3.5 and a matching BLAS on every node. Use one BLAS thread per process. Isolate the workload, authorize the data and restrict ingress to the coordinator. Use separate certificates from a dedicated operator CA. The coordinator needs client authentication and each worker needs server authentication with its literal IP in the subject alternative names. Protect key files with mode 0600. Distribute the certificate fingerprints independently. Obtain the lowercase hexadecimal digest on each owner machine with `openssl x509 -in node.crt -outform DER | sha256sum`. Never send a private key to another node.
+
+Worker configuration example, with placeholders for operator-provided values. Use one listener per instance. Replace the peer digest with the **coordinator** certificate digest.
+
+```json
+{
+  "ca": "/run/training/ca.crt",
+  "cert": "/run/training/worker.crt",
+  "key": "/run/training/worker.key",
+  "listen": {"ip": "10.1.0.21", "port": 9541, "peer_sha256": "<coordinator certificate digest>"}
+}
+```
+
+Coordinator example for two workers. Replace the peer digests with the **individual worker** certificate digests. Only loopback, RFC 1918 and IPv6 unique local addresses are supported. Use 2–8 distinct endpoints with distinct certificates. Port zero is reserved for ephemeral listeners in tests.
+
+```json
+{
+  "ca": "/run/training/ca.crt",
+  "cert": "/run/training/coordinator.crt",
+  "key": "/run/training/coordinator.key",
+  "max_step_bytes": 16777216,
+  "workers": [
+    {"ip": "10.1.0.21", "port": 9541, "peer_sha256": "<worker 1 certificate digest>"},
+    {"ip": "10.1.0.22", "port": 9541, "peer_sha256": "<worker 2 certificate digest>"}
+  ]
+}
+```
+
+Run the first command on each worker. Start the coordinator within 120 seconds. Use a private work directory and a separate corpus for evaluation.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 -IB tools/moe_workers.py serve worker.json
+```
+
+```sh
+umask 077
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 -IB tools/moe_workers.py train pool.json job.npz --train train.txt --context 96 --accumulate 4 --steps 24 --save-every 6
+python3 -IB tools/moe_pretrain.py serial.npz --train train.txt --context 96 --accumulate 4 --steps 24
+python3 -IB tools/moe_workers.py compare serial.npz job.npz --evaluate heldout-en.txt heldout-it.txt
+```
+
+The coordinator checks the transfer bound before connecting. For P FP32 parameters, W workers, B windows, L layers, E experts and context C, the application payload ceiling is `4P(W+B) + B(9+C+1+24+4LE)` bytes per step. Allow memory for the model, moments, accumulated gradients, one in-flight gradient per worker and intermediate arrays. The counters include the application handshake and exclude TLS, TCP and IP framing. Gradients omit idle experts. Limits are 4,194,304 parameters, 512 context bytes, eight layers, 32 experts, top four, at least one window per worker and at most 100,000 windows per worker. Each exchange has a 60-second timeout.
+
+Each worker receives one weight snapshot per step. Waves run concurrently and the coordinator reduces gradients in the original sample order before a single global clip and Adam update. No worker writes checkpoints. A lost connection, failed identity check, mismatched source or NumPy revision, invalid receipt or nonfinite gradient aborts the run. After an interruption check the last saved step, restart the workers and use `train pool.json job.npz --train train.txt --resume --steps N` with the **remaining** steps. A new pool size is allowed within the original accumulation factor. If there is no checkpoint, restart from scratch. Comparison requires two distinct trusted checkpoints with identical training metadata, routing and every FP32 tensor byte, followed by separate document scoring. It does not establish hardware or model equivalence on other systems.
+
+### Addestramento CPU sincrono con TLS reciproco
+
+La CLI separata lascia locali i lavori Studio. Usare nodi fidati e isolati, una rete privata veloce e dati autorizzati. Ogni processo riceve tutti i pesi e le finestre assegnate. Il coordinatore conserva corpus, partizione di verifica, ottimizzatore e checkpoint. Installare su tutti i nodi gli stessi sorgenti, NumPy 2.3.5, Python da 3.11 con TLS 1.3 e BLAS compatibile con un thread per processo.
+
+Preparare una CA dedicata, un certificato client per il coordinatore e un certificato server distinto per ogni nodo con indirizzo IP nel SAN. Le chiavi private restano sul proprio nodo con permessi 0600. Verificare le impronte SHA-256 dei certificati DER tramite un canale indipendente. Nel primo esempio indicare l’impronta del coordinatore e nel secondo quelle dei singoli nodi. Sono ammessi da due a otto processi con indirizzi locali o privati. Avviare `serve` su ciascuno e poi `train` sul coordinatore entro 120 secondi.
+
+Il limite `max_step_bytes` copre i dati applicativi di un passo, esclusi i protocolli di trasporto. Il controllo avviene prima della connessione. Ogni scambio ha 60 secondi. I limiti sono 4.194.304 parametri, contesto di 512 byte, otto strati, 32 esperti, fino a quattro attivi e 100.000 finestre per processo. L’accumulo deve prevedere almeno una finestra per nodo. La riduzione segue l’ordine seriale e applica un solo aggiornamento Adam. In caso di guasto riavviare i processi e usare `--resume` con i soli passi mancanti dall’ultimo salvataggio. Si può cambiare il numero di nodi. In assenza di checkpoint ricominciare da zero. Il comando `compare` controlla metadati, instradamento, pesi e momenti dei due file, poi valuta documenti indipendenti. La prova su un singolo host non qualifica una rete fisica.

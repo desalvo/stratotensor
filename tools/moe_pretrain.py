@@ -150,7 +150,14 @@ def fresh(config, digest, lr, weights=None, *, accumulate=1, ancestors=()):
     return meta,w,{k:np.zeros_like(v) for k,v in w.items()},{k:np.zeros_like(v) for k,v in w.items()}
 
 
-def step(state, train):
+def local_gradients(w, cfg, windows):
+    for window in windows:
+        gradient = {}
+        loss, penalty, counts = forward(w, cfg, window[:-1], window[1:], gradient)
+        yield loss, penalty, counts, gradient
+
+
+def step(state, train, *, pool=None):
     meta,w,m,v = state
     cfg,t = meta["config"],meta["step"]+1
     n = cfg["context"]
@@ -159,10 +166,13 @@ def step(state, train):
     g = {}
     loss = aux = 0.
     routes = np.zeros((cfg["layers"],cfg["experts"]),dtype=np.int64)
+    windows = []
     for _ in range(batch):
         i = rng.integers(len(train)-n)
-        gradient = {}
-        ce,penalty,counts = forward(w,cfg,train[i:i+n],train[i+1:i+n+1],gradient)
+        windows.append(train[i:i+n+1])
+    results = (local_gradients(w, cfg, windows) if pool is None
+               else pool.gradients(cfg, w, t, windows))
+    for ce, penalty, counts, gradient in results:
         loss += ce/batch
         aux += penalty/batch
         routes += counts
@@ -170,7 +180,7 @@ def step(state, train):
             if key in g:
                 g[key] += value
             else:
-                g[key] = value
+                g[key] = value if pool is None else value.copy()
     # Inactive experts have zero gradient for the corresponding windows.
     # Average before a single global clip and a single Adam update.
     if batch > 1:
@@ -228,9 +238,11 @@ def metadata(data):
     return meta, shapes
 
 
-def load(path):
+def load(path, *, validate=None):
     with np.load(path,allow_pickle=False) as data:
         meta, shapes = metadata(data)
+        if validate is not None:
+            validate(meta)
         blocks = []
         for p in "wmv":
             block = {}
@@ -389,7 +401,7 @@ def evaluate_documents(state, paths):
                 crossEntropy=mean, bitsPerByte=mean/math.log(2), bytePerplexity=math.exp(mean))
 
 
-def main():
+def main(argv=None, *, pool=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint",type=Path)
     actions = parser.add_mutually_exclusive_group(required=True)
@@ -410,7 +422,12 @@ def main():
     defaults = dict(width=64,context=128,layers=2,experts=8,top_k=2,seed=42)
     for key in defaults:
         parser.add_argument("--"+key.replace("_","-"),type=int)
-    args = parser.parse_args()
+    parser.add_argument("--save-every", type=int, help="steps per checkpoint (default 100)")
+    args = parser.parse_args(argv)
+    if (pool is not None or args.save_every is not None) and args.train is None:
+        parser.error("workers and checkpoint intervals require --train")
+    if args.save_every is not None and args.save_every < 1:
+        parser.error("--save-every must be positive")
     path = args.checkpoint
     if (args.io_stats or args.expert_cache is not None) and args.prompt is None:
         parser.error("expert cache options require --prompt")
@@ -445,7 +462,11 @@ def main():
     data = np.memmap(args.train,mode="r",dtype=np.uint8)
     split = len(data)*4//5
     if args.resume or args.base:
-        state = load(args.base or path)
+        def validate(meta):
+            batch = meta.get("accumulate", 1) if args.resume else args.accumulate or 1
+            pool.check(meta["config"], batch, args.steps)
+
+        state = load(args.base or path, validate=validate if pool is not None else None)
         cfg = state[0]["config"]
         if args.resume and state[0]["sha256"] != digest:
             parser.error("corpus mismatch")
@@ -457,19 +478,28 @@ def main():
         parser.error("both partitions need at least context + 1 bytes")
     if not args.resume:
         parent = [*state[0].get("ancestors",[]),state[0]["sha256"]] if args.base else []
+        if pool is not None:
+            pool.check(cfg, args.accumulate or 1, args.steps)
         state = fresh(cfg,digest,.003 if args.lr is None else args.lr,state[1] if args.base else None,
                       accumulate=args.accumulate or 1, ancestors=parent)
     batch = state[0].get("accumulate",1)
+    if pool is not None:
+        pool.start(cfg, batch, args.steps)
     print(json.dumps(dict(config=cfg,parameters=sum(a.size for a in state[1].values()),sha256=digest,
                           windowsPerStep=batch,bytesPerStep=batch*n)))
     started = time.monotonic()
     for i in range(args.steps):
-        loss,aux = step(state,data[:split])
-        if i+1==args.steps or state[0]["step"]%100==0:
+        loss,aux = step(state,data[:split],pool=pool)
+        if i+1==args.steps or state[0]["step"]%(args.save_every or 100)==0:
             valid = forward(state[1],cfg,data[split:split+n],data[split+1:split+n+1])[0]
-            print(json.dumps(dict(step=state[0]["step"],loss=loss,balance=aux,validation=valid,
-                                  routes=state[0]["routes"],bytesPerSecond=(i+1)*batch*n/max(time.monotonic()-started,1e-9)),allow_nan=False),flush=True)
+            report = dict(step=state[0]["step"], loss=loss, balance=aux, validation=valid,
+                          routes=state[0]["routes"], bytesPerSecond=(i+1)*batch*n/max(time.monotonic()-started,1e-9))
+            if pool is not None:
+                report["workers"] = pool.stats()
+                report["maxTransferBytesPerStep"] = pool.ceiling
+            line = json.dumps(report, allow_nan=False)
             save(state,path)
+            print(line, flush=True)
 
 
 if __name__=="__main__":

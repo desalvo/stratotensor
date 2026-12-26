@@ -1,6 +1,6 @@
 # StratoTensor 0.1.0 — Development handoff
 
-Updated 2026-12-25 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
+Updated 2026-12-26 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
 ## Instructions to the next developer or chat
 Read this file, README.md, docs/ROADMAP.md, docs/rc-criteria.md, docs/architecture.md, docs/adr/0001-language-and-kernel-strategy.md, docs/accelerators.md, docs/raspberry-pi.md, docs/native-abi.md, docs/model-optimization.md, docs/multimodal-studio.md, docs/plugins-and-updates.md, docs/SECURITY.md and compliance/. Inspect current main and GitHub Actions before editing; do not assume CI passed. User authorized direct commits and CI creation on main; use compact one-line English commit messages, avoid release tags until the RC gates actually pass. Update docs/HANDOFF.md each development cycle with implemented scope, unresolved issues, test evidence, commit references and next steps. Keep README in English, manuals IT/EN. No credentials, signing keys, personal data or model weights in source archives. User may transfer the entire repository snapshot to another chat/account; this file plus sources is the portable context. A GitHub source ZIP contains tracked files, not Git history; to preserve history use a Git bundle. CI creates a source ZIP + COMMIT + SHA256SUMS after the bootstrap gate, retained 10 days. No background work is assumed.
@@ -1292,3 +1292,17 @@ The [Chromium test](https://github.com/desalvo/stratotensor/actions/runs/5180916
 The test checks the WebM header and codec identifiers. It does not evaluate synchronization or speech quality. Separate physical trials and a manual RC gate on one candidate remain necessary.
 
 IT · Su e501671 Chromium ha verificato cinque percorsi di esportazione e il consenso all’invio del solo ritaglio. WebM è stato controllato tramite intestazione e identificativi delle tracce. Restano da misurare sincronizzazione e qualità su dispositivi e modelli reali. Per questo aggiornamento di Studio il flusso macOS ha eseguito soltanto la selezione delle prove.
+
+### ST-131 and ST-132 · Synchronous CPU MoE training
+
+The optional CPU MoE trainer now distributes causal windows across two to eight mutually authenticated workers with a per-step transfer ceiling. A single coordinator commits Adam updates and can resume on a different worker count. The compare command checks all model and optimizer tensors before held-out evaluation.
+
+Local checks passed 16 MoE and six small Transformer tests. With five windows per step the process count changed from three to two after step six. At step 12 all 135 tensors matched serial execution byte for byte. Killing one worker left the last checkpoint usable and the incomplete step unapplied. Tests also rejected incorrect certificate pins, invalid receipts, a changed moment and an insufficient transfer budget.
+
+A separate 334,848-parameter CPU run used accounts.md and recovery.md for 24 steps with four 96-byte windows per step. On docs/it/README.md and docs/architecture.md both paths scored 5.123211 bits per byte over 11,944 prediction targets. One local run measured 0.438 s serial and 0.783 s over three loopback workers, excluding startup. Application traffic totaled 203,082,184 bytes. This result is specific to one host and shows no speed advantage. The separate transfer regression passed 350 + 125 + 125 steps and six cached decoding comparisons.
+
+Previous Studio source e501671 passed [Bootstrap](https://github.com/desalvo/stratotensor/actions/runs/51809162344) and documentation. The macOS workflow classified that push as Studio only. Check the CI runs for this new source separately. The [feed-only] marker suppresses the automatic PDF and Pages publication for this cycle. No package publication, tag or CT change.
+
+Still required are independent physical hosts and accelerators, realistic corpora and performance trials, remaining model and device coverage, signed stable delivery and the manual candidate gates. Preserve the historical 98/100 engineering estimate separately from release qualification.
+
+IT · La CLI MoE distribuisce le finestre su CPU con TLS reciproco e limite di traffico. Passando da tre processi a due, tutti i 135 tensori hanno coinciso con l’esecuzione seriale. Dopo un guasto il passo incompleto non è stato applicato. Su un solo host la prova da 334.848 parametri ha dato 5,123211 bit per byte in entrambi i casi, con 203.082.184 byte di traffico. Il percorso seriale è risultato più veloce. Restano da qualificare macchine e acceleratori indipendenti.

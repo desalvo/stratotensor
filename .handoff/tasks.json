@@ -2657,5 +2657,43 @@
       "https://github.com/desalvo/stratotensor/actions/runs/51809162353",
       "https://github.com/desalvo/stratotensor/actions/runs/51809162342"
     ]
+  },
+  {
+    "id": "ST-131",
+    "status": "done",
+    "title": "Implement bounded synchronous CPU MoE training with worker identity checks, ordered reduction and transfer accounting.",
+    "evidence": [
+      "docs/moe.md",
+      "docs/cluster.md",
+      "docs/rc-criteria.md",
+      "tools/moe_workers.py",
+      "tools/moe_pretrain.py",
+      "tests/test_moe_pretrain.py",
+      "packaging/preview.cmake"
+    ]
+  },
+  {
+    "id": "ST-132",
+    "status": "done",
+    "title": "Verify loss recovery, independent checkpoint comparison and serial parity across worker count changes on one host.",
+    "evidence": [
+      "docs/moe.md",
+      "docs/cluster.md",
+      "docs/rc-criteria.md",
+      "tools/moe_workers.py",
+      "tools/moe_pretrain.py",
+      "tests/test_moe_pretrain.py"
+    ]
+  },
+  {
+    "id": "ST-133",
+    "status": "pending",
+    "title": "Measure the same workload across independently provisioned physical nodes, with latency, throughput, resource use and host loss.",
+    "evidence": [
+      "docs/moe.md",
+      "docs/cluster.md",
+      "docs/rc-criteria.md",
+      "tools/moe_workers.py"
+    ]
   }
 ]

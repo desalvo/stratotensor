@@ -331,7 +331,9 @@
       "8.2 · Managed jobs",
       "The CPU model uses 12 hidden features, one attention head, context 16 and feed-forward width 24. Character or UTF-8 byte tokenizer, last 20% held out, fixed seed plus step determines windows. Adam updates only trainable parameters; checkpoint JSON includes optimizer moments, vocabulary and weights. Jobs in SQLite are private; a single POSIX-locked worker commits progress every 20 steps. Stop, disable or restore preserves the last committed checkpoint. A restarted job reproduces the same state on the same runtime; no cross-architecture bitwise promise. Samples are generated separately from the chat model.",
       "8.3 · Operational example",
-      "Enable Training as administrator, sign in with a standard account, use the example dataset and submit 120 steps. The list returns state, validation history, trainable parameters and digest; checkpoint returns JSON bytes encoded for transport. Stop may discard an unfinished interval. Resume uses the stored step and moments. To compare adaptations, start three new jobs on the same completed checkpoint and alternate the training sequence. Record both loss and parameter count; a smaller adapter does not prove a faster kernel."
+      "Enable Training as administrator, sign in with a standard account, use the example dataset and submit 120 steps. The list returns state, validation history, trainable parameters and digest; checkpoint returns JSON bytes encoded for transport. Stop may discard an unfinished interval. Resume uses the stored step and moments. To compare adaptations, start three new jobs on the same completed checkpoint and alternate the training sequence. Record both loss and parameter count; a smaller adapter does not prove a faster kernel.",
+      "8.4 · Synchronous CPU training",
+      "The optional operator CLI samples causal windows centrally and sends one weight snapshot per worker and step. Two to eight authenticated CPU workers return gradients with routing counts. The coordinator checks the step and window, reduces in sample order and applies one clipped Adam update. Training halts on a missing or invalid result. A new pool can resume the saved optimizer and routing state with a different worker count. Set the byte budget before connecting. The model and selected windows are visible to every assigned worker. The private network and each peer must be trusted."
     ],
     "it": [
       "VIII · Addestramento",
@@ -342,7 +344,9 @@
       "8.2 · Lavori gestiti",
       "Il modello CPU usa 12 componenti, una testa di attenzione, contesto 16 e larghezza feed-forward 24. Tokenizer a caratteri o byte UTF-8, ultimo 20% riservato, seed e passo determinano le finestre. Adam aggiorna solo i parametri addestrabili; il JSON del checkpoint include momenti, vocabolario e pesi. I lavori in SQLite sono privati; un worker con lock POSIX salva ogni 20 passi. Stop, disabilitazione o restore conservano l'ultimo checkpoint confermato. La ripresa riproduce lo stato nello stesso runtime; non è promessa l'identità fra architetture. I campioni sono generati separatamente dal modello chat.",
       "8.3 · Esempio operativo",
-      "Abilitare Training da amministratore, entrare con account normale, usare il dataset di esempio e inviare 120 passi. L'elenco restituisce stato, storia di validazione, parametri e digest; checkpoint restituisce byte JSON codificati per il trasporto. Stop può scartare un intervallo incompleto; Resume usa passo e momenti salvati. Per confrontare adattamenti avviare tre lavori sullo stesso checkpoint completato e cambiare sequenza. Registrare perdita e parametri; un adattatore minore non prova un kernel più veloce."
+      "Abilitare Training da amministratore, entrare con account normale, usare il dataset di esempio e inviare 120 passi. L'elenco restituisce stato, storia di validazione, parametri e digest; checkpoint restituisce byte JSON codificati per il trasporto. Stop può scartare un intervallo incompleto; Resume usa passo e momenti salvati. Per confrontare adattamenti avviare tre lavori sullo stesso checkpoint completato e cambiare sequenza. Registrare perdita e parametri; un adattatore minore non prova un kernel più veloce.",
+      "8.4 · Addestramento CPU sincrono",
+      "La CLI opzionale campiona centralmente le finestre causali e invia una copia dei pesi per processo e passo. Da due a otto processi CPU autenticati restituiscono gradienti e conteggi di instradamento. Il coordinatore controlla passo e finestra, somma nell’ordine dei campioni e applica un solo aggiornamento Adam con clipping. Un risultato mancante o errato interrompe il lavoro. La ripresa conserva ottimizzatore e instradamento e permette di cambiare il numero di processi. Impostare il limite di traffico prima della connessione. Ogni nodo vede il modello e le finestre assegnate. Usare rete privata e nodi fidati."
     ],
     "eq": [
       "g_t=\\nabla_\\theta\\mathcal{L}_t,\\quad \\theta_{t+1}=\\theta_t-\\eta\\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t}+\\epsilon}",
@@ -355,7 +359,11 @@
       "tools/training_jobs.py",
       "apps/web/training.mjs",
       "docs/cpu-training.md",
-      ".handoff/cpu-training.md"
+      ".handoff/cpu-training.md",
+      "tools/moe_pretrain.py",
+      "tools/moe_workers.py",
+      "tests/test_moe_pretrain.py",
+      "docs/moe.md"
     ]
   },
   {

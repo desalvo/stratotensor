@@ -54,6 +54,12 @@ The [gfx1151 benchmark procedure](benchmarks-gfx1151.md) distinguishes board-wid
 
 ## Training evidence
 
+[CPU data parallelism](moe.md#synchronous-cpu-training-over-mutual-tls) · Local checks passed 16 MoE and six small Transformer tests. With five windows per step the process count changed from three to two after step six. At step 12 all 135 tensors matched serial execution byte for byte. Killing one worker left the last checkpoint usable and the incomplete step unapplied. Tests also rejected incorrect certificate pins, invalid receipts, a changed moment and an insufficient transfer budget.
+
+A separate 334,848-parameter CPU run used accounts.md and recovery.md for 24 steps with four 96-byte windows per step. On docs/it/README.md and docs/architecture.md both paths scored 5.123211 bits per byte over 11,944 prediction targets. One local run measured 0.438 s serial and 0.783 s over three loopback workers, excluding startup. Application traffic totaled 203,082,184 bytes. This result is specific to one host and shows no speed advantage. The separate transfer regression passed 350 + 125 + 125 steps and six cached decoding comparisons.
+
+IT · La CLI MoE distribuisce le finestre su CPU con TLS reciproco e limite di traffico. Passando da tre processi a due, tutti i 135 tensori hanno coinciso con l’esecuzione seriale. Dopo un guasto il passo incompleto non è stato applicato. Su un solo host la prova da 334.848 parametri ha dato 5,123211 bit per byte in entrambi i casi, con 203.082.184 byte di traffico. Il percorso seriale è risultato più veloce. Restano da qualificare macchine e acceleratori indipendenti.
+
 [Small CPU training](cpu-training.md) covers scratch, continued training, low-rank updates, a frozen 4-bit base, held-out loss, private job controls and restart. The fixed-size reference model only accepts its own checkpoints. Larger models, practical throughput, hardware and distributed runs remain open. Direct RAG integer lookup is separate from the generative quality gate.
 
 ## XDNA2 field evidence
