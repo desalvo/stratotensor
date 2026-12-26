@@ -337,3 +337,78 @@ test("managed paired chats keep model selection, ownership, cancellation and sto
  assert.match(await third.text(),/"cancelled"/);
  assert.deepEqual(saved,[["bob",npu.model]]);
 });
+
+test("paired disconnects drain, duplicate stops coalesce, and a broken peer cannot block Stop",{timeout:12000},async t=>{
+ const {createInferenceProxy}=await import("./inference-proxy.mjs");
+ const gpu="ggml:hip:gfx1151:0",npu="lemonade:npu";
+ const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32);
+ const streams=new Map(),saved=[],stops=[];
+ let notify,ack;
+ const disconnected=new Promise(resolve=>{notify=resolve;});
+ const upstream=createServer(async(req,res)=>{
+  let raw="";for await(const chunk of req)raw+=chunk;
+  const {request_id:id}=JSON.parse(raw);
+  if(req.url==="/v1/cancel"){
+   stops.push(id);
+   if(id===a&&stops.length===1){ack=()=>json(res,{accepted:true},202);notify();return;}
+   return json(res,{accepted:true},202);
+  }
+  streams.set(id,res);
+  res.writeHead(200,{"Content-Type":"application/x-ndjson"});
+  res.write(JSON.stringify({type:"start",request_id:id})+"\n");
+ });
+ const finish=(id,reason)=>streams.get(id).end([
+  JSON.stringify({type:"completion",generated_tokens:1,text:reason==="cancelled"?"":id}),
+  JSON.stringify({type:"done",finish_reason:reason,generated_tokens:1,native_generated_tokens:1,prompt_tokens:5,seconds:.1}),""
+ ].join("\n"));
+ const port=await listen(upstream);
+ const proxy=createInferenceProxy({port,token:upstreamToken,clientToken,pairedChat:true,timeout:6000});
+ const control=createServer((req,res)=>{
+  const owner=req.headers.owner;
+  proxy.handle(req,res,(status,data)=>json(res,data,status),owner,async text=>{saved.push([owner,text]);});
+ });
+ const base="http://127.0.0.1:"+await listen(control)+"/api/v1/inference/";
+ t.after(async()=>{await close(control);await close(upstream);});
+ const post=(path,owner,data)=>fetch(base+path,{method:"POST",body:JSON.stringify(data),headers:{owner,"Content-Type":"application/json"}});
+ const start=(id,owner,device)=>post("stream",owner,{request_id:id,profile:{device},max_new_tokens:1,
+  messages:[{role:"system",content:"Be brief"},{role:"user",content:"Test"}]});
+ const stop=async(id,owner)=>{
+  const response=await post("cancel",owner,{request_id:id});
+  await response.text();
+  return response.status;
+ };
+ const first=await start(a,"alice",gpu),second=await start(b,"bob",npu);
+ assert.equal(first.status,200);
+ assert.equal(second.status,200);
+ await first.body.cancel();
+ await disconnected;
+ const retries=Promise.all([stop(a,"alice"),stop(a,"alice")]);
+ assert.equal(await stop(a,"bob"),409);
+ ack();
+ assert.deepEqual(await retries,[202,202]);
+ assert.equal(await stop(a,"alice"),202);
+ assert.deepEqual(stops,[a]);
+ assert.equal((await start(c,"alice",gpu)).status,429);
+ finish(a,"length"); // A late successful provider reply must not be stored.
+ let third;
+ for(let i=0;i<30;i++){
+  third=await start(c,"alice",gpu);
+  if(third.status!==429)break;
+  await third.text();await new Promise(r=>setTimeout(r,10));
+ }
+ assert.equal(third.status,200);
+ finish(c,"length");
+ assert.match(await third.text(),/length/);
+ assert.deepEqual(saved,[["alice",c]]);
+ const broken=await start(a,"alice",gpu);
+ assert.equal(broken.status,200);
+ streams.get(a).end("malformed\n");
+ await assert.rejects(broken.text());
+ assert.equal((await start(c,"alice",gpu)).status,503);
+ assert.equal(await stop(b,"alice"),409);
+ assert.equal(await stop(b,"bob"),202);
+ finish(b,"cancelled");
+ assert.match(await second.text(),/cancelled/);
+ assert.deepEqual(stops,[a,b]);
+ assert.deepEqual(saved,[["alice",c]]);
+});

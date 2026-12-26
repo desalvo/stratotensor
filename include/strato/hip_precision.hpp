@@ -102,7 +102,8 @@ inline bool candidate(Path mode,unsigned code,std::size_t n){
 // Resolve to a concrete Race input before indexing its fixed arrays.
 struct Policy {
     Path single=accurate, batch=accurate;
-    Path for_positions(std::size_t n)const noexcept{
+    Path for_positions(std::size_t n,bool contains_q5=false)const noexcept{
+        if(contains_q5)return accurate;
         if(n==1)return single;
         if(n<=4 && batch==stage_wide)return stage;
         if(n<=4 && (batch==wide || batch==shared_tile))return fast;

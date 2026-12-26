@@ -133,7 +133,7 @@ int main(int argc,char** argv){
                         auto ref=tail.matvec(x);
                         auto trio=hip.group(x,&tail,&hip);
                         auto pair=tail.group(x,&hip);
-                        if(type==12||type==14){
+                        if(type==12||type==13||type==14){
                             const auto k=type==12?14u:12u;
                             auto probe_rng=rng;
                             strato::HipPackedMatrix other(strato::PackedMatrix(7,cols,k,weights(7,cols,k,probe_rng)),context);

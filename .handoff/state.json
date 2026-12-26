@@ -2,16 +2,22 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "a49e867325c42818c90a10c6e8480d7911c21864",
+  "baseline_source_commit": "d578bcc94c3be80c97f48fb7be714184313fc420",
   "status": "active",
   "updated_at": "2026-12-26",
   "last_agent": "ChatGPT",
-  "summary": "The four Linux guests use the same CPU and BLAS profile and check FP32 before training. Portable Studio verifies four direct readings, including two crossed controls. The Virtual RC receipt workflow can attest all 29 jobs on one main commit without changing that revision.",
+  "summary": "RC2 adds bounded native Qwen3 8B, 14B and 32B profiles, read-only operator GGUF sets, GPU Q5_K projections, reduced last-layer work and deadline-aware XDNA2 assistance. RC3 exercises repeated cancellation, peer failures, large-model admission, hosted SDK builds and real 8B and 14B CPU chat.",
   "progress_percent": 98,
-  "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 29-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "On a49e867 the Bootstrap push passed, including 51 provider tests, 128 Node tests, the speech consent check and 65 mapped technical controls. Qwen3 passed 5/5 native cases. Vulkan software and paravirtual Metal each matched 222/222 outputs. DEB, RPM and OCI passed on two architectures with disposable test signatures and APT/DNF verification. Docker matched 135 tensors and quorum passed. The guest coordinator exited on SIGSEGV after three listeners started. Its cause requires an instrumented replay. SmolLM2 matched decoder tokens but failed the four free numeric responses. See the run links for the snapshot at checkpoint time.",
+  "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 33-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
+  "ci_status": "The first virtual RC passed 29/29 on d578bcc. The new cycle requires 33 jobs from eight workflows on one commit, including ordered Bootstrap and macOS checks. Verify the current receipt before reporting a pass. Physical device trials, larger weights, independent hosts, production review and distribution signatures remain open. No tags, publication, deployment or CT changes.",
   "evidence": [
     ".handoff/virtual-rc.md",
+    "https://github.com/desalvo/stratotensor/actions/runs/51937272582",
+    "docs/native-dense.md",
+    "docs/large-models.md",
+    "docs/gpu-stability.md",
+    "docs/xdna-stability.md",
+    "tests/dense_qwen.py",
     ".github/workflows/virtual-rc.yml",
     "https://github.com/desalvo/stratotensor/actions/runs/51929736575",
     "https://github.com/desalvo/stratotensor/actions/runs/51929736526",
@@ -434,15 +440,22 @@
     "docs/moe-vm-lab.md",
     "compliance/ssdlc.md",
     "compliance/licenses.md",
-    ".handoff/virtual-rc.md"
+    ".handoff/virtual-rc.md",
+    "docs/native-dense.md",
+    "docs/large-models.md",
+    "docs/gpu-stability.md",
+    "docs/xdna-stability.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md",
   "virtual_rc": {
-    "required_jobs": 29,
+    "required_jobs": 33,
     "workflows": 8,
     "receipt": "https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml",
     "verify": "python3 -IB tools/rc_checks.py \"$(git rev-parse HEAD)\" --virtual-rc",
     "applies_to": "exact verified main commit only",
-    "publication_authorized": false
+    "publication_authorized": false,
+    "previous_verified_sha": "d578bcc94c3be80c97f48fb7be714184313fc420",
+    "previous_verified_jobs": 29,
+    "previous_receipt": "https://github.com/desalvo/stratotensor/actions/runs/51937272582"
   }
 }

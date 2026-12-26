@@ -5,6 +5,9 @@
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
 #include "strato/hip_matrix.hpp"
 #endif
+#if defined(__linux__)
+#include <unistd.h>
+#endif
 #include <bit>
 #include <charconv>
 #include <cstdlib>
@@ -335,8 +338,26 @@ int main(int argc,char** argv){
             return 0;
         }
         if(argc<3){std::cerr<<"Usage: strato-decode REFERENCE.bin NEW_TOKENS|--worker|--audit-digits [--eos=ID] [--packed-kernel=scalar|avx2|" STRATO_GPU_NAME "] [--plan=serial|block|draft|layered|digit8|digit16|digit16-draft|digit16-activation] [--threads=N] [--" STRATO_GPU_NAME "-device=N --" STRATO_GPU_NAME "-budget-mib=N] [PROMPT_TOKEN ...]\n";return 2;}
-        if(!std::filesystem::is_regular_file(argv[1])||std::filesystem::file_size(argv[1])>3*budget+52+4*(3+256*11))throw std::invalid_argument("invalid reference file");
-        std::ifstream in(argv[1],std::ios::binary);
+        // An inherited Linux pipe keeps model bytes separate from worker commands.
+        std::string source(argv[1]);
+        bool piped=false;
+#if defined(__linux__)
+        int inherited=-1;
+        if(std::string_view(source).starts_with("--packed-fd=")){
+            const auto fd=parse(std::string_view(source).substr(12));
+            if(fd<3||fd>1048575||std::string_view(argv[2])!="--worker")
+                throw std::invalid_argument("invalid packed descriptor");
+            source="/proc/self/fd/"+std::to_string(fd);
+            if(!std::filesystem::is_fifo(source))throw std::invalid_argument("expected packed pipe");
+            inherited=static_cast<int>(fd);
+            piped=true;
+        }
+#endif
+        if(!piped&&!std::filesystem::is_regular_file(source))throw std::invalid_argument("invalid reference file");
+        std::ifstream in(source,std::ios::binary);
+#if defined(__linux__)
+        if(piped)::close(inherited);
+#endif
         std::array<char,8> magic{};
         if(!in.read(magic.data(),8))throw std::invalid_argument("invalid reference magic");
         const bool qwen=magic==std::array<char,8>{'S','T','R','D','E','C','3','\0'};
@@ -345,12 +366,24 @@ int main(int argc,char** argv){
         strato::DecoderShape s{word(in),word(in),word(in),word(in),word(in),word(in),word(in)};
         s.theta=std::bit_cast<float>(word(in));s.epsilon=std::bit_cast<float>(word(in));s.interleaved_rope=true;
         const auto tied=word(in);
+        if(piped&&!packed)throw std::invalid_argument("expected packed model");
+        std::size_t capacity=budget;
         if(qwen){
             s.interleaved_rope=false;
             s.qwen_dim=word(in);
-            if(s.qwen_dim!=128||s.hidden!=2560||s.heads!=32||s.kv_heads!=8||s.layers!=36||s.ff!=9728)
-                throw std::invalid_argument("unsupported Qwen3 layout");
+            if(s.qwen_dim!=128||s.kv_heads!=8)throw std::invalid_argument("unsupported Qwen3 attention");
+            const auto match=[&](std::size_t h,std::size_t heads,std::size_t layers,std::size_t ff){
+                return s.hidden==h&&s.heads==heads&&s.layers==layers&&s.ff==ff;
+            };
+            if(match(2560,32,36,9728))capacity=3*budget;
+            else if(sizeof(std::size_t)<8||s.vocab!=151936||tied)throw std::invalid_argument("invalid large Qwen3 head");
+            else if(match(4096,32,36,12288))capacity=6*budget;
+            else if(match(5120,40,40,17408))capacity=10*budget;
+            else if(match(5120,64,64,25600))capacity=22*budget;
+            else throw std::invalid_argument("unsupported Qwen3 layout");
         }
+        if(!piped&&std::filesystem::file_size(source)>capacity+52+4*(3+256*11))
+            throw std::invalid_argument("invalid reference size");
         if(tied>1||!s.vocab||s.vocab>1000000||!s.hidden||s.hidden>32768||!s.heads||s.heads>256||
             !s.kv_heads||s.heads%s.kv_heads||s.hidden%s.heads||(s.hidden/s.heads)%2||
             !s.ff||s.ff>131072||!s.layers||s.layers>256||!s.context||s.context>32768)throw std::invalid_argument("invalid reference shape");
@@ -392,6 +425,7 @@ int main(int argc,char** argv){
                 hip_budget_set=true;hip_budget_mib=parse(option.substr(option.find('=')+1));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
+        if(qwen&&s.hidden>2560&&plan=="digit16")throw std::invalid_argument("large Qwen requires bounded block or serial plan");
         if(qwen&&(audit||(plan!="serial"&&plan!="block"&&plan!="digit16")))throw std::invalid_argument("Unsupported Qwen3 execution plan");
         if((hip&&(plan_set||threads_set))||(plan=="serial"&&threads!=1))
             throw std::invalid_argument("plan incompatible with backend or thread count");
@@ -427,7 +461,7 @@ int main(int argc,char** argv){
         }
         const auto kv=s.kv_heads*s.head_dim();
         const auto cache=strato::checked_product(strato::checked_product(strato::checked_product(s.context,kv),s.layers),2*sizeof(float));
-        const auto capacity=qwen?3*budget:budget;
+
         if(cache>capacity)throw std::length_error("reference cache budget exceeded");
         std::size_t left=capacity-cache;
         const auto begin=Clock::now();

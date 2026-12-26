@@ -140,12 +140,17 @@ class Evidence(unittest.TestCase):
                                          status="completed", conclusion="success"))
             if job["name"] == "studio":
                 job["steps"][-1]["name"] += " (synthetic service and local speech recognition)"
+                job["steps"].append(dict(name="Validate paired cancellation and large model admission",
+                                         status="completed", conclusion="success"))
+            if job["name"] == "rust-ffi":
+                job["steps"].append(dict(name="Run sustained packed worker cancellation and recovery",
+                                         status="completed", conclusion="success"))
         record = rc.check(SHA, virtual=True)
         self.assertTrue(record["virtualCIPassed"])
         self.assertFalse(record["stableQualified"])
         self.assertFalse(record["publicationAuthorized"])
-        self.assertEqual(record["verifiedJobs"], 29)
-        self.assertEqual(record["requiredJobs"], 29)
+        self.assertEqual(record["verifiedJobs"], 33)
+        self.assertEqual(record["requiredJobs"], 33)
         for jobs in self.jobs.values():
             for job in jobs:
                 with self.subTest(job=job["name"]), patch.dict(job, conclusion="skipped"), self.assertRaises(rc.Blocked):

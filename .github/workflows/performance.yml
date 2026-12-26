@@ -9,6 +9,8 @@ on:
       - 'include/**'
       - 'rust/**'
       - 'benchmarks/**'
+      - 'rpm/build-llama-hip.sh'
+      - 'rpm/build-cuda.sh'
       - 'CMakeLists.txt'
       - 'tools/reference_service.py'
       - 'tools/packed_options.py'
@@ -112,6 +114,22 @@ jobs:
           name: paired-cpu
           path: benchmark-results/
           retention-days: 10
+  sdk:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.hardware == 'hosted-cpu') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [hip, cuda]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile native accelerator workers
+        run: |
+          docker run --rm -v "$PWD:/src:ro" quay.io/rockylinux/rockylinux:10 \
+            bash /src/benchmarks/check-accelerator-build.sh "${{ matrix.api }}"
   hosted-cpu-baselines:
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.hardware == 'hosted-cpu') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]'))
     runs-on: ubuntu-24.04

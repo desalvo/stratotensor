@@ -2797,8 +2797,9 @@
   {
     "id": "ST-140",
     "title": "Build repeatable portable kits, check evidence offsets, audit binary identity and report loaded fallback accurately.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51937272582",
       "packaging/trial/build.py",
       "packaging/trial/trial.py",
       "tests/test_trial.py",
@@ -2821,8 +2822,9 @@
   {
     "id": "ST-142",
     "title": "Recover a CPU training job across four separately booted virtual guests.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51937272582",
       "https://github.com/desalvo/stratotensor/actions/runs/51929736604/job/160555793843",
       "apps/cluster/moe_hosts.py",
       "apps/cluster/moe_vm_lab.py",
@@ -2863,8 +2865,9 @@
   {
     "id": "ST-145",
     "title": "Verify the complete virtual RC matrix on one commit and keep physical acceptance separate.",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/51937272582",
       ".github/workflows/virtual-rc.yml",
       ".handoff/virtual-rc.md",
       "tools/rc_checks.py",
@@ -2882,6 +2885,57 @@
       "tests/test_trial.py",
       "packaging/trial/trial.py",
       ".github/workflows/virtual-rc.yml",
+      ".handoff/virtual-rc.md"
+    ]
+  },
+  {
+    "id": "ST-147",
+    "title": "Stream pinned dense Qwen3 models from Rust to the native Linux worker with bounded memory and private snapshots.",
+    "status": "done",
+    "evidence": [
+      "docs/native-dense.md",
+      "tests/test_dense_native.py",
+      "tests/packed_stress.py"
+    ]
+  },
+  {
+    "id": "ST-148",
+    "title": "Plan operator-owned GGUF shards and guard host headroom and KV allocation.",
+    "status": "done",
+    "evidence": [
+      "docs/large-models.md",
+      "tests/test_large_models.py"
+    ]
+  },
+  {
+    "id": "ST-149",
+    "title": "Optimize Q5_K and final prefill, test host parity and wire hosted HIP and CUDA cross-builds.",
+    "status": "done",
+    "evidence": [
+      "docs/gpu-stability.md",
+      "tests/hip_quant.cpp",
+      "tests/decoder.cpp",
+      "benchmarks/check-accelerator-build.sh"
+    ]
+  },
+  {
+    "id": "ST-150",
+    "title": "Bound XDNA2 assistance and recover paired streams from cancellation and peer faults.",
+    "status": "done",
+    "evidence": [
+      "docs/xdna-stability.md",
+      "benchmarks/test_xdna_stability.py",
+      "tests/test_paired_stability.py"
+    ]
+  },
+  {
+    "id": "ST-151",
+    "title": "Add mandatory 8B and 14B real chat and recovery checks and require the expanded 33-job receipt.",
+    "status": "done",
+    "evidence": [
+      "tests/dense_qwen.py",
+      ".github/workflows/native-qwen.yml",
+      "tools/rc_checks.py",
       ".handoff/virtual-rc.md"
     ]
   }

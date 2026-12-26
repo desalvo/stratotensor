@@ -12,6 +12,8 @@ from pathlib import Path
 import queue
 import re
 import stat
+import sys
+import shutil
 import signal
 import select
 import subprocess
@@ -138,11 +140,11 @@ def hip_host_environment():
 
 class Worker:
     """One native process, one outstanding request; failed transport is terminal."""
-    def __init__(self, command, context, timeout, limit=MAX_MODEL_BYTES):
+    def __init__(self, command, context, timeout, limit=MAX_MODEL_BYTES, *, pass_fds=()):
         self.timeout = timeout
         env = hip_host_environment() if "--packed-kernel=hip" in command else None
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
-                                        stderr=subprocess.DEVNULL, bufsize=0)
+                                        stderr=subprocess.DEVNULL, bufsize=0, pass_fds=pass_fds)
         try:
             self.ready_info = self.read(timeout)
             info = self.ready_info
@@ -406,6 +408,59 @@ def phase_rates(prompt, generated, first, decode):
     return out
 
 
+# Only these pinned dense Q4_K_M layouts use the larger native budgets.
+# Keep the independent 4B digit-panel cap, and all small-model caps, unchanged.
+DENSE_GIB = {"Qwen3-4B-Q4_K_M": 3, "Qwen3-8B-Q4_K_M": 6,
+             "Qwen3-14B-Q4_K_M": 10, "Qwen3-32B-Q4_K_M": 22}
+
+
+def dense_name(digest):
+    from qwen_catalog import LARGE
+    return next((name for name in DENSE_GIB if LARGE[name][1][0][1] == digest), None)
+
+
+def check_dense_room(model, context, path, scratch, piped):
+    from device_memory import available, policy, MIB
+    payload = path.stat().st_size
+    layers = {"Qwen3-8B-Q4_K_M": 36, "Qwen3-14B-Q4_K_M": 40, "Qwen3-32B-Q4_K_M": 64}[model]
+    # The native decoder uses FP32 keys and values at 8 heads x 128 lanes.
+    required = payload + 2 * layers * context * 8 * 128 * 4
+    if payload <= 0 or required > DENSE_GIB[model] * MAX_MODEL_BYTES:
+        raise ValueError("dense model size or context exceeds limit")
+    room = available()
+    if room is None and sys.platform.startswith("linux"):
+        raise ValueError("cannot measure native model headroom")
+    if room is not None and room < required + (1024 + policy()["reserveMiB"]) * MIB:
+        raise ValueError("insufficient memory for dense weights, cache and workspace")
+    if shutil.disk_usage(scratch).free < (1 if piped else 2) * payload + 256 * MIB:
+        raise ValueError("insufficient scratch space for native model")
+
+
+def packed_worker(export, decoder, options, context, timeout, limit):
+    """Stream a verified Linux model over a private pipe, never the control channel."""
+    deadline = time.monotonic() + timeout
+    worker = None
+    with subprocess.Popen(export, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          stdin=subprocess.DEVNULL, bufsize=0) as writer:
+        try:
+            fd = writer.stdout.fileno()
+            worker = AcceleratorPipe([decoder, f"--packed-fd={fd}", "--worker", *options],
+                                     context, timeout, limit, pass_fds=(fd,))
+            info = worker.ready_info
+            if info["weight_payload_bytes"] + info["kv_payload_bytes"] > limit:
+                raise Unavailable("aggregate worker payload exceeds budget")
+            writer.stdout.close()
+            if writer.wait(timeout=max(0, deadline - time.monotonic())) != 0:
+                raise Unavailable("model export failed")
+            return worker
+        except BaseException:
+            if writer.poll() is None:
+                writer.kill()
+            if worker is not None:
+                worker.close()
+            raise
+
+
 class ResidentModel:
     """Snapshot and verify a single operator-selected model; export/load once."""
     def __init__(self, model, expected_sha, rust_bin, decoder, context=128,
@@ -427,16 +482,18 @@ class ResidentModel:
             raise ValueError("invalid CPU thread count")
         limit = MAX_MODEL_BYTES
         self.qwen = plan in ("block", "qwen16")
-        if self.qwen or gpu_target is not None:
-            from qwen_catalog import LARGE
-            pinned = expected_sha == LARGE["Qwen3-4B-Q4_K_M"][1][0][1]
-            if self.qwen and not pinned:
-                raise ValueError("large CPU plans restricted to pinned Qwen3 4B")
-            self.qwen = pinned
-        if self.qwen:
+        dense = dense_name(expected_sha) if self.qwen or gpu_target is not None else None
+        if self.qwen and not dense:
+            raise ValueError("large CPU plans restricted to pinned Qwen3")
+        self.qwen = bool(dense)
+        if dense:
+            limit *= DENSE_GIB[dense]
             if plan == "qwen16":
+                if DENSE_GIB[dense] != 3:
+                    raise ValueError("digit panels require pinned Qwen3 4B")
                 plan = "digit16"
-            limit *= 3
+        large = limit > 3 * MAX_MODEL_BYTES
+        piped = large and sys.platform.startswith("linux") and Path("/proc/self/fd").is_dir()
         if plan is not None:
             if plan not in ("block", "digit16") or not packed or kernel == "hip":
                 raise ValueError("requested plan requires packed CPU")
@@ -453,6 +510,8 @@ class ResidentModel:
         try:
             base = Path(self.tmp.name)
             self.model = base / "model.gguf"
+            if large:
+                check_dense_room(dense, context, Path(model), base, piped)
             snapshot_model(Path(model).resolve(strict=True), self.model, expected_sha, limit)
             self.tokenizer = str((Path(rust_bin) / "strato-tokenize").resolve(strict=True))
             exporter = str((Path(rust_bin) / "strato-export-decoder").resolve(strict=True))
@@ -464,11 +523,12 @@ class ResidentModel:
             if eos is not None and (type(eos) is not int or eos < 0):
                 raise ValueError("invalid EOS")
             reference = base / "reference.bin"
-            with reference.open("xb") as out:
-                subprocess.run([exporter, str(self.model), str(context), *(["--packed"] if packed else [])],
-                               stdout=out, stderr=subprocess.DEVNULL, check=True, timeout=timeout)
-            if not 1 <= reference.stat().st_size <= limit + 65536:
-                raise ValueError("invalid reference size")
+            export = [exporter, str(self.model), str(context), *(["--packed"] if packed else [])]
+            if not piped:
+                with reference.open("xb") as out:
+                    subprocess.run(export, stdout=out, stderr=subprocess.DEVNULL, check=True, timeout=timeout)
+                if not 1 <= reference.stat().st_size <= limit + 65536:
+                    raise ValueError("invalid reference size")
             if gpu_target is not None:
                 from device_memory import probe
                 self.memory = probe(Path(decoder).with_name("bench"), ordinal, state=gpu_state, arch=arch)
@@ -478,7 +538,10 @@ class ResidentModel:
             if eos is not None:
                 command.append("--eos=" + str(eos))
             command.extend(backend_args)
-            self.worker = Worker(command, context, timeout, limit)
+            if piped:
+                self.worker = packed_worker(export, decoder, command[3:], context, timeout, limit)
+            else:
+                self.worker = Worker(command, context, timeout, limit)
             if self.qwen and plan == "digit16":
                 panel = self.worker.ready_info.get("index_bytes")
                 if type(panel) is not int or not 0 < panel <= 4 * MAX_MODEL_BYTES:
@@ -491,7 +554,8 @@ class ResidentModel:
             elif kernel == "hip":
                 verify_gpu_result(self.worker.ready_info, "hip", "gfx1151", hip_device, hip_budget_mib)
             self.eos = eos
-            reference.unlink()  # Native decoder has loaded and closed all file reads.
+            if not piped:
+                reference.unlink()  # The native decoder closed its input.
         except BaseException:
             self.close()
             raise
@@ -700,7 +764,7 @@ def create_server(engine, token, port, models=None):
             except (ValueError, RecursionError, TypeError) as error:
                 raise BadRequest("invalid request ID") from error
 
-        def stream_response(self, rid, args, cancelled, selected):
+        def stream_response(self, rid, args, cancelled, selected, *, paired=False):
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Cache-Control", "no-store")
@@ -719,6 +783,16 @@ def create_server(engine, token, port, models=None):
                     # this HTTP/1.0 connection has exactly one request.
                     if select.select([self.connection], [], [], 0)[0]:
                         raise OSError("stream peer closed or extra input")
+                    if paired and event["type"] == "completion":
+                        # The two managed providers emit one aggregate answer.
+                        # Serialize the decision to expose it with /v1/cancel,
+                        # without holding the admission lock during socket I/O.
+                        # Keep the reservation until the terminal event drains.
+                        with state_lock:
+                            lane, scope, _ = active[rid]
+                            active[rid] = (lane, scope, None)
+                            if cancelled.is_set():
+                                event = dict(event, text="")
                     data = json.dumps(event, ensure_ascii=False, allow_nan=False).encode("utf-8") + b"\n"
                     size += len(data)
                     if len(data) > MAX_REPLY or size > MAX_STREAM:
@@ -736,6 +810,8 @@ def create_server(engine, token, port, models=None):
                 return
             try:
                 result = selected.stream(*args, emit, cancelled)
+                if paired and cancelled.is_set():
+                    result = dict(result, finish_reason="cancelled")
                 emit({"type": "done", **result, "generated_tokens": count})
             except BadRequest:
                 emit({"type": "error", "error": "invalid or unsupported generation request"})
@@ -838,7 +914,7 @@ def create_server(engine, token, port, models=None):
                                 if models.adaptive:
                                     selected = models.automatic()
                                 models.current = selected
-                            self.stream_response(rid, args, cancelled, selected)
+                            self.stream_response(rid, args, cancelled, selected, paired=lane in ("gpu", "npu"))
                         except OSError:
                             cancelled.set()
                 finally:

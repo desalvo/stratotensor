@@ -114,8 +114,17 @@ const diagnostics={
  "benchmark-busy":"Inference is busy. Wait for the active request to finish and run again.",
  "benchmark-uncertain":"Worker state unknown after an interruption. Check the inference service before retrying."
 };
+export function downloadChoices(models){
+ return models.filter(m=>["llama.cpp-cpu","stratotensor-native"].includes(m.runtime)&&!m.operatorManaged);
+}
 export function workloadInfo(r){
  const parts=[r.workload||"legacy"];
+ const plan=r.ggufPlan;
+ if(plan?.context===4096&&Number.isSafeInteger(plan.kvMiB)&&plan.kvMiB>0){
+  parts.push("F16 KV estimate "+plan.kvMiB+" MiB at 4096 tokens");
+  if(Number.isSafeInteger(plan.experts)&&plan.experts>0&&Number.isSafeInteger(plan.activeExperts))
+   parts.push(plan.activeExperts+"/"+plan.experts+" active experts");
+ }
  if(r.architecture==="MoE")parts.push("MoE · "+r.modelParts+" GGUF parts");
  if(r.shortSample&&r.workload!=="count")parts.push("short sample (<64 tokens)");
  if(Number.isFinite(r.repeatedFourGrams))parts.push("repeated 4-grams "+(100*r.repeatedFourGrams).toFixed(1)+"%");
@@ -522,7 +531,7 @@ export function serverModels(show,reset,active){
   }catch(e){$("engine-message").textContent=e.message;}finally{lock(false);}
  }
  function picker(data){
-  const models=data.models.filter(m=>m.runtime==="llama.cpp-cpu");
+  const models=downloadChoices(data.models);
   const size=$("qwen-size"),quant=$("qwen-quant"),get=$("qwen-get");
   $("qwen-picker").hidden=!admin||!models.length;
   if(!admin||!models.length)return;
@@ -636,6 +645,7 @@ export function serverModels(show,reset,active){
    const info=document.createElement("div"),name=document.createElement("strong"),status=document.createElement("small");
    name.textContent=model.id;name.style.overflowWrap="anywhere";
    status.textContent=model.installed?(model.provider?"Provider · ":"Installed · ")+model.devices.join(", "):admin?"Available from Hugging Face":"Ask an administrator to install";
+   if(model.operatorManaged)status.textContent+=" · Operator-managed GGUF · "+model.parts+" file(s) · "+gb(model.installedBytes);
    if(model.ggmlDevices?.length)status.textContent+=" · "+model.ggmlDevices.join(" · ");
    if(model.architecture==="MoE")status.textContent+=" · MoE · "+model.parts+" GGUF files · "+gb(model.installedBytes??model.downloadBytes)+(model.installedBytes?" installed":" total")+
     (model.capMiB&&(model.installedBytes??model.downloadBytes)>model.capMiB*1048576?" · GPU limit below model size (Settings)":"");

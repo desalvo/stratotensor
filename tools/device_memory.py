@@ -51,6 +51,17 @@ def worker_policy(state=None, moe=False):
     return config
 
 
+def gguf_policy(state, moe, layout):
+    # A hybrid model can have both CPU and device KV. Reserve the full
+    # F16 KV bound once per pool. On UMA those pools alias each other.
+    config = worker_policy(state, moe or bool(layout and layout["experts"])).copy()
+    if layout:
+        config["reserveMiB"] += layout["kvMiB"]
+        if not (moe or layout["experts"]):
+            config["reserveMiB"] += 1024  # dense worker scratch allowance
+    return config
+
+
 def number(path):
     try:
         raw = path.read_text().strip()
@@ -77,9 +88,12 @@ def available(proc=Path("/proc"), root=Path("/sys/fs/cgroup")):
     except (OSError, StopIteration):
         folder = root
     while True:
-        maximum, used = number(folder/"memory.max"), number(folder/"memory.current")
-        if maximum is not None and used is not None:
-            bounds.append(max(0, maximum-used))
+        # Do not plan through a visible throttle boundary. A finite limit
+        # without an accompanying usage reading cannot establish headroom.
+        limits = [n for n in (number(folder/"memory.max"), number(folder/"memory.high")) if n is not None]
+        if limits:
+            used = number(folder/"memory.current")
+            bounds.append(0 if used is None else max(0, min(limits)-used))
         if folder == root:
             break
         folder = folder.parent

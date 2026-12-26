@@ -19,7 +19,7 @@ STRATO_PIPE_FN void consume(double (&s)[4], const float (&w)[8],
 }
 template<unsigned Type>
 STRATO_PIPE_FN double partial(const std::uint8_t* src,const float* x,unsigned cols,unsigned lane) {
-    constexpr unsigned bytes=Type==12?144:210;
+    constexpr unsigned bytes=hip_quant::k_bytes<Type>();
     double sums[4]{};
     float a[8],b[8];
     hip_quant::lane8<Type>(src,lane,a);
@@ -47,8 +47,7 @@ constexpr unsigned tile_width=8;
 template<unsigned Type>
 STRATO_PIPE_FN void tile_partial(const std::uint8_t* src,const float* x,unsigned cols,
                                 unsigned lane,unsigned count,double (&out)[tile_width]){
-    static_assert(Type==12||Type==14);
-    constexpr unsigned bytes=Type==12?144:210;
+    constexpr unsigned bytes=hip_quant::k_bytes<Type>();
     double sums[4][tile_width]{};
     for(unsigned base=0;base<cols;base+=256,src+=bytes){
         float weights[8];

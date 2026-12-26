@@ -96,15 +96,32 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured,
   }
   return memory;
  }
- async function streaming(body,requestId,maxTokens,res,reply,save,memory,adapter,deadline,scope,pair){
+ // Reserve the stream ID until both replies drain. User retries and a
+ // concurrent browser disconnect share one upstream cancellation.
+ function stopTicket(ticket){
+  if(ticket.cancelling)return ticket.cancelling;
+  if(ticket.stopped)return Promise.resolve(202);
+  if(ticket.terminal)return Promise.resolve(409);
+  const body=Buffer.from(JSON.stringify({request_id:ticket.id}));
+  ticket.cancelling=upstream("POST","/v1/cancel",body).then(result=>{
+   if(result.status===202&&result.data?.accepted===true){ticket.stopped=true;return 202;}
+   return [400,409].includes(result.status)?result.status:503;
+  },()=>503).finally(()=>{
+   ticket.cancelling=null;
+   if(ticket.finished)tickets.delete(ticket);
+  });
+  return ticket.cancelling;
+ }
+ async function streaming(body,requestId,maxTokens,res,reply,save,memory,adapter,deadline,scope,pair,ticket){
   let call,timer;
-  let abandoned=false;
+  let abandoned=false,started=false;
   const disconnect=()=>{
-   if(res.writableEnded)return;
-   if(!adapter)return call?.destroy(Error("Stream client disconnected"));
-   // Drain through the verified terminal event before releasing the serial worker.
+   if(res.writableEnded||abandoned)return;
+   if(!adapter&&!pair)return call?.destroy(Error("Stream client disconnected"));
+   // A closed downstream is not evidence that the worker has stopped.
+   // Drain and validate its terminal event while the peer remains usable.
    abandoned=true;
-   upstream("POST","/v1/cancel",Buffer.from(JSON.stringify({request_id:requestId}))).catch(()=>{});
+   if(!ticket.terminal&&(!pair||started))stopTicket(ticket);
   };
   res.on("close",disconnect);
   try{
@@ -133,20 +150,35 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured,
    if(incoming.statusCode!==200||!/^application\/x-ndjson(?:;|$)/i.test(incoming.headers["content-type"]||""))throw Error("Invalid stream upstream");
    res.statusCode=200;res.setHeader("Content-Type","application/x-ndjson");res.setHeader("Connection","close");
    const write=event=>new Promise((resolve,reject)=>{
-    if(res.destroyed||res.writableEnded)return reject(Error("Stream closed"));
+    if(res.destroyed||res.writableEnded){
+     if(pair){disconnect();return resolve();}
+     return reject(Error("Stream closed"));
+    }
     // The write callback acknowledges kernel/browser-facing backpressure.
-    const closed=()=>adapter?resolve():reject(Error("Stream closed"));
+    const closed=()=>adapter||pair?resolve():reject(Error("Stream closed"));
     res.once("close",closed);
-    res.write(JSON.stringify(event)+"\n",err=>{res.off("close",closed);err?reject(err):resolve();});
+    res.write(JSON.stringify(event)+"\n",err=>{
+     res.off("close",closed);
+     if(err&&pair){disconnect();return resolve();}
+     err?reject(err):resolve();
+    });
    });
    let answer="";
    const terminal=await readInferenceStream(incoming,{requestId,maxTokens,onEvent:event=>{
+    if(event.type==="start"){
+     started=true;
+     // Only now has the resident claimed the ID. An earlier cancellation
+     // could race admission, return 409 and leave an abandoned job running.
+     if(abandoned&&pair)stopTicket(ticket);
+    }
+    if(abandoned)return;
     if(event.type==="token"||event.type==="completion")answer=event.text;
     if(!adapter)return write(event);
-    if(abandoned||event.type!=="token")return;
+    if(event.type!=="token")return;
     const delta=adapter.delta(answer);
     if(delta)return write(adapter.frame(delta));
    }});
+   ticket.terminal=true;
    if(abandoned)return;
    if(adapter&&(terminal.type==="error"||terminal.finish_reason==="cancelled")){
     const error=terminal.error||"Generation cancelled";
@@ -180,25 +212,22 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured,
   const health=req.url==="/api/v1/inference/health",generate=req.url==="/api/v1/inference/generate",
    nativeStream=req.url==="/api/v1/inference/stream",cancel=req.url==="/api/v1/inference/cancel";
   if(!(health&&req.method==="GET"||(generate||nativeStream||cancel||external)&&req.method==="POST"))return reply(405,{error:"Method not allowed"});
-  if(uncertain)return reply(503,{error:"Previous upstream state uncertain; restart both local services before retrying."});
   if(cancel){
    let body,data;
    try{body=await collect(req);data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}
    catch{return reply(400,{error:"Invalid cancellation request"});}
    if(!data||Object.keys(data).length!==1||!validRequestId(data.request_id))return reply(400,{error:"Invalid cancellation request"});
    const ticket=[...tickets].find(t=>t.id===data.request_id&&t.session===session);
-   if(!ticket||ticket.cancelling)return reply(409,{error:"No matching active stream"});
-   // Reserve the ID until both terminal and cancel responses have drained.
-   ticket.cancelling=true;
-   try{
-    const result=await upstream("POST","/v1/cancel",body);
-    if(result.status===202&&result.data?.accepted===true)return reply(202,{accepted:true});
-    if(result.status===400)return reply(400,{error:"Invalid cancellation request"});
-    if(result.status===409)return reply(409,{error:"Stream already finished or not active"});
-    return reply(503,unavailable);
-   }catch{return reply(503,unavailable);}
-   finally{ticket.cancelling=false;if(ticket.finished)tickets.delete(ticket);}
+   if(!ticket)return reply(409,{error:"No matching active stream"});
+   const status=await stopTicket(ticket);
+   if(status===202)return reply(202,{accepted:true});
+   if(status===400)return reply(400,{error:"Invalid cancellation request"});
+   if(status===409)return reply(409,{error:"Stream already finished or not active"});
+   return reply(503,unavailable);
   }
+  // A transport failure blocks admissions but an authenticated peer may
+  // still stop its already-running stream.
+  if(uncertain)return reply(503,{error:"Previous upstream state uncertain; restart both local services before retrying."});
   const candidate=pairedChat===true&&session&&nativeStream&&!req.headers["x-strato-media"];
   if(busy||tickets.size>=(candidate?2:1)||[...tickets].some(t=>t.exclusive))return conflict(reply);
   const ticket={session,exclusive:!candidate};
@@ -244,7 +273,7 @@ export function createInferenceProxy({port,token,clientToken,timeout:configured,
    if(uncertain)return reply(503,unavailable);
    if(stream){
     const scope=nativeStream?prefixScope(scopeKey,session,req.headers["x-strato-chat"],data.profile?.device):"";
-    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter,inferenceDeadline(data.profile,configured),scope,pair);
+    return await streaming(body,data.request_id,data.max_new_tokens,res,reply,save,memory,adapter,inferenceDeadline(data.profile,configured),scope,pair,ticket);
    }
    let deadline=timeout;
    if(body&&generate){

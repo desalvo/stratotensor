@@ -12,9 +12,10 @@ export function benchmarkAdmission(error,a){
     (capMiB&&budgetMiB>capMiB))return null;
  return {pool,weightsMiB,reserveMiB,budgetMiB,capMiB,cacheMinMiB};
 }
-// The private Qwen worker verifies complete GGUF sets before startup.
+// Private workers verify complete pinned GGUF sets before startup.
 export function inferenceDeadline(profile,configured){
  if(configured!==undefined)return configured;
+ if(typeof profile?.model==="string"&&/^Local-[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(profile.model))return 600000;
  return typeof profile?.model==="string"&&/^Qwen(?:3-(?:1\.7|4|8|14|32)B|4-35B-A3B)-(?:Q2_K|Q4_K_M|Q8_0)$/.test(profile.model)?600000:240000;
 }
 export const MAX_STREAM=8*1024*1024,MAX_LINE=262144;

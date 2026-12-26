@@ -4,10 +4,33 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.handoff/virtual-rc.md', '.github/workflows/native-qwen.yml', 'tests/native_qwen.py', 'apps/web/knowledge-session.mjs', 'tests/grounded_prompt.mjs', 'tests/grounded_qwen.py', 'tests/test_grounded_qwen.py', 'tests/qwen_attention.cpp', 'include/strato/hybrid_attention.hpp', 'include/strato/kv_cache.hpp', 'tools/benchmark_cases.py', 'tests/qwen_quality.py', 'tests/test_qwen_quality.py', 'rust/strato-model/src/**', 'include/strato/decoder.hpp', 'include/strato/packed_plan.hpp', 'src/decode_model.cpp']
+    paths: ['.handoff/virtual-rc.md', '.github/workflows/native-qwen.yml', 'tests/native_qwen.py', 'tests/dense_qwen.py', 'tools/qwen_catalog.py', 'tools/qwen_download.py', 'tools/reference_service.py', 'apps/web/knowledge-session.mjs', 'tests/grounded_prompt.mjs', 'tests/grounded_qwen.py', 'tests/test_grounded_qwen.py', 'tests/qwen_attention.cpp', 'include/strato/hybrid_attention.hpp', 'include/strato/kv_cache.hpp', 'tools/benchmark_cases.py', 'tests/qwen_quality.py', 'tests/test_qwen_quality.py', 'rust/strato-model/src/**', 'include/strato/decoder.hpp', 'include/strato/packed_plan.hpp', 'src/decode_model.cpp']
 permissions:
   contents: read
 jobs:
+  dense:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [8B, 14B]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          cargo build --manifest-path rust/strato-model/Cargo.toml --release --locked --offline --bins
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2 --target strato-decode
+      - name: Verify large native Qwen chat and stream recovery
+        run: python3 -IBu tests/dense_qwen.py ${{ matrix.model }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-qwen-${{ matrix.model }}
+          path: large-quality.json
+          if-no-files-found: error
+          retention-days: 10
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 35

@@ -13,7 +13,12 @@ import time
 import threading
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    tools = Path(__file__).resolve().parent
+    sys.path.insert(0, str(tools))
+    # Installed kits keep xdna_pair next to this file. In a source checkout
+    # it lives in benchmarks. Never resolve either from the working directory.
+    if not (tools/"xdna_pair.py").exists() and (tools.parent/"CMakeLists.txt").is_file():
+        sys.path.insert(1, str(tools.parent/"benchmarks"))
 
 import benchmark_cases
 import ggml_field as g
@@ -57,7 +62,24 @@ def retry_window_ms(pos, budget, first_poll, now):
     return 1000 * (now-first_poll) * remaining / (pos-5)
 
 
-def skip_reason(gpu, budget, control_ms):
+def poll_deadline_ms(reference, budget, moe):
+    """Estimate the last empty-stream poll from the GPU control, in ms.
+
+    The worker polls every other decision up to 15 and every sixth after
+    that. At 129 it asks once more before giving up on an empty draft.
+    Keep two decisions for a proposed token and a target correction.
+    """
+    limit = min(129, budget-2, reference["decisions"]-2)
+    if limit < (5 if moe else 1):
+        return 0.0
+    last = limit-(limit-1)%2 if limit < 15 else limit-(limit-15)%6
+    rate = reference.get("decodeTPS")
+    if not rate:
+        return reference["callMs"]
+    return min(reference["callMs"], reference["firstMs"] + (last-1)*1000/rate)
+
+
+def skip_reason(gpu, budget, control_ms, deadline_ms=None):
     if (not adaptive(gpu) or control_ms is None
             or getattr(gpu,"force_stream",False)):
         return None
@@ -65,7 +87,7 @@ def skip_reason(gpu, budget, control_ms):
         return "short"
     first_ms,stamp = getattr(gpu,"stream_estimate",(0,0))
     now=time.perf_counter()
-    if now-stamp < 60 and control_ms < first_ms:
+    if first_ms > 0 and now-stamp < 60 and (control_ms if deadline_ms is None else deadline_ms) <= first_ms:
         return "late"
     misses,remaining,until=vars(gpu).get("draft_history",(0,0,0))
     if remaining and now < until:
@@ -77,7 +99,7 @@ def skip_reason(gpu, budget, control_ms):
 def observe(gpu, metrics, elapsed_ms, control_ms):
     # Per-resident aggregate counters only. No account IDs, prompts or tokens.
     now=time.perf_counter()
-    first=metrics["firstContentMs"]
+    first=metrics.get("firstArrivalMs",metrics["firstContentMs"])
     if first is not None:
         gpu.stream_estimate=(first,now)
     misses,_,until=vars(gpu).get("draft_history",(0,0,0))
@@ -102,7 +124,8 @@ def continuation(messages, prefix):
         return None
 
 
-def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failure=None):
+def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
+         deadline_ms=None, failure=None, cancelled=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
     pack_messages(messages)
@@ -114,7 +137,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
     policy = getattr(gpu,"draft_policy","sync")
 
     streaming = policy in ("stream","realign")
-    reason=skip_reason(gpu,budget,control_ms) if mode=="draft" else None
+    reason=skip_reason(gpu,budget,control_ms,deadline_ms) if mode=="draft" else None
     bypass=bool(reason)
     lock=threading.Lock()
     stop=threading.Event()
@@ -124,11 +147,18 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
     fast=getattr(gpu,"fast_stream",False) is True
     cap=min(budget,32 if fast else 256)
 
+    def stopping():
+        return stop.is_set() or (cancelled is not None and cancelled.is_set())
+
     def start_stream(client, turns, prefix="", second=False):
         def piece(delta):
             nonlocal latest
             with lock:
-                if stop.is_set() or replaced!=second:
+                if not second and not latest:
+                    # Measure end-to-end arrival even when already too late.
+                    # FLM's own firstContentMs measures HTTP only.
+                    metrics["firstArrivalMs"]=1000*(time.perf_counter()-start)
+                if stopping() or replaced!=second:
                     return False
                 candidate=(latest or prefix)+delta
                 if len(candidate.encode())>4096:
@@ -184,21 +214,21 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
                 anchor_time=time.perf_counter()
                 def restart(previous):
                     previous.result()
-                    if getattr(gpu,"adaptive_realign",False) is True and not stop.is_set():
+                    if getattr(gpu,"adaptive_realign",False) is True and not stopping():
                         window=retry_window_ms(pos,budget,first_poll,anchor_time)
                         if window is not None:
                             window=max(0,window-1000*(time.perf_counter()-anchor_time))
-                        first=metrics.get("firstContentMs")
+                        first=max(metrics.get("firstArrivalMs",0),metrics.get("firstContentMs") or 0)
                         metrics["retryWindowMs"]=window
                         if window is not None and (window==0 or first is not None and first>=window):
                             metrics["retrySkipped"]="late"
                             return
-                    if not stop.is_set():
+                    if not stopping():
                         start_stream(gpu.helper(provider),retry[1],retry[0],True)
                 future=pool.submit(restart,future)
             return None
         if streaming:
-            if pos is None:
+            if pos is None or stopping():
                 stop.set()
                 return
             if pos==5 and getattr(gpu,"adaptive_realign",False) is True:
@@ -252,6 +282,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
                 metrics[key]=info[key]
         if streaming:
             metrics.update(halted=info["halted"],lastPoll=info["lastPoll"],windows=info["streamWindows"])
+            if "firstArrivalMs" in metrics:
+                metrics["firstArrivalMs"]=max(metrics["firstArrivalMs"],metrics["firstContentMs"])
         if policy in ("opportunistic","stream","realign"):
             metrics["polls"] = info["draftPolls"]
             metrics["outcome"] = ("too-short" if not metrics["polls"] else "expired" if not metrics["after"] else
@@ -261,7 +293,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
             metrics.update({k:info[k] for k in ("saveMs","savedBytes","restoredTokens")})
             if "saveStatus" in info:
                 metrics.update({k:info[k] for k in ("requiredBytes","writtenBytes","saveStatus","restoreStatus","restoreMs")})
-        if adaptive(gpu) and control_ms is not None and not getattr(gpu,"force_stream",False):
+        if (adaptive(gpu) and control_ms is not None and not getattr(gpu,"force_stream",False)
+                and not (cancelled is not None and cancelled.is_set())):
             observe(gpu,metrics,1000*elapsed,control_ms)
         if gpu.name == g.MOE:
             metrics.update(replayTokens=info["replayTokens"],replayMs=info["replayMs"])
@@ -272,6 +305,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None, failur
                        firstContentMs=None,skipReason=reason,estimateMs=getattr(gpu,"stream_estimate",(0,0))[0],stopped=False,windows=[],lastPoll=0,halted=None)
         if gpu.name==g.MOE:
             metrics.update(replayTokens=0,replayMs=0)
+    if deadline_ms is not None:
+        metrics["lastUsefulPollMs"]=deadline_ms
     return dict(row,mode=mode,**metrics), result["text"], (inputs,outputs)
 
 
@@ -311,13 +346,16 @@ class CheckedChat:
 
 
 def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None, failure=None):
+    deadline_ms = None
+
     def run(mode, trial=None, control_ms=None):
         if failure is not None:
             failure.clear()
             failure.update(phase="warmup" if trial is None else "measured", mode=mode, step="prepare")
             if trial is not None:
                 failure["trial"] = trial
-        result = turn(gpu,provider,pool,messages,budget,mode,control_ms=control_ms,failure=failure)
+        result = turn(gpu,provider,pool,messages,budget,mode,control_ms=control_ms,failure=failure,
+                      deadline_ms=deadline_ms if mode=="draft" else None,cancelled=cancelled)
         if failure is not None:
             failure["step"] = "parity"
         return result
@@ -333,7 +371,9 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     # A short EOS answer cannot benefit from the minimum streaming window,
     # even when the caller supplied a large upper limit. Keep the actual
     # reference text private and leave all measured benchmark passes intact.
-    if chat and skip_reason(gpu,min(budget,summary["generated"]),reference["callMs"]):
+    if adaptive(gpu) and not getattr(gpu,"force_stream",False):
+        deadline_ms=poll_deadline_ms(reference,budget,gpu.moe)
+    if chat and skip_reason(gpu,min(budget,summary["generated"]),reference["callMs"],deadline_ms):
         return dict(status="matched",proposed=0,accepted=0,gpuMs=reference["callMs"],
                     draftMs=0,expired=False,bypassed=True,**summary), text
     probe, candidate, candidate_ids = run("draft",control_ms=reference["callMs"])
@@ -582,17 +622,49 @@ def execute(chat, moe=False, policy="stream", *, check_stream=False, assist=None
     return report
 
 
-def suite(*, focused=False):
+def acceleration_comparison(raw, guarded):
+    """Compare completed, internally validated trials, never private text."""
+    for data in (raw,guarded):
+        if (data["target"]!=g.MOE or data["policy"]!="realign" or data["forceStream"]
+                or set(data["cases"])!=set(TASKS+("moe",))):
+            raise ValueError("unexpected accelerated workload")
+    if raw.get("adaptiveRealign") or guarded.get("adaptiveRealign") is not True:
+        raise ValueError("missing adaptive control")
+    matches=0
+    for name in raw["cases"]:
+        a,b=(r["cases"][name]["rows"] for r in (raw,guarded))
+        if len(a)!=len(ORDER) or len(b)!=len(ORDER):
+            raise ValueError("incomplete trials")
+        for mode,left,right in zip(ORDER,a,b):
+            if mode!=left["mode"] or mode!=right["mode"] or not same(left,right):
+                raise ValueError("inconsistent trials")
+            matches+=1
+    before,after=(r["summary"] for r in (raw,guarded))
+    return dict(matchedRows=matches,rawCalls=before["helperCalls"],adaptiveCalls=after["helperCalls"],
+                rawLatencyChangePct=before["latencyChangePct"],adaptiveLatencyChangePct=after["latencyChangePct"],
+                adaptiveBypasses=after["bypassed"],lateRetriesSkipped=after["lateRetriesSkipped"],
+                adaptiveAccepted=after["accepted"],adaptiveProposed=after["proposed"])
+
+
+def suite(*, focused=False, acceleration=False):
     """Fixed public cases, fresh worker per policy, no management operations."""
     report=dict(schema="studio-xdna-suite-1",status="incomplete",runs={})
+    if acceleration:
+        report["schema"]="studio-xdna-acceleration-1"
     for key,options,expected in (
             ("stream-stop",dict(check_stream=True),"stream-ready"),
             ("template",dict(check_stream="template"),"template-checked"),
             ("context",dict(assist="check"),"context-complete"),
+            ("source",dict(assist="source"),"context-complete"),
             ("snapshot",dict(policy="snapshot"),"matched"),
             ("stream",dict(policy="stream"),"matched"),
             ("fast-stream",dict(policy="fast-stream"),"matched"),
-            ("realign",dict(policy="realign"),"matched")):
+            ("realign",dict(policy="realign"),"matched"),
+            ("adaptive",dict(policy="adaptive-realign"),"matched")):
+        if acceleration and key in ("template","snapshot","stream","fast-stream"):
+            continue
+        if not acceleration and key in ("source","adaptive"):
+            continue
         if focused and key in ("template","stream","fast-stream"):
             continue
         print(key,file=sys.stderr,flush=True)
@@ -604,22 +676,31 @@ def suite(*, focused=False):
         if expected=="matched" and not result.get("tokenAudit"):
             report.update(failed=key,reason="need-draft-diagnostics")
             return report
-        if expected=="matched" and focused and result.get("draftRevision")!=2:
+        if expected=="matched" and (focused or acceleration) and result.get("draftRevision")!=2:
             report.update(failed=key,reason="need-draft-revision-2")
             return report
     context=report["runs"]["context"]
+    if acceleration:
+        source=report["runs"]["source"]
+        if (context.get("factsPassed") is not True or source.get("factsPassed") is not True
+                or source.get("rankingStatus")!="not-requested" or source.get("chosen")!=[1]):
+            return dict(report,failed="source-checks")
+        try:
+            report["comparison"]=acceleration_comparison(report["runs"]["realign"],report["runs"]["adaptive"])
+        except (KeyError,ValueError,TypeError):
+            return dict(report,failed="control-parity")
     return dict(report,status="suite-complete",contextFacts=context.get("factsPassed") is True,
                 rankingValid=context.get("rankingValid") is True)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["--suite-moe"],["--check-moe-recovery"]):
-        result=suite(focused=sys.argv[1]=="--check-moe-recovery")
+    if sys.argv[1:] in (["--suite-moe"],["--check-moe-recovery"],["--check-acceleration"]):
+        result=suite(focused=sys.argv[1]=="--check-moe-recovery",acceleration=sys.argv[1]=="--check-acceleration")
         print(json.dumps(result,allow_nan=False))
         raise SystemExit(0 if result["status"]=="suite-complete" else 2)
     if (len(sys.argv) not in (2,3) or sys.argv[1] not in ("--check-stream","--check-template","--bench","--chat","--bench-moe","--chat-moe","--assist-moe","--check-assist","--check-source")
             or len(sys.argv)==3 and (sys.argv[1]!="--bench-moe" or sys.argv[2] not in ("--sync","--snapshot","--opportunistic","--force-stream","--realign","--adaptive-realign","--fast-stream"))):
-        raise SystemExit("Use --check-moe-recovery for context and recovery, --suite-moe for the full check, --check-stream or --check-template for FLM, --check-assist, --check-source or --assist-moe for context, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot|--fast-stream|--realign|--adaptive-realign], or --chat[-moe] for BOTH local models.")
+        raise SystemExit("Use --check-acceleration for adaptive comparisons, --check-moe-recovery for context and recovery, --suite-moe for the full check, --check-stream or --check-template for FLM, --check-assist, --check-source or --assist-moe for context, --bench, --bench-moe [--opportunistic|--force-stream|--sync|--snapshot|--fast-stream|--realign|--adaptive-realign], or --chat[-moe] for BOTH local models.")
     assist={"--check-assist":"check","--check-source":"source","--assist-moe":"input"}.get(sys.argv[1])
     chat = sys.argv[1].startswith("--chat") or assist=="input"
     report = execute(chat,sys.argv[1].endswith("-moe") or bool(assist),sys.argv[2][2:] if len(sys.argv)==3 else "stream",

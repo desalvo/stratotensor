@@ -15,7 +15,8 @@ import time
 
 from reference_service import HipBenchmarkError, Unavailable, snapshot_model
 from studio_providers import LocalProvider
-from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes
+from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes, location
+from qwen_catalog import LOCAL, gguf_plan
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
 HIP_BINARY = BINARY.parent / "plugins/llamacpp-hip/llama-server-hip"
@@ -64,7 +65,7 @@ def hip_environment(folder, ordinal):
 
 
 def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, moe=False, binary=None, fit=None,
-               diagnostics=None):
+               diagnostics=None, layout=None):
     # Query the same binary under the exact device mask used for inference.
     try:
         binary = binary or (CUDA_BINARY if api == "cuda" else HIP_BINARY)
@@ -89,11 +90,13 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
         if not available:
             raise HipBenchmarkError("probe")
         total, free = (int(value) * memory.MIB for value in available.groups())
-        config = memory.worker_policy(state, moe)
+        config = memory.gguf_policy(state, moe, layout)
         shared = memory.unified(arch)
         pool = "shared" if shared else "gpu"
         try:
             host = memory.available()
+            if shared and (layout or moe) and host is None:
+                raise HipBenchmarkError("budget")
             budget = memory.budget(free, total, host, config, shared=shared)
         except memory.ReserveExhausted:
             budget = 0
@@ -182,6 +185,29 @@ def audit_options(tile, no_checkpoints=False):
             *(["--ctx-checkpoints","0"] if no_checkpoints else [])]
 
 
+def admission_layout(state, name):
+    """Use complete file sizes. A model's name or active expert count is not its footprint."""
+    payload = installed_bytes(state, name)
+    # Pinned recurrent Qwen4 has a separate workspace policy. Use the
+    # attention planner only for conventional GQA and MHA architectures.
+    if name not in LOCAL and (name in QWEN_MOE or payload < 8 * 1024**3):
+        return None, payload
+    folder = location(state, name)
+    paths = []
+    for filename, _, size in LARGE[name][1]:
+        path = folder / filename
+        if name in LOCAL and path.stat().st_size != size:
+            raise Unavailable("incorrect local GGUF part size")
+        paths.append(path)
+    try:
+        layout = gguf_plan(paths)
+    except ValueError as exc:
+        raise Unavailable("unsupported GGUF geometry") from exc
+    if layout["weightsBytes"] != payload:
+        raise Unavailable("GGUF size changed during planning")
+    return layout, payload
+
+
 class Bundled(LocalProvider):
     kind = "bundled"
     path = "/v1"
@@ -206,6 +232,21 @@ class Bundled(LocalProvider):
         try:
             env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "LC_ALL": "C.UTF-8"}
             options = ["--log-disable"]
+            self.layout = None
+            if name in LARGE:
+                # Existing Qwen4 GPU callers have already measured all shards.
+                # Preserve the pre-hash GPU budget check for their recurrent layout.
+                if target and name in QWEN_MOE and type(payload) is int and payload > 0:
+                    measured = payload
+                else:
+                    self.layout, measured = admission_layout(state, name)
+                if target and payload != measured:
+                    raise Unavailable("GGUF size changed before admission")
+                if not target and (self.layout or name in QWEN_MOE):
+                    config = memory.gguf_policy(state, name in QWEN_MOE, self.layout)
+                    available = memory.available()
+                    if available is None or measured + config["reserveMiB"] * memory.MIB > available:
+                        raise Unavailable("insufficient host memory for GGUF weights, KV and workspace")
             if target:
                 if cuda:
                     env.update(CUDA_VISIBLE_DEVICES=str(target[2]), CUDA_DEVICE_ORDER="PCI_BUS_ID",
@@ -213,18 +254,20 @@ class Bundled(LocalProvider):
                 else:
                     env = hip_environment(folder, target[2])
                 self.device = hip_device(folder, env, api=target[0], payload=payload, state=state, arch=target[1],
-                                         moe=name in QWEN_MOE, fit=fit)
+                                         moe=name in QWEN_MOE, fit=fit, layout=self.layout)
                 options = hip_options(self.device) if fit is None else fit_options(self.device, fit)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
                 before_hash = time.perf_counter()
                 model = verified_path(state, name)
                 self.verify_ms = (time.perf_counter()-before_hash)*1000
-                if target and installed_bytes(state,name)!=payload:
+                if installed_bytes(state,name) != measured:
                     raise Unavailable("GGUF size changed during admission")
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])
+            if self.layout and audit_tile is None:
+                options.extend(["--cache-type-k", "f16", "--cache-type-v", "f16"])
             if audit_tile is not None:
                 if not target or fit is not None:
                     raise ValueError("invalid reference profile")

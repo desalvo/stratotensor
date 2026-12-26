@@ -103,6 +103,8 @@ jobs:
       - run: python3 tests/test_knowledge_web.py
       - run: python3 tests/worker_smoke.py build/strato-decode
       - run: python3 tests/decoder_bridge.py rust/strato-model/target/release/strato-export-decoder build/strato-decode
+      - name: Run sustained packed worker cancellation and recovery
+        run: python3 -IB tests/packed_stress.py rust/strato-model/target/release/strato-export-decoder build/strato-decode
       - name: Native Linux HTTP service integration (real Rust and C++)
         run: |
           cmake -S . -B build -DSTRATO_ENABLE_NATIVE_SERVER=ON -DCMAKE_BUILD_TYPE=Release
@@ -140,6 +142,12 @@ jobs:
           OPENBLAS_NUM_THREADS=1 "$RUNNER_TEMP/moe/bin/python" -IB tests/moe_transfer.py
       - run: python3 -IB tests/test_chat_web.py
       - run: python3 -IB tests/test_studio_bundled.py
+      - name: Validate paired cancellation and large model admission
+        run: |
+          python3 -IB tests/test_paired_stability.py
+          python3 -IB tests/test_dense_native.py
+          python3 -IB tests/test_large_models.py
+          python3 -IB benchmarks/qwen/test_downloads.py
       - run: python3 -IB tests/test_hip_trace.py
       - run: python3 -IB tests/test_hip_field.py
       - run: python3 -IB tests/test_ggml_field.py

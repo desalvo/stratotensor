@@ -9,6 +9,7 @@ import sys
 import os
 import benchmark_cases as cases
 import device_memory as memory
+from qwen_catalog import LOCAL
 import gpu_plugins
 import npu_plugins
 from studio_ggml import Direct, PAIRED_MOE, PAIRED_TARGET, paired_profile
@@ -17,7 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from reference_service import BadRequest, HipBenchmarkError, Unavailable, pack_messages, cpu_limit
+from reference_service import BadRequest, HipBenchmarkError, Unavailable, pack_messages, cpu_limit, DENSE_GIB
 
 def projection_metrics(report):
     """Counters from one serial decoder request. CPU and stream intervals overlap."""
@@ -307,11 +308,19 @@ class StudioModels:
             native.extend(dict(id=name, installed=(self.state / (name + ".gguf")).is_file(),
                                source=source, sha256=digest, devices=["cpu"], runtime=BACKEND)
                           for name, (source, _, digest) in WEIGHTS.items())
-            native.extend(dict(id=name, installed=name != pending and ready(self.state, name), source=repo,
-                               devices=["cpu", "native:cpu", "native:digit16", *[d for d in self.devices if d!="cpu"]] if name == NATIVE_QWEN else ["cpu"],
-                               runtime=BACKEND, downloadBytes=size(name),
-                               parts=len(parts), digests=[part[1] for part in parts])
-                          for name, (repo, parts) in LARGE.items())
+        bundled = BINARY.is_file()
+        for name, (repo, parts) in LARGE.items():
+            if not bundled and name not in DENSE_GIB:
+                continue
+            devices = ["cpu"] if bundled else []
+            if name in DENSE_GIB:
+                devices.append("native:cpu")
+                if name == NATIVE_QWEN:
+                    devices.append("native:digit16")
+                devices.extend(d for d in self.devices if d != "cpu")
+            native.append(dict(id=name, installed=name != pending and ready(self.state, name), source=repo,
+                               devices=devices, runtime=BACKEND if bundled else "stratotensor-native",
+                               downloadBytes=size(name), parts=len(parts), digests=[part[1] for part in parts]))
         direct = [d for d in llama if d.startswith("ggml:")]
         plugins = gpu_plugins.discover()
         sparse = [d for d in direct if (folder := plugins.get(("ggml", *llama[d][:2])))
@@ -339,6 +348,9 @@ class StudioModels:
                         item["chatPreference"] = preference
                 else:
                     item["ggmlDevices"] = [] if over_limit or (name in LARGE and name != NATIVE_QWEN) else direct
+            if name in LOCAL:
+                item.update(operatorManaged=True, removable=False)
+                continue
             item["removable"] = name != DEFAULT and item["installed"]
             if name in LARGE and not item["installed"]:
                 item["partial"] = name != pending and (self.state / (".partial-" + name)).is_dir() and not self.busy(name)
@@ -375,9 +387,9 @@ class StudioModels:
                     detected=self.hardware.get("gpus", []) + self.hardware.get("npus", []))
 
     def download(self, name):
-        if not isinstance(name, str) or name == DEFAULT:
+        if not isinstance(name, str) or name == DEFAULT or name in LOCAL:
             raise BadRequest("unknown model")
-        if name in LARGE and BINARY.is_file():
+        if name in DENSE_GIB or name in LARGE and BINARY.is_file():
             self.downloads.start(name)
             return self.catalog()
         if name in WEIGHTS and BINARY.is_file():
@@ -409,7 +421,7 @@ class StudioModels:
 
     def remove(self, name):
         # Serialized with selection and generation. Never accept a client path.
-        if not isinstance(name, str) or name == DEFAULT or self.busy(name):
+        if not isinstance(name, str) or name == DEFAULT or name in LOCAL or self.busy(name):
             raise BadRequest("protected or busy model")
         files = None
         if name in WEIGHTS or name in MODELS:
@@ -496,6 +508,8 @@ class StudioModels:
         device = profile.get("device", self.default_device)
         if not isinstance(name, str) or type(threads) is not int or not isinstance(device, str):
             raise BadRequest("invalid model")
+        if name in LOCAL and not BINARY.is_file():
+            raise BadRequest("operator-managed models require bundled llama.cpp")
         draft = device == DRAFT_DEVICE
         if draft:
             if benchmark or resident_only or name not in (NATIVE_QWEN, PAIRED_MOE) or threads != 8 or not self.draft_enabled():
@@ -574,7 +588,9 @@ class StudioModels:
             return ProviderModel(self.extra, name, self.extra.backend, messages)
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")
-        if name == NATIVE_QWEN and (device in ("native:cpu", "native:digit16") or self.devices.get(device)):
+        if name in DENSE_GIB and (device in ("native:cpu", "native:digit16") or self.devices.get(device)):
+            if name != NATIVE_QWEN and device == "native:digit16":
+                raise BadRequest("digit panels require Qwen3 4B")
             folder = location(self.state, name)
             filename, digest, _ = LARGE[name][1][0]
             path = folder / filename
@@ -802,6 +818,8 @@ class StudioModels:
                            **worker.provider.timings)
         if backend in (HIP_BACKEND, CUDA_BACKEND, BACKEND):
             details.update(getattr(worker.provider, "timings", {}))
+            if isinstance(worker.provider, Bundled) and worker.provider.layout:
+                details["ggufPlan"] = worker.provider.layout
         if backend in (HIP_BACKEND, CUDA_BACKEND):
             timing = "llama.cpp " + backend.split("-")[-1].upper() + " + local API"
             details.update(gpuLayers=worker.provider.layers, gpuModelMiB=worker.provider.buffer_mib)

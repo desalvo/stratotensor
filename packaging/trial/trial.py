@@ -375,12 +375,12 @@ def main():
     model = model_path(state, args)
     tuning = dict(threads=args.threads or min(2, cpu_limit()), limit=cpu_limit())
     def factory(target, path=model, digest=SHA, threads=None, *, panels=False):
-        from qwen_catalog import LARGE
-        native_qwen = digest == LARGE["Qwen3-4B-Q4_K_M"][1][0][1]
+        from reference_service import dense_name
+        native_qwen = dense_name(digest)
         binary = target[3] if target else decoder
         options = dict(gpu_target=target[:3], gpu_state=state) if target else dict(
             kernel="avx2" if kernels["avx2"] else "scalar", plan=("qwen16" if panels else "block") if native_qwen else "digit16", threads=threads or tuning["threads"])
-        return ResidentModel(path, digest, BIN, binary, context=2048, timeout=180, **options)
+        return ResidentModel(path, digest, BIN, binary, context=2048, timeout=480 if native_qwen else 180, **options)
     probe = {} if args.self_test else None
     qualified = []
     selected, reason = pick_backend(ROOT, state, hardware, args.backend, factory, evidence=probe,

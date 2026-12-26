@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 //! Restricted dense Llama GGUF export to a versioned FP32 reference stream.
-use std::io::{self,Read,Seek,Write};
+use std::io::{self,Read,Seek,SeekFrom,Write};
 use std::collections::{BTreeMap,BTreeSet};
-use crate::{Directory,LlamaValue,invalid,validate_spans,read_tensor,block_layout,decode::read_decoded};
+use crate::{Directory,LlamaValue,invalid,validate_spans,block_layout,decode::read_decoded};
 #[derive(Debug)]
 pub struct Plan {
     pub shape:[u32;7],pub theta:f32,pub epsilon:f32,pub tied:bool,
@@ -55,7 +55,11 @@ pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result
     let max_context=number(d,"llama.context_length")?;
     if h>32768||ff>131072||heads>256||kv>heads||layers>256||h%heads!=0||heads%kv!=0||h/heads%2!=0||
         context==0||context>max_context||context>32768{return Err(invalid("unsupported Llama shape or context"));}
-    if qwen&&(h,heads,kv,layers,ff)!=(2560,32,8,36,9728){return Err(invalid("unsupported Qwen3 shape"));}
+    if qwen && !matches!((h,heads,kv,layers,ff),
+        (2560,32,8,36,9728) | (4096,32,8,36,12288) |
+        (5120,40,8,40,17408) | (5120,64,8,64,25600)) {
+        return Err(invalid("unsupported Qwen3 shape"));
+    }
     let dim=if qwen{128}else{h/heads};let kv_width=kv*dim;
     for key in ["llama.rope.dimension_count","llama.attention.key_length","llama.attention.value_length"]{optional_equal(d,key,dim)?;}
     let theta=float(d,"llama.rope.freq_base",Some(10000.0))?;
@@ -69,6 +73,9 @@ pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result
     let vocab=ed[1] as u32;
     optional_equal(d,"llama.vocab_size",vocab)?;
     let tied=!index.contains_key("output.weight");
+    if qwen && h > 2560 && (tied || vocab != 151936) {
+        return Err(invalid("invalid large Qwen3 head"));
+    }
     let mut order=Vec::new();let mut used=BTreeSet::new();let mut total=0u64;
     let mut take=|name:&str,dims:&[u32]|->io::Result<()>{
         let i=*index.get(name).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("missing tensor {name}")))?;
@@ -120,12 +127,27 @@ pub fn export_storage<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u3
     out.write_all(&p.theta.to_le_bytes())?;out.write_all(&p.epsilon.to_le_bytes())?;
     out.write_all(&u32::from(p.tied).to_le_bytes())?;
     if qwen{out.write_all(&128u32.to_le_bytes())?;}
+    // Reuse a single index for the whole export. Do not materialize the
+    // vocabulary matrix (over 512 MiB on the larger untied Qwen3 heads).
+    let mut spans = if packed {validate_spans(d, u64::MAX)?} else {Vec::new()};
+    spans.sort_unstable_by_key(|s|s.tensor_index);
+    let mut buffer = vec![0u8; if packed {1024 * 1024} else {0}];
     for &i in &p.ordered_indices{
         if packed{
             let t=&d.tensors[i];
-            let raw=read_tensor(source,d,i,512*1024*1024)?;
+            let span = &spans[i];
+            if source.seek(SeekFrom::End(0))? != d.file_size {
+                return Err(invalid("source length changed"));
+            }
+            source.seek(SeekFrom::Start(span.start))?;
             out.write_all(&t.ggml_type.to_le_bytes())?;
-            out.write_all(&raw)?;
+            let mut left = span.len;
+            while left != 0 {
+                let n = left.min(buffer.len() as u64) as usize;
+                source.read_exact(&mut buffer[..n])?;
+                out.write_all(&buffer[..n])?;
+                left -= n as u64;
+            }
             continue;
         }
         let weights=read_decoded(source,d,i,512*1024*1024)?;
@@ -136,4 +158,71 @@ pub fn export_storage<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u3
         }
     }
     Ok(p)
+}
+
+#[cfg(test)]
+mod dense_tests {
+    use super::*;
+    use crate::Tensor;
+
+    // Real matrix dimensions and offsets, without allocating the underlying weights.
+    fn directory(h: u32, heads: u32, layers: u32, ff: u32) -> Directory {
+        let mut llama = BTreeMap::new();
+        for (k,v) in [("embedding_length",h),("attention.head_count",heads),
+            ("attention.head_count_kv",8),("block_count",layers),("feed_forward_length",ff),
+            ("attention.key_length",128),("context_length",40960)] {
+            llama.insert(format!("llama.{k}"),LlamaValue::U32(v));
+        }
+        llama.insert("llama.attention.layer_norm_rms_epsilon".into(),
+                     LlamaValue::F32Bits(1e-6f32.to_bits()));
+        let mut tensors = vec![];
+        let mut offset = 0u64;
+        let mut add = |name:String, width:u32, rows:u32, kind:u32| {
+            let mut dimensions=vec![u64::from(width)];
+            if rows>1 { dimensions.push(u64::from(rows)); }
+            tensors.push(Tensor{name,dimensions,offset,ggml_type:kind});
+            let (block,bytes)=block_layout(kind).unwrap();
+            offset+=u64::from(width)/block*bytes*u64::from(rows);
+        };
+        add("token_embd.weight".into(),h,151936,12);
+        add("output_norm.weight".into(),h,1,0);
+        add("output.weight".into(),h,151936,14);
+        for i in 0..layers {
+            for (key,w,r) in [("attn_norm",h,1), ("attn_q",h,heads*128),
+                              ("attn_k",h,1024), ("attn_v",h,1024),
+                              ("attn_output",heads*128,h), ("ffn_norm",h,1),
+                              ("ffn_gate",h,ff), ("ffn_up",h,ff), ("ffn_down",ff,h),
+                              ("attn_q_norm",128,1), ("attn_k_norm",128,1)] {
+                add(format!("blk.{i}.{key}.weight"),w,r,if r==1 {0} else {12});
+            }
+        }
+        Directory{tokenizer:BTreeMap::new(),llama,architecture:Some("qwen3".into()),
+                  alignment:32,data_start:0,metadata_count:8,tensors,file_size:offset}
+    }
+
+    #[test]
+    fn large_qwen_capacity_and_shard_bounds() {
+        for (h,heads,layers,ff,gib) in [(4096,32,36,12288,6u64),
+                                        (5120,40,40,17408,10),(5120,64,64,25600,22)] {
+            let mut d=directory(h,heads,layers,ff);
+            let budget = d.file_size+4096*8*128*8*u64::from(layers);
+            let p=plan_storage(&d,4096,budget,true).unwrap();
+            assert_eq!(p.weight_bytes,d.file_size);
+            assert!(d.file_size > 1u64<<32 && budget <= gib<<30);
+            assert_eq!(p.ordered_indices.len(),d.tensors.len());
+            assert!(plan_storage(&d,4096,budget-1,true).is_err());
+            assert!(plan_storage(&d,4096,budget,false).is_err());
+            d.file_size-=1;
+            assert!(plan_storage(&d,4096,budget,true).is_err());
+            d.file_size+=1;
+            d.tensors.remove(2);
+            assert!(plan_storage(&d,4096,budget,true).is_err());
+        }
+    }
+
+    #[test]
+    fn reject_other_qwen_shapes() {
+        let d=directory(4096,32,35,12288);
+        assert!(plan_storage(&d,128,6u64<<30,true).is_err());
+    }
 }

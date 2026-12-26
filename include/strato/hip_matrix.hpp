@@ -69,16 +69,35 @@ public:
     HipPackedMatrix& operator=(HipPackedMatrix&&)noexcept;
     HipPackedMatrix(const HipPackedMatrix&)=delete;
     HipPackedMatrix& operator=(const HipPackedMatrix&)=delete;
+    bool can_prune_prefill()const noexcept;
     bool empty()const noexcept{return host_.empty();}
     std::size_t rows()const noexcept{return host_.rows();}
     std::size_t cols()const noexcept{return host_.cols();}
     std::size_t storage_bytes()const noexcept{return host_.storage_bytes();}
     std::vector<float> row(std::size_t r)const{return host_.row(r);}
 private:
+    std::vector<Outputs> project_views(std::span<const std::span<const float>>,const HipPackedMatrix*,const HipPackedMatrix*)const;
     bool fused_batch(std::span<const std::span<const float>>,const HipPackedMatrix&,const HipPackedMatrix&,Columns&)const;
 public:
     Columns feed_forward_batch(const Columns&,const HipPackedMatrix&,const HipPackedMatrix&)const;
     std::vector<float> feed_forward(std::span<const float>,const HipPackedMatrix&,const HipPackedMatrix&)const;
     std::vector<float> matvec(std::span<const float> x)const;
 };
+
+namespace hip_detail {
+// A projection writes position-major columns, each containing up to three
+// matrices. Consume a synchronized mapped allocation before the next dispatch.
+// Every returned vector has its own storage, including on an FP64 retry.
+inline void split_projection(std::span<const float> data,std::span<const std::size_t> rows,
+                             std::span<HipPackedMatrix::Outputs> result){
+    if(rows.empty()||rows.size()>3)throw std::invalid_argument("GPU output count");
+    for(auto& column:result)for(std::size_t i=0;i<rows.size();++i){
+        if(!rows[i]||rows[i]>data.size())throw std::invalid_argument("GPU output truncated");
+        const auto values=data.first(rows[i]);
+        column[i].assign(values.begin(),values.end());
+        data=data.subspan(rows[i]);
+    }
+    if(!data.empty())throw std::invalid_argument("GPU output surplus");
+}
+}
 }

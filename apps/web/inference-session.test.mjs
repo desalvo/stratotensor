@@ -25,6 +25,9 @@ test("large GGUF startup deadlines preserve operator limits",()=>{
  assert.equal(inferenceDeadline(profile,5000),5000);
  assert.equal(inferenceDeadline({model:"Qwen3-32B-Q8_0"}),600000);
  assert.equal(inferenceDeadline({model:"lemonade/Qwen4-35B-A3B-Q4_K_M"}),240000);
+ assert.equal(inferenceDeadline({model:"Local-dense-70B"}),600000);
+ assert.equal(inferenceDeadline({model:"Local-dense-70B"},5000),5000);
+ assert.equal(inferenceDeadline({model:"Local-../other"}),240000);
  assert.equal(inferenceDeadline(null),240000);
 });
 const id="a".repeat(32),start={type:"start",request_id:id},token={type:"token",token_id:1,generated_tokens:1,text:"�"},token2={type:"token",token_id:2,generated_tokens:2,text:"è"},done={type:"done",finish_reason:"length",generated_tokens:2,native_generated_tokens:2,prompt_tokens:2,seconds:.1};

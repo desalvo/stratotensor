@@ -164,16 +164,36 @@ private:
         for(std::size_t i=0;i<s.layers;++i){
             const auto& l=weights_.layers[i];
             for(std::size_t t=0;t<x.size();++t)n[t]=rmsnorm(x[t],l.attention_norm,s.epsilon);
-            auto qkv=l.q.batch(n,&l.k,&l.v);
-            for(std::size_t t=0;t<x.size();++t){
-                auto q=rope(qkv[t][0],s.heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
-                auto k=rope(qkv[t][1],s.kv_heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
-                caches_[i].append(k,qkv[t][2],attention_&&attention_->tiled());
-                n[t]=std::move(q);
+            // In the last layer no later layer consumes prior residuals.
+            // Preserve all K/V rows and the final tile's grouped QKV launch.
+            // Only exact, shape-independent projection policies may opt in.
+            bool prune=false;
+            if constexpr(requires { l.q.can_prune_prefill(); }){
+                prune=i+1==s.layers && l.q.can_prune_prefill() && l.k.can_prune_prefill() &&
+                    l.v.can_prune_prefill() && l.o.can_prune_prefill() && l.gate.can_prune_prefill() &&
+                    l.up.can_prune_prefill() && l.down.can_prune_prefill();
             }
-            if(attention_)attention_->prefill(caches_[i],n,s.heads,position_);
+            const bool keys_only=prune&&!last;
+            auto qkv=keys_only?l.k.batch(n,&l.v):l.q.batch(n,&l.k,&l.v);
+            const auto key=keys_only?0u:1u;
+            const auto first=prune?x.size()-1:0;
+            for(std::size_t t=0;t<x.size();++t){
+                auto k=rope(qkv[t][key],s.kv_heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.k_norm,s.epsilon);
+                caches_[i].append(k,qkv[t][key+1],attention_&&attention_->tiled());
+                if(!keys_only && t>=first)
+                    n[t]=rope(qkv[t][0],s.heads,dim,dim,position_+t,s.theta,s.interleaved_rope,{},l.q_norm,s.epsilon);
+            }
+            if(keys_only)break;
+            if(first){
+                x.front()=std::move(x.back());
+                n.front()=std::move(n.back());
+                x.resize(1);
+                n.resize(1);
+            }
+            const auto past=position_+first;
+            if(attention_)attention_->prefill(caches_[i],n,s.heads,past);
             else for(std::size_t t=0;t<x.size();++t)
-                n[t]=caches_[i].decode_prefix(n[t],s.heads,position_+t+1);
+                n[t]=caches_[i].decode_prefix(n[t],s.heads,past+t+1);
             auto o=l.o.batch(n);
             for(std::size_t t=0;t<x.size();++t){
                 residual(x[t],o[t][0]);

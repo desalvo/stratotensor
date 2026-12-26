@@ -19,7 +19,8 @@ MANUAL = (BOOT, APPLE)
 EXTRA = (TRIAL, CLUSTER, PREVIEW)
 PERFORMANCE, SIGNING, QWEN = "performance.yml", "repository-test.yml", "native-qwen.yml"
 VIRTUAL = (PERFORMANCE, SIGNING, QWEN)
-ADDITIONAL = {BOOT: ("assurance",), CLUSTER: ("virtual-training",)}
+ADDITIONAL = {BOOT: ("assurance",), CLUSTER: ("virtual-training",),
+              QWEN: ("dense (8B)", "dense (14B)"), PERFORMANCE: ("sdk (hip)", "sdk (cuda)")}
 LINUX = ("ubuntu-24.04", "ubuntu-24.04-arm")
 OS = (*LINUX, "windows-2022")
 NATIVE = "macOS 26 ARM64 build and model parser"
@@ -56,6 +57,8 @@ STEPS = {
     "assurance": ("Run mapped security controls and review pinned wheels",),
     "verify": ("Build unsigned preview packages", "Test disposable signing key and repository metadata"),
     "native": ("Require Qwen3 CPU parity, grounding and host attention replay",),
+    **{job: ("Verify large native Qwen chat and stream recovery",) for job in ADDITIONAL[QWEN]},
+    **{job: ("Compile native accelerator workers",) for job in ADDITIONAL[PERFORMANCE]},
     "hosted": ("Verify the shared quantized projection on software Vulkan", "Run python3 -m unittest discover"),
     "hosted-cpu-baselines": ("Run bash benchmarks/hosted_cpu.sh",),
     "distributed-training": ("Recover training after losing a worker on a private bridge",),
@@ -138,7 +141,10 @@ def verified(flow, run, *, virtual=False):
         if virtual and name == NATIVE:
             expected += ("Build the Metal probe and check Q4_K when a device is exposed",)
         if virtual and name == "studio":
-            expected = (*expected[:-1], "Studio browser conversation smoke (synthetic service and local speech recognition)")
+            expected = (*expected[:-1], "Studio browser conversation smoke (synthetic service and local speech recognition)",
+                        "Validate paired cancellation and large model admission")
+        if virtual and name == "rust-ffi":
+            expected += ("Run sustained packed worker cancellation and recovery",)
         for prefix in expected:
             hits = [s for s in job["steps"] if isinstance(s.get("name"), str) and s["name"].startswith(prefix)]
             require(len(hits) == 1 and hits[0]["status"] == "completed" and hits[0]["conclusion"] == "success",

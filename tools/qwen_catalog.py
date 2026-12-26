@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: EUPL-1.2
+"""Vendor pins and optional operator-managed GGUF sets for llama.cpp."""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import struct
+
 # Hugging Face repository, GGUF files, SHA-256 and approximate bytes per file.
 LARGE = {
     "Qwen3-1.7B-Q8_0": ("Qwen/Qwen3-1.7B-GGUF", [
@@ -62,3 +70,166 @@ LARGE = {
          "1711040e2f336c3772a028c25efd184327278ee07461ae4f2e913da883f15a8d", 6370000000),
     ]),
 }
+
+
+def _check(ok):
+    if not ok:
+        raise ValueError("invalid or unsupported local GGUF set")
+
+
+def _unique(items):
+    result = dict(items)
+    _check(len(result) == len(items))
+    return result
+
+
+def local_catalog(path):
+    """Load exact, preprovisioned pins. No URLs or caller-controlled directory names."""
+    path = Path(path)
+    _check(path.is_absolute())
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        _check(stat.S_ISREG(info.st_mode) and info.st_uid in (0, os.geteuid())
+               and not info.st_mode & 0o022 and info.st_size <= 256 * 1024)
+        raw = stream.read(256 * 1024 + 1)
+        _check(len(raw) == info.st_size)
+    data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+    _check(isinstance(data, dict) and 1 <= len(data) <= 16)
+    result = {}
+    for name, entries in data.items():
+        _check(re.fullmatch(r"Local-[A-Za-z0-9][A-Za-z0-9._-]{0,62}", name)
+               and isinstance(entries, list) and 1 <= len(entries) <= 64)
+        parts = []
+        for i, part in enumerate(entries, 1):
+            _check(isinstance(part, dict) and set(part) == {"file", "bytes", "sha256"})
+            file, digest, size = part["file"], part["sha256"], part["bytes"]
+            _check(isinstance(file, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,191}\.gguf", file)
+                   and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+                   and type(size) is int and 24 <= size <= 256 * 1024**3)
+            if len(entries) > 1:
+                suffix = f"-{i:05}-of-{len(entries):05}.gguf"
+                _check(file.endswith(suffix) and len(file) > len(suffix))
+                if i > 1:
+                    _check(file[:-len(suffix)] == parts[0][0][:-len(suffix)])
+            parts.append((file, digest, size))
+        _check(sum(p[2] for p in parts) <= 256 * 1024**3)
+        result[name] = ("", parts)
+    return result
+
+
+# Names are disjoint from all downloadable, direct, native and draft profiles.
+LOCAL = local_catalog(os.environ["STRATO_LOCAL_GGUF_CATALOG"]) if "STRATO_LOCAL_GGUF_CATALOG" in os.environ else {}
+_check(LOCAL.keys().isdisjoint(LARGE))
+LARGE.update(LOCAL)
+
+
+def _gguf_metadata(stream, size):
+    """Read bounded GGUF v3 scalars. Skip tokenizer data without materializing the arrays."""
+    limit = min(size, 64 * 1024**2)
+    widths = {0:1, 1:1, 2:2, 3:2, 4:4, 5:4, 6:4, 7:1, 10:8, 11:8, 12:8}
+    def read(n):
+        _check(stream.tell() + n <= limit)
+        raw = stream.read(n)
+        _check(len(raw) == n)
+        return raw
+    def number(n):
+        return int.from_bytes(read(n), "little")
+    def skip(n):
+        _check(stream.tell() + n <= limit)
+        stream.seek(n, 1)
+
+    magic, version, tensors, count = struct.unpack("<4sIQQ", read(24))
+    _check(magic == b"GGUF" and version == 3 and tensors <= 1000000 and count <= 16384)
+    fields = {}
+    for _ in range(count):
+        length = number(8)
+        _check(1 <= length <= 256)
+        key = read(length).decode("utf-8")
+        _check(key not in fields and "\0" not in key)
+        kind = number(4)
+        fields[key] = None
+        if kind in (0, 2, 4, 5, 10):
+            fields[key] = int.from_bytes(read(widths[kind]), "little", signed=kind == 5)
+        elif kind == 8:
+            n = number(8)
+            if key == "general.architecture":
+                _check(0 < n <= 64)
+                fields[key] = read(n).decode("ascii")
+            else:
+                skip(n)
+        elif kind == 9:
+            sub, n = number(4), number(8)
+            _check(n <= 2_000_000 and (sub in widths or sub == 8))
+            if sub == 8:
+                for _ in range(n):
+                    skip(number(8))
+            else:
+                skip(n * widths[sub])
+        else:
+            _check(kind in widths)
+            skip(widths[kind])
+    _check(stream.tell() + 32 * tensors <= size)
+    return fields, tensors
+
+
+def gguf_plan(paths):
+    """Dimension a single 4096-token F16 KV cache for supported attention layouts.
+
+    Weights use the complete file footprint including all mixed-quantization
+    tensors. The pinned llama.cpp backend still validates the tensor directory.
+    """
+    _check(1 <= len(paths) <= 64)
+    total = tensors = 0
+    declared = None
+    for i, path in enumerate(paths):
+        with Path(path).open("rb") as stream:
+            info = os.fstat(stream.fileno())
+            _check(stat.S_ISREG(info.st_mode))
+            fields, n = _gguf_metadata(stream, info.st_size)
+        if i == 0:
+            meta = fields
+            declared = fields.get("split.tensors.count", n)
+        if len(paths) > 1:
+            _check(fields.get("split.no") == i and fields.get("split.count") == len(paths)
+                   and fields.get("split.tensors.count") == declared)
+        else:
+            _check(fields.get("split.no", 0) == 0 and fields.get("split.count", 1) == 1)
+        if "general.architecture" in fields:
+            _check(fields["general.architecture"] == meta.get("general.architecture"))
+        tensors += n
+        total += info.st_size
+    _check(0 < tensors == declared <= 1_000_000 and total <= 256 * 1024**3)
+    arch = meta.get("general.architecture")
+    _check(arch in ("llama", "qwen2", "qwen3", "qwen3moe", "gpt-oss"))
+    def positive(key, maximum, default=None):
+        value = meta.get(arch + "." + key, default)
+        _check(type(value) is int and 0 < value <= maximum)
+        return value
+    layers = positive("block_count", 512)
+    heads = positive("attention.head_count", 1024)
+    kv_heads = positive("attention.head_count_kv", heads, heads)
+    width = positive("embedding_length", 262144)
+    _check(heads % kv_heads == 0 and positive("context_length", 2**31) >= 4096)
+    default = width // heads if width % heads == 0 else None
+    key = positive("attention.key_length", 4096, default)
+    value = positive("attention.value_length", 4096, default)
+    experts = meta.get(arch + ".expert_count", 0)
+    _check(type(experts) is int and 0 <= experts <= 65536)
+    active = positive("expert_used_count", experts) if experts else 0
+    _check(arch not in ("qwen3moe", "gpt-oss") or experts > 0)
+    kv_bytes = 4096 * layers * kv_heads * (key + value) * 2
+    return dict(architecture=arch, parts=len(paths), weightsBytes=total, context=4096,
+                layers=layers, experts=experts, activeExperts=active,
+                kvMiB=(kv_bytes + 1048575) // 1048576)
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Inspect local GGUF metadata offline without loading weights.")
+    parser.add_argument("parts", nargs="+", type=Path, help="all parts, in numerical order")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(dict(gguf_plan(args.parts), metadataOnly=True), sort_keys=True))
+    except (ValueError, OSError):
+        parser.error("unsupported or unreadable GGUF metadata")

@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`a49e867325c42818c90a10c6e8480d7911c21864`](https://github.com/desalvo/stratotensor/commit/a49e867325c42818c90a10c6e8480d7911c21864).
+Baseline source commit: [`d578bcc94c3be80c97f48fb7be714184313fc420`](https://github.com/desalvo/stratotensor/commit/d578bcc94c3be80c97f48fb7be714184313fc420).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,18 @@ Baseline source commit: [`a49e867325c42818c90a10c6e8480d7911c21864`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-147 to ST-151 · RC2 inference and RC3 recovery
+
+RC2 adds bounded native Qwen3 8B, 14B and 32B profiles, read-only operator GGUF sets, GPU Q5_K projections, reduced last-layer work and deadline-aware XDNA2 assistance. RC3 exercises repeated cancellation, peer failures, large-model admission, hosted SDK builds and real 8B and 14B CPU chat.
+
+The first virtual RC passed 29/29 on d578bcc. The new cycle requires 33 jobs from eight workflows on one commit, including ordered Bootstrap and macOS checks. Verify the current receipt before reporting a pass. Physical device trials, larger weights, independent hosts, production review and distribution signatures remain open. No tags, publication, deployment or CT changes.
+
+[First receipt · 29/29](https://github.com/desalvo/stratotensor/actions/runs/51937272582) · [Current candidate](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
+
+RC2 estende il decoder nativo fino al profilo 32B, il catalogo locale e i percorsi GPU e NPU. RC3 verifica il recupero dopo interruzioni e guasti e aggiunge le compilazioni HIP e CUDA e le prove CPU con pesi 8B e 14B. I 29 controlli della prima RC sono riusciti su d578bcc. Per questo ciclo verificare tutti i 33 job sulla stessa revisione. Restano aperte le prove fisiche e produttive per la stabile.
+
+[Native models](docs/native-dense.md) · [Local GGUF](docs/large-models.md) · [GPU](docs/gpu-stability.md) · [XDNA2](docs/xdna-stability.md)
 
 ## ST-146 · Repeatable guest profiles and a read-only RC receipt
 

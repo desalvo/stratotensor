@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 #include "strato/hip_quant.hpp"
+#include "strato/hip_matrix.hpp"
 #include "strato/hip_pipeline.hpp"
 #include "strato/hip_precision.hpp"
 #include "strato/transformer_ops.hpp"
@@ -60,9 +61,10 @@ int main(){
                 }
                 std::array<float,256> oracle{};
                 strato::ggml_expand(type,b.data(),oracle.data());
-                if(type==12||type==14){
+                if(type==12||type==13||type==14){
                     const unsigned blocks=1+rep%11;
-                    const unsigned stride=type==12?144u:210u;
+                    const unsigned stride=type==12?strato::hip_quant::k_bytes<12>():
+                                          type==13?strato::hip_quant::k_bytes<13>():strato::hip_quant::k_bytes<14>();
                     require(b.size()==stride && l.width==256);
                     std::vector<std::uint8_t> packed(blocks*stride);
                     std::vector<float> input(blocks*256);
@@ -81,6 +83,7 @@ int main(){
                         double sums[strato::hip_pipeline::tile_width];
                         const auto cols=blocks*256u;
                         if(type==12)strato::hip_pipeline::tile_partial<12>(packed.data(),tile.data(),cols,lane,n,sums);
+                        else if(type==13)strato::hip_pipeline::tile_partial<13>(packed.data(),tile.data(),cols,lane,n,sums);
                         else strato::hip_pipeline::tile_partial<14>(packed.data(),tile.data(),cols,lane,n,sums);
                         for(unsigned t=0;t<strato::hip_pipeline::tile_width;++t){
                             double r[4]{};
@@ -90,7 +93,7 @@ int main(){
                             require(sums[t]==(r[0]+r[2])+(r[1]+r[3]));
                         }
                     }
-                    for(unsigned g=0;g<8;++g){
+                    if(type!=13)for(unsigned g=0;g<8;++g){
                         auto a=strato::precision::pack(input.data()+32*g);
                         double oracle_dot=0,actual=0,magnitude=0;
                         for(unsigned i=0;i<32;++i){
@@ -114,10 +117,12 @@ int main(){
                     }
                     for(unsigned lane=0;lane<32;++lane){
                         const auto v=type==12?strato::hip_pipeline::partial<12>(packed.data(),input.data(),blocks*256,lane):
+                                     type==13?strato::hip_pipeline::partial<13>(packed.data(),input.data(),blocks*256,lane):
                                               strato::hip_pipeline::partial<14>(packed.data(),input.data(),blocks*256,lane);
                         require(v==(ref[lane]+ref[lane+64])+(ref[lane+32]+ref[lane+96]));
                         float vals[8];
                         if(type==12)strato::hip_quant::lane8<12>(b.data(),lane,vals);
+                        else if(type==13)strato::hip_quant::lane8<13>(b.data(),lane,vals);
                         else strato::hip_quant::lane8<14>(b.data(),lane,vals);
                         for(unsigned g=0;g<8;++g)
                             require(std::bit_cast<std::uint32_t>(vals[g])==
@@ -128,6 +133,34 @@ int main(){
                     const auto v=strato::hip_quant::value(type,b.data(),i);
                     require(std::bit_cast<std::uint32_t>(v)==std::bit_cast<std::uint32_t>(oracle[i]));
                     ++count;
+                }
+            }
+        }
+        // The mapped tile is reused on the next launch. Check all tails,
+        // dissimilar projections and an in-place replacement after a retry.
+        using strato::hip_detail::split_projection;
+        for(std::size_t n=1;n<=strato::HipPackedMatrix::tile;++n){
+            std::vector<strato::HipPackedMatrix::Outputs> columns(n);
+            const std::size_t lengths[]={97,7,103};
+            std::size_t total=0;
+            for(std::size_t k=1;k<=3;++k){
+                total+=lengths[k-1];
+                std::vector<float> mapped(n*total);
+                for(float sign:{1.f,-1.f}){
+                    for(std::size_t i=0;i<mapped.size();++i)mapped[i]=sign*float(i+1);
+                    split_projection(mapped,{lengths,k},columns);
+                    std::fill(mapped.begin(),mapped.end(),0.f);
+                    std::size_t offset=0;
+                    for(const auto& column:columns)for(std::size_t j=0;j<k;++j){
+                        require(column[j].size()==lengths[j]);
+                        for(auto value:column[j])require(value==sign*float(++offset));
+                    }
+                    require(offset==mapped.size());
+                }
+                for(std::size_t size:{n*total-1,n*total+1}){
+                    mapped.resize(size);
+                    try{split_projection(mapped,{lengths,k},columns);require(false);}
+                    catch(const std::invalid_argument&){}
                 }
             }
         }
@@ -150,6 +183,8 @@ int main(){
             require(p.for_positions(1)==accurate && p.for_positions(16)==accurate);
             require(!p.fuse_prefill(false) && p.fuse_prefill(true));
         }
+        for(auto raw:{"turbo","fast","auto","prefill","stage","quad","stagewide"})
+            for(unsigned n=1;n<=16;++n)require(policy(raw).for_positions(n,true)==accurate);
         auto hybrid=policy("prefill");
         require(!hybrid.fuse_prefill(true) && hybrid.for_positions(1)==accurate);
         for(unsigned n=2;n<=16;++n)require(hybrid.for_positions(n)==fast);

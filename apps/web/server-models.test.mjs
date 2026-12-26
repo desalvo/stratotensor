@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {benchmarkAdmission} from "../shared/inference-stream.mjs";
-import {pairedChatMessage,npuStatusMessage,npuGuidance,chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
+import {downloadChoices,pairedChatMessage,npuStatusMessage,npuGuidance,chatPreference,admissionMessage,suiteMedian,workloadInfo,localMedian,localProfiles,samplingReport,placement,phaseTiming} from "./server-models.mjs";
 const device="hip:gfx1151:0",model="Qwen3-4B-Q4_K_M";
 test("fused prefill distinguishes layer positions from prompt tokens",()=>{
  const metrics={gpuSyncs:5,gpuFused:2,gpuPipeline:4,gpuGraphRuns:1};
@@ -257,4 +257,12 @@ test("paired chat shows catalog readiness only for explicit known states",()=>{
  assert.match(pairedChatMessage("warm"),/8 threads/);
  assert.match(pairedChatMessage("moe"),/Qwen4-35B-A3B.*at refresh/);
  assert.match(pairedChatMessage("dense"),/Qwen3-4B.*at refresh/);
+});
+
+test("portable Qwen downloads exclude operator-managed GGUFs",()=>{
+ const native={runtime:"stratotensor-native"},llama={runtime:"llama.cpp-cpu"};
+ assert.deepEqual(downloadChoices([native,llama,{...llama,operatorManaged:true},{}]),[native,llama]);
+ const plan={context:4096,kvMiB:960,experts:128,activeExperts:4};
+ assert.match(workloadInfo({ggufPlan:plan}), /F16 KV estimate 960 MiB.*4\/128 active experts/);
+ assert.doesNotMatch(workloadInfo({ggufPlan:{...plan,kvMiB:-1}}), /KV estimate/);
 });

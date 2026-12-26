@@ -57,7 +57,7 @@ __device__ inline void accumulate_positions(double (&sums)[N],float w,const floa
 template<unsigned Type,unsigned N>
 __device__ inline void k_rows(double (&sums)[N],const std::uint8_t* data,
                               const float* x,unsigned cols,unsigned count){
-    constexpr unsigned bytes=Type==12?144:210;
+    constexpr unsigned bytes=hip_quant::k_bytes<Type>();
     const unsigned lane=threadIdx.x;
     for(unsigned base=0;base<cols;base+=256,data+=bytes){
         const float a=hip_quant::value(Type,data,lane);
@@ -84,6 +84,7 @@ __global__ void packed_gemv(Group group,const float* x,float* y,unsigned cols,un
     const auto* data=m.weights+local*m.row_bytes;
     double sums[N]{};
     if(m.type==12)k_rows<12>(sums,data,x,cols,count);
+    else if(m.type==13)k_rows<13>(sums,data,x,cols,count);
     else if(m.type==14)k_rows<14>(sums,data,x,cols,count);
     else{
         const unsigned mask=(1u<<m.shift)-1u;
@@ -127,7 +128,7 @@ void launch_rows(Group batch,const float* input,float* output,unsigned rows,unsi
 template<unsigned Type,unsigned N,bool Grouped>
 __device__ inline void wave_dot(const std::uint8_t* data,const float* x,float* y,
                                 unsigned cols,unsigned count,std::size_t rows){
-    constexpr unsigned bytes=Type==12?144:210;
+    constexpr unsigned bytes=hip_quant::k_bytes<Type>();
     const unsigned lane=threadIdx.x&31u;
     double sums[4][N]{};
     for(unsigned base=0;base<cols;base+=256,data+=bytes){
@@ -171,6 +172,7 @@ __global__ void wave_gemv(Group group,const float* x,float* y,unsigned cols,unsi
     x+=first*cols;
     y+=first*rows+row;
     if(m.type==12)wave_dot<12,N,Grouped>(data,x,y,cols,count,rows);
+    else if(m.type==13)wave_dot<13,N,Grouped>(data,x,y,cols,count,rows);
     else wave_dot<14,N,Grouped>(data,x,y,cols,count,rows);
 }
 template<unsigned N,bool Grouped=false>
@@ -358,7 +360,8 @@ __device__ inline float pipeline_dot(Projection m,unsigned row,const float* x,un
     const auto* src=m.weights+row*m.row_bytes;
     const unsigned lane=threadIdx.x&31u;
     double v=m.type==12 ? hip_pipeline::partial<12>(src,x,cols,lane)
-                        : hip_pipeline::partial<14>(src,x,cols,lane);
+              : m.type==13 ? hip_pipeline::partial<13>(src,x,cols,lane)
+                           : hip_pipeline::partial<14>(src,x,cols,lane);
     for(unsigned stride=16;stride;stride/=2)v+=__shfl_down(v,stride,32);
     return static_cast<float>(v);
 }
@@ -387,6 +390,7 @@ __device__ inline void tile_dot(Projection m,unsigned row,const float* x,unsigne
     const unsigned lane=threadIdx.x&31u;
     double sums[ffn_width];
     if(m.type==12)hip_pipeline::tile_partial<12>(data,x,cols,lane,count,sums);
+    else if(m.type==13)hip_pipeline::tile_partial<13>(data,x,cols,lane,count,sums);
     else hip_pipeline::tile_partial<14>(data,x,cols,lane,count,sums);
 #pragma unroll
     for(unsigned t=0;t<ffn_width;++t)if(t<count){
@@ -476,7 +480,7 @@ struct HipProjectionContext::Impl {
     bool grouped=false;
     double wait_seconds=0;
     bool tune=true;
-    bool pipeline=false;
+    bool pipeline=false,prune_prefill=true;
     HipCounters counters{};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     precision::Policy policy{};
@@ -600,6 +604,7 @@ struct HipProjectionContext::Impl {
         grouped=info.architecture=="gfx1151";
         if(const auto* raw=std::getenv("STRATO_HIP_LANE8");raw&&std::strcmp(raw,"0")==0)grouped=false;
         if(const auto* raw=std::getenv("STRATO_GPU_WAVE32");raw&&std::strcmp(raw,"0")==0)tune=false;
+        if(const auto* raw=std::getenv("STRATO_GPU_PRUNE_PREFILL");raw&&std::strcmp(raw,"0")==0)prune_prefill=false;
         try{
             if(!map_workspace(ib*width,"STRATO_HIP_MAPPED_INPUT",host_input,input))
                 check(STRATO_GPU_API(Malloc)(reinterpret_cast<void**>(&input),ib*width),"GPU input workspace");
@@ -623,6 +628,10 @@ struct HipProjectionContext::Impl {
                 graphs=enabled("STRATO_HIP_GRAPHS");
                 prefill_ffn=policy.fuse_prefill(enabled("STRATO_HIP_PREFILL_FFN"));
             }
+            // Reducing the last FFN tile to a single position must not
+            // switch precision, alter calibration or bypass a fused activation.
+            prune_prefill=prune_prefill && !prefill_ffn &&
+                policy.single==precision::accurate && policy.batch==precision::accurate;
             if(enabled("STRATO_HIP_PROFILE")){
                 check(hipEventCreate(&start_event),"GPU start event");
                 check(hipEventCreate(&stop_event),"GPU stop event");
@@ -716,6 +725,9 @@ HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjection
 HipPackedMatrix::~HipPackedMatrix()=default;
 HipPackedMatrix::HipPackedMatrix(HipPackedMatrix&&)noexcept=default;
 HipPackedMatrix& HipPackedMatrix::operator=(HipPackedMatrix&&)noexcept=default;
+bool HipPackedMatrix::can_prune_prefill()const noexcept{
+    return device_ && context_ && context_->p_->prune_prefill;
+}
 bool HipPackedMatrix::fused_batch(std::span<const std::span<const float>> inputs,
         const HipPackedMatrix& up,const HipPackedMatrix& down,[[maybe_unused]] Columns& y)const {
     const auto n=inputs.size();
@@ -724,7 +736,7 @@ bool HipPackedMatrix::fused_batch(std::span<const std::span<const float>> inputs
     for(const auto& x:inputs)if(x.size()!=cols())throw std::invalid_argument("GPU feed-forward width");
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     const auto supported=[](const HipPackedMatrix& m){
-        return m.device_ && (m.host_.ggml_type()==12||m.host_.ggml_type()==14)
+        return m.device_ && (m.host_.ggml_type()>=12 && m.host_.ggml_type()<=14)
                && m.cols() && m.cols()%256==0;
     };
     if(context_ && up.context_==context_ && down.context_==context_ &&
@@ -802,12 +814,21 @@ std::vector<float> HipPackedMatrix::matvec(std::span<const float> x)const{
 }
 HipPackedMatrix::Outputs HipPackedMatrix::group(std::span<const float> x,
         const HipPackedMatrix* second,const HipPackedMatrix* third)const{
-    return std::move(batch({std::vector<float>(x.begin(),x.end())},second,third).front());
+    // The decode input lives through the blocking readback. Avoid passing
+    // through an owning vector and its initializer-list copy on every layer.
+    return std::move(project_views({&x,1},second,third).front());
 }
 std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inputs,
         const HipPackedMatrix* second,const HipPackedMatrix* third)const{
     if(inputs.empty()||inputs.size()>tile)throw std::invalid_argument("GPU tile size");
-    const auto& x=inputs.front();
+    std::array<std::span<const float>,tile> views;
+    for(std::size_t t=0;t<inputs.size();++t)views[t]=inputs[t];
+    return project_views({views.data(),inputs.size()},second,third);
+}
+std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
+        std::span<const std::span<const float>> inputs,
+        const HipPackedMatrix* second,const HipPackedMatrix* third)const{
+    const auto x=inputs.front();
     const HipPackedMatrix* matrices[]{this,second,third};
     const unsigned count=third?3u:(second?2u:1u);
     std::size_t rows_total=0;
@@ -833,7 +854,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
         for(float a:v)if(!std::isfinite(a))throw std::invalid_argument("nonfinite GPU input");
         if(n>1&&!p.host_input)flat.insert(flat.end(),v.begin(),v.end());
     }
-    const auto& activations=n==1?x:flat;
+    const auto activations=n==1?x:std::span<const float>(flat);
     Group batch{};
     for(unsigned i=0;i<count;++i){
         const auto& m=*matrices[i];
@@ -845,10 +866,13 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
     }
     ProjectionTrial* trial=nullptr;
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
-    const auto mode=p.policy.for_positions(n);
+    // A group containing Q5_K must keep the exact path even if the
+    // operator selected an FP32 or INT8 race for Q4_K / Q6_K layers.
+    const auto mode=p.policy.for_positions(n,std::any_of(batch.part,batch.part+count,
+        [](const Projection& m){return m.type==13;}));
     precision::Race* race=nullptr;
 #endif
-    if(p.tune&&std::all_of(batch.part,batch.part+count,[](const Projection& m){return m.type==12||m.type==14;})){
+    if(p.tune&&std::all_of(batch.part,batch.part+count,[](const Projection& m){return m.type>=12 && m.type<=14;})){
         const ShapeKey shape{cols(),n,batch.part[0].rows,batch.part[0].type,
                              batch.part[1].rows,batch.part[1].type,batch.part[2].rows,batch.part[2].type};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
@@ -873,7 +897,24 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
     const bool piped=adaptive && plan==existing+1;
     const bool grouped=plan==existing||piped;
     const bool wave=plan==1||grouped;
-    std::vector<float> y(rows_total*n);
+    // Keep an owned reference while testing alternative precision paths.
+    // Once selected, scatter mapped output directly into the caller's
+    // columns, eliminating a full host tile and its extra copy.
+    bool direct=p.host_output && (count>1 || n>1);
+#if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
+    if(race && race->testing())direct=false;
+#endif
+    const std::size_t sizes[]{batch.part[0].rows,batch.part[1].rows,batch.part[2].rows};
+    if(direct)for(auto& column:result)for(unsigned i=0;i<count;++i)column[i].reserve(sizes[i]);
+    std::vector<float> y(direct?0:rows_total*n);
+    const auto finite=[&](){
+        const auto ok=[](const auto& values){
+            return std::all_of(values.begin(),values.end(),[](float a){return std::isfinite(a);});
+        };
+        if(!direct)return ok(y);
+        for(const auto& column:result)for(unsigned i=0;i<count;++i)if(!ok(column[i]))return false;
+        return true;
+    };
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     // WMMA converts to half. Preserve the reference for out-of-range activations.
     const bool matrix_safe=mode!=precision::turbo || !race || n<8 || std::all_of(inputs.begin(),inputs.end(),[](const auto& v){
@@ -942,7 +983,8 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
             // Establish host visibility before reading the mapped allocation.
             check(STRATO_GPU_API(StreamSynchronize)(nullptr),"GPU mapped result synchronization");
             p.wait_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-submitted).count();
-            std::memcpy(y.data(),p.host_output,y.size()*sizeof(float));
+            if(direct)hip_detail::split_projection({p.host_output,rows_total*n},{sizes,count},result);
+            else std::memcpy(y.data(),p.host_output,y.size()*sizeof(float));
         }else{
             check(STRATO_GPU_API(Memcpy)(y.data(),p.output,y.size()*sizeof(float),STRATO_GPU_API(MemcpyDeviceToHost)),"GPU result download");
         }
@@ -953,7 +995,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
 #endif
         p.upload_seconds+=std::chrono::duration<double>(submitted-begin).count();
         p.compute_return_seconds+=std::chrono::duration<double>(returned-submitted).count();
-        if(!path)for(float a:y)if(!std::isfinite(a))throw std::overflow_error("GPU projection overflow");
+        if(!path && !finite())throw std::overflow_error("GPU projection overflow");
         if(trial)trial->record(std::chrono::duration<double>(returned-submitted).count(),ways);
         if(wave)++p.wave_launches;
         if(grouped&&(path!=2||(n>1&&n<8)))++p.grouped_launches;
@@ -989,7 +1031,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
             y.swap(ref);
         }else if(race&&race->choice && (matrix_safe || race->choice!=precision::turbo)){
             execute(race->choice);
-            if(!std::all_of(y.begin(),y.end(),[](float a){return std::isfinite(a);})){
+            if(!finite()){
                 ++p.counters.rejected;
                 race->choice=0;
                 execute(0);
@@ -1010,14 +1052,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
         p.completed+=count*n;
     }catch(...){p.poisoned=true;throw;}
     if(count==1&&n==1)result[0][0]=std::move(y);
-    else{
-        auto start=y.begin();
-        for(auto& column:result)for(unsigned i=0;i<count;++i){
-            auto end=start+static_cast<std::ptrdiff_t>(matrices[i]->rows());
-            column[i].assign(start,end);
-            start=end;
-        }
-    }
+    else if(!direct)hip_detail::split_projection(y,{sizes,count},result);
     return result;
 }
 }

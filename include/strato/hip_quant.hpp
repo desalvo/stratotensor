@@ -88,24 +88,33 @@ STRATO_HD inline float value(std::uint32_t type,const std::uint8_t* b,std::size_
     }
 }
 
+template<unsigned Type>
+STRATO_HD constexpr unsigned k_bytes() noexcept {
+    static_assert(Type==12 || Type==13 || Type==14);
+    return Type==12 ? 144u : Type==13 ? 176u : 210u;
+}
+
 // Decode the eight columns owned by one wave32 lane from one K block.
-// Q4_K has four packed bytes per lane. Q6_K has four low and two high.
+// Q4_K has four packed bytes per lane. Q5_K adds a single byte containing
+// the fifth bits of all eight values. Q6_K has four low and two high.
 // Reuse each byte and block multiplier without expanding resident weights.
 template<unsigned Type>
 STRATO_HD inline void lane8(const std::uint8_t* b,unsigned lane,float (&out)[8]) noexcept {
-    static_assert(Type==12||Type==14);
-    if constexpr(Type==12){
+    static_assert(Type==12||Type==13||Type==14);
+    if constexpr(Type!=14){
         const float d=half(b),m=half(b+2);
         const auto* scales=b+4;
+        constexpr unsigned low_offset=Type==13?48:16;
+        const unsigned high=Type==13?b[16+lane]:0u;
         for(unsigned j=0;j<4;++j){
-            const unsigned packed=b[16+32*j+lane];
+            const unsigned packed=b[low_offset+32*j+lane];
             for(unsigned k=0;k<2;++k){
                 const unsigned group=2*j+k;
                 const unsigned scale=group<4?scales[group]&63u:
                     (scales[group+4]&15u)|((scales[group-4]>>6)<<4);
                 const unsigned offset=group<4?scales[group+4]&63u:
                     (scales[group+4]>>4)|((scales[group]>>6)<<4);
-                const float code=static_cast<float>((packed>>(4*k))&15u);
+                const float code=static_cast<float>(((packed>>(4*k))&15u)|(((high>>group)&1u)<<4));
                 out[group]=(d*static_cast<float>(scale))*code-m*static_cast<float>(offset);
             }
         }

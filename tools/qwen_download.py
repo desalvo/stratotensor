@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import threading
 
-from qwen_catalog import LARGE
+from qwen_catalog import LARGE, LOCAL
 from reference_service import BadRequest, Unavailable, cpu_limit
 
 
@@ -84,6 +84,8 @@ class Downloads:
         return job
 
     def start(self, name):
+        if not isinstance(name, str) or name in LOCAL or name not in LARGE:
+            raise BadRequest("model has no managed download")
         # Called under the server generation lock. One background writer per service.
         if self.thread and self.thread.is_alive():
             if name == self.job["model"]:
@@ -109,7 +111,7 @@ class Downloads:
                 return
             for index, (filename, digest, estimate) in enumerate(parts, 1):
                 path = self.stage / filename
-                if path.is_symlink():
+                if path.is_symlink() or path.exists() and not path.is_file():
                     raise OSError("symbolic link")
                 self.job.update(part=index, parts=len(parts), phase="checking")
                 if path.exists() and path.stat().st_size >= estimate * 0.97 and valid(path, digest):
@@ -123,9 +125,16 @@ class Downloads:
                 resumed = path.exists() and path.stat().st_size
                 result = subprocess.run(args[:2] + (["--continue-at", "-"] if resumed else []) + args[2:],
                                         timeout=21630)
-                if resumed and result.returncode in (22, 33, 36):
+                # A server may ignore a Range request, or the partial bytes may
+                # belong to a different revision. Retry from zero once in either
+                # case. Keep a valid interrupted transfer for the next invocation.
+                if resumed and (result.returncode in (22, 33, 36, 63) or
+                                result.returncode == 0 and not valid(path, digest)):
                     path.unlink(missing_ok=True)
                     subprocess.run(args, check=True, timeout=21630)
+                elif resumed and not result.returncode:
+                    path.chmod(0o400)
+                    continue
                 else:
                     result.check_returncode()
                 self.job.update(phase="verifying")
