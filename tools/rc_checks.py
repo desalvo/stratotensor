@@ -20,7 +20,7 @@ EXTRA = (TRIAL, CLUSTER, PREVIEW)
 PERFORMANCE, SIGNING, QWEN = "performance.yml", "repository-test.yml", "native-qwen.yml"
 VIRTUAL = (PERFORMANCE, SIGNING, QWEN)
 ADDITIONAL = {BOOT: ("assurance",), CLUSTER: ("virtual-training",),
-              QWEN: ("dense (8B)", "dense (14B)"), PERFORMANCE: ("sdk (hip)", "sdk (cuda)")}
+              QWEN: ("dense (8B)", "dense (14B)", "dense (32B)"), PERFORMANCE: ("sdk (hip)", "sdk (cuda)")}
 LINUX = ("ubuntu-24.04", "ubuntu-24.04-arm")
 OS = (*LINUX, "windows-2022")
 NATIVE = "macOS 26 ARM64 build and model parser"

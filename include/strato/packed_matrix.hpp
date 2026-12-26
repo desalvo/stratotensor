@@ -3,6 +3,7 @@
 #include "strato/core.hpp"
 #include "strato/simd.hpp"
 #include <bit>
+#include <memory>
 #include <utility>
 namespace strato {
 // GGML storage layout, not the internal Q4Matrix format. Scalar CPU reference;
@@ -207,48 +208,86 @@ class PackedMatrix {
     std::uint32_t type_=0;
     GgmlLayout layout_{1,4};
     std::vector<std::uint8_t> data_;
+    std::shared_ptr<const std::uint8_t> mapped_;
     PackedBlockDot dot_=ggml_scalar_dot;
+    void swap(PackedMatrix& other) noexcept {
+        std::swap(rows_,other.rows_);
+        std::swap(cols_,other.cols_);
+        std::swap(row_bytes_,other.row_bytes_);
+        std::swap(type_,other.type_);
+        std::swap(layout_,other.layout_);
+        data_.swap(other.data_);
+        mapped_.swap(other.mapped_);
+        std::swap(dot_,other.dot_);
+    }
+    void initialize(std::size_t rows,std::size_t cols,std::uint32_t type,std::size_t bytes,PackedKernel kernel){
+        if(bytes!=required_bytes(rows,cols,type))throw std::invalid_argument("packed payload size mismatch");
+        rows_=rows;
+        cols_=cols;
+        row_bytes_=bytes/rows;
+        type_=type;
+        layout_=ggml_layout(type);
+        dot_=select_packed_dot(kernel,type);
+        const auto* base=payload().data();
+        std::array<float,256> block{};
+        for(std::size_t p=0;p<bytes;p+=layout_.bytes){
+            ggml_expand(type_,base+p,block.data());
+            for(std::size_t i=0;i<layout_.width;++i)
+                if(!std::isfinite(block[i]))throw std::invalid_argument("nonfinite packed weight");
+        }
+    }
 public:
     PackedMatrix()=default;
+    PackedMatrix(const PackedMatrix&)=default;
+    PackedMatrix(PackedMatrix&& other) noexcept {swap(other);}
+    PackedMatrix& operator=(PackedMatrix other) noexcept {swap(other);return *this;}
     static std::size_t required_bytes(std::size_t rows,std::size_t cols,std::uint32_t type){
         const auto l=ggml_layout(type);
         if(!rows||!cols||cols%l.width)throw std::invalid_argument("invalid packed matrix shape");
         return checked_product(checked_product(rows,cols/l.width),l.bytes);
     }
     PackedMatrix(std::size_t rows,std::size_t cols,std::uint32_t type,std::vector<std::uint8_t> data, PackedKernel kernel=PackedKernel::scalar)
-        :rows_(rows),cols_(cols),type_(type),layout_(ggml_layout(type)),data_(std::move(data)),dot_(select_packed_dot(kernel,type)){
-        if(data_.size()!=required_bytes(rows,cols,type))throw std::invalid_argument("packed payload size mismatch");
-        row_bytes_=required_bytes(1,cols,type);
-        std::array<float,256> block{};
-        for(std::size_t p=0;p<data_.size();p+=layout_.bytes){
-            ggml_expand(type_,data_.data()+p,block.data());
-            for(std::size_t i=0;i<layout_.width;++i)
-                if(!std::isfinite(block[i]))throw std::invalid_argument("nonfinite packed weight");
-        }
+        :data_(std::move(data)){
+        initialize(rows,cols,type,data_.size(),kernel);
+    }
+    // The caller supplies an immutable, range-checked slice. An aliasing
+    // shared_ptr keeps its mapping alive for all copies, including GPU uploads.
+    static PackedMatrix view(std::size_t rows,std::size_t cols,std::uint32_t type,
+            std::shared_ptr<const std::uint8_t> data,std::size_t bytes,PackedKernel kernel=PackedKernel::scalar){
+        if(!data || !data.use_count())throw std::invalid_argument("missing packed payload owner");
+        PackedMatrix matrix;
+        matrix.mapped_=std::move(data);
+        matrix.initialize(rows,cols,type,bytes,kernel);
+        return matrix;
     }
     bool vectorized()const noexcept{return dot_!=ggml_scalar_dot;}
-    bool empty()const noexcept{return data_.empty();}
+    bool empty()const noexcept{return rows_==0;}
     std::size_t rows()const noexcept{return rows_;}
     std::size_t cols()const noexcept{return cols_;}
-    std::size_t storage_bytes()const noexcept{return data_.size();}
+    std::size_t storage_bytes()const noexcept{return rows_*row_bytes_;}
     std::uint32_t ggml_type()const noexcept{return type_;}
-    std::span<const std::uint8_t> payload()const noexcept{return data_;}
+    std::span<const std::uint8_t> payload()const noexcept{
+        if(mapped_)return {mapped_.get(),storage_bytes()};
+        return data_;
+    }
     std::vector<float> row(std::size_t r)const{
         if(r>=rows_)throw std::out_of_range("packed row");
         std::vector<float> out(cols_);
+        const auto* base=payload().data()+r*row_bytes_;
         for(std::size_t j=0;j<cols_/layout_.width;++j)
-            ggml_expand(type_,data_.data()+r*row_bytes_+j*layout_.bytes,out.data()+j*layout_.width);
+            ggml_expand(type_,base+j*layout_.bytes,out.data()+j*layout_.width);
         return out;
     }
     std::vector<float> matvec(std::span<const float> x)const{
         if(empty()||x.size()!=cols_)throw std::invalid_argument("packed matvec shape");
         for(float v:x)if(!std::isfinite(v))throw std::invalid_argument("nonfinite packed input");
         std::vector<float> y(rows_);
+        const auto* base=payload().data();
         std::array<float,256> block{};
         for(std::size_t r=0;r<rows_;++r){
             double sum=0;
             for(std::size_t j=0;j<cols_/layout_.width;++j){
-                const auto* b=data_.data()+r*row_bytes_+j*layout_.bytes;
+                const auto* b=base+r*row_bytes_+j*layout_.bytes;
                 const auto* input=x.data()+j*layout_.width;
                 if(dot_==ggml_scalar_dot){
                     ggml_expand(type_,b,block.data());

@@ -7,6 +7,10 @@
 #endif
 #if defined(__linux__)
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <map>
 #endif
 #include <bit>
 #include <charconv>
@@ -45,6 +49,52 @@ strato::PackedMatrix packed_tensor(std::istream& in,std::size_t rows,std::size_t
     if(!in.read(reinterpret_cast<char*>(data.data()),static_cast<std::streamsize>(bytes)))throw std::runtime_error("truncated packed weights");
     return strato::PackedMatrix(rows,cols,type,std::move(data),kernel);
 }
+#if defined(__linux__)
+// Only the parent opens the private, digest-verified snapshot. Matrix views
+// alias one read-only mapping. No untrusted file path enters the index.
+class MappedWeights {
+    std::shared_ptr<const std::uint8_t> base_;
+    std::size_t length_;
+    std::map<std::size_t,std::size_t> spans_;
+    static std::uint64_t wide(std::istream& in){
+        const std::uint64_t low=word(in);
+        return low|(std::uint64_t{word(in)}<<32);
+    }
+public:
+    MappedWeights(int fd,std::size_t capacity){
+        struct stat st{};
+        if(::fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_uid!=::geteuid()||
+           (st.st_mode&0777)!=0400||st.st_nlink!=1||st.st_size<24||
+           static_cast<std::uintmax_t>(st.st_size)>capacity+128*1024*1024||
+           (::fcntl(fd,F_GETFL)&O_ACCMODE)!=O_RDONLY)
+            throw std::invalid_argument("invalid mapped snapshot");
+        length_=static_cast<std::size_t>(st.st_size);
+        void* ptr=::mmap(nullptr,length_,PROT_READ,MAP_PRIVATE,fd,0);
+        ::close(fd);
+        if(ptr==MAP_FAILED)throw std::runtime_error("cannot map weights");
+        base_=std::shared_ptr<const std::uint8_t>(static_cast<const std::uint8_t*>(ptr),
+            [size=length_](const std::uint8_t* data){::munmap(const_cast<std::uint8_t*>(data),size);});
+        if(strato::ggml_word(base_.get())!=0x46554747u)
+            throw std::invalid_argument("mapped GGUF expected");
+    }
+    strato::PackedMatrix matrix(std::istream& in,std::size_t rows,std::size_t cols,
+                                std::size_t& remaining,strato::PackedKernel kernel){
+        const auto type=word(in);
+        const auto start=wide(in),length=wide(in);
+        const auto bytes=strato::PackedMatrix::required_bytes(rows,cols,type);
+        if(start<24||start>length_||length!=bytes||bytes>remaining||bytes>length_-start)
+            throw std::length_error("mapped tensor outside snapshot or budget");
+        const auto end=start+bytes;
+        const auto next=spans_.lower_bound(start);
+        if((next!=spans_.end()&&next->first<end)||(next!=spans_.begin()&&std::prev(next)->second>start))
+            throw std::invalid_argument("overlapping mapped weights");
+        spans_.emplace_hint(next,start,end);
+        remaining-=bytes;
+        return strato::PackedMatrix::view(rows,cols,type,
+            std::shared_ptr<const std::uint8_t>(base_,base_.get()+start),bytes,kernel);
+    }
+};
+#endif
 std::vector<float> packed_norm(std::istream& in,std::size_t n,std::size_t& remaining){
     auto temp=remaining;
     const auto m=packed_tensor(in,1,n,temp);
@@ -64,6 +114,7 @@ struct ExecutionBackend {
     std::string_view plan="serial";
     std::size_t threads=1,index_bytes=0;
     strato::PackedKernel kernel=strato::PackedKernel::scalar;
+    bool file_backed=false;
     std::size_t device_weights=0,device_workspace=0,device_budget=0;
     int device=-1,runtime=0,driver=0;
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
@@ -159,7 +210,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
     std::unique_ptr<strato::PackedPlan> plan;
     const bool digit=backend.plan=="digit8"||backend.plan=="digit16"||backend.plan=="digit16-draft"||backend.plan=="digit16-activation";
     if(backend.plan!="serial")plan=std::make_unique<strato::PackedPlan>(
-        backend.threads,digit);
+        backend.threads,digit,backend.file_backed);
     if constexpr(std::is_same_v<Decoder,strato::PackedDecoder>){
         if(digit)
             plan->compile(decoder,s.qwen_dim?4*budget:budget-cache-weights,backend.plan!="digit8",backend.kernel==strato::PackedKernel::avx2);
@@ -229,6 +280,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
              <<",\"streaming\":true,\"vocab\":"<<s.vocab<<",\"load_seconds\":"<<load
              <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache<<',';
     std::cout<<"\"branches\":"<<(branches?"true":"false")<<',';
+    if(backend.file_backed)std::cout<<"\"file_backed\":true,";
     backend_fields(backend);std::cout<<"}\n"<<std::flush;
     // One bounded ASCII request per line: NEW_TOKENS PROMPT_ID ... .
     // Oversized/unterminated frames are fatal; semantic errors are isolated.
@@ -360,6 +412,12 @@ int main(int argc,char** argv){
 #endif
         std::array<char,8> magic{};
         if(!in.read(magic.data(),8))throw std::invalid_argument("invalid reference magic");
+        const bool indexed=magic==std::array<char,8>{'S','T','R','I','D','X','3','\0'}||
+                           magic==std::array<char,8>{'S','T','R','I','D','X','2','\0'};
+        if(indexed){
+            if(!piped)throw std::invalid_argument("index requires private pipe");
+            magic[3]='D';magic[4]='E';magic[5]='C';
+        }
         const bool qwen=magic==std::array<char,8>{'S','T','R','D','E','C','3','\0'};
         const bool packed=qwen||magic==std::array<char,8>{'S','T','R','D','E','C','2','\0'};
         if(!packed&&magic!=std::array<char,8>{'S','T','R','D','E','C','1','\0'})throw std::invalid_argument("invalid reference magic");
@@ -401,9 +459,14 @@ int main(int argc,char** argv){
         bool eos_set=false,kernel_set=false,hip=false;
         std::size_t hip_device=std::numeric_limits<std::size_t>::max(),hip_budget_mib=0;
         bool hip_device_set=false,hip_budget_set=false;
+        int mapped_fd=-1;
         while(first<argc&&std::string_view(argv[first]).starts_with("--")){
             const std::string_view option(argv[first++]);
-            if(option.starts_with("--eos=")&&!eos_set){
+            if(option.starts_with("--mapped-gguf-fd=")&&mapped_fd<0&&indexed){
+                const auto fd=parse(option.substr(option.find('=')+1));
+                if(fd<3||fd>1048575)throw std::invalid_argument("invalid mapped descriptor");
+                mapped_fd=static_cast<int>(fd);
+            }else if(option.starts_with("--eos=")&&!eos_set){
                 eos_set=true;eos=parse(option.substr(6));
                 if(eos>=s.vocab)throw std::invalid_argument("EOS outside vocabulary");
             }else if(option.starts_with("--packed-kernel=")&&!kernel_set&&packed){
@@ -425,6 +488,8 @@ int main(int argc,char** argv){
                 hip_budget_set=true;hip_budget_mib=parse(option.substr(option.find('=')+1));
             }else throw std::invalid_argument("invalid, duplicate or incompatible decoder option");
         }
+        if(indexed&&(mapped_fd<0||hip||plan!="block"||!worker))
+            throw std::invalid_argument("index requires mapped block worker");
         if(qwen&&s.hidden>2560&&plan=="digit16")throw std::invalid_argument("large Qwen requires bounded block or serial plan");
         if(qwen&&(audit||(plan!="serial"&&plan!="block"&&plan!="digit16")))throw std::invalid_argument("Unsupported Qwen3 execution plan");
         if((hip&&(plan_set||threads_set))||(plan=="serial"&&threads!=1))
@@ -512,7 +577,17 @@ int main(int argc,char** argv){
                 return 0;
             }
 #endif
+#if defined(__linux__)
+            std::unique_ptr<MappedWeights> mapped;
+            if(indexed){
+                mapped=std::make_unique<MappedWeights>(mapped_fd,capacity);
+                backend.file_backed=true;
+            }
+#endif
             auto w=load_packed<strato::PackedMatrix>(in,s,tied!=0,left,[&](std::size_t rows,std::size_t cols){
+#if defined(__linux__)
+                if(mapped)return mapped->matrix(in,rows,cols,left,kernel);
+#endif
                 return packed_tensor(in,rows,cols,left,kernel);
             });
             in.close();

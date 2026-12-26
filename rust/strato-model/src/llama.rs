@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-//! Restricted dense Llama GGUF export to a versioned FP32 reference stream.
+//! Validated dense Llama and Qwen3 GGUF export to local decoder streams.
 use std::io::{self,Read,Seek,SeekFrom,Write};
 use std::collections::{BTreeMap,BTreeSet};
 use crate::{Directory,LlamaValue,invalid,validate_spans,block_layout,decode::read_decoded};
@@ -24,9 +24,12 @@ pub fn plan(d:&Directory,context:u32,budget:u64)->io::Result<Plan>{
     plan_storage(d,context,budget,false)
 }
 pub fn plan_storage(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result<Plan>{
+    validate_spans(d,u64::MAX)?;
+    plan_validated(d,context,budget,packed)
+}
+fn plan_validated(d:&Directory,context:u32,budget:u64,packed:bool)->io::Result<Plan>{
     let qwen=packed&&d.architecture.as_deref()==Some("qwen3");
     if !qwen&&d.architecture.as_deref()!=Some("llama"){return Err(invalid("only dense llama architecture supported"));}
-    validate_spans(d,u64::MAX)?;
     // Unknown architecture-specific metadata is rejected rather than ignored.
     for key in d.llama.keys(){
         if !matches!(key.as_str(),"llama.context_length"|"llama.embedding_length"|"llama.block_count"|
@@ -120,27 +123,52 @@ pub fn export<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u32,budget
     export_storage(source,d,context,budget,out,false)
 }
 pub fn export_storage<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u32,budget:u64,out:&mut W,packed:bool)->io::Result<Plan>{
-    let p=plan_storage(d,context,budget,packed)?;
+    export_layout(source,d,context,budget,out,if packed {Storage::Packed} else {Storage::Fp32})
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Storage {
+    Fp32,
+    Packed,
+    /// Matrices reference the same immutable GGUF used for inspection.
+    /// Norms retain their inline GGML type and packed bytes.
+    PackedIndex,
+}
+
+pub fn export_layout<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u32,budget:u64,out:&mut W,storage:Storage)->io::Result<Plan>{
+    let packed=storage!=Storage::Fp32;
+    let mut spans=validate_spans(d,u64::MAX)?;
+    let p=plan_validated(d,context,budget,packed)?;
+    if source.seek(SeekFrom::End(0))? != d.file_size {
+        return Err(invalid("source length changed"));
+    }
     let qwen=d.architecture.as_deref()==Some("qwen3");
-    out.write_all(if qwen{b"STRDEC3\0"}else if packed{b"STRDEC2\0"}else{b"STRDEC1\0"})?;
+    out.write_all(match storage {
+        Storage::Fp32 => b"STRDEC1\0",
+        Storage::Packed => if qwen {b"STRDEC3\0"} else {b"STRDEC2\0"},
+        Storage::PackedIndex => if qwen {b"STRIDX3\0"} else {b"STRIDX2\0"},
+    })?;
     for v in p.shape{out.write_all(&v.to_le_bytes())?;}
     out.write_all(&p.theta.to_le_bytes())?;out.write_all(&p.epsilon.to_le_bytes())?;
     out.write_all(&u32::from(p.tied).to_le_bytes())?;
     if qwen{out.write_all(&128u32.to_le_bytes())?;}
     // Reuse a single index for the whole export. Do not materialize the
     // vocabulary matrix (over 512 MiB on the larger untied Qwen3 heads).
-    let mut spans = if packed {validate_spans(d, u64::MAX)?} else {Vec::new()};
     spans.sort_unstable_by_key(|s|s.tensor_index);
-    let mut buffer = vec![0u8; if packed {1024 * 1024} else {0}];
+    let mut buffer = vec![0u8; match storage {
+        Storage::Fp32 => 0, Storage::Packed => 1024 * 1024, Storage::PackedIndex => 16 * 1024,
+    }];
     for &i in &p.ordered_indices{
         if packed{
             let t=&d.tensors[i];
             let span = &spans[i];
-            if source.seek(SeekFrom::End(0))? != d.file_size {
-                return Err(invalid("source length changed"));
+            out.write_all(&t.ggml_type.to_le_bytes())?;
+            if storage==Storage::PackedIndex && t.dimensions.len()==2 {
+                out.write_all(&span.start.to_le_bytes())?;
+                out.write_all(&span.len.to_le_bytes())?;
+                continue;
             }
             source.seek(SeekFrom::Start(span.start))?;
-            out.write_all(&t.ggml_type.to_le_bytes())?;
             let mut left = span.len;
             while left != 0 {
                 let n = left.min(buffer.len() as u64) as usize;
@@ -157,6 +185,9 @@ pub fn export_storage<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u3
             out.write_all(&bytes[..chunk.len()*4])?;
         }
     }
+    if source.seek(SeekFrom::End(0))? != d.file_size {
+        return Err(invalid("source length changed"));
+    }
     Ok(p)
 }
 
@@ -164,6 +195,111 @@ pub fn export_storage<R:Read+Seek,W:Write>(source:&mut R,d:&Directory,context:u3
 mod dense_tests {
     use super::*;
     use crate::Tensor;
+    use std::io::Cursor;
+
+    // A real GGUF header, out-of-order tensors, padding, Q8_0 and FP16.
+    fn tiny_gguf() -> Vec<u8> {
+        fn string(v:&mut Vec<u8>, s:&str) {
+            v.extend((s.len() as u64).to_le_bytes());
+            v.extend(s.as_bytes());
+        }
+        let rows=[
+            ("blk.0.ffn_down.weight",32), ("blk.0.ffn_norm.weight",1),
+            ("blk.0.attn_q.weight",32), ("blk.0.attn_k.weight",32),
+            ("blk.0.attn_v.weight",32), ("blk.0.attn_output.weight",32),
+            ("blk.0.ffn_gate.weight",32), ("blk.0.ffn_up.weight",32),
+            ("blk.0.attn_norm.weight",1), ("output_norm.weight",1),
+            ("token_embd.weight",7),
+        ];
+        let mut bytes=b"GGUF".to_vec();
+        bytes.extend(3u32.to_le_bytes());
+        bytes.extend((rows.len() as u64).to_le_bytes());
+        bytes.extend(7u64.to_le_bytes());
+        string(&mut bytes,"general.architecture");
+        bytes.extend(8u32.to_le_bytes());
+        string(&mut bytes,"llama");
+        for (key,value) in [("embedding_length",32u32),("attention.head_count",1),
+                            ("block_count",1),("feed_forward_length",32),("context_length",64),
+                            ("attention.layer_norm_rms_epsilon",1e-5f32.to_bits())] {
+            string(&mut bytes,&format!("llama.{key}"));
+            bytes.extend(if key.ends_with("epsilon"){6u32}else{4}.to_le_bytes());
+            bytes.extend(value.to_le_bytes());
+        }
+        let mut payload=Vec::new();
+        for (i,(name,n)) in rows.into_iter().enumerate() {
+            let matrix=n!=1;
+            string(&mut bytes,name);
+            bytes.extend((1+u32::from(matrix)).to_le_bytes());
+            bytes.extend(32u64.to_le_bytes());
+            if matrix {bytes.extend((n as u64).to_le_bytes());}
+            bytes.extend(if matrix {8u32}else{1}.to_le_bytes());
+            payload.resize((payload.len()+31)&!31,0);
+            bytes.extend((payload.len() as u64).to_le_bytes());
+            payload.resize(payload.len()+if matrix {34*n}else{64},i as u8+1);
+        }
+        bytes.resize((bytes.len()+31)&!31,0);
+        bytes.extend(payload);
+        bytes
+    }
+
+    #[test]
+    fn packed_index_round_trips_source_and_packed_stream() {
+        let mut source=Cursor::new(tiny_gguf());
+        let d=crate::inspect(&mut source).unwrap();
+        let mut inline=Vec::new();
+        let mut index=Vec::new();
+        let full=export_storage(&mut source,&d,16,1<<20,&mut inline,true).unwrap();
+        let plan=export_layout(&mut source,&d,16,1<<20,&mut index,Storage::PackedIndex).unwrap();
+        assert_eq!(plan.weight_bytes,full.weight_bytes);
+        assert_eq!(&index[..8],b"STRIDX2\0");
+        assert_eq!(&inline[..8],b"STRDEC2\0");
+        assert_eq!(&index[8..48],&inline[8..48]);
+        let (mut pos,mut raw)=(48,48);
+        for &i in &plan.ordered_indices {
+            let t=&d.tensors[i];
+            assert_eq!(&index[pos..pos+4],&t.ggml_type.to_le_bytes());
+            assert_eq!(&index[pos..pos+4],&inline[raw..raw+4]);
+            pos+=4;
+            raw+=4;
+            let start=(d.data_start+t.offset) as usize;
+            let len=if t.dimensions.len()==2 {
+                let len=34*t.dimensions[1] as usize;
+                assert_eq!(&index[pos..pos+8],&(start as u64).to_le_bytes());
+                assert_eq!(&index[pos+8..pos+16],&(len as u64).to_le_bytes());
+                pos+=16;
+                len
+            } else {
+                assert_eq!(&index[pos..pos+64],&inline[raw..raw+64]);
+                pos+=64;
+                64
+            };
+            assert_eq!(&inline[raw..raw+len],&source.get_ref()[start..start+len]);
+            raw+=len;
+        }
+        assert_eq!((pos,raw),(index.len(),inline.len()));
+    }
+
+    #[test]
+    fn packed_index_rejects_bad_spans_source_and_budget_before_output() {
+        let mut source=Cursor::new(tiny_gguf());
+        let mut d=crate::inspect(&mut source).unwrap();
+        let reject=|src:&mut Cursor<Vec<u8>>,d:&Directory,budget| {
+            let mut out=Vec::new();
+            assert!(export_layout(src,d,16,budget,&mut out,Storage::PackedIndex).is_err());
+            assert!(out.is_empty());
+        };
+        let plan=plan_storage(&d,16,1<<20,true).unwrap();
+        reject(&mut source,&d,plan.weight_bytes+16*32*8-1);
+        source.get_mut().push(0);
+        reject(&mut source,&d,u64::MAX);
+        source.get_mut().truncate(d.file_size as usize-1);
+        reject(&mut source,&d,u64::MAX);
+        source.get_mut().push(0);
+        for offset in [1,d.tensors[1].offset,d.file_size.next_multiple_of(32),u64::MAX-31] {
+            d.tensors[0].offset=offset;
+            reject(&mut source,&d,u64::MAX);
+        }
+    }
 
     // Real matrix dimensions and offsets, without allocating the underlying weights.
     fn directory(h: u32, heads: u32, layers: u32, ff: u32) -> Directory {
@@ -198,6 +334,63 @@ mod dense_tests {
         }
         Directory{tokenizer:BTreeMap::new(),llama,architecture:Some("qwen3".into()),
                   alignment:32,data_start:0,metadata_count:8,tensors,file_size:offset}
+    }
+
+    #[test]
+    fn packed_index_large_qwen_reads_only_norms_and_retains_u64_offsets() {
+        // Simulate the 32B file with a reader that refuses matrix access.
+        struct Norms {
+            end:u64,
+            pos:u64,
+            allowed:BTreeMap<u64,u64>,
+        }
+        impl Seek for Norms {
+            fn seek(&mut self, to:SeekFrom)->io::Result<u64> {
+                self.pos=match to {
+                    SeekFrom::End(0)=>self.end,
+                    SeekFrom::Start(pos)=>pos,
+                    _=>return Err(invalid("unexpected seek")),
+                };
+                Ok(self.pos)
+            }
+        }
+        impl Read for Norms {
+            fn read(&mut self, buf:&mut [u8])->io::Result<usize> {
+                let len=self.allowed.remove(&self.pos).ok_or_else(||invalid("matrix read"))?;
+                let n=len.min(buf.len() as u64);
+                self.pos+=n;
+                if n<len {self.allowed.insert(self.pos,len-n);}
+                buf[..n as usize].fill(0);
+                Ok(n as usize)
+            }
+        }
+        let d=directory(5120,64,64,25600);
+        let allowed=d.tensors.iter().filter(|t|t.dimensions.len()==1)
+            .map(|t|(t.offset,4*t.dimensions[0])).collect();
+        let mut source=Norms{end:d.file_size,pos:0,allowed};
+        let mut index=Vec::new();
+        let p=export_layout(&mut source,&d,4096,22u64<<30,&mut index,Storage::PackedIndex).unwrap();
+        assert!(source.allowed.is_empty());
+        assert_eq!(&index[..8],b"STRIDX3\0");
+        assert_eq!(&index[48..52],&128u32.to_le_bytes());
+        assert_eq!(p.weight_bytes,d.file_size);
+        let mut pos=52;
+        let mut above_4gib=0;
+        for i in p.ordered_indices {
+            let t=&d.tensors[i];
+            assert_eq!(&index[pos..pos+4],&t.ggml_type.to_le_bytes());
+            pos+=4;
+            if t.dimensions.len()==2 {
+                assert_eq!(&index[pos..pos+8],&t.offset.to_le_bytes());
+                if t.offset>u32::MAX as u64 {above_4gib+=1;}
+                pos+=16;
+            } else {
+                pos+=4*t.dimensions[0] as usize;
+            }
+        }
+        assert!(above_4gib>0);
+        assert_eq!(pos,index.len());
+        assert!(index.len()<3*1024*1024);
     }
 
     #[test]

@@ -252,7 +252,7 @@
       "StratoTensor ggml",
       "Direct ggml uses one GPU, a 4096-token context and 512-token tiles. Offline trials compare 1024-token tiles and vector selection with stock llama.cpp on identical token IDs. Auto KV switches to Q8 at 1024 prompt tokens and discards old state on any switch. Q8 can change output. Only a longer prompt in the same authenticated chat can reuse a prefix within five minutes. Lookahead checks proposals from recurring separators and a small network trained on committed output. The native decoder separately keeps byte BPE resident. Compare identical outputs and count cold start separately.",
       "Large native profiles",
-      "For pinned Qwen3 Q4_K_M models from 8B to 32B the service checks available memory, KV cache and temporary disk before making a private snapshot. On Linux a separate pipe carries validated tensors directly to the decoder. Operator-provided GGUF shards use a separate read-only catalogue and external engine."
+      "For pinned Qwen3 Q4_K_M models from 8B to 32B the service checks available memory, KV cache and temporary disk before making a private snapshot. On Linux a separate pipe carries validated tensors directly to the decoder. Operator-provided GGUF shards use a separate read-only catalogue and external engine. With STRATO_NATIVE_MMAP=1 the Linux block worker maps the verified snapshot read-only, receives checked offsets and groups up to 64 positions per prefill window. The operating system can evict weight pages. Performance then depends on storage latency."
     ],
     "it": [
       "VI · Inferenza",
@@ -279,7 +279,7 @@
       "StratoTensor ggml",
       "ggml usa una GPU, blocchi da 512 e contesto da 4096. I test offline confrontano blocchi da 1024 e selezione vettoriale con llama.cpp a parità di token. KV auto passa a Q8 da 1024 token di ingresso e scarta lo stato a ogni cambio. Q8 può cambiare il testo. Solo un prompt più lungo nella stessa chat autenticata può riusare il prefisso entro cinque minuti. Lookahead verifica le proposte dei separatori ricorrenti e di una piccola rete addestrata sui token confermati. Il decoder nativo tiene il BPE residente. Confrontare testi identici e misurare a parte l’avvio.",
       "Profili nativi di grandi dimensioni",
-      "Per i modelli Qwen3 Q4_K_M da 8B a 32B con digest fissato, il servizio verifica memoria, cache KV e spazio temporaneo prima della copia privata. Su Linux una pipe dedicata trasporta i tensori verificati al decoder. Le parti GGUF fornite dall’operatore usano un catalogo separato in sola lettura e un motore esterno."
+      "Per i modelli Qwen3 Q4_K_M da 8B a 32B con digest fissato, il servizio verifica memoria, cache KV e spazio temporaneo prima della copia privata. Su Linux una pipe dedicata trasporta i tensori verificati al decoder. Le parti GGUF fornite dall’operatore usano un catalogo separato in sola lettura e un motore esterno. Con STRATO_NATIVE_MMAP=1 il processo Linux a blocchi mappa la copia verificata in sola lettura, riceve gli indirizzi controllati e raggruppa fino a 64 posizioni per finestra di prefill. Il sistema può liberare le pagine dei pesi. Le prestazioni dipendono allora dalla latenza del disco."
     ],
     "eq": [
       "\\hat{x}_{t}=\\arg\\max_j z_j",

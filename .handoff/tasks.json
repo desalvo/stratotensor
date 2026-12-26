@@ -2938,5 +2938,28 @@
       "tools/rc_checks.py",
       ".handoff/virtual-rc.md"
     ]
+  },
+  {
+    "id": "ST-152",
+    "title": "Verify mapped matrix views, bounded index handoff, 64-position CPU prefill and require a 32B CPU generation job.",
+    "status": "done",
+    "evidence": [
+      "docs/native-dense.md",
+      "tests/packed_stress.py",
+      "tests/packed_matrix.cpp",
+      "tests/dense_qwen.py",
+      "rust/strato-model/src/llama.rs",
+      "src/decode_model.cpp"
+    ]
+  },
+  {
+    "id": "ST-153",
+    "title": "Separate the pinned Studio CPU RPM from optional accelerator dependencies and isolate the comparison guest.",
+    "status": "done",
+    "evidence": [
+      ".github/workflows/qwen-comparison.yml",
+      "benchmarks/qwen/compare.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/51944977999"
+    ]
   }
 ]

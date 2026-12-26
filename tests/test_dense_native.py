@@ -51,6 +51,13 @@ class Dense(unittest.TestCase):
                 room.return_value=minimum-1
                 with self.assertRaisesRegex(ValueError,"insufficient memory"):
                     service.check_dense_room(name,4096,model,".",True)
+                room.return_value=minimum-payload+4*GIB
+                service.check_dense_room(name,4096,model,".",True,mapped=True)
+                with self.assertRaisesRegex(ValueError,"Linux pipe"):
+                    service.check_dense_room(name,4096,model,".",False,mapped=True)
+                room.return_value-=1
+                with self.assertRaisesRegex(ValueError,"insufficient memory"):
+                    service.check_dense_room(name,4096,model,".",True,mapped=True)
                 model.stat.return_value.st_size=service.DENSE_GIB[name]*GIB
                 with self.assertRaisesRegex(ValueError,"exceeds"):
                     service.check_dense_room(name,4096,model,".",True)

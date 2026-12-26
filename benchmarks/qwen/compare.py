@@ -4,28 +4,48 @@ from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
+import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
-
-sys.path.insert(0, "/usr/libexec/stratotensor-studio/tools")
-from reference_service import cpu_limit, pack_messages
-sys.path.insert(0, "/candidate")
-from candidate_worker import Worker
-from studio_bundled import BINARY
-from studio_models import StudioModels
-from qwen_download import LARGE, verified_path
+import urllib.request
 
 MODEL = "Qwen3-4B-Q4_K_M"
 ALIAS = "qwen3-test:latest"
-THREADS = min(4, cpu_limit())
+WEIGHTS = Path("/weights")
+STUDIO = Path("/usr/libexec/stratotensor-studio")
+
+
+def fetch():
+    """Only this phase accesses the model host. Keep interrupted bytes for one retry."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    from qwen_download import Downloads, size, verified_path
+
+    root = Path("weights")
+    root.mkdir()
+    # The GGUF and Ollama's local import coexist. Packed exports use a pipe.
+    if shutil.disk_usage(root).free < 2 * size(MODEL) + 1024**3:
+        raise RuntimeError("insufficient free space for GGUF and local import")
+    job = Downloads(root)
+    for attempt in (1, 2):
+        job.start(MODEL)
+        job.thread.join()
+        status = job.status()
+        if status["status"] == "done":
+            break
+        if attempt == 2 or status.get("message") != "Download interrupted. Retry to resume.":
+            raise RuntimeError(status)
+    # The guest mounts only these public weights, read-only, under a different UID.
+    model = verified_path(root, MODEL)
+    model.chmod(0o444)
+    model.parent.chmod(0o755)
+    root.chmod(0o755)
 
 
 @contextmanager
 def process(command, url):
-    import urllib.request
     child = subprocess.Popen(command)
     try:
         for _ in range(120):
@@ -50,13 +70,13 @@ def process(command, url):
                 child.wait()
 
 
-def native_trials(state, model):
-    # Reuse the same verified file after stopping the three provider processes.
-    # This measures worker time. Never combine with provider API rate ratios.
-    stream_path = state / "packed"
-    with stream_path.open("xb") as stream:
-        subprocess.run(["/candidate/strato-export-decoder", model, "512", "--packed"],
-                       stdout=stream, timeout=180, check=True)
+def native_trials(model, threads):
+    # A separate interpreter keeps candidate imports independent of the installed RPM.
+    sys.path.insert(0, "/candidate")
+    from reference_service import cpu_limit, pack_messages, packed_worker
+
+    if not 1 <= threads <= min(4, cpu_limit()):
+        raise ValueError("invalid native CPU quota")
     messages = [dict(role="system", content="You are a helpful assistant."),
                 dict(role="user", content="Count from one to fifty in English.")]
     encoded = subprocess.check_output(["/candidate/strato-tokenize", model, "chatml"],
@@ -65,51 +85,66 @@ def native_trials(state, model):
     trial = dict(context=512, promptIds=ids, scope="resident prefill and generation", plans={})
     baseline = None
     for plan in ("block", "digit16"):
-        command = ["/candidate/strato-decode", stream_path, "--worker", "--plan=" + plan,
-                   f"--threads={THREADS}", "--packed-kernel=avx2", "--eos=151645"]
-        worker = Worker(command, 512, 240, 3 * 1024**3)
+        export = ["/candidate/strato-export-decoder", model, "512", "--packed"]
+        options = ["--plan=" + plan, f"--threads={threads}", "--packed-kernel=avx2", "--eos=151645"]
+        worker = packed_worker(export, "/candidate/strato-decode", options, 512, 240, 3 * 1024**3)
         try:
+            info = worker.ready_info
+            if (info["plan"], info["threads"], info["packed_kernel"]) != (plan, threads, "avx2"):
+                raise RuntimeError("unexpected native execution plan")
             rows = [worker.generate(ids, 32) for _ in range(4)]
             tokens = rows[0]["tokens"]
-            assert all(row["tokens"] == tokens for row in rows)
+            if not tokens or any(row["tokens"] != tokens for row in rows):
+                raise RuntimeError("inconsistent native output")
             if baseline is None:
                 baseline = tokens
             median = statistics.median(len(tokens)/r["prefill_and_generate_seconds"] for r in rows[1:])
-            trial["plans"][plan] = dict(ready=worker.ready_info, warmup=rows[0], runs=rows[1:],
+            trial["plans"][plan] = dict(ready=info, warmup=rows[0], runs=rows[1:],
                                         median=median, equalToBlock=baseline == tokens)
             print("Native median", plan, median, "tokens/s", len(ids), len(tokens),
-                  "same IDs", baseline == tokens, "panel bytes", worker.ready_info["index_bytes"], flush=True)
+                  "same IDs", baseline == tokens, "panel bytes", info["index_bytes"], file=sys.stderr)
         finally:
             worker.close()
     return trial
 
 
 def main(state):
+    sys.path.insert(0, str(STUDIO / "tools"))
+    from reference_service import cpu_limit
+    from studio_bundled import BINARY
+    from studio_models import StudioModels
+    from qwen_download import LARGE, verified_path
+
+    threads = min(4, cpu_limit())
     os.environ.update(STRATO_OLLAMA_BASE="http://127.0.0.1:11434/v1",
                       STRATO_LLAMACPP_BASE="http://127.0.0.1:18088/v1",
                       OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1",
                       OLLAMA_MODELS=str(state / "ollama"), OLLAMA_NUM_PARALLEL="1")
-    studio = StudioModels(state, None, None, THREADS)
-    studio.downloads.start(MODEL)
-    studio.downloads.thread.join()
-    assert studio.downloads.status()["status"] == "done", studio.downloads.status()
-    path = verified_path(state, MODEL)
-    results = dict(model=MODEL, sha256=LARGE[MODEL][1][0][1], threads=THREADS,
+    # Verify again against the installed package's pin before either provider opens the file.
+    path = verified_path(WEIGHTS, MODEL)
+    studio = StudioModels(WEIGHTS, None, None, threads)
+    results = dict(model=MODEL, sha256=LARGE[MODEL][1][0][1], threads=threads,
+                   serverRPM=os.environ["SERVER_RPM"], serverCommit=(STUDIO / "COMMIT").read_text().strip(),
+                   candidateCommit=os.environ["GITHUB_SHA"],
                    context=4096, maxTokens=32, warmups=1, runs={}, median={}, ratioToStudio={})
     with ExitStack() as stack:
         stack.callback(studio.close)
         stack.enter_context(process([str(BINARY), "--model", str(path), "--alias", MODEL,
                                      "--host", "127.0.0.1", "--port", "18088",
                                      "--ctx-size", "4096", "--parallel", "1",
-                                     "--threads", str(THREADS), "--threads-batch", str(THREADS),
+                                     "--threads", str(threads), "--threads-batch", str(threads),
                                      "--reasoning", "off", "--no-cache-prompt", "--cache-ram", "0",
                                      "--no-ui", "--log-disable"], "http://127.0.0.1:18088/health"))
         stack.enter_context(process(["ollama", "serve"], "http://127.0.0.1:11434/api/tags"))
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/version", timeout=5) as response:
+            results["ollamaVersion"] = json.load(response)["version"]
+        if results["ollamaVersion"] != "0.40.24":
+            raise RuntimeError("unexpected Ollama version")
         modelfile = state / "Modelfile"
-        modelfile.write_text(f"FROM {path}\nPARAMETER num_ctx 4096\nPARAMETER num_thread {THREADS}\n")
+        modelfile.write_text(f"FROM {path}\nPARAMETER num_ctx 4096\nPARAMETER num_thread {threads}\n")
         subprocess.run(["ollama", "create", ALIAS, "-f", str(modelfile)], check=True,
                        stdout=subprocess.DEVNULL, timeout=300)
-        profiles = dict(studio=dict(model=MODEL, threads=THREADS, device="cpu"),
+        profiles = dict(studio=dict(model=MODEL, threads=threads, device="cpu"),
                         llamacpp=dict(model="llamacpp/" + MODEL, threads=0, device="llamacpp:provider"),
                         ollama=dict(model="ollama/" + ALIAS, threads=0, device="ollama:provider"))
         print("Catalog", [m["id"] for m in studio.catalog()["models"] if m.get("provider")], flush=True)
@@ -121,7 +156,9 @@ def main(state):
                 print("Qwen", i, label, result["promptTokens"], result["tokens"], result["rate"], flush=True)
                 if i:
                     results["runs"].setdefault(label, []).append(result)
-    results["native"] = native_trials(state, path)
+    # Stop all providers before measuring resident workers. Their rates have a separate scope.
+    results["native"] = json.loads(subprocess.check_output(
+        [sys.executable, "-IB", __file__, "--native", str(path), str(threads)], timeout=1200))
     for label, rows in results["runs"].items():
         results["median"][label] = statistics.median(r["rate"] for r in rows)
     first = results["runs"]["studio"]
@@ -134,5 +171,12 @@ def main(state):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
-        main(Path(tmp))
+    if sys.argv[1:] == ["--fetch"]:
+        fetch()
+    elif len(sys.argv) == 4 and sys.argv[1] == "--native":
+        print(json.dumps(native_trials(sys.argv[2], int(sys.argv[3])), allow_nan=False))
+    elif len(sys.argv) == 1:
+        with tempfile.TemporaryDirectory() as tmp:
+            main(Path(tmp))
+    else:
+        raise SystemExit("unexpected comparison arguments")

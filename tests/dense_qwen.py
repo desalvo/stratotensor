@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Opt-in real Qwen3 8B / 14B regression on the Linux packed pipe."""
+"""Opt-in real Qwen3 8B / 14B / 32B regression on the Linux packed pipe."""
 import argparse
 import hashlib
 import json
@@ -19,23 +19,27 @@ from reference_service import DENSE_GIB, MAX_MODEL_BYTES, packed_worker
 
 RUST = ROOT / "rust/strato-model/target/release"
 DECODER = ROOT / "build/strato-decode"
-LAYERS = {"8B": 36, "14B": 40}
+LAYERS = {"8B": 36, "14B": 40, "32B": 64}
 CONTEXT = 512
 EOS = 151645
 EXPECTED = [19, EOS]  # 4, <|im_end|>
 
 
-def exercise(model, name, layers, ids, plan, threads):
+def exercise(model, name, layers, ids, plan, threads, *, mapped=False):
     print(name, "starting", plan, "with", threads, "thread(s)", flush=True)
     export = [RUST / "strato-export-decoder", model, str(CONTEXT), "--packed"]
     options = ["--packed-kernel=avx2", f"--plan={plan}", f"--threads={threads}", f"--eos={EOS}"]
-    print(f"Loading {name} with {plan}, {threads} threads", flush=True)
-    worker = packed_worker(export, DECODER, options, CONTEXT, 600, DENSE_GIB[name] * MAX_MODEL_BYTES)
+    if mapped:
+        export[-1] = "--packed-index"
+    worker = packed_worker(export, DECODER, options, CONTEXT, 1200 if mapped else 600,
+                           DENSE_GIB[name] * MAX_MODEL_BYTES, mapped_path=model if mapped else None)
     try:
         # The native cache uses FP32 for 8 KV heads of width 128.
         expected = dict(backend="cpu-ggml-packed-reference", packed_kernel="avx2",
                         plan=plan, threads=threads, index_bytes=0,
                         kv_payload_bytes=2 * layers * CONTEXT * 8 * 128 * 4)
+        if mapped:
+            expected.update(file_backed=True, prefill_width=64)
         ready = worker.ready_info
         if any(ready.get(k) != v for k, v in expected.items()) or ready["weight_payload_bytes"] <= 2**32:
             raise ValueError(f"unexpected large worker handshake {ready}")
@@ -61,6 +65,10 @@ def exercise(model, name, layers, ids, plan, threads):
             if stream["cancelled"] or prefixes != [EXPECTED[:1], EXPECTED] or stream["tokens"] != row["tokens"]:
                 raise ValueError(f"inconsistent streamed answer {stream}")
             result["stream"] = stream
+        if mapped:
+            status = Path(f"/proc/{worker.process.pid}/status").read_text()
+            result["peakRssKiB"] = int(next(line.split()[1] for line in status.splitlines()
+                                            if line.startswith("VmHWM:")))
         return result
     finally:
         worker.close()
@@ -91,17 +99,19 @@ def measure(state, size):
     ids = list(map(int, subprocess.check_output([*tokenizer, "chatml"], input=frame, timeout=60).split()))
     if not 0 < len(ids) <= CONTEXT - 8:
         raise ValueError("invalid ChatML prompt size")
-    # Keep one worker live at a time. Both read the pinned model via the exporter pipe.
-    block = exercise(model, name, layers, ids, "block", 4)
-    serial = exercise(model, name, layers, ids, "serial", 1)
+    # Keep only one worker alive. The 32B weights exceed the hosted runner's
+    # RAM. Compare mapped and resident modes on 8B, then validate 32B in place.
+    block = exercise(model, name, layers, ids, "block", 4, mapped=size == "32B")
+    serial = None if size == "32B" else exercise(model, name, layers, ids, "serial", 1)
+    replay = exercise(model, name, layers, ids, "block", 4, mapped=True) if size == "8B" else None
     tokens = block["generation"]["tokens"]
     answer = subprocess.check_output([*tokenizer, "decode"], text=True, timeout=60,
                                      input=" ".join(map(str, tokens[:-1])))
-    if answer != "4" or tokens != serial["generation"]["tokens"]:
+    if answer != "4" or any(row and tokens != row["generation"]["tokens"] for row in (serial, replay)):
         raise ValueError("dense Qwen answer or serial parity failed")
     return dict(model=name, sha256=LARGE[name][1][0][1], gguf=metadata, context=CONTEXT,
                 prompt_sha256=hashlib.sha256(frame).hexdigest(), prompt_tokens=len(ids),
-                answer=answer, eos=EOS, block=block, serial=serial)
+                answer=answer, eos=EOS, block=block, serial=serial, mappedReplay=replay)
 
 
 def main():

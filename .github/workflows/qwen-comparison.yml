@@ -11,7 +11,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -23,33 +23,69 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2 --target strato-decode
           mkdir candidate
-          cp tools/reference_service.py candidate/candidate_worker.py
+          cp tools/{reference_service,chat_messages,packed_options,gpu_plugins}.py candidate/
           cp build/strato-decode rust/strato-model/target/release/strato-{tokenize,export-decoder} candidate/
-      - name: Fetch last tested main RPM
+      - name: Verify the server alone from the latest tested main build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(gh run list --workflow studio-rpm.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          [[ "$run" =~ ^[0-9]+$ ]]
-          gh run download "$run" -n studio-server-el10-x86_64 -D package
-          (cd package && sha256sum -c SHA256SUMS)
+          read -r run sequence revision < <(gh run list --workflow studio-rpm.yml --branch main --event push --status success --limit 1 \
+            --json databaseId,number,headSha --jq '.[0] | [.databaseId,.number,.headSha] | @tsv')
+          [[ "$run" =~ ^[0-9]+$ && "$sequence" =~ ^[0-9]+$ && "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "Studio build $run at $revision"
+          source_dir=$(mktemp -d)
+          trap 'rm -rf "$source_dir"' EXIT
+          gh run download "$run" -n studio-server-el10-x86_64 -D "$source_dir"
+          mkdir package
+          server="stratotensor-studio-server-0.1.0-0.early.$sequence.el10.x86_64.rpm"
+          (
+            cd "$source_dir"
+            shopt -s nullglob
+            files=(stratotensor-studio-server-*.x86_64.rpm)
+            [[ ${#files[@]} == 1 && "${files[0]}" == "$server" ]]
+            [[ -f "$server" && ! -L "$server" && -f SHA256SUMS && ! -L SHA256SUMS ]]
+            digest=$(awk -v file="$server" '$2 == file { print $1 }' SHA256SUMS)
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            printf '%s  %s\n' "$digest" "$server" | sha256sum --strict -c -
+          )
+          mv "$source_dir/$server" package/
+          echo "SERVER_RPM=$server" >> "$GITHUB_ENV"
+          echo "SERVER_SHA=$revision" >> "$GITHUB_ENV"
+      - name: Install only the matching CPU server in a disposable local image
+        run: |
+          docker build --build-arg SERVER_RPM --build-arg SERVER_SHA -t qwen-cpu-guest -f - package <<'DOCKER'
+          FROM quay.io/rockylinux/rockylinux:10
+          ARG SERVER_RPM
+          ARG SERVER_SHA
+          COPY ${SERVER_RPM} /packages/
+          RUN set -eu; pkg="/packages/$SERVER_RPM"; \
+              test "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$pkg")" = "$SERVER_RPM"; \
+              dnf -qy --setopt=install_weak_deps=False install "$pkg" util-linux-core libgomp; \
+              dnf -q clean all; \
+              rpm -V stratotensor-studio-server; \
+              test "$(cat /usr/libexec/stratotensor-studio/COMMIT)" = "$SERVER_SHA"
+          DOCKER
       - name: Verify Ollama v0.40.24 for comparison only
         run: |
-          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 -o ollama.tar.zst https://github.com/ollama/ollama/releases/download/v0.40.24/ollama-linux-amd64.tar.zst
-          echo "0c19ca9dd31b1c942442ddbe2eb901a9961ee55d127e3d0828f34cb4beef2245  ollama.tar.zst" | sha256sum -c -
+          set -euo pipefail
+          archive=$(mktemp)
+          trap 'rm -f "$archive"' EXIT
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 --connect-timeout 20 --max-time 600 \
+            -o "$archive" https://github.com/ollama/ollama/releases/download/v0.40.24/ollama-linux-amd64.tar.zst
+          echo "0c19ca9dd31b1c942442ddbe2eb901a9961ee55d127e3d0828f34cb4beef2245  $archive" | sha256sum -c -
           mkdir ollama
-          tar --zstd -xf ollama.tar.zst -C ollama
-          rm ollama.tar.zst
-      - name: Run real single-user CPU trials
+          tar --zstd -xf "$archive" -C ollama --exclude='*/cuda*' --exclude='*/rocm*' --exclude='*/vulkan*'
+          test -x ollama/bin/ollama
+      - name: Fetch and verify the shared Qwen3 weights
+        run: python3 -IBu benchmarks/qwen/compare.py --fetch
+      - name: Run real single-user CPU trials offline
         run: |
           mkdir results
-          docker run --rm -v "$PWD/candidate:/candidate:ro" -v "$PWD/package:/packages:ro" -v "$PWD/ollama:/opt/ollama:ro" \
-            -v "$PWD/benchmarks/qwen:/bench:ro" -v "$PWD/results:/results" \
-            quay.io/rockylinux/rockylinux:10 bash -euc '
-            dnf -qy install /packages/*.rpm util-linux-core
-            rpm -q stratotensor-studio-server
-            runuser -u stratostudio -- env PATH=/opt/ollama/bin:/usr/bin:/bin HOME=/var/lib/stratotensor-studio python3 -IB /bench/compare.py
+          docker run --rm --network none -v "$PWD/candidate:/candidate:ro" -v "$PWD/weights:/weights:ro" \
+            -v "$PWD/ollama:/opt/ollama:ro" -v "$PWD/benchmarks/qwen:/bench:ro" -v "$PWD/results:/results" \
+            -e SERVER_RPM -e GITHUB_SHA qwen-cpu-guest bash -euc '
+            runuser -u stratostudio -- env PATH=/opt/ollama/bin:/usr/bin:/bin HOME=/var/lib/stratotensor-studio python3 -IBu /bench/compare.py
             cp /tmp/qwen.json /results/
           '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -57,3 +93,4 @@ jobs:
           name: qwen-cpu-raw
           path: results/qwen.json
           if-no-files-found: error
+          retention-days: 10

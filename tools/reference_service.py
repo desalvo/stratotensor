@@ -419,7 +419,7 @@ def dense_name(digest):
     return next((name for name in DENSE_GIB if LARGE[name][1][0][1] == digest), None)
 
 
-def check_dense_room(model, context, path, scratch, piped):
+def check_dense_room(model, context, path, scratch, piped, *, mapped=False):
     from device_memory import available, policy, MIB
     payload = path.stat().st_size
     layers = {"Qwen3-8B-Q4_K_M": 36, "Qwen3-14B-Q4_K_M": 40, "Qwen3-32B-Q4_K_M": 64}[model]
@@ -427,6 +427,12 @@ def check_dense_room(model, context, path, scratch, piped):
     required = payload + 2 * layers * context * 8 * 128 * 4
     if payload <= 0 or required > DENSE_GIB[model] * MAX_MODEL_BYTES:
         raise ValueError("dense model size or context exceeds limit")
+    # File-backed weight pages are evictable. Always budget the full native
+    # KV, workspace, configured reserve and at least 4 GiB for page residency.
+    if mapped:
+        if not piped:
+            raise ValueError("mapped weights require a Linux pipe")
+        required -= max(0, payload - 4096*MIB)
     room = available()
     if room is None and sys.platform.startswith("linux"):
         raise ValueError("cannot measure native model headroom")
@@ -436,17 +442,34 @@ def check_dense_room(model, context, path, scratch, piped):
         raise ValueError("insufficient scratch space for native model")
 
 
-def packed_worker(export, decoder, options, context, timeout, limit):
+def packed_worker(export, decoder, options, context, timeout, limit, *, mapped_path=None):
+    if mapped_path is None:
+        return _packed_worker(export, decoder, options, context, timeout, limit)
+    if not sys.platform.startswith("linux") or export[-1] != "--packed-index":
+        raise ValueError("mapped weights require a Linux index")
+    fd = os.open(mapped_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        # The Rust reader and native worker must use exactly the same inode.
+        source = [export[0], f"/proc/self/fd/{fd}", *export[2:]]
+        return _packed_worker(source, decoder, [*options, f"--mapped-gguf-fd={fd}"],
+                              context, timeout, limit, (fd,))
+    finally:
+        os.close(fd)
+
+
+def _packed_worker(export, decoder, options, context, timeout, limit, snapshot=()):
     """Stream a verified Linux model over a private pipe, never the control channel."""
     deadline = time.monotonic() + timeout
     worker = None
     with subprocess.Popen(export, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          stdin=subprocess.DEVNULL, bufsize=0) as writer:
+                          stdin=subprocess.DEVNULL, bufsize=0, pass_fds=snapshot) as writer:
         try:
             fd = writer.stdout.fileno()
             worker = AcceleratorPipe([decoder, f"--packed-fd={fd}", "--worker", *options],
-                                     context, timeout, limit, pass_fds=(fd,))
+                                     context, timeout, limit, pass_fds=(fd, *snapshot))
             info = worker.ready_info
+            if info.get("file_backed", False) is not bool(snapshot):
+                raise Unavailable("storage mode mismatch")
             if info["weight_payload_bytes"] + info["kv_payload_bytes"] > limit:
                 raise Unavailable("aggregate worker payload exceeds budget")
             writer.stdout.close()
@@ -494,6 +517,8 @@ class ResidentModel:
                 plan = "digit16"
         large = limit > 3 * MAX_MODEL_BYTES
         piped = large and sys.platform.startswith("linux") and Path("/proc/self/fd").is_dir()
+        mapped = (large and piped and plan == "block" and gpu_target is None
+                  and os.environ.get("STRATO_NATIVE_MMAP", "0") == "1")
         if plan is not None:
             if plan not in ("block", "digit16") or not packed or kernel == "hip":
                 raise ValueError("requested plan requires packed CPU")
@@ -511,7 +536,7 @@ class ResidentModel:
             base = Path(self.tmp.name)
             self.model = base / "model.gguf"
             if large:
-                check_dense_room(dense, context, Path(model), base, piped)
+                check_dense_room(dense, context, Path(model), base, piped, mapped=mapped)
             snapshot_model(Path(model).resolve(strict=True), self.model, expected_sha, limit)
             self.tokenizer = str((Path(rust_bin) / "strato-tokenize").resolve(strict=True))
             exporter = str((Path(rust_bin) / "strato-export-decoder").resolve(strict=True))
@@ -524,6 +549,8 @@ class ResidentModel:
                 raise ValueError("invalid EOS")
             reference = base / "reference.bin"
             export = [exporter, str(self.model), str(context), *(["--packed"] if packed else [])]
+            if mapped:
+                export[-1] = "--packed-index"
             if not piped:
                 with reference.open("xb") as out:
                     subprocess.run(export, stdout=out, stderr=subprocess.DEVNULL, check=True, timeout=timeout)
@@ -539,7 +566,8 @@ class ResidentModel:
                 command.append("--eos=" + str(eos))
             command.extend(backend_args)
             if piped:
-                self.worker = packed_worker(export, decoder, command[3:], context, timeout, limit)
+                self.worker = packed_worker(export, decoder, command[3:], context, timeout, limit,
+                                            mapped_path=self.model if mapped else None)
             else:
                 self.worker = Worker(command, context, timeout, limit)
             if self.qwen and plan == "digit16":

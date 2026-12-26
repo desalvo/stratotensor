@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [8B, 14B]
+        model: [8B, 14B, 32B]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -23,6 +23,21 @@ jobs:
           cargo build --manifest-path rust/strato-model/Cargo.toml --release --locked --offline --bins
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2 --target strato-decode
+      - name: Reserve local space for one 32B snapshot on a disposable hosted VM
+        if: matrix.model == '32B'
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          free_bytes() { df -B1 --output=avail /tmp | tail -1; }
+          df -h /tmp
+          if (( $(free_bytes) < 22548578304 )); then
+            # This job uses no Android tools. Only discard this preinstalled
+            # SDK on the fresh GitHub-hosted Ubuntu runner, never a self-host.
+            test -d /usr/local/lib/android/sdk
+            sudo rm -rf --one-file-system -- /usr/local/lib/android/sdk
+          fi
+          df -h /tmp
+          (( $(free_bytes) >= 21000000000 ))
       - name: Verify large native Qwen chat and stream recovery
         run: python3 -IBu tests/dense_qwen.py ${{ matrix.model }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

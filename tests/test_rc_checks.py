@@ -149,8 +149,8 @@ class Evidence(unittest.TestCase):
         self.assertTrue(record["virtualCIPassed"])
         self.assertFalse(record["stableQualified"])
         self.assertFalse(record["publicationAuthorized"])
-        self.assertEqual(record["verifiedJobs"], 33)
-        self.assertEqual(record["requiredJobs"], 33)
+        self.assertEqual(record["verifiedJobs"], 34)
+        self.assertEqual(record["requiredJobs"], 34)
         for jobs in self.jobs.values():
             for job in jobs:
                 with self.subTest(job=job["name"]), patch.dict(job, conclusion="skipped"), self.assertRaises(rc.Blocked):

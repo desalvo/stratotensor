@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-def fixture(path, quantized=False, chat=False, cycle=None):
+def fixture(path, quantized=False, chat=False, cycle=None, *, chat_context=64):
     def u32(x): return struct.pack("<I", x)
     def u64(x): return struct.pack("<Q", x)
     def string(x):
@@ -20,7 +20,7 @@ def fixture(path, quantized=False, chat=False, cycle=None):
     for key, value in {
         "embedding_length": h, "attention.head_count": 1,
         "attention.head_count_kv": 1, "block_count": 1,
-        "feed_forward_length": h, "context_length": 64 if chat else 8,
+        "feed_forward_length": h, "context_length": chat_context if chat else 8,
         "rope.dimension_count": h,
     }.items():
         metadata.append(("llama." + key, 4, u32(value)))

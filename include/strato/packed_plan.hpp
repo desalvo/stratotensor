@@ -17,6 +17,7 @@ class PackedPlan {
     std::size_t panel_bytes_=0,prefill_=4;
     bool vnni_=false;
     std::size_t chunk(std::size_t remaining)const{
+        if(prefill_==64)return std::min(prefill_,remaining);
         return remaining>=prefill_?prefill_:std::min<std::size_t>(remaining,4);
     }
     Columns project(const PackedMatrix& w,const Columns& x){
@@ -28,6 +29,20 @@ class PackedPlan {
             auto it=panels_.find(&w);
             if(it!=panels_.end())return fine_?it->second.apply<true>(x,team_,simd_,scratch):
                 it->second.apply<false>(x,team_,simd_,scratch);
+        }
+        // For file-backed weights, reuse the pages of one matrix before
+        // moving to the next. Keep the original four-column reduction order.
+        if(prefill_==64&&x.size()>4){
+            Columns result;
+            result.reserve(x.size());
+            for(std::size_t begin=0;begin<x.size();begin+=4){
+                auto end=std::min(begin+4,x.size());
+                Columns group(x.begin()+static_cast<std::ptrdiff_t>(begin),
+                              x.begin()+static_cast<std::ptrdiff_t>(end));
+                auto rows=project_columns(w,group,team_);
+                for(auto& row:rows)result.emplace_back(std::move(row));
+            }
+            return result;
         }
         return project_columns(w,x,team_);
     }
@@ -167,7 +182,8 @@ class PackedPlan {
         }
     }
 public:
-    explicit PackedPlan(std::size_t threads,bool low_latency=false):team_(threads,low_latency){}
+    explicit PackedPlan(std::size_t threads,bool low_latency=false,bool file_backed=false)
+        :team_(threads,low_latency),prefill_(file_backed?64:4){}
     void build_index(const PackedDecoder& d,std::size_t budget,bool simd){
         if(bound_)throw std::logic_error("index already built");
         index_=std::make_unique<LayeredHead>(head(d),team_,budget,simd);

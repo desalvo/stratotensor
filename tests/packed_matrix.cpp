@@ -1,8 +1,70 @@
 // SPDX-License-Identifier: EUPL-1.2
 #include "strato/packed_matrix.hpp"
+#include "strato/packed_columns.hpp"
 #include <iostream>
 #include <random>
 void check(bool v){if(!v)throw std::runtime_error("packed reference mismatch");}
+void test_packed_views(){
+    using strato::PackedMatrix;
+    using strato::PackedKernel;
+    using Bytes=std::vector<std::uint8_t>;
+    using Slice=std::shared_ptr<const std::uint8_t>;
+    strato::RowTeam team(2);
+    for(auto kernel:{PackedKernel::scalar,PackedKernel::avx2}){
+        if(!strato::packed_kernel_supported(kernel))continue;
+        for(auto type:{0u,1u,30u,2u,3u,6u,7u,8u,12u,13u,14u}){
+            constexpr std::size_t rows=128,cols=512; // cross the two-thread projection threshold
+            Bytes data(PackedMatrix::required_bytes(rows,cols,type));
+            for(std::size_t i=0;i<data.size();++i)data[i]=static_cast<std::uint8_t>(32+i%31);
+            const PackedMatrix owned(rows,cols,type,data,kernel);
+            auto independent=owned;
+            check(independent.payload().data()!=owned.payload().data());
+            // Deliberately offset the slice, as with a tensor inside a file.
+            data.insert(data.begin(),3,0xff);
+            auto owner=std::make_shared<const Bytes>(std::move(data));
+            std::weak_ptr<const Bytes> lifetime=owner;
+            const auto* base=owner->data()+3;
+            auto view=PackedMatrix::view(rows,cols,type,Slice(owner,base),owner->size()-3,kernel);
+            owner.reset();
+            auto copy=view;
+            auto moved=std::move(view);
+            check(view.empty() && !view.rows() && !view.cols() && view.payload().empty());
+            try{view.row(0);check(false);}catch(const std::out_of_range&){}
+            independent=copy;
+            copy={};
+            view=std::move(moved);
+            check(moved.empty() && !moved.storage_bytes());
+            check(!lifetime.expired() && independent.payload().data()==base && view.payload().data()==base);
+            check(view.storage_bytes()==owned.storage_bytes() && view.vectorized()==owned.vectorized());
+            check(std::equal(view.payload().begin(),view.payload().end(),owned.payload().begin(),owned.payload().end()));
+            for(std::size_t r=0;r<rows;++r)check(view.row(r)==owned.row(r));
+            strato::Columns inputs(4,std::vector<float>(cols));
+            for(std::size_t t=0;t<inputs.size();++t){
+                for(std::size_t i=0;i<cols;++i)inputs[t][i]=static_cast<float>((i+3*t)%17)-8.f;
+                check(view.matvec(inputs[t])==owned.matvec(inputs[t]));
+            }
+            const std::size_t subset[]={31,1,7};
+            check(project_columns(view,inputs,team)==project_columns(owned,inputs,team));
+            view={};
+            check(!lifetime.expired());
+            check(project_columns(independent,inputs,team,subset)==project_columns(owned,inputs,team,subset));
+            independent=owned;
+            check(lifetime.expired());
+            auto moved_owned=std::move(independent);
+            check(independent.empty() && moved_owned.matvec(inputs[0])==owned.matvec(inputs[0]));
+        }
+    }
+    const auto invalid=[](Slice payload,std::size_t bytes){
+        try{PackedMatrix::view(1,2,1,std::move(payload),bytes);check(false);}
+        catch(const std::invalid_argument&){}
+    };
+    auto storage=std::make_shared<const Bytes>(Bytes{0,60,0,60,0,124});
+    invalid({},4);
+    invalid(Slice(Slice{},storage->data()),4); // non-null pointer with no lifetime owner
+    invalid(Slice(storage,storage->data()),3);
+    invalid(Slice(storage,storage->data()),5);
+    invalid(Slice(storage,storage->data()+2),4); // infinity in final block
+}
 void test_half_conversion(){
     for(std::uint32_t h=0;h<65536;++h){
         const std::uint8_t b[2]={static_cast<std::uint8_t>(h),static_cast<std::uint8_t>(h>>8)};
@@ -60,7 +122,7 @@ void test_packed_simd(){
 }
 int main(){
     try{
-        test_half_conversion();test_packed_simd();
+        test_half_conversion();test_packed_simd();test_packed_views();
         std::vector<std::uint8_t> q4(18,0xf0);
         q4[0]=0;q4[1]=60;
         strato::PackedMatrix a(1,32,2,q4);
