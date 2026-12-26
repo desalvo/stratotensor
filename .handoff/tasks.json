@@ -3010,5 +3010,16 @@
       "apps/web/knowledge-session.test.mjs",
       "benchmarks/test_portable_cpu.py"
     ]
+  },
+  {
+    "id": "ST-159",
+    "title": "RC5 worker limits and repeatable local GGUF comparisons",
+    "status": "done",
+    "evidence": [
+      "tests/worker_smoke.py",
+      "benchmarks/qwen/local_gguf.py",
+      "benchmarks/qwen/test_downloads.py",
+      "docs/large-models.md"
+    ]
   }
 ]

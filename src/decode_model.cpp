@@ -283,6 +283,7 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
              <<",\"streaming\":true,\"vocab\":"<<s.vocab<<",\"load_seconds\":"<<load
              <<",\"weight_payload_bytes\":"<<weights<<",\"kv_payload_bytes\":"<<cache<<',';
     std::cout<<"\"branches\":"<<(branches?"true":"false")<<',';
+    if(backend.packed&&!backend.hip)std::cout<<"\"row_team_limit\":"<<strato::row_team_limit()<<',';
     if(backend.file_backed)std::cout<<"\"file_backed\":true,";
     backend_fields(backend);std::cout<<"}\n"<<std::flush;
     // One bounded ASCII request per line: NEW_TOKENS PROMPT_ID ... .

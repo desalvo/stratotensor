@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`22da89329315c6be81282f43fecc6b7e0a27f7df`](https://github.com/desalvo/stratotensor/commit/22da89329315c6be81282f43fecc6b7e0a27f7df).
+Baseline source commit: [`6885485f717a20de127ea2fe9121240f4951fc88`](https://github.com/desalvo/stratotensor/commit/6885485f717a20de127ea2fe9121240f4951fc88).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`22da89329315c6be81282f43fecc6b7e0a27f7df`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-159 · RC5 worker limits and repeatable local GGUF comparisons
+
+An additional host check on 6885485 exposed a nine-thread assumption in the worker smoke test. Use the actual packed row-team limit and preserve rejection above it. The offline local GGUF harness checks repeated English and Italian replies across serially loaded CPU and accelerator profiles. Only its fixtures have run for operator models.
+
+On 6885485 the disposable signing preview and Linux x86-64 Portable trial passed. Other CI was still running. On the follow-up build the CLI worker passed with nine threads. Local synthetic AVX2 stress compared 2048 pairs of prompts of lengths 1 to 125 with exact generated tokens and identical next logits. Require a fresh 34-job receipt on the final main commit. No production authorization.
+
+La prova del decoder usa il limite effettivo di thread. Le 2048 coppie sintetiche hanno dato risultati identici. La prova locale con pesi GGUF richiede ancora modelli e hardware reali. Nessuna pubblicazione o modifica al CT.
 
 ## ST-154 to ST-158 · RC4 performance and RC5 stability
 

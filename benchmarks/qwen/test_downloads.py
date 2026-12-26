@@ -6,13 +6,39 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_gguf import compare, measure
 from qwen_download import LARGE, Downloads, ready, verified_path, Unavailable
 
 
 class Shards(unittest.TestCase):
+    def test_local_replay_releases_workers_and_compares_every_answer(self):
+        runtime = Mock()
+        worker = runtime.select.return_value
+        worker.backend = "llama.cpp-hip"
+        worker.provider.configure_mock(layout={"kvMiB":680}, layers=40, buffer_mib=42000,
+                                       verify_ms=12, alive=True)
+        device = "llama:fit:hip:gfx1151:0"
+        def trial(answers):
+            worker.complete.side_effect = [dict(text=reply,prompt_tokens=254,native_generated_tokens=2,
+                                                finish_reason="eos",seconds=3) for reply in answers]
+            return measure(runtime, "Local-run", device, 4, 1)
+        a = trial(["28","43"]*2)
+        b = trial(["28","43","28","13"])
+        self.assertEqual((a["count"],a["exact"],b["exact"]),(2,2,1))
+        self.assertNotIn("text", a["samples"][0])
+        self.assertTrue(compare([a,a])["sameReplies"])
+        self.assertFalse(compare([a,b])["sameReplies"])
+        self.assertFalse(compare([b])["sameReplies"])
+        self.assertFalse(compare([a,b])["allExact"])
+        worker.provider.layers = 0
+        with self.assertRaises(RuntimeError):
+            trial([])
+        self.assertEqual(runtime.close.call_count,3)
+
     def test_catalog(self):
         for name, (_, parts) in LARGE.items():
             self.assertEqual(len(parts), 3 if name.startswith("Qwen4-") else 1)

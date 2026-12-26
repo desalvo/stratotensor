@@ -142,6 +142,8 @@ def main():
                 for plan in ("block","draft","layered"):
                     cmd=[*command,"--plan="+plan,"--threads=2"]
                     with closing(Worker(cmd,16,10)) as probe:
+                        limit=probe.ready_info["row_team_limit"]
+                        assert type(limit) is int and limit>=8
                         out=probe.generate([1,1,1,1,1],10)
                         assert out["tokens"]==[1]*10 and out["prefill_blocks"]==2
                         assert (out["accepted"]>0)==(plan!="block")
@@ -151,7 +153,12 @@ def main():
                         assert stopped["cancelled"] and stopped["tokens"]==[1]*3
                         assert stopped["proposed"]==0 and stopped["decode_blocks"]==2
                         assert probe.generate([3],3)["tokens"]==[3]*3
-                for extra in (["--plan=digit8"],["--plan=digit16"],["--plan=wrong"],["--plan=draft","--threads=9"],["--threads=2"],
+                # The CLI admits nine threads on sufficiently large hosts.
+                # Exercise the actual boundary, independently of Studio's quota.
+                if limit>=9:
+                    with closing(Worker([*command,"--plan=draft","--threads=9"],16,10)) as wide:
+                        assert wide.ready_info["threads"]==9 and wide.generate([1],2)["tokens"]==[1,1]
+                for extra in (["--plan=digit8"],["--plan=digit16"],["--plan=wrong"],["--plan=draft",f"--threads={limit+1}"],["--threads=2"],
                               ["--plan=draft","--plan=layered"],["--plan=block","--threads=0"]):
                     assert subprocess.run([*command,*extra],input=b"",capture_output=True,timeout=10).returncode
             # Semantic failures recover, while frames exceeding the fixed cap terminate.

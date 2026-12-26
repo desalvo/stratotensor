@@ -4,6 +4,14 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-159 · RC5 worker limits and repeatable local GGUF comparisons
+
+An additional host check on 6885485 exposed a nine-thread assumption in the worker smoke test. Use the actual packed row-team limit and preserve rejection above it. The offline local GGUF harness checks repeated English and Italian replies across serially loaded CPU and accelerator profiles. Only its fixtures have run for operator models.
+
+On 6885485 the disposable signing preview and Linux x86-64 Portable trial passed. Other CI was still running. On the follow-up build the CLI worker passed with nine threads. Local synthetic AVX2 stress compared 2048 pairs of prompts of lengths 1 to 125 with exact generated tokens and identical next logits. Require a fresh 34-job receipt on the final main commit. No production authorization.
+
+La prova del decoder usa il limite effettivo di thread. Le 2048 coppie sintetiche hanno dato risultati identici. La prova locale con pesi GGUF richiede ancora modelli e hardware reali. Nessuna pubblicazione o modifica al CT.
+
 ## ST-154 to ST-158 · RC4 performance and RC5 stability
 
 [RC3 receipt on 22da893](https://github.com/desalvo/stratotensor/actions/runs/51950231797) verified all 34 virtual jobs. RC4 and RC5 share a new candidate. Recheck all 34 on its exact main revision, including the two ordered manual runs. The separate CPU comparison also exercises F16 and Q8_0 on the packaged llama.cpp server. No tag, deployment, distribution signing, publication or CT changes.

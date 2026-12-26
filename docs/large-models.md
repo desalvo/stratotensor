@@ -61,3 +61,16 @@ Q8_0 stores 32 values and one half-precision scale in 34 bytes per block. Each h
 Nel server incluso, `STRATO_GGUF_CONTEXT` accetta 1024, 2048, 4096 (predefinito), 8192, 16384 o 32768 posizioni entro il limite dichiarato dal modello. Per chiavi e valori Q8_0 con flash attention impostare `STRATO_GGUF_KV=q8_0`. La scelta predefinita è `f16`. I due parametri riguardano il catalogo Qwen denso e i GGUF locali all’avvio del processo. Restano separati Qwen4 ricorrente, profili di riferimento, ggml diretto, processi nativi e provider esterni. Rimangono i limiti di ingresso e uscita del servizio. Il backend deve supportare il profilo richiesto.
 
 Il comando precedente verifica i metadati senza avviare il modello. Q8_0 impiega 34 byte per 32 valori inclusa la scala. La larghezza di ogni testa deve essere multipla di 32. Con 80 strati, otto teste KV, larghezze di 128 e 8192 posizioni, la stima scende da 2560 a 1360 MiB per la sola cache. Pesi e memoria di lavoro restano separati. Il calcolo della ripartizione usa lo stesso contesto del server. Il controllo finale somma tutti i buffer del modello sulla GPU scelta. Verificare su ciascun modello memoria effettiva, qualità e prestazioni.
+
+## RC5 · Replaying local 70B and 120B profiles
+
+On an isolated installation, use a checkout with the matching bundled binaries and plugins in their usual locations relative to `tools/`. Use an idle account with access to the private state directory and the read-only local catalog. Run only on an authorized host. For a CPU baseline and automatic HIP placement on a detected gfx1151, run the following command separately for each configured model.
+
+```sh
+python3 -IB benchmarks/qwen/local_gguf.py --state /absolute/path/to/state \
+  --model Local-dense-70B --threads 4 --device cpu --device llama:fit:hip:gfx1151:0
+```
+
+The test opens one verified worker at a time, closes it before the next profile and sends only fixed public records. Each profile warms up in both languages and repeats the pair three times by default. The report includes the ordered digest of the pinned set, model layout, measured GPU layer count and buffers, response digests and medians excluding warmup. Exit 2 flags incorrect, incomplete or divergent answers. The test neither downloads weights nor adjusts device limits. A simulated provider check validates the harness only.
+
+Su un’installazione isolata usare i binari e i plugin della stessa versione, nella posizione prevista rispetto a `tools/`. Il comando precedente confronta CPU e ripartizione automatica HIP sulla gfx1151 rilevata. Eseguire la prova separatamente per ciascun modello già configurato, su un host autorizzato e libero. Ogni processo verifica i file e viene chiuso prima del successivo. Dopo il riscaldamento, le due richieste fisse vengono ripetute tre volte. Il rapporto riporta impronte, geometria, strati e buffer GPU e mediane senza riscaldamento. Il codice 2 segnala risposte errate, incomplete o divergenti. Non si scaricano pesi e non si cambiano i limiti del dispositivo. Per 70B e 120B resta necessaria l’inferenza con i pesi reali.

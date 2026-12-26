@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Exercise a pinned operator GGUF serially on an isolated Studio installation."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import statistics
+import sys
+import time
+
+
+def panel():
+    for lang, value, order in (("en", 28, range(1,21)), ("it", 43, [*range(10,21), *range(1,10)])):
+        facts = " ".join(f"Station {i} has {value if i==11 else i+50} sensors." for i in order)
+        question = ("How many sensors does station 11 have?" if lang=="en"
+                    else "Quanti sensori ha la stazione 11?")
+        yield lang, str(value), [dict(role="system", content="Use only the report. Reply with just the number."),
+                                 dict(role="user", content=facts+" How many sensors does station 3 have?"),
+                                 dict(role="assistant", content="53"), dict(role="user", content=question)]
+
+
+def measure(runtime, name, device, threads, repeats):
+    before = time.monotonic()
+    try:
+        worker = runtime.select(dict(model=name, device=device, threads=threads), benchmark=True)
+        load = time.monotonic()-before
+        server = worker.provider
+        if not server.layout or not server.alive:
+            raise RuntimeError("no loaded attention worker")
+        if device != "cpu" and (server.layers < 1 or server.buffer_mib <= 0):
+            raise RuntimeError("missing device placement")
+        rows = []
+        for iteration in range(repeats+1):
+            for lang, answer, messages in panel():
+                result = worker.complete(messages, 8)
+                raw = result["text"]
+                rows.append(dict(language=lang, warmup=iteration==0,
+                                 promptTokens=result["prompt_tokens"], generated=result["native_generated_tokens"],
+                                 seconds=result["seconds"], outputDigest=hashlib.sha256(raw.encode()).hexdigest(),
+                                 exact=result["finish_reason"]=="eos" and raw.strip()==answer))
+        measured = [row for row in rows if not row["warmup"]]
+        return dict(device=device, backend=worker.backend, layout=server.layout,
+                    loadSeconds=load, verificationMs=server.verify_ms, gpuLayers=server.layers,
+                    gpuModelMiB=server.buffer_mib, samples=rows,
+                    medianSeconds=statistics.median(r["seconds"] for r in measured),
+                    exact=sum(r["exact"] for r in measured), count=len(measured))
+    finally:
+        # Never leave the CPU baseline resident alongside the next profile.
+        runtime.close()
+
+
+def compare(runs):
+    def signature(run):
+        return [(r["language"],r["promptTokens"],r["generated"],r["outputDigest"]) for r in run["samples"]]
+    if not runs or any(r["layout"] != runs[0]["layout"] for r in runs):
+        raise ValueError("inconsistent model geometry")
+    baseline = signature(runs[0])
+    if len(baseline) < 4 or len(baseline)%2:
+        raise ValueError("incomplete sample series")
+    same = all(signature(r)==baseline for r in runs)
+    repeated = all(baseline[i:i+2]==baseline[:2] for i in range(2,len(baseline),2))
+    return dict(runs=runs, sameReplies=same and repeated,
+                allExact=all(row["exact"] for r in runs for row in r["samples"]),
+                scope="Fixed numeric replies including warmup. Timing excludes warmup. No device speed claim.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state", required=True, type=Path)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--device", action="append", required=True, help="cpu or an installed llama device")
+    parser.add_argument("--repeats", type=int, choices=range(1,11), default=3)
+    args = parser.parse_args()
+    if not sys.flags.isolated or not args.state.is_absolute() or not args.state.is_dir():
+        parser.error("use python3 -IB and an absolute Studio state directory")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"tools"))
+    from autodetect import detect
+    from qwen_catalog import LOCAL
+    from studio_models import StudioModels, cpu_limit
+    if args.model not in LOCAL or not 1 <= args.threads <= cpu_limit():
+        parser.error("choose a pinned Local- entry and an available thread count")
+    if len(args.device)>3 or len(set(args.device)) != len(args.device):
+        parser.error("choose one to three distinct devices")
+    hardware = {} if args.device==["cpu"] else detect()
+    runtime = StudioModels(args.state, None, None, args.threads, hardware=hardware)
+    installed = {key for key in runtime.llama_devices() if key.startswith("llama:")}
+    allowed = installed | {key.replace("llama:", "llama:fit:", 1) for key in installed} | {"cpu"}
+    if not set(args.device) <= allowed:
+        parser.error("unavailable device")
+    rows = [measure(runtime, args.model, device, args.threads, args.repeats) for device in args.device]
+    report = compare(rows)
+    pins = [digest for _,digest,_ in LOCAL[args.model][1]]
+    report.update(threads=args.threads, partsDigest=hashlib.sha256("".join(pins).encode()).hexdigest())
+    print(json.dumps(report, indent=2, allow_nan=False))
+    return 0 if report["allExact"] and report["sameReplies"] else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
