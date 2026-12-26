@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`6885485f717a20de127ea2fe9121240f4951fc88`](https://github.com/desalvo/stratotensor/commit/6885485f717a20de127ea2fe9121240f4951fc88).
+Baseline source commit: [`bbd2849b65bcbfb31346a03e1817fb11529306c5`](https://github.com/desalvo/stratotensor/commit/bbd2849b65bcbfb31346a03e1817fb11529306c5).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`6885485f717a20de127ea2fe9121240f4951fc88`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-160 · RC5 matched HIP controls and long-context validation
+
+Match the HIP field trial projection counts without changing Studio defaults. Exercise a measured prompt beyond 4096 tokens with both 4B CPU cache profiles. Record focused full statements and a separate one-example format trial. Allow longer generation socket waits only for the offline local GGUF harness.
+
+On 6885485 the 4B short check passed with F16 and Q8_0. Portable ARM64 reproduced 4/4 correct complete statements with focused evidence and 0/4 strict numeric answers. All 148 local benchmark tests, 16 HIP field and 16 large model tests passed on the updated sources. The final candidate requires its own CI receipt. Physical and production work is outstanding. No CT or publication.
+
+Prove HIP con lo stesso numero di proiezioni, richieste oltre 4096 token e verifica separata del formato su ARM64. Il confronto offline per modelli locali ammette attese più lunghe. La qualifica virtuale va ripetuta sul commit finale. Restano aperte le verifiche fisiche e produttive.
 
 ## ST-159 · RC5 worker limits and repeatable local GGUF comparisons
 

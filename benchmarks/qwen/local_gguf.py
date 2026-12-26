@@ -19,12 +19,15 @@ def panel():
                                  dict(role="assistant", content="53"), dict(role="user", content=question)]
 
 
-def measure(runtime, name, device, threads, repeats):
+def measure(runtime, name, device, threads, repeats, timeout=600):
     before = time.monotonic()
     try:
         worker = runtime.select(dict(model=name, device=device, threads=threads), benchmark=True)
         load = time.monotonic()-before
         server = worker.provider
+        if not hasattr(server,"generation_timeout"):
+            raise RuntimeError("requires matching RC5 provider")
+        server.generation_timeout = timeout
         if not server.layout or not server.alive:
             raise RuntimeError("no loaded attention worker")
         if device != "cpu" and (server.layers < 1 or server.buffer_mib <= 0):
@@ -39,7 +42,7 @@ def measure(runtime, name, device, threads, repeats):
                                  seconds=result["seconds"], outputDigest=hashlib.sha256(raw.encode()).hexdigest(),
                                  exact=result["finish_reason"]=="eos" and raw.strip()==answer))
         measured = [row for row in rows if not row["warmup"]]
-        return dict(device=device, backend=worker.backend, layout=server.layout,
+        return dict(device=device, backend=worker.backend, layout=server.layout, timeoutSeconds=timeout,
                     loadSeconds=load, verificationMs=server.verify_ms, gpuLayers=server.layers,
                     gpuModelMiB=server.buffer_mib, samples=rows,
                     medianSeconds=statistics.median(r["seconds"] for r in measured),
@@ -70,6 +73,8 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--device", action="append", required=True, help="cpu or an installed llama device")
+    parser.add_argument("--timeout", type=int, choices=(180,300,600,900,1200,1800), default=600,
+                        help="offline generation socket timeout in seconds")
     parser.add_argument("--repeats", type=int, choices=range(1,11), default=3)
     args = parser.parse_args()
     if not sys.flags.isolated or not args.state.is_absolute() or not args.state.is_dir():
@@ -88,7 +93,7 @@ def main():
     allowed = installed | {key.replace("llama:", "llama:fit:", 1) for key in installed} | {"cpu"}
     if not set(args.device) <= allowed:
         parser.error("unavailable device")
-    rows = [measure(runtime, args.model, device, args.threads, args.repeats) for device in args.device]
+    rows = [measure(runtime, args.model, device, args.threads, args.repeats, args.timeout) for device in args.device]
     report = compare(rows)
     pins = [digest for _,digest,_ in LOCAL[args.model][1]]
     report.update(threads=args.threads, partsDigest=hashlib.sha256("".join(pins).encode()).hexdigest())

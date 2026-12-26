@@ -55,6 +55,8 @@ def attach(profile, messages, media):
 
 
 class LocalProvider:
+    generation_timeout = 180
+
     def __init__(self, kind, base):
         match = re.fullmatch(r"http://127\.0\.0\.1:(\d{1,5})(/(?:api/)?v1)/?", base)
         if not match or not 1 <= int(match[1]) <= 65535:
@@ -68,7 +70,8 @@ class LocalProvider:
         maintenance = self.kind == "lemonade" and suffix in ("/load","/unload","/install","/delete")
         catalog = self.kind == "lemonade" and suffix in ("/system-info","/models?show_all=true")
         limit = (16 if catalog else 1)*1048576
-        link = self.connection(1800 if maintenance else 12 if catalog else 180 if body else 3)
+        timeout = self.generation_timeout if suffix == "/chat/completions" else 180
+        link = self.connection(1800 if maintenance else 12 if catalog else timeout if body else 3)
         try:
             endpoint = "/api/chat" if self.kind == "ollama" and suffix == "/api/chat" else self.path + suffix
             link.request("POST" if body else "GET", endpoint,

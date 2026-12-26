@@ -4,6 +4,14 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-160 · RC5 matched HIP controls and long-context validation
+
+Match the HIP field trial projection counts without changing Studio defaults. Exercise a measured prompt beyond 4096 tokens with both 4B CPU cache profiles. Record focused full statements and a separate one-example format trial. Allow longer generation socket waits only for the offline local GGUF harness.
+
+On 6885485 the 4B short check passed with F16 and Q8_0. Portable ARM64 reproduced 4/4 correct complete statements with focused evidence and 0/4 strict numeric answers. All 148 local benchmark tests, 16 HIP field and 16 large model tests passed on the updated sources. The final candidate requires its own CI receipt. Physical and production work is outstanding. No CT or publication.
+
+Prove HIP con lo stesso numero di proiezioni, richieste oltre 4096 token e verifica separata del formato su ARM64. Il confronto offline per modelli locali ammette attese più lunghe. La qualifica virtuale va ripetuta sul commit finale. Restano aperte le verifiche fisiche e produttive.
+
 ## ST-159 · RC5 worker limits and repeatable local GGUF comparisons
 
 An additional host check on 6885485 exposed a nine-thread assumption in the worker smoke test. Use the actual packed row-team limit and preserve rejection above it. The offline local GGUF harness checks repeated English and Italian replies across serially loaded CPU and accelerator profiles. Only its fixtures have run for operator models.

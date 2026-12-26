@@ -44,7 +44,9 @@ def options(tiled, threads, config, precision="accurate", *, ceiling=4096):
     # This CLI owns the process. Do not source shell content or import secrets.
     changes = {"STRATO_HIP_"+k:"1" for k in ("FFN", "GRAPHS", "PROFILE", "LANE8",
                "MAPPED_INPUT", "MAPPED_OUTPUT", "PIPELINE")}
-    changes.update(STRATO_GPU_WAVE32="1", STRATO_RESIDENT_BPE="1",
+    # All historical control arms count the same projections. Accurate
+    # last-layer pruning changes that count while the fused arm cannot prune.
+    changes.update(STRATO_GPU_PRUNE_PREFILL="0", STRATO_GPU_WAVE32="1", STRATO_RESIDENT_BPE="1",
                    STRATO_HIP_PRECISION=precision, STRATO_HIP_ATTENTION_THREADS=str(threads),
                    STRATO_HIP_PREFILL_FFN=str(int(tiled)))
     limits = device_memory.policy()

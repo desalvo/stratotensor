@@ -56,7 +56,7 @@ def measure(engines, rounds=4):
     return results
 
 
-def quality(engines, *, crossover=False, focused=False):
+def quality(engines, *, crossover=False, focused=False, example=False):
     # Preserve the historical pair. The two crossed controls allow comparison
     # at constant record order or constant target value in the same run.
     values = (43, 28) if crossover else (28, 43)
@@ -73,8 +73,12 @@ def quality(engines, *, crossover=False, focused=False):
                 if hit["status"] != "unique":
                     raise RuntimeError("no unique record")
                 facts = hit["text"] + "."
-        frame = pack_messages([{"role":"system","content":"Reply with the number only."},
-                               {"role":"user","content":facts+" How many sensors does station 11 have?"}])
+        messages = [{"role":"system","content":"Reply with the number only."}]
+        if example:
+            messages.extend([{"role":"user","content":"Station 7 has 19 sensors. How many sensors does station 7 have?"},
+                             {"role":"assistant","content":"19"}])
+        messages.append({"role":"user","content":facts+" How many sensors does station 11 have?"})
+        frame = pack_messages(messages)
         left, right = [e.generate("chatml", frame, 48) for e in engines]
         if any(left[k] != right[k] for k in ("prompt_token_ids", "tokens", "text", "finish_reason")):
             raise RuntimeError("answer parity failure")
@@ -87,6 +91,7 @@ def quality(engines, *, crossover=False, focused=False):
                             prompt_frame_sha256=hashlib.sha256(frame).hexdigest(),
                             first_count=int(first[1]) if first else None, text=answer, eos=complete,
                             prompt_tokens=right["prompt_tokens"], generated_tokens=len(right["tokens"]),
+                            full_statement=complete and answer==f"Station 11 has {value} sensors.",
                             exact=complete and bool(re.fullmatch(str(value)+r"[.]?", answer))))
     return results
 
@@ -107,7 +112,9 @@ def main():
                       metric="resident pipe wall time including prefill, excluding tokenizer and load",
                       cases=measure(engines), answers=quality(engines),
                       crossover=quality(engines, crossover=True),
-                      focused=quality(engines, focused=True)+quality(engines, focused=True, crossover=True))
+                      focused=quality(engines, focused=True)+quality(engines, focused=True, crossover=True),
+                      with_example=quality(engines, focused=True, example=True)+
+                                   quality(engines, focused=True, crossover=True, example=True))
         print(json.dumps(report, indent=2, allow_nan=False))
 
 

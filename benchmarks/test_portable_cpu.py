@@ -48,6 +48,12 @@ class PortableTest(unittest.TestCase):
         self.assertEqual([r["exact"] for r in rows], [True, False])
         self.assertEqual([r["station_position"] for r in rows], [11, 2])
 
+    def test_correct_statements_are_distinct_from_numeric_only_answers(self):
+        replies = ("Station 11 has 28 sensors.", "43")
+        rows = quality([Fixture(replies=replies) for _ in range(2)], focused=True, example=True)
+        self.assertEqual([r["full_statement"] for r in rows], [True, False])
+        self.assertEqual([r["exact"] for r in rows], [False, True])
+
     def test_completeness_and_numeric_accuracy(self):
         self.assertTrue(all(r["exact"] for r in quality([Fixture(), Fixture()])))
         self.assertFalse(any(r["exact"] for r in quality([Fixture(finish="length") for _ in range(2)])))

@@ -35,3 +35,9 @@ Compatible adjacent matrices share a tiled dispatch in partially offloaded QKV g
 Dopo un trasferimento sincrono riuscito, HIP e CUDA rilasciano la copia CPU della matrice di proiezione. Restano disponibili embedding e matrici sulla CPU. Studio riporta in `deviceOnlyWeightBytes` i byte logici dei pesi presenti soltanto sul dispositivo. RSS, allocazioni del driver e picco UMA vanno misurati separatamente. Restano invariati i limiti di ammissione.
 
 Con QKV ripartite fra CPU e GPU, le matrici adiacenti compatibili condividono l’invio a blocchi. La calibrazione a precisione mista mantiene l’ordine precedente. Il kernel Q4_K e Q5_K a 128 thread condivide la decodifica delle scale. Il confronto adattivo lane8 comprende anche gfx1103 e sm_86, sm_89 e sm_120. Per escludere questa variante usare `STRATO_HIP_LANE8=0`. I tempi su dispositivo richiedono prove fisiche.
+
+## RC5 · HIP field controls / Confronti HIP
+
+The fixed-count trials in `tools/hip_field.py` turn off last-layer prefill pruning for the duration of each trial. The accurate and fused paths must count the same projections. The command restores the previous setting after the trial. Studio defaults are unchanged.
+
+Nelle prove di `tools/hip_field.py` con conteggio fisso si disattiva temporaneamente il salto di alcune proiezioni dell’ultimo strato. Il percorso accurato e quello con operazioni fuse devono contare le stesse proiezioni. A fine prova si ripristina il valore precedente. Le impostazioni di Studio restano invariate.

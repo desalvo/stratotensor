@@ -3021,5 +3021,16 @@
       "benchmarks/qwen/test_downloads.py",
       "docs/large-models.md"
     ]
+  },
+  {
+    "id": "ST-160",
+    "title": "RC5 matched HIP controls and long-context validation",
+    "status": "done",
+    "evidence": [
+      "tests/test_hip_field.py",
+      "benchmarks/qwen/compare.py",
+      "benchmarks/portable_cpu.py",
+      "tests/test_large_models.py"
+    ]
   }
 ]

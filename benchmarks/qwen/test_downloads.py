@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from local_gguf import compare, measure
+from compare import long_request, score_long
 from qwen_download import LARGE, Downloads, ready, verified_path, Unavailable
 
 
@@ -28,6 +29,7 @@ class Shards(unittest.TestCase):
             return measure(runtime, "Local-run", device, 4, 1)
         a = trial(["28","43"]*2)
         b = trial(["28","43","28","13"])
+        self.assertEqual(worker.provider.generation_timeout, 600)
         self.assertEqual((a["count"],a["exact"],b["exact"]),(2,2,1))
         self.assertNotIn("text", a["samples"][0])
         self.assertTrue(compare([a,a])["sameReplies"])
@@ -38,6 +40,20 @@ class Shards(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             trial([])
         self.assertEqual(runtime.close.call_count,3)
+
+    def test_cache_report_requires_real_long_prompt_and_complete_numeric_reply(self):
+        prompt = long_request()["messages"][-1]["content"]
+        self.assertEqual(prompt.count("Station 211 has 28 sensors."), 1)
+        self.assertEqual(prompt.count(" has "), 450)
+        data = dict(usage=dict(prompt_tokens=4970,completion_tokens=3),
+                    choices=[dict(message=dict(content="28"),finish_reason="stop")])
+        self.assertTrue(score_long(data)["exact"])
+        data["choices"][0]["finish_reason"]="length"
+        self.assertFalse(score_long(data)["exact"])
+        for n in (1,4096,8185,True):
+            data["usage"]["prompt_tokens"]=n
+            with self.assertRaises(RuntimeError):
+                score_long(data)
 
     def test_catalog(self):
         for name, (_, parts) in LARGE.items():

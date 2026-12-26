@@ -48,6 +48,16 @@ class Field(unittest.TestCase):
         with self.assertRaises(ValueError),h.options(False,1,self.config):
             self.fail()
 
+    def test_control_arms_execute_the_same_last_layer(self):
+        for initial in (None, "0", "1"):
+            if initial is not None:
+                os.environ["STRATO_GPU_PRUNE_PREFILL"]=initial
+            for tiled,precision in ((False,"accurate"), (True,"accurate"), (False,"prefill")):
+                with self.assertRaises(RuntimeError), h.options(tiled,4,self.config,precision):
+                    self.assertEqual(os.environ["STRATO_GPU_PRUNE_PREFILL"],"0")
+                    raise RuntimeError("interrupt benchmark")
+                self.assertEqual(os.getenv("STRATO_GPU_PRUNE_PREFILL"),initial)
+
     def test_phases(self):
         rows=h.phases([(i,0,"gpu_busy_percent",10*i) for i in range(6)],1,2,4)
         self.assertEqual([x["mean"] for x in rows],[15,35])

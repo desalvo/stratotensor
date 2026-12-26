@@ -108,6 +108,28 @@ def native_trials(model, threads):
     return trial
 
 
+def long_request():
+    # Hundreds of distinct records. Require a provider-measured prompt that
+    # actually crosses the old 4096-token boundary, regardless of template.
+    records = "\n".join(f"Station {i} has {28 if i==211 else 500+i} sensors." for i in range(1,451))
+    return dict(model=MODEL, temperature=0, max_tokens=8, stream=False,
+                chat_template_kwargs={"enable_thinking": False},
+                messages=[dict(role="system", content="Use the station report. Reply with just the number."),
+                          dict(role="user", content=records+"\nHow many sensors does station 211 have?")])
+
+
+def score_long(data):
+    usage = data["usage"]
+    prompt, count = usage["prompt_tokens"], usage["completion_tokens"]
+    choice = data["choices"][0]
+    text, reason = choice["message"]["content"], choice["finish_reason"]
+    if (type(prompt) is not int or not 4096 < prompt <= 8192-8 or type(count) is not int or not 1<=count<=8
+            or reason not in ("stop","length") or not isinstance(text,str) or not text.strip()):
+        raise RuntimeError("missing long context generation or invalid token counts")
+    return dict(promptTokens=prompt, generated=count, eos=reason=="stop",
+                exact=reason=="stop" and text.strip()=="28")
+
+
 def cache_trials(binary, model, threads):
     """Exercise the packaged backend with both long-context cache profiles."""
     url = "http://127.0.0.1:18088"
@@ -131,8 +153,14 @@ def cache_trials(binary, model, threads):
             text = choice["message"]["content"].strip()
             if text != "4" or choice["finish_reason"] != "stop":
                 raise RuntimeError(f"incomplete or incorrect {cache} cache reply")
-            profiles[cache] = dict(context=8192, answer=text, usage=data["usage"])
+            expanded = urllib.request.Request(url+"/v1/chat/completions", data=json.dumps(long_request()).encode(),
+                                              headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(expanded, timeout=720) as response:
+                score = score_long(json.load(response))
+            profiles[cache] = dict(context=8192, answer=text, usage=data["usage"], longReport=score)
             print("CPU KV profile", cache, profiles[cache], flush=True)
+    if profiles["f16"]["longReport"]["promptTokens"] != profiles["q8_0"]["longReport"]["promptTokens"]:
+        raise RuntimeError("inconsistent long prompt lengths")
     return profiles
 
 

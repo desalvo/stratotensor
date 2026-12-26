@@ -112,6 +112,21 @@ class LargeModels(unittest.TestCase):
         with self.assertRaises(OSError):
             catalog.local_catalog(link)
 
+    def test_offline_socket_allowance_is_local_to_one_worker(self):
+        obj = object.__new__(bundled.Bundled)
+        peer = object.__new__(bundled.Bundled)
+        with patch.object(bundled.Bundled,"connection") as connect:
+            response = connect.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b"{}"
+            obj.generation_timeout = 600
+            obj.request("/chat/completions", {"model":"fixture"})
+            connect.assert_called_with(600)
+            obj.request("/health")
+            connect.assert_called_with(3)
+            peer.request("/chat/completions", {"model":"fixture"})
+            connect.assert_called_with(180)
+
     def test_dense_and_moe_cache_bounds(self):
         layout = catalog.gguf_plan(self.paths)
         self.assertEqual(layout["kvMiB"], 1280)
