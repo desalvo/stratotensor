@@ -41,3 +41,33 @@ Con QKV ripartite fra CPU e GPU, le matrici adiacenti compatibili condividono l�
 The fixed-count trials in `tools/hip_field.py` turn off last-layer prefill pruning for the duration of each trial. The accurate and fused paths must count the same projections. The command restores the previous setting after the trial. Studio defaults are unchanged.
 
 Nelle prove di `tools/hip_field.py` con conteggio fisso si disattiva temporaneamente il salto di alcune proiezioni dell’ultimo strato. Il percorso accurato e quello con operazioni fuse devono contare le stesse proiezioni. A fine prova si ripristina il valore precedente. Le impostazioni di Studio restano invariate.
+
+## RC6–RC8 · Native prefill with partial offload
+
+In exact mode, HIP and CUDA can submit Q and V together when K stays on the CPU. They must share a context and fit the output workspace. The decoder restores Q, K and V to their original slots. Mixed precision calibration keeps its call order. The physical benchmark checks the launch count and all three outputs.
+
+The CPU now unpacks each weight block once for up to four prompt positions on the submitting thread. Single-token projections keep their previous path. Unfused SwiGLU updates the gate in place and releases the other projection before the down projection. At 16 positions and 27,648 hidden units, it avoids copying 1,769,472 bytes per feed-forward call. This is a count of activation bytes, independent of the weight budget.
+
+For an additional device trial, start a fresh native worker with `STRATO_GPU_WIDE_PREFILL=1`. On eligible Q4_K, Q5_K and Q6_K groups of 9–16 positions the tuner can also test the 16-position kernel. This candidate remains enabled by default on gfx1151. Other targets require opt-in. Use `STRATO_GPU_WIDE_PREFILL=0` for the control. Keep `STRATO_GPU_WAVE32` enabled for both trials. Compare identical prompts and weights as described in [hardware qualification](rc-hardware.md).
+
+## RC6–RC8 · Prefill nativo con pesi ripartiti tra CPU e GPU
+
+In modalità esatta HIP e CUDA possono calcolare Q e V con un solo lancio quando K rimane sulla CPU. Le due matrici devono condividere il contesto e rientrare nello spazio di uscita. Il decoder ripristina l’ordine Q, K, V. La calibrazione a precisione mista mantiene l’ordine delle chiamate. Il benchmark su dispositivo verifica il numero di lanci e le tre uscite.
+
+Sul thread chiamante la CPU decodifica ogni blocco di pesi una volta per un massimo di quattro posizioni del prompt. Le proiezioni di un solo token restano invariate. La versione non fusa di SwiGLU aggiorna direttamente il vettore gate e libera l’altra proiezione prima di ridurre la dimensione. Con 16 posizioni e 27.648 unità intermedie evita la copia di 1.769.472 byte per chiamata feed-forward. Il conteggio riguarda le attivazioni ed è indipendente dal limite di memoria per i pesi.
+
+Per estendere la prova su dispositivo, avviare un nuovo processo nativo con `STRATO_GPU_WIDE_PREFILL=1`. Per i gruppi compatibili Q4_K, Q5_K e Q6_K da 9 a 16 posizioni il confronto automatico include anche il kernel da 16 posizioni. Su gfx1151 questa variante resta attiva per impostazione predefinita. Sugli altri dispositivi occorre abilitarla. Per il controllo usare `STRATO_GPU_WIDE_PREFILL=0`. Mantenere attivo `STRATO_GPU_WAVE32` in entrambe le prove e confrontare gli stessi prompt e pesi secondo la [procedura su hardware](rc-hardware.md).
+
+### CPU microbenchmark / Microbenchmark CPU
+
+Run `build/strato_hip_quant_tests --spill` in a Release build. Each method gets one warmup, then nine timed calls in alternating order. Every output must equal the single-position reference. Local Linux x86-64, GCC 14.2, AVX2, one thread, synthetic 768 × 1,536 projection, 16 positions. Median milliseconds measure only the CPU portion of a partially offloaded projection. Device and full-model results require separate trials.
+
+Eseguire `build/strato_hip_quant_tests --spill` dopo la compilazione Release. Dopo un riscaldamento per metodo si misurano nove chiamate per metodo a ordine alternato. Ogni uscita deve coincidere con il riferimento a posizione singola. Prova locale su Linux x86-64, GCC 14.2, AVX2, un thread, proiezione sintetica 768 × 1.536, 16 posizioni. Le mediane in millisecondi misurano solo il lavoro della CPU. Il dispositivo e il modello completo richiedono prove separate.
+
+| Format / Formato | 16 × 1 (ms) | 4 × 4 (ms) |
+| --- | ---: | ---: |
+| Q4_0 | 8.206 | 3.118 |
+| Q8_0 | 6.867 | 2.845 |
+| Q4_K | 6.859 | 2.985 |
+| Q5_K | 8.085 | 3.742 |
+| Q6_K | 8.011 | 3.432 |

@@ -128,11 +128,14 @@ void test_packed_windows(){
         auto w=PackedMatrix::view(rows,cols,type,std::shared_ptr<const std::uint8_t>(owner,owner->data()+1),
                                   owner->size()-1,PackedKernel::avx2);
         Columns input,reference;
-        for(std::size_t n=1;n<=64;++n){
+        for(std::size_t n=1;n<=256;++n){
             auto& col=input.emplace_back(cols);
             for(auto& v:col)v=float(static_cast<int>(gen()%8193)-4096)/4096;
             reference.push_back(w.matvec(col));
-            if(n<=17||n==32||n==37||n>=57)check(project_window(w,input,team)==reference);
+            if(n<=17||n==32||n==37||(n>=57&&n<=67)||n==127||n==128||n>=250){
+                check(project_window(w,input,team)==reference);
+                if(n>64)check(project_window(w,input,team,false)==reference);
+            }
         }
         input.back().back()=std::numeric_limits<float>::infinity();
         try{project_window(w,input,team);check(false);}catch(const std::invalid_argument&){}

@@ -266,3 +266,22 @@ test("portable Qwen downloads exclude operator-managed GGUFs",()=>{
  assert.match(workloadInfo({ggufPlan:plan}), /F16 KV estimate 960 MiB.*4\/128 active experts/);
  assert.doesNotMatch(workloadInfo({ggufPlan:{...plan,kvMiB:-1}}), /KV estimate/);
 });
+
+test("GGUF results report the selected context and compare only matching cache profiles",()=>{
+ const plan={context:8192,contextMin:2048,contextMax:32768,kvMiB:1360,cache:"q8_0",f16MiB:2560};
+ assert.match(workloadInfo({ggufPlan:plan}), /Q8_0 KV estimate 1360 MiB at 8192 tokens.*2048–32768.*F16 estimate 2560 MiB/);
+ const spec={device,model,threads:4};
+ const sample={...spec,callSeconds:1,workload:"long",workloadVersion:1,budget:192,ggufPlan:plan,
+  promptTokens:28,tokens:128,outputDigest:"b".repeat(64),finishReason:"eos"};
+ const group=Array(4).fill(sample);
+ assert.equal(localMedian(spec,group,{...sample,ggufPlan:{...plan,contextMin:4096}}),sample);
+ for(const diff of [{context:1234},{contextMin:16384},{contextMax:4096},{cache:"other"},{cache:null},{kvMiB:0}]){
+  assert.doesNotMatch(workloadInfo({ggufPlan:{...plan,...diff}}), /KV estimate/);
+ }
+ for(const ggufPlan of [undefined,{...plan,context:4096},{...plan,cache:"f16"},{...plan,kvMiB:8}]){
+  const other={...sample,ggufPlan};
+  assert.throws(()=>localMedian(spec,group,other), /context or KV/);
+  assert.throws(()=>localMedian(spec,[sample,other,sample,sample]), /context or KV/);
+  assert.deepEqual(suiteMedian("long",[sample,other,sample]).issues,["different or unverifiable context or KV cache"]);
+ }
+});

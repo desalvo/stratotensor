@@ -84,7 +84,8 @@ class Draft(unittest.TestCase):
 
     def test_stop_during_placement_check_avoids_both_models(self):
         cancelled = threading.Event()
-        def inspect():
+        def inspect(**kwargs):
+            self.assertIs(kwargs["cancelled"],cancelled)
             cancelled.set()
             return self.info
         self.provider.inspect_npu.side_effect = inspect

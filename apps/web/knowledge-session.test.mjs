@@ -2,7 +2,7 @@
 import {randomBytes} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {exactRows,knowledgeCall,workbookUpload,validateHits,ragPrompt,sourceRequest,validateSource,validateWebSource} from "./knowledge-session.mjs";
+import {numericCitationWarnings,exactRows,knowledgeCall,workbookUpload,validateHits,ragPrompt,sourceRequest,validateSource,validateWebSource} from "./knowledge-session.mjs";
 import {conversationRequest} from "./inference-session.mjs";
 const hit=(text="Caffè 🌌",id="doc")=>({source_id:id,label:"Notes",sha256:"a".repeat(64),chunk:0,start:10,end:10+[...text].length,text,bm25:-1,offset_unit:"unicode-code-points"});
 test("bounded explicit excerpts carry immutable source identifiers and Unicode offsets",()=>{
@@ -141,4 +141,19 @@ test("batch numbers preserve source order and reject stale or mismatched code po
  assert.throws(()=>exactRows(templates.slice(1),report(row),sources));
  sources[0].active=false;
  assert.throws(()=>exactRows(templates,report(row),sources));
+});
+
+test("literal numeric review checks the cited association even when both numbers occur",()=>{
+ const docs=[hit("Station 7 has 12 crates. Station 8 has 20 crates."),hit("La città ha −4 gradi.","due")];
+ for(const reply of ["Station 7 has 20 crates [S1].","Station 7 has 20 crates. [S1]","Station 8 has 12 crates [S1]"])
+  assert.deepEqual(numericCitationWarnings(reply,docs),["[S1]"]);
+ assert.deepEqual(numericCitationWarnings("La città ha 4 gradi [S2].\nStation 7 has 99 crates [S1].",docs),["[S2]","[S1]"]);
+ for(const reply of ["Station 7 has 12 crates [S1].","Station 7 has 20 crates [S2].","Station 7 has 20 crates [S3].",
+  "Station 7 has 20 crates.","Station 7 had 20 crates [S1].","Station 7 has 20 crates [S1] [S2].","La città ha −4 gradi [S2]."])
+  assert.deepEqual(numericCitationWarnings(reply,docs),[]);
+});
+test("conflicting, decimal or reworded facts get no literal integer verdict",()=>{
+ for(const src of ["Count is 3. Count is 4.","Count is 2.5.","Count is 2,5.","Count is not 4."])
+  assert.deepEqual(numericCitationWarnings("Count is 2 [S1].",[hit(src)]),[]);
+ assert.deepEqual(numericCitationWarnings("Count is 2 [S1].",[hit("Count is 4. Count is 4.")]),["[S1]"]);
 });

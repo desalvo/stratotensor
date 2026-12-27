@@ -96,7 +96,7 @@ PackedDecoder model(){
         convert(l.gate,8),convert(l.up,8),convert(l.down,12)});
     return PackedDecoder(strato_fixture::shape(),std::move(w),65536);
 }
-// Verify the 64-position plan across the SIMD threshold, tails and a
+// Verify both wide plans across the SIMD threshold, tails and a
 // second prefill window. The next step checks the full cache via logits.
 void window_generation(){
     if(!packed_kernel_supported(PackedKernel::avx2))return;
@@ -111,15 +111,16 @@ void window_generation(){
         }
         return PackedMatrix(rows,256,type,std::move(data),PackedKernel::avx2);
     };
-    DecoderShape shape{32,256,2,1,256,2,128,10000.,1e-5,false,128};
+    DecoderShape shape{32,256,2,1,256,2,384,10000.,1e-5,false,128};
     std::vector<float> norm(256,1),qn(128,1);
     PackedDecoderWeights w{matrix(32,12),norm,matrix(32,14),{}};
     for(std::size_t i=0;i<shape.layers;++i)
         w.layers.push_back({norm,matrix(256,12),matrix(128,13),matrix(128,14),matrix(256,12),
                            norm,matrix(256,12),matrix(256,13),matrix(256,14),qn,qn});
     PackedDecoder decoder(shape,std::move(w),2<<20);
-    PackedPlan block(1),mapped(2,false,true);
-    for(const auto n:{15u,16u,37u,64u,65u,101u}){
+    PackedPlan block(1),mapped(2,false,true),extended(3,false,true,256);
+    try{PackedPlan invalid(1,false,true,257);check(false);}catch(const std::invalid_argument&){}
+    for(const auto n:{15u,16u,37u,64u,65u,101u,252u,256u,257u,319u}){
         Ids prompt(n);
         for(auto& id:prompt)id=gen()%shape.vocab;
         PlanStats stats;
@@ -128,6 +129,9 @@ void window_generation(){
         auto reply=mapped.generate(decoder,prompt,3,shape.vocab,false,stats);
         check(reply==expected&&stats.prefill_blocks==(n+63)/64);
         check(decoder.step(reply.back())==logits);
+        auto longer=extended.generate(decoder,prompt,3,shape.vocab,false,stats);
+        check(longer==expected&&stats.prefill_blocks==(n+255)/256);
+        check(decoder.step(longer.back())==logits);
     }
 }
 void sequences(){

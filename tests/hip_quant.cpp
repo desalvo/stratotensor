@@ -8,11 +8,114 @@
 #include <iostream>
 #include <random>
 #include <algorithm>
+#include <chrono>
 namespace {
 void require(bool ok){if(!ok)throw std::runtime_error("HIP shared element decoder mismatch");}
+
+void spill_trial(const strato::PackedMatrix& w,std::span<const std::span<const float>> views){
+    using namespace strato;
+    std::vector<HipPackedMatrix::Outputs> reference(views.size());
+    for(std::size_t t=0;t<views.size();++t)reference[t][0]=w.matvec(views[t]);
+    const auto timed=[&](bool batch){
+        std::vector<HipPackedMatrix::Outputs> out(views.size());
+        const auto start=std::chrono::steady_clock::now();
+        if(batch)hip_detail::spill(w,views,out,0);
+        else for(std::size_t t=0;t<views.size();++t)out[t][0]=w.matvec(views[t]);
+        const auto end=std::chrono::steady_clock::now();
+        require(out==reference);
+        return std::chrono::duration<double,std::milli>(end-start).count();
+    };
+    timed(false);
+    timed(true);
+    std::array<double,9> serial{},batch{};
+    for(std::size_t i=0;i<serial.size();++i){
+        if(i%2){serial[i]=timed(false);batch[i]=timed(true);}
+        else{batch[i]=timed(true);serial[i]=timed(false);}
+    }
+    std::sort(serial.begin(),serial.end());
+    std::sort(batch.begin(),batch.end());
+    std::cout<<"CPU spill GGML "<<w.ggml_type()<<" "<<(w.vectorized()?"avx2":"scalar")
+             <<" "<<w.rows()<<"x"<<w.cols()<<" x "<<views.size()
+             <<" positions, median of 9 (ms), single "<<serial[4]<<", grouped "<<batch[4]<<", equal\n";
 }
-int main(){
+
+void check_spill(bool benchmark){
+    using namespace strato;
+    std::mt19937 rng(8061);
+    constexpr std::size_t n=HipPackedMatrix::tile;
+    const std::size_t rows=benchmark?768:5,cols=benchmark?1536:768;
+    HipPackedMatrix::Columns inputs(n,std::vector<float>(cols));
+    std::array<std::span<const float>,n> views;
+    for(std::size_t i=0;i<n;++i){
+        for(auto& x:inputs[i])x=float(int(rng()%2049)-1024)/173.f;
+        views[i]=inputs[i];
+    }
+    for(auto type:{2u,8u,12u,13u,14u,0u,1u,3u,6u,7u,30u}){
+        const auto simd=type==2||type==8||(type>=12&&type<=14);
+        if(benchmark&&!simd)continue;
+        const auto bytes=ggml_layout(type).bytes;
+        std::vector<std::uint8_t> data(PackedMatrix::required_bytes(rows,cols,type));
+        for(auto& byte:data)byte=static_cast<std::uint8_t>(rng());
+        for(std::size_t k=0;k<data.size();k+=bytes){
+            if(type==0)data[k+3]=0x3e;
+            else data[k+(type==14?209:1)]=0x30;
+            if(type==3||type==7||type==12||type==13)data[k+3]=0x34;
+        }
+        for(auto kernel:{PackedKernel::scalar,PackedKernel::avx2}){
+            if(!packed_kernel_supported(kernel)||(kernel==PackedKernel::avx2&&!simd))continue;
+            PackedMatrix w(rows,cols,type,data,kernel);
+            if(benchmark){spill_trial(w,views);continue;}
+            Columns oracle;
+            for(const auto& x:inputs)oracle.push_back(w.matvec(x));
+            for(std::size_t length=1;length<=n;++length){
+                std::vector<HipPackedMatrix::Outputs> out(length);
+                const auto slot=length%3;
+                hip_detail::spill(w,{views.data(),length},out,slot);
+                for(std::size_t t=0;t<length;++t){
+                    require(out[t][slot]==oracle[t]);
+                    require(out[t][(slot+1)%3].empty()&&out[t][(slot+2)%3].empty());
+                }
+            }
+            std::vector<HipPackedMatrix::Outputs> out(n);
+            views.back()=views.back().first(cols-1);
+            try{hip_detail::spill(w,views,out,1);require(false);}catch(const std::invalid_argument&){}
+            views.back()=inputs.back();
+            const auto v=inputs.back().back();
+            inputs.back().back()=std::numeric_limits<float>::infinity();
+            try{hip_detail::spill(w,views,out,1);require(false);}catch(const std::invalid_argument&){}
+            inputs.back().back()=v;
+            try{hip_detail::spill(w,views,out,3);require(false);}catch(const std::invalid_argument&){}
+            try{hip_detail::spill(w,{},out,0);require(false);}catch(const std::invalid_argument&){}
+            try{hip_detail::spill(w,views,{},0);require(false);}catch(const std::invalid_argument&){}
+        }
+    }
+}
+}
+int main(int argc,char** argv){
     try{
+        if(argc==2 && std::string_view(argv[1])=="--spill"){
+            check_spill(true);
+            return 0;
+        }
+        check_spill(false);
+        using strato::hip_detail::wide_prefill;
+        for(auto arch:{"gfx1151","gfx1103","sm_86","sm_89","sm_120","sm_121"}){
+            require(wide_prefill(arch,nullptr)==(std::string_view(arch)=="gfx1151"));
+            require(wide_prefill(arch,"1")&&!wide_prefill(arch,"0"));
+        }
+        for(std::size_t n:{1u,97u,9728u,27648u}){
+            strato::HipPackedMatrix::Outputs pair;
+            pair[0].resize(n);
+            pair[1].resize(n);
+            for(std::size_t i=0;i<n;++i){
+                pair[0][i]=float(int(i%113)-56)/4.f;
+                pair[1][i]=float(i%101)/3.f;
+            }
+            const auto oracle=strato::swiglu(pair[0],pair[1]);
+            const auto* original=pair[0].data();
+            const auto actual=strato::hip_detail::consume_gate(std::move(pair));
+            require(actual.data()==original && actual==oracle);
+        }
         for(std::uint32_t h=0;h<65536;++h){
             const std::uint8_t b[]={static_cast<std::uint8_t>(h),static_cast<std::uint8_t>(h>>8)};
             const auto a=strato::ggml_half(b),v=strato::hip_quant::half(b);
@@ -177,8 +280,13 @@ int main(){
         int devices[2]{};
         const void* choices[]={nullptr,&devices[0],&devices[1]};
         for(auto a:choices)for(auto b:choices)for(auto c:choices){
-            const Placement parts[]={{a,97},{b,7},{c,103}};
-            for(std::size_t capacity:{103u,104u,109u,110u,206u,207u}){
+            for(std::size_t capacity:{103u,104u,109u,110u,199u,200u,206u,207u}){
+                Placement parts[]={{a,97,0},{b,7,1},{c,103,2}};
+                strato::hip_detail::group_resident(parts,capacity);
+                const bool regroup=a && a==c && !b && capacity>=200;
+                require(parts[0].slot==0 && parts[1].slot==(regroup?2u:1u) &&
+                        parts[2].slot==(regroup?1u:2u));
+                if(regroup)require(group_size(parts,capacity)==2);
                 for(std::size_t i=0;i<3;){
                     const auto length=group_size({parts+i,3-i},capacity);
                     require(length>=1 && length<=3-i);

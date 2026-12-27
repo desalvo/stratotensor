@@ -210,6 +210,14 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(draft.stream_stats([result])["helperCalls"],2)
         self.assertEqual(result["rebasedAt"],5)
         self.assertNotIn("live",json.dumps(result))
+        ready.clear()
+        renewed.clear()
+        gpu.adaptive_realign=True
+        gpu.stream_estimate=(0,0)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result,_,_=draft.turn(gpu,None,pool,MESSAGES,64,"draft",control_ms=50,retry_decisions=17)
+        self.assertEqual(result["retryLimit"],12)
+        self.assertEqual([call.args[1] for call in gpu.helper.return_value.stream.call_args_list],[64,64,64,12])
         for bad in (b"\xff",b"<|im_start|>",b" ",b"a"*2049):
             self.assertIsNone(draft.continuation(MESSAGES,bad))
 

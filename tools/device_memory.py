@@ -51,15 +51,59 @@ def worker_policy(state=None, moe=False):
     return config
 
 
+def _gguf_base(state, moe, layout):
+    sparse = moe or bool(layout and layout["experts"])
+    config = worker_policy(state, sparse).copy()
+    if layout and not sparse:
+        config["reserveMiB"] += 1024  # dense worker scratch allowance
+    return config
+
+
 def gguf_policy(state, moe, layout):
-    # A hybrid model can have both CPU and device KV. Reserve the full
-    # F16 KV bound once per pool. On UMA those pools alias each other.
-    config = worker_policy(state, moe or bool(layout and layout["experts"])).copy()
+    config = _gguf_base(state, moe, layout)
     if layout:
         config["reserveMiB"] += layout["kvMiB"]
-        if not (moe or layout["experts"]):
-            config["reserveMiB"] += 1024  # dense worker scratch allowance
     return config
+
+
+def choose_gguf_policy(state, moe, layout, payload, host, *, free=None, total=None, shared=True, fit=None):
+    """Select an opt-in context before hashing. Never switch device, cache type or offload mode."""
+    if not layout or "contextChoices" not in layout:
+        return gguf_policy(state, moe, layout)
+    # All choices use one probe, one cap snapshot and the same weight payload.
+    # Work in descending order. If even the floor fails, leave the final
+    # rejection and diagnostics to the same checks as a fixed-size request.
+    base = _gguf_base(state, moe, layout)
+    choices = layout.pop("contextChoices")
+    selected = choices[-1]
+    partial = None
+    for option in choices:
+        reserve = base["reserveMiB"] + option["kvMiB"]
+        if free is None or fit is not None:
+            if host is None or payload + reserve * MIB > host:
+                continue
+        if free is None:
+            selected = option
+            break
+        try:
+            limit = budget(free, total, host, dict(base, reserveMiB=reserve), shared=shared)
+        except ReserveExhausted:
+            continue
+        if fit is not None:
+            limit = min(limit, fit.get("limit", limit))
+            if limit > 0 and partial is None:
+                partial = option
+        if payload <= limit * MIB:
+            selected = option
+            break
+    else:
+        # Prefer full residency when feasible. Otherwise retain the longest
+        # eligible context for the explicitly requested hybrid fitter.
+        if partial is not None:
+            selected = partial
+    layout.update(selected)
+    base["reserveMiB"] += selected["kvMiB"]
+    return base
 
 
 def number(path):

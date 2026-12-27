@@ -7,7 +7,7 @@ import {sources,hfSearchUrl,hfRepoUrl,hfFilesUrl,hfDownloadUrl,normalizeModel} f
 import {tasks,attachmentInfo,planRequest,sourceUrl,mcpDraft,searchText} from "./workflows.mjs";
 import {exportText} from "./artifact-export.mjs";
 import {turnSpeed,localCredential,inferenceCall,inferenceStream} from "./inference-session.mjs";
-import {exactRows,knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt,sourceRequest} from "./knowledge-session.mjs";
+import {numericCitationWarnings,exactRows,knowledgeCall,workbookUpload,validateSource,validateWebSource,ragPrompt,sourceRequest} from "./knowledge-session.mjs";
 const $=id=>document.getElementById(id);
 const pages=[["overview","⌂","Overview"],["accounts","◎","Account"],["chat","▤","Chat"],["chat-options","⚙","Chat options"],["library","▥","Library"],["models","◫","Models"],["knowledge","▱","Knowledge"],["training","⌁","Training"],["jobs","▥","Jobs"],["hardware","▦","Hardware"],["cluster","⌘","Cluster"],["agents","⊞","Agents & MCP"],["artifacts","▧","Artifacts"],["optimization","◇","Optimization"],["plugins","⊕","Plugins"],["updates","↻","Updates"],["benchmarks","↗","Benchmarks"],["settings","⚙","Settings"]];
 const key="stratotensor.studio.v1";
@@ -191,7 +191,7 @@ $("native-send").addEventListener("click",async()=>{
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=sourceRequest(nativeHistory,rag,1);}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
  const draft=selected?.device==="draft:hip:gfx1151:0";
- if(draft&&!confirm("Verify one answer with "+selected.model+" on the GPU and qwen3-0.6b-FLM on the local Lemonade NPU? Both receive this conversation, including context, memory and excerpts. This runs the GPU twice and can be slower."))return;
+ if(draft&&!confirm("Verify one answer with "+selected.model+" on the GPU and qwen3-0.6b-FLM on the local Lemonade NPU? Both receive this conversation, including context, memory and excerpts. When FLM runs, the GPU verifies a second pass and can take longer. If FLM is skipped, only the GPU runs."))return;
  if(selected?.device?.match(/^(openai|lemonade|ollama|llamacpp|vllm):/)&&!confirm("Send this conversation, including any attachments, memory and selected excerpts, to the configured local provider "+selected.model+"?"))return;
  if(selected)body.profile=selected;
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
@@ -323,7 +323,9 @@ $("native-send").addEventListener("click",async()=>{
   answerRow.lastChild.textContent=text||"(No text returned)";
   const review=citationReview(text,rag.citations.length);
   if(review){
-   const note=el("p",review.message,"citation-review "+review.status);
+   const conflicts=numericCitationWarnings(text,rag.citations);
+   const note=conflicts.length?el("p","A number differs from the same wording in "+conflicts.join(", ")+". Check the original excerpts. "+review.message,"citation-review unknown"):
+    el("p",review.message,"citation-review "+review.status);
    note.setAttribute("role","status");answerRow.append(note);
   }
   if(managed)storage.complete(terminal,answerRow);

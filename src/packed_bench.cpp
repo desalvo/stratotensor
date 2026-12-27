@@ -42,6 +42,43 @@ static void window_trial(const strato::PackedMatrix& m){
              <<R"(,"four_median_seconds":)"<<four[2]
              <<R"(,"window_median_seconds":)"<<wide[2]<<R"(,"equal":true})";
 }
+// Compare a 256-token pass with the previous four passes on identical
+// matrices. Also measure the AVX2-only route on machines with AVX-512.
+static void long_window_trial(const strato::PackedMatrix& m){
+    constexpr std::size_t positions=256;
+    std::mt19937 gen(60817);
+    strato::Columns all(positions,std::vector<float>(m.cols()));
+    for(auto& col:all)for(auto& x:col)x=float(int(gen()%8193)-4096)/4096;
+    std::array<strato::Columns,4> groups;
+    for(std::size_t i=0;i<groups.size();++i)
+        groups[i].assign(all.begin()+64*i,all.begin()+64*(i+1));
+    strato::RowTeam team(1);
+    auto run=[&](std::size_t route){
+        if(route)return strato::project_window(m,all,team,route==2);
+        strato::Columns out;
+        out.reserve(positions);
+        for(const auto& group:groups)
+            for(auto& col:strato::project_window(m,group,team))out.push_back(std::move(col));
+        return out;
+    };
+    const auto reference=run(0);
+    using Clock=std::chrono::steady_clock;
+    std::array<std::array<double,5>,3> times{};
+    for(std::size_t i=0;i<times.front().size();++i){
+        for(std::size_t j=0;j<times.size();++j){
+            const auto route=(i+j)%times.size();
+            const auto start=Clock::now();
+            const auto result=run(route);
+            times[route][i]=std::chrono::duration<double>(Clock::now()-start).count();
+            if(result!=reference)throw std::runtime_error("long window parity failed");
+        }
+    }
+    for(auto& seq:times)std::sort(seq.begin(),seq.end());
+    std::cout<<R"(,"long_prefill":{"positions":256,"threads":1,"trials":5,"equal":true)"
+             <<R"(,"four_64_s":)"<<times[0][2]<<R"(,"avx2_256_s":)"<<times[1][2]
+             <<R"(,"selected_256_s":)"<<times[2][2]<<R"(,"avx512f":)"
+             <<(strato::kernel_supported(strato::Kernel::avx512)?"true":"false")<<"}";
+}
 #endif
 
 int main(){
@@ -94,7 +131,7 @@ int main(){
                      <<",\"scalar_median_seconds\":"<<st[2]<<",\"avx2_median_seconds\":"<<vt[2]
                      <<",\"max_abs_error\":"<<max_error<<",\"checksum\":"<<checksum;
 #ifdef STRATO_X86_TARGETS
-            if(layout.width==256)window_trial(simd);
+            if(layout.width==256){window_trial(simd);long_window_trial(simd);}
 #endif
             std::cout<<"}\n";
         }

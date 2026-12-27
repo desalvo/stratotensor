@@ -20,6 +20,97 @@ MESSAGES=[dict(role="system",content="Follow instructions."),dict(role="user",co
 
 
 class TimingTests(unittest.TestCase):
+    def test_finish_never_extends_a_previous_halt(self):
+        stop=threading.Event()
+        guard=draft._StreamGuard(stop)
+        with patch.object(time,"monotonic",return_value=10) as clock:
+            self.assertFalse(guard.is_set())
+            guard.finish()
+            clock.return_value=10.9
+            guard.finish()
+            self.assertFalse(guard.is_set())
+            clock.return_value=11
+            self.assertTrue(guard.is_set())
+            stop.set()
+            self.assertTrue(draft._StreamGuard(stop).is_set())
+
+    def test_checked_chat_backoff_rechecks_and_recovers(self):
+        gpu=SimpleNamespace(moe=True,draft_policy="stream")
+        reference=dict(promptTokens=2,stop="length",decisions=32,callMs=200,firstMs=100,
+                       decodeTPS=40,prompt="p",output="q")
+        probe=dict(reference,accepted=0,proposed=1,callMs=210,firstContentMs=5,outcome="rejected")
+        def run(*args,**kwargs):
+            return (reference if args[5]=="gpu" else probe,"verified",([1],[2]))
+        def check(bypass):
+            result,text=draft.compare(gpu,None,None,MESSAGES,32,chat=True)
+            self.assertEqual((text,result["bypassed"]),("verified",bypass))
+            if bypass:
+                self.assertEqual(result["skipReason"],"cooldown")
+        with patch.object(draft,"turn",side_effect=run) as turn, patch.object(time,"perf_counter",return_value=1) as clock:
+            for count in (4,8,16,16):
+                check(False)
+                check(False)
+                for _ in range(count):
+                    check(True)
+            self.assertEqual(turn.call_count,60)
+            with patch.dict(probe,accepted=1,callMs=160,outcome="accepted"):
+                check(False)
+            self.assertEqual(gpu.draft_backoff,0)
+            check(False)
+            check(False)
+            self.assertEqual(gpu.draft_history[1],4)
+            clock.return_value=62
+            check(False)
+            self.assertEqual(gpu.draft_backoff,0)
+            self.assertEqual(gpu.draft_history[1],0)
+
+    def test_mismatch_and_cancel_cannot_enable_later_bypasses(self):
+        gpu=SimpleNamespace(moe=False,draft_policy="stream")
+        reference=dict(promptTokens=2,stop="length",decisions=12,callMs=200,
+                       firstMs=90,decodeTPS=50,prompt="p",output="q")
+        probe=dict(reference,accepted=0,proposed=1,callMs=210,firstContentMs=500,outcome="rejected")
+        for reason in ("text","tokens","cancel"):
+            stop=threading.Event()
+            def run(*args,**kwargs):
+                if args[5]=="gpu":
+                    return reference,"verified",([1],[2])
+                if reason=="cancel":
+                    stop.set()
+                return probe,("wrong" if reason=="text" else "verified"),([1],[3 if reason=="tokens" else 2])
+            with patch.object(draft,"turn",side_effect=run):
+                result,answer=draft.compare(gpu,None,None,MESSAGES,12,chat=True,cancelled=stop)
+            if reason!="cancel":
+                self.assertEqual((result["status"],answer),("different-output",None))
+            self.assertNotIn("draft_history",vars(gpu))
+            self.assertNotIn("stream_estimate",vars(gpu))
+
+    def test_rejected_helper_does_not_break_gpu_handshake(self):
+        gpu=SimpleNamespace(moe=True,name=draft.g.MOE,backend="test",draft_policy="stream",
+                            draft_protocol=3,helper=Mock())
+        gpu.helper.return_value.stream.side_effect=draft.npu_plugins.DraftFailure("flm-placement")
+        # A completed failed future must send empty proposals to every poll.
+        class Immediate:
+            @staticmethod
+            def submit(fn):
+                from concurrent.futures import Future
+                future=Future()
+                try:
+                    future.set_result(fn())
+                except Exception as error:
+                    future.set_exception(error)
+                return future
+        completed=[]
+        def target(*args,draft,policy):
+            for pos in (5,7,9):
+                self.assertIsNone(draft(pos))
+            completed.append(True)
+        gpu.complete=target
+        failure={}
+        with self.assertRaisesRegex(draft.npu_plugins.DraftFailure,"flm-placement"):
+            draft.turn(gpu,None,Immediate(),MESSAGES,32,"draft",failure=failure,helper_limit=32)
+        self.assertEqual(completed,[True])
+        self.assertEqual(failure["step"],"flm-drain")
+
     def test_deadline_matches_empty_worker_poll_sequence(self):
         for moe in (True,False):
             for budget in range(3,1025):

@@ -4,6 +4,16 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-161 to ST-168 · RC6, RC7 and RC8
+
+RC6 groups mixed HIP/CUDA projections and limits XDNA retries. RC7 fits GGUF context within explicit bounds, checks shard identity and expands mapped Qwen3 prefill to 256 positions. RC8 requires exact bilingual follow-ups and checks the long cache comparison, cited numbers and CPU checkpoint recovery.
+
+[Previous virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52038045570). The RC4 and RC5 receipt on ee0c54e verified 34/34. Local checks for RC6 through RC8 passed 157 benchmark and 135 Node tests, the packed CPU and spill fixtures, 22 large-model tests and 7 training tests. The sandbox denied three private socket tests, also on the baseline. Verify these on hosted Linux and require a new 34-job receipt on the exact candidate. Keep the CPU comparison separate. No tag, publication, deployment or CT change.
+
+Use the per-device procedures for physical qualification. The 70B and 120B tests use simulated budgets. Confirm real model answers, placement, pressure recovery, power and latency on an authorized host. Independent machines, live media, external review and production signing remain open.
+
+La RC6 riduce le copie e le proiezioni separate e limita i tentativi NPU. La RC7 dimensiona il contesto GGUF e legge fino a 256 posizioni insieme con pesi mappati. La RC8 verifica risposte bilingui, citazioni numeriche, contesti lunghi e ripresa dell’addestramento. Ripetere i 34 controlli sul commit finale. Le prove 70B e 120B misurano il dimensionamento simulato. Restano da verificare pesi e dispositivi reali, host indipendenti e requisiti di produzione. Nessuna pubblicazione o modifica al CT.
+
 ## ST-160 · RC5 matched HIP controls and long-context validation
 
 Match the HIP field trial projection counts without changing Studio defaults. Exercise a measured prompt beyond 4096 tokens with both 4B CPU cache profiles. Record focused full statements and a separate one-example format trial. Allow longer generation socket waits only for the offline local GGUF harness.

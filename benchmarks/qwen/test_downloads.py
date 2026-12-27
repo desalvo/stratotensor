@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Small, offline fixtures for the real multi-file installer."""
 import hashlib
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +12,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from local_gguf import compare, measure
+from local_gguf import compare, measure, panel
 from compare import long_request, score_long
 from qwen_download import LARGE, Downloads, ready, verified_path, Unavailable
 
@@ -20,7 +22,7 @@ class Shards(unittest.TestCase):
         runtime = Mock()
         worker = runtime.select.return_value
         worker.backend = "llama.cpp-hip"
-        worker.provider.configure_mock(layout={"kvMiB":680}, layers=40, buffer_mib=42000,
+        worker.provider.configure_mock(layout={"context":4096,"kvMiB":680}, layers=40, buffer_mib=42000,
                                        verify_ms=12, alive=True)
         device = "llama:fit:hip:gfx1151:0"
         def trial(answers):
@@ -40,6 +42,65 @@ class Shards(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             trial([])
         self.assertEqual(runtime.close.call_count,3)
+
+    def test_context_cli_refuses_incompatible_settings_before_loading(self):
+        with tempfile.TemporaryDirectory() as state:
+            catalog = Path(state) / "catalog.json"
+            catalog.write_text(json.dumps({"Local-run": [{"file":"test.gguf","bytes":1024,"sha256":"0"*64}]}))
+            catalog.chmod(0o600)
+            env = dict(os.environ, STRATO_LOCAL_GGUF_CATALOG=str(catalog), STRATO_GGUF_CONTEXT="4096")
+            env.pop("STRATO_GGUF_MIN_CONTEXT", None)
+            for flag, expected in (("--long", b"STRATO_GGUF_CONTEXT"), ("--allow-context-fit", b"STRATO_GGUF_MIN_CONTEXT")):
+                args = [sys.executable, "-IB", Path(__file__).with_name("local_gguf.py"),
+                        "--state", state, "--model", "Local-run", "--threads", "1", "--device", "cpu", flag]
+                result = subprocess.run(args, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(expected, result.stderr)
+
+    def test_auto_context_evidence_and_long_bilingual_panel(self):
+        for lang,answer,messages in panel(True):
+            self.assertEqual(messages[1]["content"].count(" sensors."),450)
+            self.assertIn(f"Station 11 has {answer} sensors.",messages[1]["content"])
+            target = messages[1]["content"].index("Station 11 has")
+            self.assertEqual(messages[1]["content"][:target].count(" sensors."), 10 if lang=="en" else 225)
+            self.assertEqual(messages[2]["content"],"503")
+            self.assertNotIn(answer,messages[3]["content"])
+        runtime=Mock()
+        worker=runtime.select.return_value
+        layout=dict(context=8192,contextMin=4096,contextMax=16384,kvMiB=2560,architecture="llama")
+        worker.provider.layout=layout
+        def run(tokens=5330,seconds=1.0):
+            worker.complete.side_effect=[dict(text=n,prompt_tokens=tokens,native_generated_tokens=3,
+                                              seconds=seconds,finish_reason="eos") for n in ("28","43")*2]
+            return measure(runtime,"Local-run","cpu",4,1,long=True)
+        a=run()
+        self.assertEqual(a["medianByLanguage"],{"en":1,"it":1})
+        b=dict(a,layout=dict(layout,context=16384,kvMiB=5120))
+        with self.assertRaises(ValueError):
+            compare([a,b])
+        report=compare([a,b],allow_context_fit=True)
+        self.assertTrue(report["allExact"] and report["sameReplies"])
+        self.assertFalse(report["sameContext"])
+        # Smaller rounded estimates must correspond to the same KV geometry.
+        qa = dict(a, layout=dict(a["layout"], cache="q8_0", kvMiB=1361, f16MiB=2561))
+        qb = dict(b, layout=dict(b["layout"], cache="q8_0", kvMiB=2721, f16MiB=5121))
+        self.assertTrue(compare([qa,qb],allow_context_fit=True)["allExact"])
+        with self.assertRaises(ValueError):
+            compare([qa,dict(qb,layout=dict(qb["layout"],f16MiB=5120))],allow_context_fit=True)
+        for bad in (dict(cache="q8_0"),dict(context=32768),dict(context=True),dict(contextMax=8192),
+                    dict(kvMiB=True),dict(kvMiB=2560),dict(kvMiB=5121),dict(f16MiB=5120)):
+            with self.assertRaises(ValueError):
+                compare([a,dict(b,layout=dict(b["layout"],**bad))],allow_context_fit=True)
+        for kwargs in (dict(tokens=4096),dict(tokens=8190),dict(seconds=float("nan")),dict(seconds=0)):
+            with self.assertRaises(RuntimeError):
+                run(**kwargs)
+        worker.provider.layout=dict(layout,context=4096)
+        with self.assertRaises(RuntimeError):
+            run()
+        self.assertEqual(runtime.close.call_count,6)
+        a["samples"][0]["warmup"]=False
+        with self.assertRaises(ValueError):
+            compare([a])
 
     def test_cache_report_requires_real_long_prompt_and_complete_numeric_reply(self):
         prompt = long_request()["messages"][-1]["content"]

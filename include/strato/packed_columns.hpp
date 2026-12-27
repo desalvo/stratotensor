@@ -162,8 +162,8 @@ __attribute__((target("avx2,no-fma"))) inline void short_blocks(
     }
 }
 #endif
-template<std::size_t N> inline void project_rows(const PackedMatrix& w,
-        const Columns& input,Columns& out,RowTeam& team,std::span<const std::size_t> subset){
+template<std::size_t N,class Input> inline void project_rows(const PackedMatrix& w,
+        const Input& input,Columns& out,RowTeam& team,std::span<const std::size_t> subset){
     const auto layout=ggml_layout(w.ggml_type());
     const auto blocks=w.cols()/layout.width;
     const auto* base=w.payload().data();
@@ -202,7 +202,10 @@ template<std::size_t N> inline void project_rows(const PackedMatrix& w,
 }
 // The optional subset computes exact logits of potential rejection witnesses.
 // A nonempty subset may disprove a proposal but never authorize one.
-inline Columns project_columns(const PackedMatrix& w,const Columns& input,RowTeam& team,
+// Input can be the decoder's owning Columns or a borrowed subspan of a
+// hybrid prefill tile. No activation data escapes this synchronous call.
+template<class Input=Columns>
+inline Columns project_columns(const PackedMatrix& w,const Input& input,RowTeam& team,
                                std::span<const std::size_t> subset={}){
     if(w.empty()||input.empty()||input.size()>4)throw std::invalid_argument("column projection shape");
     for(auto r:subset)if(r>=w.rows())throw std::out_of_range("invalid row");
@@ -244,11 +247,29 @@ __attribute__((target("avx2,no-fma"))) inline void window_block(
     _mm256_storeu_pd(sum,_mm256_add_pd(_mm256_loadu_pd(sum),a[0]));
     _mm256_storeu_pd(sum+4,_mm256_add_pd(_mm256_loadu_pd(sum+4),b[0]));
 }
+// Eight prompt positions share a weight. The four partial sums preserve
+// the AVX2 reduction order. Both operands originate in FP32, so their
+// product is exactly representable in FP64, even on a fused multiply-add.
+__attribute__((target("avx2,avx512f"))) inline void window_block512(
+        const double* w,const float* x,double* sum){
+    __m512d acc[4]{};
+    for(std::size_t i=0;i<256;i+=4){
+        for(std::size_t j=0;j<4;++j){
+            const auto v=_mm512_set1_pd(w[i+j]);
+            const auto y=_mm512_maskz_cvtps_pd(0xff,_mm256_loadu_ps(x+(i+j)*8));
+            acc[j]=_mm512_add_pd(acc[j],_mm512_mul_pd(v,y));
+        }
+    }
+    for(std::size_t j=1;j<4;++j)acc[0]=_mm512_add_pd(acc[0],acc[j]);
+    _mm512_storeu_pd(sum,_mm512_add_pd(_mm512_loadu_pd(sum),acc[0]));
 }
-inline Columns project_window(const PackedMatrix& w,const Columns& input,RowTeam& team){
+
+}
+inline Columns project_window(const PackedMatrix& w,const Columns& input,RowTeam& team,
+                              bool allow_avx512=true){
     constexpr std::size_t stripe=8,block=256;
     const auto n=input.size();
-    if(!w.vectorized()||ggml_layout(w.ggml_type()).width!=block||!n||n>64)
+    if(!w.vectorized()||ggml_layout(w.ggml_type()).width!=block||!n||n>256)
         throw std::invalid_argument("invalid packed window");
     const auto padded=(n+stripe-1)/stripe*stripe;
     std::vector<float> packed(checked_product(padded,w.cols()));
@@ -263,19 +284,32 @@ inline Columns project_window(const PackedMatrix& w,const Columns& input,RowTeam
     const auto bytes=ggml_layout(w.ggml_type()).bytes;
     const auto blocks=w.cols()/block;
     Columns out(n,std::vector<float>(w.rows()));
+    const auto kernel=allow_avx512&&n>64&&kernel_supported(Kernel::avx512)?
+        detail::window_block512:detail::window_block;
+    // Keep an input stripe hot across neighboring output rows, even when
+    // a 256-position activation panel no longer fits in a private L2.
     team.rows(w.rows(),w.cols(),[&](std::size_t first,std::size_t last){
-        std::array<double,block> weights;
-        for(auto r=first;r<last;++r){
-            double sum[64]{};
+        constexpr std::size_t tile=4;
+        std::array<double,block> weights[tile];
+        for(auto r=first;r<last;r+=tile){
+            const auto rows=std::min(tile,last-r);
+            double sum[tile][256]{};
             for(std::size_t k=0;k<blocks;++k){
-                ggml_avx2_k<0>(w.ggml_type(),w.payload().data()+(r*blocks+k)*bytes,nullptr,0,nullptr,weights.data());
+                for(std::size_t j=0;j<rows;++j){
+                    const auto* src=w.payload().data()+((r+j)*blocks+k)*bytes;
+                    ggml_avx2_k<0>(w.ggml_type(),src,nullptr,0,nullptr,weights[j].data());
+                }
                 for(std::size_t t=0;t<n;t+=stripe)
-                    detail::window_block(weights.data(),packed.data()+(k*padded+t)*block,sum+t);
+                    for(std::size_t j=0;j<rows;++j)
+                        kernel(weights[j].data(),packed.data()+(k*padded+t)*block,sum[j]+t);
             }
-            for(std::size_t t=0;t<n;++t){
-                if(!std::isfinite(sum[t])||std::abs(sum[t])>std::numeric_limits<float>::max())
-                    throw std::overflow_error("column projection overflow");
-                out[t][r]=static_cast<float>(sum[t]);
+            for(std::size_t j=0;j<rows;++j){
+                for(std::size_t t=0;t<n;++t){
+                    const auto value=sum[j][t];
+                    if(!std::isfinite(value)||std::abs(value)>std::numeric_limits<float>::max())
+                        throw std::overflow_error("column projection overflow");
+                    out[t][r+j]=static_cast<float>(value);
+                }
             }
         }
     });

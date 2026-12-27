@@ -1,4 +1,4 @@
-# Native Qwen3 inference · RC2 to RC5
+# Native Qwen3 inference · RC2 to RC8
 
 In Portable Studio select a pinned Qwen3 Q4_K_M download and choose `native:cpu`. This path requires the Rust tools and the native decoder. The 4B model retains its optional digit panels. The larger profiles use the bounded block plan. Native accelerator choices require the corresponding worker and an explicit device budget.
 
@@ -29,9 +29,9 @@ Le prove 8B, 14B e 32B verificano le domande indicate sotto, il fine sequenza, l
 
 ## Linux mapped weights / Pesi mappati su Linux
 
-Set `STRATO_NATIVE_MMAP=1` in the service environment to opt into file-backed CPU weights for pinned 8B, 14B and 32B profiles on Linux with procfs. This option is off by default. Keep disk space for the original GGUF and its private verified snapshot. The Rust exporter and C++ worker receive the same read-only file descriptor. The worker rejects mutable, multiply linked or foreign snapshots, overlapping matrices and out-of-range or malformed slices. Each tensor retains its finite-value checks. Normalization vectors and the KV cache stay in memory. At admission reserve 4 GiB for weight pages plus the full KV, workspace and operator reserve. This allowance is not a hard RSS cap. Kernel paging and storage contention can substantially increase latency. A 64-position window reduces repeated reads during prefill. See RC4 below for the AVX2 window path.
+Set `STRATO_NATIVE_MMAP=1` in the service environment to opt into file-backed CPU weights for pinned 8B, 14B and 32B profiles on Linux with procfs. This option is off by default. Keep disk space for the original GGUF and its private verified snapshot. The Rust exporter and C++ worker receive the same read-only file descriptor. The worker rejects mutable, multiply linked or foreign snapshots, overlapping matrices and out-of-range or malformed slices. Each tensor retains its finite-value checks. Normalization vectors and the KV cache stay in memory. At admission reserve 4 GiB for weight pages plus the full KV, workspace and operator reserve. This allowance is not a hard RSS cap. Kernel paging and storage contention can substantially increase latency. For AVX2 window sizes and overrides see RC7 below.
 
-Su Linux con procfs l’opzione `STRATO_NATIVE_MMAP=1` abilita la mappatura per i profili CPU 8B, 14B e 32B. Di norma è disattivata. Conservare spazio per il GGUF originale e per la copia privata verificata. Rust e C++ ricevono lo stesso file aperto in sola lettura. Il decoder rifiuta file modificabili, con più collegamenti o di un altro proprietario e matrici sovrapposte o fuori limite. Controlla che i valori siano finiti. Le normalizzazioni e la cache KV restano residenti. Il controllo iniziale considera 4 GiB per le pagine dei pesi, oltre alla cache, allo spazio di lavoro e alla riserva. La memoria residente effettiva può superare questa stima. Le riletture da disco possono aumentare la latenza. Il prefill raggruppa fino a 64 posizioni con il percorso AVX2 descritto sotto.
+Su Linux con procfs l’opzione `STRATO_NATIVE_MMAP=1` abilita la mappatura per i profili CPU 8B, 14B e 32B. Di norma è disattivata. Conservare spazio per il GGUF originale e per la copia privata verificata. Rust e C++ ricevono lo stesso file aperto in sola lettura. Il decoder rifiuta file modificabili, con più collegamenti o di un altro proprietario e matrici sovrapposte o fuori limite. Controlla che i valori siano finiti. Le normalizzazioni e la cache KV restano residenti. Il controllo iniziale considera 4 GiB per le pagine dei pesi, oltre alla cache, allo spazio di lavoro e alla riserva. La memoria residente effettiva può superare questa stima. Le riletture da disco possono aumentare la latenza. Per la dimensione della finestra AVX2 e le opzioni vedere la RC7 sotto.
 
 ## RC4 and RC5 · Prefill and quality
 
@@ -44,3 +44,21 @@ Il piano AVX2 a blocchi per 8B, 14B e 32B elabora fino a 64 posizioni con pesi r
 Dopo la prova di interruzione, lo stesso processo risponde in inglese e italiano su 20 record con una domanda precedente riferita a una stazione diversa. Il dato cercato cambia valore e passa dalla posizione 11 alla 2. Il rapporto distingue la risposta esatta con fine sequenza dalla parità dei token. Valuta il testo generato senza sostituzioni.
 
 The packed CPU worker advertises its CLI row-team limit in `row_team_limit`. The smoke test checks rejection just above this boundary and exercises nine threads where supported. Studio still enforces the process quota. Il processo CPU comunica il limite di thread della riga di comando in `row_team_limit`. La prova verifica il rifiuto oltre la soglia e usa nove thread dove disponibili. Studio applica anche la quota del processo.
+
+## RC7 and RC8 · Fewer passes over mapped weights
+
+For large Qwen3 AVX2 block plans, the default window is now 256 positions with mapped weights and 64 with resident weights. A 252-token prompt traverses the mapped weights once instead of four times during prefill. Generation still needs its own passes. More positions require larger activation buffers. The dispatcher can use AVX-512F for windows over 64 when supported. It keeps the order of the four FP64 partial sums and processes the final incomplete stripe with zero padding. Unsupported hosts retain their existing paths.
+
+Use `STRATO_NATIVE_PREFILL_WIDTH=4`, `64`, `256` or `auto` in the service environment before loading. For the corresponding decoder use `--prefill-width=4`, `--prefill-width=64` or `--prefill-width=256`. Omit the option for automatic selection. Keep the model, storage, mapping, prompts and thread count constant when comparing settings. Watch first-token latency, memory pressure and peak RSS. The 8B CI pair uses four resident positions versus 256 mapped. The 14B uses 64 resident and the 32B uses 256 mapped. Both follow-ups require the exact answer, EOS and expected number of traversals for each block worker.
+
+Local x86-64 synthetic projection, 768 × 1,536, one thread, median of five trials in milliseconds. All three methods returned identical vectors. The `long_prefill` record from `strato-packed-bench` isolates projection time. End-to-end results also depend on paging and attention.
+
+| Format | 4 × 64 | 256 AVX2 | 256 AVX-512F |
+|---|---:|---:|---:|
+| Q4_K | 27.38 | 26.63 | 23.94 |
+| Q5_K | 28.13 | 27.71 | 23.12 |
+| Q6_K | 31.92 | 30.01 | 23.58 |
+
+Per i piani a blocchi AVX2 dei Qwen3 grandi, la finestra automatica arriva a 256 posizioni con pesi mappati e 64 con pesi residenti. Il prompt da 252 token richiede una lettura dei pesi durante il prefill. La generazione richiede ancora passaggi separati. Oltre 64 posizioni il decoder può usare AVX-512F, mantenendo lo stesso ordine di somma e completando con zeri l’ultimo gruppo. Le attivazioni richiedono più memoria.
+
+Impostare `STRATO_NATIVE_PREFILL_WIDTH` a `4`, `64`, `256` oppure `auto` prima del caricamento. Nel decoder si può specificare `--prefill-width` con uno dei tre valori numerici. Il confronto in tabella misura la sola proiezione sintetica su un thread, in millisecondi, come mediana di cinque prove. I vettori coincidono. Confrontare anche il tempo al primo token e il picco di memoria nelle stesse condizioni. La prova bilingue richiede risposte esatte, fine sequenza e numero di passaggi previsto anche sul secondo turno.

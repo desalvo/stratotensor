@@ -158,7 +158,8 @@ def main():
                 if limit>=9:
                     with closing(Worker([*command,"--plan=draft","--threads=9"],16,10)) as wide:
                         assert wide.ready_info["threads"]==9 and wide.generate([1],2)["tokens"]==[1,1]
-                for extra in (["--plan=digit8"],["--plan=digit16"],["--plan=wrong"],["--plan=draft",f"--threads={limit+1}"],["--threads=2"],
+                for extra in (["--plan=block","--prefill-width=256"],["--prefill-width=65"],
+                              ["--plan=digit8"],["--plan=digit16"],["--plan=wrong"],["--plan=draft",f"--threads={limit+1}"],["--threads=2"],
                               ["--plan=draft","--plan=layered"],["--plan=block","--threads=0"]):
                     assert subprocess.run([*command,*extra],input=b"",capture_output=True,timeout=10).returncode
             # Semantic failures recover, while frames exceeding the fixed cap terminate.

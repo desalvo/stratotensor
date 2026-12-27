@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 #pragma once
-#include "strato/packed_matrix.hpp"
+#include "strato/packed_columns.hpp"
+#include "strato/transformer_ops.hpp"
 #include <memory>
 #include <array>
 #include <string>
+#include <string_view>
+#include <utility>
 namespace strato {
 // Only the opt-in GPU targets link this implementation. The
 // portable CPU library/ABI has no ROCm dependency. Single-owner execution:
@@ -107,12 +110,43 @@ struct UploadedProjection {
     }
 };
 
-// For partial offload, form the largest legal consecutive group at each
-// offset. A null context denotes a CPU matrix.
+// The unfused feed-forward path owns both outputs. Reuse the gate and
+// release its peer before projecting down, including on partial offload.
+inline std::vector<float> consume_gate(HipPackedMatrix::Outputs pair){
+    swiglu_inplace(pair[0],pair[1]);
+    return std::move(pair[0]);
+}
+
+// Keep the CPU spill on the submitting thread. Four prompt positions
+// share one pass over the packed blocks without copying the input tile.
+inline void spill(const PackedMatrix& w,std::span<const std::span<const float>> inputs,
+                  std::span<HipPackedMatrix::Outputs> result,std::size_t slot){
+    if(inputs.empty()||inputs.size()>HipPackedMatrix::tile||result.size()!=inputs.size()||slot>=3)
+        throw std::invalid_argument("invalid GPU spill tile");
+    if(inputs.size()==1){
+        result[0][slot]=w.matvec(inputs.front());
+        return;
+    }
+    RowTeam serial(1);
+    for(std::size_t t=0;t<inputs.size();t+=4){
+        auto stripe=project_columns(w,inputs.subspan(t,std::min<std::size_t>(4,inputs.size()-t)),serial);
+        for(std::size_t j=0;j<stripe.size();++j)result[t+j][slot]=std::move(stripe[j]);
+    }
+}
+
+// A null context denotes a CPU matrix. In exact mode Q and V may share a
+// launch even when K stays on the CPU. Preserve their original output slots.
 struct Placement {
     const void* context;
     std::size_t rows;
+    std::size_t slot=0;
 };
+inline void group_resident(std::span<Placement> parts,std::size_t capacity){
+    if(parts.size()==3 && parts[0].context && !parts[1].context &&
+       parts[0].context==parts[2].context && parts[0].rows<=capacity &&
+       parts[2].rows<=capacity-parts[0].rows)
+        std::swap(parts[1],parts[2]);
+}
 inline std::size_t group_size(std::span<const Placement> parts,std::size_t capacity){
     if(parts.empty())throw std::invalid_argument("empty GPU placement");
     if(!parts.front().context)return 1;
@@ -124,6 +158,13 @@ inline std::size_t group_size(std::span<const Placement> parts,std::size_t capac
     }
     if(!count)throw std::invalid_argument("GPU projection exceeds workspace");
     return count;
+}
+
+// The wide candidate has the same 128-lane reduction as the baseline.
+// Keep it opt-in outside gfx1151 until measured on the additional devices.
+inline bool wide_prefill(std::string_view architecture,const char* setting)noexcept{
+    if(setting && std::string_view(setting)=="0")return false;
+    return architecture=="gfx1151" || (setting && std::string_view(setting)=="1");
 }
 
 // A projection writes position-major columns, each containing up to three

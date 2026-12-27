@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from reference_service import Unavailable, AcceleratorPipe, PipeCancelled
 
@@ -45,25 +46,55 @@ class Worker:
         LocalProvider(kind, base)  # Apply the same loopback-only boundary before launching.
         self.kind, self.base, self.path = kind, base, path
 
-    def invoke(self, op, **args):
+    @staticmethod
+    def _inspect(cmd, data, options, timeout, cancelled):
+        # The private inspector reads until EOF. communicate() supports
+        # resuming the same transfer after TimeoutExpired without resending
+        # its input. Never terminate model-management operations this way.
+        until = time.monotonic() + timeout
+        with subprocess.Popen(cmd, stdin=subprocess.PIPE, **options) as proc:
+            try:
+                while True:
+                    if cancelled.is_set():
+                        raise PipeCancelled("NPU inspection cancelled")
+                    remaining = until - time.monotonic()
+                    if remaining <= 0:
+                        raise Unavailable("NPU inspection timeout")
+                    try:
+                        output, _ = proc.communicate(data, timeout=min(.05, remaining))
+                    except subprocess.TimeoutExpired:
+                        data = None
+                        continue
+                    if proc.returncode:
+                        raise Unavailable("NPU inspection failed")
+                    return output
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+    def invoke(self, op, *, cancelled=None, **args):
         if discover().get(self.kind) != self.path:
             raise Unavailable("NPU plugin removed")
         try:
             data = json.dumps(dict(op=op, base=self.base, **args)).encode()
-            proc = subprocess.run([sys.executable, "-IB", str(self.path)], input=data,
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  timeout={"complete":200,"bound-complete":200,"inspect_npu":35,"manage_npu":1900}.get(op,8),
-                                  env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True)
-            if len(proc.stdout) <= 1048576:
-                result = json.loads(proc.stdout)
+            cmd = [sys.executable, "-IB", str(self.path)]
+            options = dict(stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"})
+            timeout = {"complete":200,"bound-complete":200,"inspect_npu":35,"manage_npu":1900}.get(op,8)
+            if op == "inspect_npu" and cancelled is not None:
+                output = self._inspect(cmd, data, options, timeout, cancelled)
+            else:
+                output = subprocess.run(cmd, input=data, timeout=timeout, check=True, **options).stdout
+            if len(output) <= 1048576:
+                result = json.loads(output)
                 if isinstance(result, dict):
                     return result
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as exc:
             raise Unavailable("NPU plugin unavailable") from exc
         raise Unavailable("invalid NPU response")
 
-    def inspect_npu(self):
-        return self.invoke("inspect_npu")
+    def inspect_npu(self, *, cancelled=None):
+        return self.invoke("inspect_npu", cancelled=cancelled)
 
     def manage_npu(self, operation, name):
         return self.invoke("manage_npu",operation=operation,name=name)
@@ -167,7 +198,6 @@ class DraftSession(AcceleratorPipe):
 
 
     def stream(self, messages, budget, on_piece, *, fast=False, cancelled=None):
-        import time
         try:
             if (type(budget) is not int or not 3<=budget<=256 or self.installed()!=self.identity):
                 raise Unavailable("invalid stream")

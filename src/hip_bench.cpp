@@ -146,7 +146,7 @@ int main(int argc,char** argv){
                                 const auto before=context->wave_launches();
                                 const auto baseline=hip.batch(tile,&other,&hip);
                                 require(baseline==hip.batch(tile,&other,&hip));
-                                if(n>8&&d.architecture=="gfx1151")
+                                if(n>8&&strato::hip_detail::wide_prefill(d.architecture,std::getenv("STRATO_GPU_WIDE_PREFILL")))
                                     require(baseline==hip.batch(tile,&other,&hip));
                                 const auto prior=context->grouped_launches();
                                 const bool grouped=!disabled("STRATO_HIP_LANE8")&&!disabled("STRATO_GPU_WAVE32");
@@ -169,9 +169,13 @@ int main(int argc,char** argv){
                         const auto start_mixed=context->launches();
                         const auto mixed=spill.batch(tile,&tail,&hip);
                         require(context->launches()==start_mixed+1);
+                        const auto split=hip.batch(tile,&spill,&tail);
+                        require(context->launches()==start_mixed+2);
                         for(std::size_t t=0;t<tile.size();++t){
                             require(mixed[t][0]==cpu.matvec(tile[t]));
                             require(mixed[t][1]==outputs[t][1] && mixed[t][2]==outputs[t][2]);
+                            require(split[t][0]==outputs[t][0] && split[t][1]==mixed[t][0] &&
+                                    split[t][2]==outputs[t][1]);
                         }
                         require(tail.host_storage_bytes()==tail.storage_bytes() && tail.row(0).size()==cols);
                         for(unsigned n:{15u,9u,8u,7u,4u,3u,2u}){

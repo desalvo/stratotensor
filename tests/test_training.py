@@ -134,6 +134,32 @@ class Training(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model.validate_layout(base)
 
+    def test_restart_rejects_malformed_optimizer_vocabulary_and_quantized_base(self):
+        base = model.initialize("scratch", "char", DATA, 11, experts=4)
+        train, _ = model.corpus(base, DATA)
+        model.step(base, train)
+        child = model.initialize("qlora", "char", DATA, 11, base)
+        model.step(child, train)
+        snapshot = model.encode_json(child)
+        for key, value in (("step", True), ("lr", 0), ("lr", float("inf")), ("seed", False),
+                           ("mode", "other"), ("alphabet", "abba"), ("tokenizer", "unknown")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                model.validate_layout(dict(child, **{key: value}))
+        for field, key, value in (("base", "q", -1), ("second", "q_a", -0.5), ("weights", "v_b", True)):
+            bad = json.loads(snapshot)
+            bad[field][key][0][0] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                model.validate_layout(bad)
+        bad = json.loads(snapshot)
+        bad["base"]["q"][0][1] = "AAAAAAAA"
+        with self.assertRaises(ValueError):
+            model.validate_layout(bad)
+        resumed = json.loads(snapshot)
+        model.validate_layout(resumed)
+        for _ in range(3):
+            self.assertEqual(model.step(child, train), model.step(resumed, train))
+        self.assertEqual(model.encode_json(child), model.encode_json(resumed))
+
     def test_boundaries_and_tokenizers(self):
         data = "abcd "*80+"Ω"*100
         s = model.initialize("scratch", "char", data, 42)

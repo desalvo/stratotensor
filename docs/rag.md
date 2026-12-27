@@ -147,3 +147,13 @@ Italiano · Nella prova nativa su CPU le risposte corrette secondo i controlli l
 In Chat options, activate the documents, open **Read numbers directly from active documents**, then enter one literal template per line. Use 1 to 16 lines of up to 180 characters each. For example, enter `Station 11 has {value} sensors` and `Station 12 has {value} sensors` on separate lines. Each result keeps the input order. Missing and ambiguous records remain explicit. Studio checks the active source digest, text and Unicode offsets before displaying the batch. No model is called.
 
 In Opzioni chat attivare i documenti e inserire da 1 a 16 modelli letterali, uno per riga, fino a 180 caratteri ciascuno. Scrivere ad esempio `La stazione 11 ha {value} sensori`. L’ordine delle risposte corrisponde a quello delle righe, anche in caso di dati mancanti o ambigui. Studio controlla impronta della fonte attiva, testo e posizioni Unicode prima di mostrare i dati. La verifica non usa il modello generativo.
+
+## Reviewing a numeric reference / Controllo dei numeri citati
+
+Studio flags a possible transcription error when a short sentence cites a single local excerpt and copies its wording while changing the last integer. Earlier identifiers, signs and units matter. For example, if the source assigns 12 crates to station 7 and 20 to station 8, attributing 20 to station 7 can trigger the warning even though both values occur in the excerpt. Conflicting matches, decimals, paraphrases and multiple references are left for manual review. Silence provides no guarantee. The browser only adds a warning to the current answer. It leaves the transcript and model input unchanged.
+
+The Portable CPU report keeps raw generations, the selected statement, and versions of each with the same unrelated format example. Compare gains and losses on paired cases in `paired_exact`. The selection uses a known target in a fixture and measures generation under controlled conditions. Never count that result as end-to-end search accuracy.
+
+Studio segnala una possibile trascrizione errata se la risposta cita un estratto locale e ripete una frase breve cambiandone l’ultimo intero. Gli identificativi precedenti, i segni e le unità contano. Frasi ambigue, decimali, parafrasi e riferimenti multipli richiedono un controllo manuale. L’assenza di avvisi non certifica la risposta. Il controllo locale lascia inalterati testo e cronologia.
+
+Il rapporto CPU portatile confronta gli stessi casi con la fonte completa o la sola frase pertinente, con e senza un esempio di formato estraneo alla domanda. Le coppie in `paired_exact` distinguono guadagni e perdite. La prova con la frase già scelta misura la generazione con il riferimento noto.

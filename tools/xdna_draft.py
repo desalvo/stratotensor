@@ -30,10 +30,30 @@ HELPER = "qwen3-0.6b-FLM"
 TASKS = ("count", "analysis", "italian", "code", "long")
 ORDER = ("gpu", "draft", "draft", "gpu", "draft", "gpu", "gpu", "draft")
 LIMIT = 16
+# confirm_stop permits a 500 ms busy transition. Leave the live adapter a
+# further half-second for IPC and the final binding check after a GPU halt.
+DRAIN_GRACE = 1.0
 
 
-def preflight(provider):
-    info = provider.inspect_npu()
+class _StreamGuard:
+    """Stop a stalled private FLM pipe even when it sends no further delta."""
+    def __init__(self, cancelled):
+        self.cancelled = cancelled
+        self.deadline = None
+
+    def finish(self):
+        # The target can signal an early halt and then finish much later.
+        # Its terminal event must never reopen the earlier window.
+        if self.deadline is None:
+            self.deadline = time.monotonic() + DRAIN_GRACE
+
+    def is_set(self):
+        return ((self.cancelled is not None and self.cancelled.is_set())
+                or self.deadline is not None and time.monotonic() >= self.deadline)
+
+
+def preflight(provider, *, cancelled=None):
+    info = provider.inspect_npu(cancelled=cancelled) if cancelled is not None else provider.inspect_npu()
     if info["available"] is not True or info["family"] != "XDNA2":
         return "need-xdna2"
     loaded = [m for m in info["models"] if m["placement"]]
@@ -97,17 +117,30 @@ def skip_reason(gpu, budget, control_ms, deadline_ms=None):
     return None
 
 
-def observe(gpu, metrics, elapsed_ms, control_ms):
+def observe(gpu, metrics, elapsed_ms, control_ms, *, live=False):
     # Per-resident aggregate counters only. No account IDs, prompts or tokens.
     now=time.perf_counter()
     first=metrics.get("firstArrivalMs",metrics["firstContentMs"])
     if first is not None:
         gpu.stream_estimate=(first,now)
     misses,_,until=vars(gpu).get("draft_history",(0,0,0))
+    level=vars(gpu).get("draft_backoff",0) if live else 0
     if now>=until:
-        misses=0
-    misses=misses+1 if not metrics["accepted"] or elapsed_ms>=control_ms else 0
-    gpu.draft_history=(0,4,now+60) if misses>=2 else (misses,0,now+60)
+        misses=level=0
+    if metrics["accepted"] and elapsed_ms < control_ms:
+        misses=level=0
+    else:
+        misses+=1
+    # Keep the fixed benchmark schedule. In live use, a pair of verified
+    # misses earns 4, then 8, then at most 16 GPU-only turns. One useful
+    # probe or a minute without a sample restores normal admission.
+    if misses>=2:
+        gpu.draft_history=(0,4<<level,now+60)
+        level=min(2,level+1)
+    else:
+        gpu.draft_history=(misses,0,now+60)
+    if live:
+        gpu.draft_backoff=level
 
 
 def continuation(messages, prefix):
@@ -126,7 +159,7 @@ def continuation(messages, prefix):
 
 
 def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
-         deadline_ms=None, failure=None, cancelled=None, helper_limit=None):
+         deadline_ms=None, failure=None, cancelled=None, helper_limit=None, retry_decisions=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
     pack_messages(messages)
@@ -142,6 +175,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     bypass=bool(reason)
     lock=threading.Lock()
     stop=threading.Event()
+    live=helper_limit is not None
+    guard=_StreamGuard(cancelled) if live and streaming else None
     latest=sent=""
     replaced=False
     first_poll=None
@@ -156,7 +191,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     def stopping():
         return stop.is_set() or (cancelled is not None and cancelled.is_set())
 
-    def start_stream(client, turns, prefix="", second=False):
+    def start_stream(client, turns, prefix="", second=False, limit=cap):
         def piece(delta):
             nonlocal latest
             with lock:
@@ -172,9 +207,16 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                 latest=candidate
                 return True
         flags={"fast":True} if fast else {}
-        if cancelled is not None and isinstance(client,npu_plugins.DraftSession):
-            flags["cancelled"]=cancelled
-        receipt=client.stream(turns,cap,piece,**flags)
+        if isinstance(client,npu_plugins.DraftSession) and (guard is not None or cancelled is not None):
+            flags["cancelled"]=guard if guard is not None else cancelled
+        try:
+            receipt=client.stream(turns,limit,piece,**flags)
+        except PipeCancelled as error:
+            if guard is None or cancelled is not None and cancelled.is_set():
+                raise
+            # A missing receipt is never a successful bypass. The private
+            # process has been retired and no answer can be published.
+            raise npu_plugins.DraftFailure("flm-stop-timeout") from error
         if second:
             metrics["continuation"]=receipt
         else:
@@ -205,12 +247,6 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
         # finish after a GPU error and must never overwrite that diagnosis.
         try:
             return future.result(timeout=timeout)
-        except PipeCancelled:
-            # Complete the GPU protocol normally. An interrupted FLM pipe
-            # must never terminate the resident target mid-handshake.
-            if step=="flm-poll" and streaming and cancelled is not None and cancelled.is_set():
-                return None
-            raise
         except Exception:
             if failure is not None:
                 failure["step"] = step
@@ -231,8 +267,13 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                 anchor_time=time.perf_counter()
                 def restart(previous):
                     previous.result()
+                    limit=cap
                     if getattr(gpu,"adaptive_realign",False) is True and not stopping():
-                        window=retry_window_ms(pos,budget,first_poll,anchor_time)
+                        # Only the unconsumed portion of the GPU reference
+                        # can benefit from a continuation, even on early EOS.
+                        end=min(budget,retry_decisions) if retry_decisions is not None else budget
+                        limit=min(cap,end-pos)
+                        window=retry_window_ms(pos,end,first_poll,anchor_time)
                         if window is not None:
                             window=max(0,window-1000*(time.perf_counter()-anchor_time))
                         first=max(metrics.get("firstArrivalMs",0),metrics.get("firstContentMs") or 0)
@@ -240,18 +281,24 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                         if window is not None and (window==0 or first is not None and first>=window):
                             metrics["retrySkipped"]="late"
                             return
+                        metrics["retryLimit"]=limit
                     if not stopping():
-                        start_stream(gpu.helper(provider),retry[1],retry[0],True)
+                        start_stream(gpu.helper(provider),retry[1],retry[0],True,limit)
                 future=pool.submit(restart,future)
             return None
         if streaming:
             if pos is None or stopping():
                 stop.set()
+                if guard is not None:
+                    guard.finish()
                 return
             if pos==5 and getattr(gpu,"adaptive_realign",False) is True:
                 first_poll=time.perf_counter()
-            if future.done():
-                receive("flm-poll")
+            # Raising from this callback would terminate the much larger
+            # resident GPU worker mid-frame. Send no more proposals and
+            # re-raise the helper error at drain, before reading any IDs.
+            if future.done() and future.exception() is not None:
+                return None
             with lock:
                 if latest==sent:
                     return None
@@ -270,6 +317,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
         target_done = time.perf_counter()
     finally:
         stop.set()
+        if guard is not None:
+            guard.finish()
     if future:
         # Drain even a late reply. This validates placement, isolates the next
         # turn and charges the entire tail to the cooperative measurement.
@@ -310,7 +359,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
             metrics.update({k:info[k] for k in ("saveMs","savedBytes","restoredTokens")})
             if "saveStatus" in info:
                 metrics.update({k:info[k] for k in ("requiredBytes","writtenBytes","saveStatus","restoreStatus","restoreMs")})
-        if (adaptive(gpu) and control_ms is not None and not getattr(gpu,"force_stream",False)
+        if (not live and adaptive(gpu) and control_ms is not None and not getattr(gpu,"force_stream",False)
                 and not (cancelled is not None and cancelled.is_set())):
             observe(gpu,metrics,1000*elapsed,control_ms)
         if gpu.name == g.MOE:
@@ -343,8 +392,13 @@ class CheckedChat:
         try:
             if cancelled.is_set():
                 return cancelled_before_generation()
-            if preflight(self.provider):
-                raise Unavailable("FLM unavailable")
+            try:
+                if preflight(self.provider,cancelled=cancelled):
+                    raise Unavailable("FLM unavailable")
+            except PipeCancelled:
+                if not cancelled.is_set():
+                    raise
+                return cancelled_before_generation()
             if cancelled.is_set():
                 return cancelled_before_generation()
             with ThreadPoolExecutor(max_workers=1) as pool:
@@ -369,7 +423,7 @@ class CheckedChat:
 
 
 def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None, failure=None):
-    deadline_ms = None
+    deadline_ms = retry_decisions = None
 
     def run(mode, trial=None, control_ms=None, helper_limit=None):
         if failure is not None:
@@ -379,13 +433,14 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
                 failure["trial"] = trial
         result = turn(gpu,provider,pool,messages,budget,mode,control_ms=control_ms,failure=failure,
                       deadline_ms=deadline_ms if mode=="draft" else None,cancelled=cancelled,
-                      helper_limit=helper_limit)
+                      helper_limit=helper_limit,retry_decisions=retry_decisions)
         if failure is not None:
             failure["step"] = "parity"
         return result
 
     # Verify a full target-only answer first, including its terminal decision.
     reference, text, ids = run("gpu")
+    retry_decisions = reference["decisions"]
     summary = dict(input=reference["promptTokens"],finish=reference["stop"],
                    generated=reference["decisions"]-int(reference["stop"]=="eos"))
     if cancelled is not None and cancelled.is_set():
@@ -411,6 +466,11 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     if candidate_ids != ids or not same(reference,probe) or candidate != text:
         return dict(status="different-output",stage="initial"), None
     if chat:
+        # Mismatched, interrupted and failed trials must not train the
+        # bypass policy used by later conversations on this worker.
+        if (adaptive(gpu) and not getattr(gpu,"force_stream",False)
+                and probe.get("outcome")!="bypassed" and not (cancelled is not None and cancelled.is_set())):
+            observe(gpu,probe,probe["callMs"],reference["callMs"],live=True)
         # Never print a helper completion or an unverified target response.
         return dict(status="matched", proposed=probe["proposed"], accepted=probe["accepted"],
                     gpuMs=reference["callMs"], draftMs=probe["callMs"],

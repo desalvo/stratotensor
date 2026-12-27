@@ -96,6 +96,45 @@ def quality(engines, *, crossover=False, focused=False, example=False):
     return results
 
 
+def paired_exact(before, after):
+    """Compare the same four source cases without losing opposite changes."""
+    counts = dict(gained=0, lost=0, both_exact=0, neither_exact=0)
+    seen = set()
+    for left, right in zip(before, after, strict=True):
+        case = left["expected"], left["station_position"]
+        if case in seen or case != (right["expected"], right["station_position"]):
+            raise RuntimeError("unpaired quality cases")
+        seen.add(case)
+        if left["exact"]:
+            key = "both_exact" if right["exact"] else "lost"
+        else:
+            key = "gained" if right["exact"] else "neither_exact"
+        counts[key] += 1
+    if seen != {(28, 11), (43, 2), (43, 11), (28, 2)}:
+        raise RuntimeError("incomplete quality matrix")
+    return counts
+
+
+def quality_matrix(engines):
+    # Keep the original calls and order. The extra full-context example
+    # isolates the effect of demonstrating the format from that of retrieval.
+    def crossed(**options):
+        return quality(engines, **options) + quality(engines, crossover=True, **options)
+
+    answers = quality(engines)
+    crossover = quality(engines, crossover=True)
+    raw = answers + crossover
+    focused = crossed(focused=True)
+    with_example = crossed(focused=True, example=True)
+    full_example = crossed(example=True)
+    return dict(answers=answers, crossover=crossover, focused=focused,
+                with_example=with_example, full_example=full_example,
+                paired_exact=dict(example_on_full=paired_exact(raw, full_example),
+                                  example_on_focused=paired_exact(focused, with_example),
+                                  focus_without_example=paired_exact(raw, focused),
+                                  focus_with_example=paired_exact(full_example, with_example)))
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit("usage: portable_cpu.py MODEL PREVIOUS_CHECKOUT PREVIOUS_DECODER")
@@ -110,11 +149,7 @@ def main():
         report = dict(machine=platform.machine(), commits=commits, binaries=list(map(digest, binaries)),
                       model_sha256=MODEL_SHA, plan="digit16", kernel="scalar", threads=2,
                       metric="resident pipe wall time including prefill, excluding tokenizer and load",
-                      cases=measure(engines), answers=quality(engines),
-                      crossover=quality(engines, crossover=True),
-                      focused=quality(engines, focused=True)+quality(engines, focused=True, crossover=True),
-                      with_example=quality(engines, focused=True, example=True)+
-                                   quality(engines, focused=True, crossover=True, example=True))
+                      cases=measure(engines), **quality_matrix(engines))
         print(json.dumps(report, indent=2, allow_nan=False))
 
 

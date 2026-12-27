@@ -3032,5 +3032,90 @@
       "benchmarks/portable_cpu.py",
       "tests/test_large_models.py"
     ]
+  },
+  {
+    "id": "ST-161",
+    "title": "RC6 · Group compatible GPU projections and reuse host spill and gate buffers",
+    "status": "done",
+    "evidence": [
+      "include/strato/hip_matrix.hpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "docs/gpu-stability.md"
+    ]
+  },
+  {
+    "id": "ST-162",
+    "title": "RC6 · Bound stalled XDNA probes and adapt repeat trials to verified results",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_draft.py",
+      "benchmarks/test_draft_pipe.py",
+      "benchmarks/test_xdna_stability.py",
+      "docs/xdna-stability.md"
+    ]
+  },
+  {
+    "id": "ST-163",
+    "title": "RC7 · Fit GGUF context and placement together and verify shard identity",
+    "status": "done",
+    "evidence": [
+      "tools/device_memory.py",
+      "tools/qwen_catalog.py",
+      "tests/test_large_models.py",
+      "apps/web/server-models.test.mjs",
+      "docs/large-models.md"
+    ]
+  },
+  {
+    "id": "ST-164",
+    "title": "RC7 · Reuse mapped Qwen3 weights across 256 prompt positions",
+    "status": "done",
+    "evidence": [
+      "include/strato/packed_plan.hpp",
+      "tests/packed_plan.cpp",
+      "tests/packed_matrix.cpp",
+      "src/packed_bench.cpp",
+      "docs/native-dense.md"
+    ]
+  },
+  {
+    "id": "ST-165",
+    "title": "RC8 · Check traversal counts, exact bilingual generation and long-context cache parity",
+    "status": "done",
+    "evidence": [
+      "tests/dense_qwen.py",
+      "benchmarks/qwen/compare.py",
+      "benchmarks/qwen/test_downloads.py"
+    ]
+  },
+  {
+    "id": "ST-166",
+    "title": "RC8 · Review numeric attributions and isolate formatting effects",
+    "status": "done",
+    "evidence": [
+      "apps/web/knowledge-session.test.mjs",
+      "benchmarks/test_portable_cpu.py",
+      "docs/rag.md"
+    ]
+  },
+  {
+    "id": "ST-167",
+    "title": "RC8 · Validate optimizer and 4-bit checkpoint recovery",
+    "status": "done",
+    "evidence": [
+      "tests/test_training.py",
+      "docs/cpu-training.md"
+    ]
+  },
+  {
+    "id": "ST-168",
+    "title": "Measure RC6–8 device performance and memory on the target, then repeat the bounded context trials on operator-supplied 70B and 120B models.",
+    "status": "pending",
+    "evidence": [
+      "docs/gpu-stability.md",
+      "docs/xdna-stability.md",
+      "docs/large-models.md"
+    ]
   }
 ]

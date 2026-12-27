@@ -480,7 +480,7 @@ struct HipProjectionContext::Impl {
     bool grouped=false;
     double wait_seconds=0;
     bool tune=true;
-    bool pipeline=false,prune_prefill=true;
+    bool pipeline=false,prune_prefill=true,wide_prefill=false;
     HipCounters counters{};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     precision::Policy policy{};
@@ -604,6 +604,7 @@ struct HipProjectionContext::Impl {
         // All admitted targets have a 32-lane wave or warp. The grouped
         // exact kernel competes per shape, including on CUDA and gfx1103.
         grouped=true;
+        wide_prefill=hip_detail::wide_prefill(info.architecture,std::getenv("STRATO_GPU_WIDE_PREFILL"));
         if(const auto* raw=std::getenv("STRATO_HIP_LANE8");raw&&std::strcmp(raw,"0")==0)grouped=false;
         if(const auto* raw=std::getenv("STRATO_GPU_WAVE32");raw&&std::strcmp(raw,"0")==0)tune=false;
         if(const auto* raw=std::getenv("STRATO_GPU_PRUNE_PREFILL");raw&&std::strcmp(raw,"0")==0)prune_prefill=false;
@@ -807,7 +808,7 @@ HipPackedMatrix::Columns HipPackedMatrix::feed_forward_batch(const Columns& inpu
     }
     auto pair=batch(inputs,&up);
     Columns hidden(n);
-    for(std::size_t t=0;t<n;++t)hidden[t]=swiglu(pair[t][0],pair[t][1]);
+    for(std::size_t t=0;t<n;++t)hidden[t]=hip_detail::consume_gate(std::move(pair[t]));
     auto result=down.batch(hidden);
     Columns out(n);
     for(std::size_t t=0;t<n;++t)out[t]=std::move(result[t][0]);
@@ -817,8 +818,7 @@ std::vector<float> HipPackedMatrix::feed_forward(std::span<const float> x,
         const HipPackedMatrix& up,const HipPackedMatrix& down)const {
     Columns y;
     if(fused_batch({&x,1},up,down,y))return std::move(y.front());
-    auto pair=group(x,&up);
-    return down.matvec(swiglu(pair[0],pair[1]));
+    return down.matvec(hip_detail::consume_gate(group(x,&up)));
 }
 std::vector<float> HipPackedMatrix::matvec(std::span<const float> x)const{
     if(!device_)return host_.matvec(x);
@@ -860,6 +860,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
         std::array<hip_detail::Placement,3> parts{};
         for(unsigned i=0;i<count;++i){
             const auto* m=matrices[i];
+            parts[i]={m->context_.get(),m->rows(),i};
             if(!m->device_)continue;
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
             const auto& policy=m->context_->p_->policy;
@@ -870,12 +871,13 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
                 return result;
             }
 #endif
-            parts[i]={m->context_.get(),m->rows()};
         }
+        if(device_)hip_detail::group_resident({parts.data(),count},context_->p_->max_output);
         for(std::size_t i=0;i<count;){
-            auto* m=matrices[i];
+            const auto slot=parts[i].slot;
+            auto* m=matrices[slot];
             if(!parts[i].context){
-                for(std::size_t t=0;t<n;++t)result[t][i]=m->matvec(inputs[t]);
+                hip_detail::spill(m->host_,inputs,result,slot);
                 ++i;
                 continue;
             }
@@ -884,10 +886,10 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
             // Each subcall is now guaranteed to take the shared fast path.
             for(std::size_t t=0;t<n;t+=owner.width){
                 const auto views=inputs.subspan(t,std::min(n-t,owner.width));
-                auto partial=m->project_views(views,length>1?matrices[i+1]:nullptr,
-                                              length>2?matrices[i+2]:nullptr);
+                auto partial=m->project_views(views,length>1?matrices[parts[i+1].slot]:nullptr,
+                                              length>2?matrices[parts[i+2].slot]:nullptr);
                 for(std::size_t j=0;j<views.size();++j)
-                    for(std::size_t k=0;k<length;++k)result[t+j][i+k]=std::move(partial[j][k]);
+                    for(std::size_t k=0;k<length;++k)result[t+j][parts[i+k].slot]=std::move(partial[j][k]);
             }
             i+=length;
         }
@@ -934,7 +936,7 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
         else if(p.trials.size()<256)trial=&p.trials[shape];
         }
     }
-    const unsigned existing=n>8&&p.info.architecture=="gfx1151"?3u:2u;
+    const unsigned existing=n>8&&p.wide_prefill?3u:2u;
     const bool adaptive=p.pipeline && n==1;
     const unsigned ways=existing+(p.grouped?1u:0u)+unsigned(adaptive);
     unsigned plan=trial?trial->plan(ways):0;

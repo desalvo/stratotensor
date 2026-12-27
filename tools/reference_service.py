@@ -537,6 +537,12 @@ class ResidentModel:
         piped = large and sys.platform.startswith("linux") and Path("/proc/self/fd").is_dir()
         mapped = (large and piped and plan == "block" and gpu_target is None
                   and os.environ.get("STRATO_NATIVE_MMAP", "0") == "1")
+        if large and kernel == "avx2" and plan == "block" and gpu_target is None:
+            width = os.environ.get("STRATO_NATIVE_PREFILL_WIDTH", "auto")
+            if width not in ("auto", "4", "64", "256"):
+                raise ValueError("invalid native prefill width")
+            if width != "auto":
+                backend_args.append("--prefill-width=" + width)
         if plan is not None:
             if plan not in ("block", "digit16") or not packed or kernel == "hip":
                 raise ValueError("requested plan requires packed CPU")

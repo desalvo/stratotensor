@@ -17,7 +17,7 @@ class PackedPlan {
     std::size_t panel_bytes_=0,prefill_=4;
     bool vnni_=false;
     std::size_t chunk(std::size_t remaining)const{
-        if(prefill_==64)return std::min(prefill_,remaining);
+        if(prefill_>=64)return std::min(prefill_,remaining);
         return remaining>=prefill_?prefill_:std::min<std::size_t>(remaining,4);
     }
     Columns project(const PackedMatrix& w,const Columns& x){
@@ -33,7 +33,7 @@ class PackedPlan {
         // For large or file-backed weights, reuse one matrix before
         // moving to the next. Larger K-quant windows amortize the cost of
         // transposing the inputs and can reuse each block for all positions.
-        if(prefill_==64&&x.size()>4){
+        if(prefill_>=64&&x.size()>4){
 #ifdef STRATO_X86_TARGETS
             if(x.size()>=16&&w.vectorized()&&ggml_layout(w.ggml_type()).width==256)
                 return project_window(w,x,team_);
@@ -187,8 +187,11 @@ class PackedPlan {
         }
     }
 public:
-    explicit PackedPlan(std::size_t threads,bool low_latency=false,bool wide_prefill=false)
-        :team_(threads,low_latency),prefill_(wide_prefill?64:4){}
+    explicit PackedPlan(std::size_t threads,bool low_latency=false,bool wide_prefill=false,
+                        std::size_t window=64)
+        :team_(threads,low_latency),prefill_(wide_prefill?window:4){
+        if(window!=64&&window!=256)throw std::invalid_argument("invalid packed prefill width");
+    }
     void build_index(const PackedDecoder& d,std::size_t budget,bool simd){
         if(bound_)throw std::logic_error("index already built");
         index_=std::make_unique<LayeredHead>(head(d),team_,budget,simd);

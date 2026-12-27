@@ -78,3 +78,55 @@ Su un’installazione isolata usare i binari e i plugin della stessa versione, n
 The offline harness accepts a generation socket timeout of 180, 300, 600, 900, 1200 or 1800 seconds with `--timeout`. The default is 600 seconds for this test and 180 seconds in Studio. In the separate 4B CPU comparison, both F16 and Q8_0 use 8192 slots. A 450-record question must use more than 4096 measured prompt tokens on each profile. The report scores the answer and end of sequence separately from the input length.
 
 Per il solo confronto offline si può configurare il tempo massimo di attesa sul socket di generazione con `--timeout` (180, 300, 600, 900, 1200 o 1800 secondi). Il valore predefinito è 600 secondi nella prova e 180 in Studio. Nel confronto CPU separato sul 4B, F16 e Q8_0 usano 8192 posizioni. Il testo di 450 righe deve superare 4096 token misurati in entrambi i profili. Correttezza e fine sequenza vengono valutate separatamente dalla lunghezza.
+
+## RC6–RC8 · Fitting context to available memory
+
+To keep a fixed window, leave `STRATO_GGUF_MIN_CONTEXT` unset. To allow Studio to choose a shorter context before loading a bundled GGUF, set a floor and a ceiling. Both values use the six sizes listed above. For example, these settings allow 4096, 8192, 16384 or 32768 positions with Q8_0 keys and values.
+
+```sh
+STRATO_GGUF_MIN_CONTEXT=4096
+STRATO_GGUF_CONTEXT=32768
+STRATO_GGUF_KV=q8_0
+```
+
+Set these variables in the worker's service environment. A running model keeps its original window. The next launch reads the metadata once per shard, excludes windows beyond the declared model context and calculates each KV size independently. A read-only preview lists these candidates without probing a device, verifying file digests or loading weights.
+
+```sh
+python3 -IB tools/qwen_catalog.py --min-context 4096 --context 32768 \
+  --cache q8_0 /trusted/model-00001-of-00002.gguf /trusted/model-00002-of-00002.gguf
+```
+
+CPU and full GPU profiles choose the longest admissible window for the requested placement. CPU + GPU auto-fit first looks for a window where all weights can fit on the GPU. If none qualifies, it keeps the longest eligible hybrid window. Auto-fit also requires room on the host for the complete weight set and reserve. On Strix Halo, host and device memory overlap. Studio never adds their available bytes. A smaller window cannot override the GPU ceiling, skip inactive experts, change cache precision or compensate for missing weights. If the floor cannot fit, admission fails before hashing. The final placement check still uses the model buffers reported by the selected backend.
+
+For example, consider 42,000 MiB of dense weights, 45,000 MiB available to the process and GPU, a 256 MiB operator reserve, 1024 MiB scratch, 80 layers, eight KV heads and head widths of 128. At 8192 positions the estimated total is 45,840 MiB with F16 and 44,640 MiB with Q8_0. The F16 profile would choose 4096 positions within the range above, while a separately requested Q8_0 profile could keep 8192. These are planning estimates. A 70,000 MiB set still exceeds a 64,000 MiB host budget at every window size.
+
+Studio reports the selected context and cache estimate in benchmark results. It excludes mismatched windows or cache formats from local rankings. Use identical fixed windows for controlled comparisons. Verification checks the file identities across each digest pass and, for operator sets, from planning through verification. Replacing a shard, even with one of identical size, invalidates the load. Keep the directory trusted and unchanged throughout use. This check cannot prevent writes after the final observation.
+
+## RC6–RC8 · Adattamento del contesto alla memoria disponibile
+
+Per mantenere il contesto fisso lasciare `STRATO_GGUF_MIN_CONTEXT` non impostata. Per consentire a Studio di scegliere una finestra più corta prima del caricamento, impostare nell’ambiente del servizio il minimo e il massimo fra le sei dimensioni indicate sopra. L’esempio ammette 4096, 8192, 16384 e 32768 posizioni con cache Q8_0. Il modello già in uso mantiene la configurazione originale. Il comando di anteprima legge i metadati una sola volta per parte e calcola le finestre ammesse dal modello. Non interroga la GPU e non verifica le impronte dei pesi.
+
+I profili CPU e GPU completa scelgono la finestra più lunga compatibile con la collocazione richiesta. La ripartizione automatica cerca anzitutto di contenere tutti i pesi sulla GPU. Se nessuna finestra lo consente, usa la più lunga ammissibile per il profilo ibrido. Occorre comunque spazio sul sistema per tutti i pesi e la riserva. Su Strix Halo la memoria disponibile per CPU e GPU è condivisa e le due capacità non si sommano. La scelta mantiene la precisione della cache, il tetto GPU e il conteggio di tutti gli esperti. Se il minimo non entra, il controllo si ferma prima del calcolo delle impronte. I buffer dichiarati dal backend restano soggetti alla verifica finale.
+
+Per esempio, con 42.000 MiB di pesi densi, 45.000 MiB disponibili al processo e alla GPU, 256 MiB di riserva, 1024 MiB di lavoro, 80 strati, otto teste KV e larghezze di 128, il totale stimato a 8192 posizioni è 45.840 MiB in F16 e 44.640 MiB in Q8_0. Il profilo F16 sceglierebbe 4096 posizioni. Con Q8_0 richiesto esplicitamente si potrebbero mantenere 8192 posizioni. Un insieme da 70.000 MiB continua a superare il limite di un sistema da 64.000 MiB con ogni finestra.
+
+Studio mostra il contesto scelto e la stima della cache nei benchmark ed esclude dai confronti locali i profili con finestre o precisioni diverse. Usare finestre fisse uguali per prove controllate. Il servizio ricontrolla l’identità dei file durante la verifica delle impronte e, per i modelli locali, dalla pianificazione fino al termine della verifica. Anche una sostituzione a parità di dimensioni invalida il caricamento. Mantenere la directory protetta e invariata per tutta la durata del processo, poiché le scritture successive al controllo restano possibili.
+
+### Long prompts on independently fitted devices
+
+Run the offline comparison as the authorized account on an idle installation with its trusted `STRATO_LOCAL_GGUF_CATALOG` already set. Use one configured model per run. This example keeps the KV format fixed and permits different windows on CPU and auto-fit HIP.
+
+```sh
+STRATO_GGUF_MIN_CONTEXT=8192 STRATO_GGUF_CONTEXT=32768 STRATO_GGUF_KV=q8_0 \
+  python3 -IB benchmarks/qwen/local_gguf.py --state /absolute/path/to/state \
+  --model Local-dense-70B --threads 4 --device cpu --device llama:fit:hip:gfx1151:0 \
+  --long --allow-context-fit
+```
+
+`--long` uses 450 station records and asks a numeric question in English and Italian. Each worker must select at least 8192 positions. Every prompt must exceed 4096 measured tokens and leave room for eight generated tokens. `--allow-context-fit` permits different selected sizes within the same explicit bounds while checking the model geometry, cache format and rounded KV estimates. Without that flag the entire layout must match. Check `longTrial`, `sameReplies`, `allExact` and each run's `layout.context`. If `sameContext` is false, use the result to check answers across windows. The per-language medians exclude warmup and do not establish a device speed ratio.
+
+### Prove lunghe con finestre diverse per dispositivo
+
+Eseguire il comando precedente con l’account autorizzato su un’installazione isolata e libera, dopo aver impostato `STRATO_LOCAL_GGUF_CATALOG`. Usare un modello configurato per volta. Con `--long` le domande in inglese e in italiano richiedono un numero ricavato da un rapporto di 450 stazioni. Ogni processo deve selezionare almeno 8192 posizioni. Il testo in ingresso deve superare 4096 token misurati e lasciare spazio per otto token di risposta.
+
+`--allow-context-fit` ammette finestre diverse entro gli stessi limiti espliciti. La prova verifica la geometria del modello, il formato della cache e la coerenza delle stime KV arrotondate. Senza questa opzione il piano deve coincidere interamente. Controllare `longTrial`, `sameReplies`, `allExact` e `layout.context` per ogni esecuzione. Se `sameContext` è falso, il confronto verifica le risposte fra finestre diverse. Le mediane per lingua escludono il riscaldamento e non dimostrano un rapporto di velocità fra dispositivi.

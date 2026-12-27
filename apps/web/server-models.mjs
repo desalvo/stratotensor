@@ -78,7 +78,16 @@ export function sourcesVerified(r){
 }
 const matchedSources=(r,base)=>sourcesVerified(r)&&sourcesVerified(base)&&r.workload===base.workload&&
  r.workloadVersion===base.workloadVersion&&r.evidenceDigest===base.evidenceDigest;
+const contextSizes=[1024,2048,4096,8192,16384,32768];
+const validPlan=p=>contextSizes.includes(p?.context)&&Number.isSafeInteger(p.kvMiB)&&p.kvMiB>0&&
+ [undefined,"f16","q8_0"].includes(p.cache)&&
+ ((p.contextMin===undefined&&p.contextMax===undefined)||
+  (contextSizes.includes(p.contextMin)&&contextSizes.includes(p.contextMax)&&p.contextMin<=p.context&&p.context<=p.contextMax));
+const matchedPlan=(a,b)=>a===undefined&&b===undefined||
+ validPlan(a)&&validPlan(b)&&a.context===b.context&&a.kvMiB===b.kvMiB&&(a.cache??"f16")===(b.cache??"f16");
 export function localMedian(spec,samples,baseline){
+ if(samples.length&&(!samples.every(r=>matchedPlan(r.ggufPlan,samples[0].ggufPlan))||
+    (baseline&&!matchedPlan(baseline.ggufPlan,samples[0].ggufPlan))))throw Error("different or unverifiable context or KV cache");
  const signature=r=>JSON.stringify([r.outputDigest,r.finishReason,r.promptTokens,r.tokens]);
  if(samples.length!==4||!samples.every(r=>r.model===spec.model&&r.device===spec.device&&r.threads===spec.threads&&
    Number.isFinite(r.callSeconds)&&r.callSeconds>0&&Number.isSafeInteger(r.tokens)&&r.tokens>0&&
@@ -120,8 +129,11 @@ export function downloadChoices(models){
 export function workloadInfo(r){
  const parts=[r.workload||"legacy"];
  const plan=r.ggufPlan;
- if(plan?.context===4096&&Number.isSafeInteger(plan.kvMiB)&&plan.kvMiB>0){
-  parts.push("F16 KV estimate "+plan.kvMiB+" MiB at 4096 tokens");
+ if(validPlan(plan)){
+  parts.push((plan.cache==="q8_0"?"Q8_0":"F16")+" KV estimate "+plan.kvMiB+" MiB at "+plan.context+" tokens");
+  if(plan.contextMin!==undefined)parts.push("context range "+plan.contextMin+"–"+plan.contextMax);
+  if(plan.cache==="q8_0"&&Number.isSafeInteger(plan.f16MiB)&&plan.f16MiB>=plan.kvMiB)
+   parts.push("F16 estimate "+plan.f16MiB+" MiB");
   if(Number.isSafeInteger(plan.experts)&&plan.experts>0&&Number.isSafeInteger(plan.activeExperts))
    parts.push(plan.activeExperts+"/"+plan.experts+" active experts");
  }
@@ -149,6 +161,7 @@ export function suiteMedian(workload,rows){
  const mid=rows.slice().sort((a,b)=>a.tokens/a.callSeconds-b.tokens/b.callSeconds)[1];
  const grounded=["rag","mcp"].includes(workload);
  const issues=[];
+ if(!rows.every(r=>matchedPlan(r.ggufPlan,mid.ggufPlan)))issues.push("different or unverifiable context or KV cache");
  if(rows.some(r=>r.tokens<64))issues.push("short answer");
  if(rows.some(r=>r.repeatedFourGrams>.25))issues.push("high repetition");
  if(grounded&&!rows.every(r=>matchedSources(r,mid)))issues.push("unverified or different sources or failed answer checks");
@@ -696,8 +709,8 @@ export function serverModels(show,reset,active){
    const [a,b]=rates.map(rows=>rows.sort((x,y)=>full(x)-full(y))[1]);
    const describe=r=>r.model+" ("+r.device+(r.threads?", "+r.threads+" threads":"")+", full call) "+full(r).toFixed(2)+" tokens/s"+placement(r);
    const comparable=local&&rates.flat().every(r=>!r.shortSample&&!(r.repeatedFourGrams>.25)&&r.outputDigest&&r.outputDigest===a.outputDigest&&
-    r.tokens===a.tokens&&r.promptTokens===a.promptTokens&&r.finishReason===a.finishReason&&matchedSources(r,a));
-   out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(full(a)/full(b)).toFixed(2)+"×"+(local?" · same GGUF":" · external setup unverified"):" · unmatched or unverified outputs, ratio omitted");
+    r.tokens===a.tokens&&r.promptTokens===a.promptTokens&&r.finishReason===a.finishReason&&matchedSources(r,a)&&matchedPlan(r.ggufPlan,a.ggufPlan));
+   out.textContent="Medians · "+describe(a)+" vs "+describe(b)+(comparable?" · first / second "+(full(a)/full(b)).toFixed(2)+"×"+(local?" · same GGUF":" · external setup unverified"):" · unmatched or unverified outputs or cache profiles, ratio omitted");
    const item=document.createElement("li");item.textContent=out.textContent;$("bench-runs").prepend(item);
    if($("bench-runs").children.length>10)$("bench-runs").lastChild.remove();
   }catch(e){out.textContent=e.message;}finally{lock(false);}

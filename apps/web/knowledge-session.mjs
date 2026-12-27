@@ -152,3 +152,34 @@ export function exactRows(templates,result,sources){
   return hit.value+" · "+hit.text+" · "+source.label+" ("+source.id+") · characters ["+start+", "+hit.value_end+") · SHA-256 "+hit.sha256+" · 0 generated tokens";
  });
 }
+
+// Compare literal statements only. Keep earlier IDs, polarity and units in the
+// key. Never substitute values into an answer, a prompt or stored history.
+export function numericCitationWarnings(answer,citations){
+ if(typeof answer!=="string"||answer.length>32768||!Array.isArray(citations)||citations.length>3)return [];
+ function frame(sentence){
+  const words=sentence.trim().replace(/\s+/gu," ").replace(/[.!?]$/u,"").trimEnd();
+  if(!words||words.length>400||!/[\p{L}]/u.test(words))return null;
+  const n=[...words.matchAll(/(?<![\p{L}\p{N}.,+−-])[+−-]?[0-9]{1,16}(?![\p{L}\p{N}.,])/gu)].at(-1);
+  if(!n||/[0-9]/u.test(words.slice(n.index+n[0].length)))return null;
+  return [JSON.stringify([words.slice(0,n.index),words.slice(n.index+n[0].length)]),n[0]];
+ }
+ const split=/\n+|(?<=[.!?])\s+/u;
+ const maps=citations.map(h=>{
+  const index=new Map();
+  if(typeof h?.text==="string"&&h.text.length<=2400)for(const sentence of h.text.split(split)){
+   const f=frame(sentence);
+   if(f)index.set(f[0],index.has(f[0])&&index.get(f[0])!==f[1]?null:f[1]);
+  }
+  return index;
+ });
+ const warnings=new Set();
+ for(const claim of answer.replace(/([.!?])[ \t]+(?=\[S[1-3]\])/gu,"$1").split(split)){
+  const marker=claim.match(/\[S([1-3])\][.!?]?$/u);
+  if(!marker||claim.indexOf("[S")!==marker.index)continue;
+  const source=maps[Number(marker[1])-1],f=frame(claim.slice(0,marker.index));
+  const value=f&&source?.get(f[0]);
+  if(value&&value!==f[1])warnings.add("[S"+marker[1]+"]");
+ }
+ return [...warnings];
+}

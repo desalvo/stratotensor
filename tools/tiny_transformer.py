@@ -87,6 +87,18 @@ def shapes_for(vocab, experts):
 
 
 def validate_layout(state):
+    # A digest alone cannot establish that a resumable state is meaningful.
+    alphabet = state.get("alphabet")
+    lr = state.get("lr")
+    if (state.get("mode") not in ("scratch", "continue", "lora", "qlora")
+            or state.get("tokenizer") not in ("char", "byte")
+            or type(state.get("seed")) is not int or type(state.get("step")) is not int or state["step"] < 0
+            or type(lr) not in (int, float) or not math.isfinite(lr) or lr <= 0
+            or not isinstance(alphabet, str)
+            or (state["tokenizer"] == "byte" and alphabet)
+            or (state["tokenizer"] == "char" and
+                (not 2 <= len(alphabet) <= 127 or alphabet != "".join(sorted(set(alphabet)))))):
+        raise ValueError("invalid training metadata")
     e = state.get("experts", 0)
     if (type(e) is not int or e not in (0, 4, 8) or state["width"] != WIDTH
             or state["context"] != CONTEXT or state["format"] != (MOE_FORMAT if e else FORMAT)):
@@ -104,12 +116,20 @@ def validate_layout(state):
 
     def verify(weights, expected):
         if (weights.keys() != expected.keys() or any(len(weights[key]) != n or
-                any(len(r) != m or not all(map(math.isfinite, r)) for r in weights[key])
+                any(len(r) != m or any(type(v) not in (int, float) or not math.isfinite(v)
+                                        for v in r) for r in weights[key])
                 for key, (n, m) in expected.items())):
             raise ValueError("invalid checkpoint matrix")
 
     if state["mode"] in ("lora", "qlora"):
         base = state["base"]
+        if state["mode"] == "qlora":
+            for rows in base.values():
+                for scale, raw in rows:
+                    if (type(scale) not in (int, float) or not math.isfinite(scale) or scale <= 0
+                            or not isinstance(raw, str) or any(b & 15 == 0 or b >> 4 == 0
+                            for b in base64.b64decode(raw, validate=True))):
+                        raise ValueError("invalid 4-bit checkpoint row")
         verify({k: unpack4(v) for k,v in base.items()} if state["mode"] == "qlora" else base, shapes)
         shapes = {k+s: dims for k in ADAPTED for s, dims in
                   (("_a", (RANK, WIDTH)), ("_b", (shapes[k][0], RANK)))}
@@ -117,6 +137,8 @@ def validate_layout(state):
         raise ValueError("unexpected base")
     for field in ("weights", "first", "second"):
         verify(state[field], shapes)
+    if any(v < 0 for matrix in state["second"].values() for row in matrix for v in row):
+        raise ValueError("negative Adam second moment")
 
 
 def dispatch(w, x, routes):

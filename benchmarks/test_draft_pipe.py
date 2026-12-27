@@ -42,6 +42,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.calls.append(self.path)
+        if self.path=="/v1/system-info" and hasattr(self.server,"inspect"):
+            self.server.inspect.set()
+            self.server.resume.wait(8)
+            return
         row=dict(model_name=trial.HELPER,recipe="flm",type="llm",checkpoint="qwen3:0.6b",
                  device=self.server.device,loaded=True,backend_alive=True,watchdog_reset=False,status="ready")
         if self.server.states:
@@ -227,6 +231,75 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
         self.assertEqual(budgets,[512,512])
         self.assertEqual(self.server.body["max_tokens"],12)
         self.assertFalse(self.pipe.alive)
+        self.pipe=npu_plugins.DraftSession(self.provider)
+        self.addCleanup(self.pipe.close)
+        self.assertEqual(self.ask()["text"],"candidate")
+
+    def test_stop_during_live_preflight_reaps_inspector(self):
+        self.server.inspect=threading.Event()
+        self.server.resume=threading.Event()
+        cancelled=threading.Event()
+        gpu=Mock()
+        chat=trial.CheckedChat(gpu,self.provider,MESSAGES)
+        events=[]
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result=pool.submit(chat.stream,"chatml",b"",32,events.append,cancelled)
+            try:
+                self.assertTrue(self.server.inspect.wait(4))
+                cancelled.set()
+                self.assertEqual(result.result(timeout=3),trial.cancelled_before_generation())
+            finally:
+                self.server.resume.set()
+        self.assertFalse(events)
+        gpu.complete.assert_not_called()
+        self.assertIsNone(gpu.audit_ids)
+        self.assertEqual(self.server.calls,["/v1/system-info"])
+        self.assertTrue(self.pipe.alive)
+
+    def test_slow_inspector_runs_once_and_returns_checked_result(self):
+        with tempfile.TemporaryDirectory() as work:
+            script=Path(work)/"worker.py"
+            script.write_text("import json,sys,time\n"
+                              "req=json.load(sys.stdin)\n"
+                              "time.sleep(.15)\n"
+                              "print(json.dumps({'operation':req['op']}))\n")
+            self.discover.return_value={"lemonade":script}
+            probe=npu_plugins.Worker("lemonade",self.provider.base,script)
+            with patch.object(subprocess,"Popen",wraps=subprocess.Popen) as run:
+                self.assertEqual(probe.inspect_npu(cancelled=threading.Event()),dict(operation="inspect_npu"))
+            self.assertEqual(run.call_count,1)
+
+    @unittest.skipUnless(os.name=="posix","POSIX accelerator pipes")
+    def test_stalled_helper_after_gpu_completion_fails_closed(self):
+        self.server.stall=threading.Event()
+        self.server.resume=threading.Event()
+        gpu=SimpleNamespace(name=trial.g.MOE,backend="test",moe=True,draft_policy="stream",
+                            draft_protocol=3,helper=lambda provider:self.pipe)
+        calls=[]
+        def target(name,backend,messages,budget,*,draft,policy=None):
+            calls.append(budget)
+            if draft:
+                self.assertTrue(self.server.stall.wait(3))
+                self.assertIsNone(draft(5))
+            gpu.audit_ids=([1,2],list(range(13)))
+            gpu.timings=dict(ggmlDecisions=13,ggmlReset=False,firstMs=.01)
+            return dict(text="unverified answer",finish_reason="eos",prompt_tokens=2,
+                        native_generated_tokens=12,reused_tokens=0,seconds=.0001)
+        gpu.complete=target
+        chat=trial.CheckedChat(gpu,self.provider,MESSAGES)
+        events=[]
+        with patch.object(trial,"preflight",return_value=None), ThreadPoolExecutor(max_workers=1) as pool:
+            result=pool.submit(chat.stream,"chatml",b"",512,events.append,threading.Event())
+            try:
+                with self.assertRaisesRegex(npu_plugins.DraftFailure,"flm-stop-timeout"):
+                    result.result(timeout=5)
+            finally:
+                self.server.resume.set()
+        self.assertFalse(self.pipe.alive)
+        self.assertFalse(events)
+        self.assertEqual(calls,[512,512])
+        self.assertIsNone(gpu.audit_ids)
+        self.assertNotIn("draft_history",vars(gpu))
         self.pipe=npu_plugins.DraftSession(self.provider)
         self.addCleanup(self.pipe.close)
         self.assertEqual(self.ask()["text"],"candidate")

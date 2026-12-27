@@ -47,6 +47,9 @@ def followups(worker, tokenizer, panel):
     results = []
     for ids, meta in panel:
         row = worker.generate(ids, 8)
+        width = worker.ready_info["prefill_width"]
+        if row["prefill_blocks"] != (len(ids)+width-1)//width:
+            raise ValueError("unexpected prefill traversal count")
         tokens = row["tokens"]
         eos = tokens[-1] == EOS
         answer = subprocess.check_output([*tokenizer, "decode"], text=True, timeout=60,
@@ -76,7 +79,7 @@ def exercise(model, name, layers, ids, plan, threads, *, mapped=False, panel=())
         expected = dict(backend="cpu-ggml-packed-reference", packed_kernel="avx2",
                         plan=plan, threads=threads, index_bytes=0,
                         kv_payload_bytes=2 * layers * CONTEXT * 8 * 128 * 4)
-        expected["prefill_width"] = 1 if plan == "serial" else 4 if baseline else 64
+        expected["prefill_width"] = 1 if plan == "serial" else 4 if baseline else 256 if mapped else 64
         if mapped:
             expected.update(file_backed=True)
         ready = worker.ready_info
@@ -149,6 +152,9 @@ def measure(state, size):
         for left, right in zip(block["followups"], replay["followups"], strict=True):
             if left["generation"]["tokens"] != right["generation"]["tokens"]:
                 raise ValueError("resident and mapped follow-up tokens differ")
+    for run in (block, replay):
+        if run and (len(run["followups"]) != 2 or not all(item["exact"] for item in run["followups"])):
+            raise ValueError("incorrect or unterminated bilingual follow-up")
     tokens = block["generation"]["tokens"]
     answer = subprocess.check_output([*tokenizer, "decode"], text=True, timeout=60,
                                      input=" ".join(map(str, tokens[:-1])))

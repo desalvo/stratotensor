@@ -15,8 +15,8 @@ import time
 
 from reference_service import HipBenchmarkError, Unavailable, snapshot_model
 from studio_providers import LocalProvider
-from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes, location
-from qwen_catalog import CONTEXTS, LOCAL, gguf_plan
+from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes, location, shard_snapshot
+from qwen_catalog import CONTEXTS, LOCAL, gguf_plan, gguf_profiles
 
 BINARY = Path(__file__).resolve().parents[1] / "llama-server"
 HIP_BINARY = BINARY.parent / "plugins/llamacpp-hip/llama-server-hip"
@@ -90,13 +90,14 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
         if not available:
             raise HipBenchmarkError("probe")
         total, free = (int(value) * memory.MIB for value in available.groups())
-        config = memory.gguf_policy(state, moe, layout)
         shared = memory.unified(arch)
         pool = "shared" if shared else "gpu"
         try:
             host = memory.available()
             if shared and (layout or moe) and host is None:
                 raise HipBenchmarkError("budget")
+            config = memory.choose_gguf_policy(state, moe, layout, payload, host, free=free,
+                                                total=total, shared=shared, fit=fit)
             budget = memory.budget(free, total, host, config, shared=shared)
         except memory.ReserveExhausted:
             budget = 0
@@ -121,6 +122,8 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
             if payload > host_limit * memory.MIB:
                 raise HipBenchmarkError("budget", memory.admission(payload, config, "host", host_limit))
             budget = min(fit.get("limit", budget), budget)
+            if budget < 1:
+                raise HipBenchmarkError("budget", memory.admission(payload, config, pool, 0))
             if fit.get("experts"):
                 # Keep the entire verified GGUF set admissible. Host experts
                 # share the UMA pool with GPU weights, but the cache is an
@@ -192,8 +195,9 @@ def admission_layout(state, name, *, audit=False):
     # attention planner only for conventional GQA and MHA architectures.
     context = "4096" if audit else os.environ.get("STRATO_GGUF_CONTEXT", "4096")
     cache = "f16" if audit else os.environ.get("STRATO_GGUF_KV", "f16")
+    minimum = None if audit else os.environ.get("STRATO_GGUF_MIN_CONTEXT")
     if name not in LOCAL and (name in QWEN_MOE or
-                              (payload < 8 * 1024**3 and context == "4096" and cache == "f16")):
+                              (minimum is None and payload < 8 * 1024**3 and context == "4096" and cache == "f16")):
         return None, payload
     folder = location(state, name)
     paths = []
@@ -203,9 +207,13 @@ def admission_layout(state, name, *, audit=False):
             raise Unavailable("incorrect local GGUF part size")
         paths.append(path)
     try:
-        if context not in tuple(map(str, CONTEXTS)):
+        allowed = tuple(map(str, CONTEXTS))
+        if context not in allowed or (minimum is not None and minimum not in allowed):
             raise ValueError("invalid GGUF context")
-        layout = gguf_plan(paths, context=int(context), cache=cache)
+        if minimum is None:
+            layout = gguf_plan(paths, context=int(context), cache=cache)
+        else:
+            layout = gguf_profiles(paths, minimum=int(minimum), maximum=int(context), cache=cache)
     except ValueError as exc:
         raise Unavailable("unsupported GGUF geometry or cache profile") from exc
     if layout["weightsBytes"] != payload:
@@ -240,6 +248,7 @@ class Bundled(LocalProvider):
             self.layout = None
             self.placement_limit = None
             context = 4096
+            original = shard_snapshot(state, name) if name in LOCAL else None
             if name in LARGE:
                 # Existing Qwen4 GPU callers have already measured all shards.
                 # Preserve the pre-hash GPU budget check for their recurrent layout.
@@ -247,13 +256,11 @@ class Bundled(LocalProvider):
                     measured = payload
                 else:
                     self.layout, measured = admission_layout(state, name, audit=audit_tile is not None)
-                    if self.layout:
-                        context = self.layout["context"]
                 if target and payload != measured:
                     raise Unavailable("GGUF size changed before admission")
                 if not target and (self.layout or name in QWEN_MOE):
-                    config = memory.gguf_policy(state, name in QWEN_MOE, self.layout)
                     available = memory.available()
+                    config = memory.choose_gguf_policy(state, name in QWEN_MOE, self.layout, measured, available)
                     if available is None or measured + config["reserveMiB"] * memory.MIB > available:
                         raise Unavailable("insufficient host memory for GGUF weights, KV and workspace")
             if target:
@@ -267,14 +274,18 @@ class Bundled(LocalProvider):
                                          moe=name in QWEN_MOE, fit=fit, layout=self.layout, diagnostics=diagnostics)
                 if diagnostics is not None:
                     self.placement_limit = diagnostics["budgetMiB"]
+            if self.layout:
+                context = self.layout["context"]
+            if target:
                 options = hip_options(self.device) if fit is None else fit_options(self.device, fit, context)
             if name in LARGE:
                 # Keep the original numbered names so llama.cpp can map all shards.
                 before_hash = time.perf_counter()
                 model = verified_path(state, name)
                 self.verify_ms = (time.perf_counter()-before_hash)*1000
-                if installed_bytes(state,name) != measured:
-                    raise Unavailable("GGUF size changed during admission")
+                if (installed_bytes(state, name) != measured
+                        or original is not None and shard_snapshot(state, name) != original):
+                    raise Unavailable("GGUF set changed during admission")
             else:
                 model = folder / "model.gguf"
                 snapshot_model(state / (name + ".gguf"), model, digest or WEIGHTS[name][2])

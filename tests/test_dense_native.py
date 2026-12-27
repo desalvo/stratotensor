@@ -34,6 +34,14 @@ class Dense(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     service.ResidentModel(None,studio.LARGE["Qwen3-8B-Q4_K_M"][1][0][1],None,None,plan="qwen16")
 
+    def test_invalid_prefill_setting_fails_before_weight_copy(self):
+        with patch.dict(service.os.environ, STRATO_NATIVE_PREFILL_WIDTH="255"), \
+                patch.object(service,"snapshot_model") as copy:
+            with self.assertRaisesRegex(ValueError,"prefill width"):
+                service.ResidentModel(None,studio.LARGE["Qwen3-32B-Q4_K_M"][1][0][1],
+                                      None,None,plan="block",packed=True,kernel="avx2")
+            copy.assert_not_called()
+
     def test_memory_disk_and_context(self):
         model=Mock()
         space=Mock()

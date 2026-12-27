@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## RC6 through RC8 · One candidate
+
+Follow [GPU](gpu-stability.md), [XDNA2](xdna-stability.md), [native inference](native-dense.md) and [large model trials](large-models.md) to compare the new paths with the retained controls. Require one fresh [virtual receipt](../.handoff/virtual-rc.md). Next measure matched device timings, memory pressure recovery and real operator weights. The physical and production criteria below remain open.
+
+RC6, RC7 e RC8 condividono la stessa revisione. Dopo la verifica virtuale restano il confronto fisico a parità di carico, il recupero sotto pressione di memoria, i pesi reali 70B e 120B e le verifiche di produzione.
+
 ## RC sequence and native alternatives
 
 1. Keep the existing engines available through Studio. Qualify the pinned Qwen3 4B Q4_K_M native CPU path against identical weights, templates and token IDs. Extend the quality panel beyond short arithmetic to Italian, code, multi-turn prompts and long contexts. Gate larger dense variants on explicit tensor layouts and memory bounds. Treat Qwen4 MoE routing, expert placement and split weight validation as separate work.

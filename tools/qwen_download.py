@@ -2,12 +2,14 @@
 """Bounded, resumable downloads of catalogued GGUF sets into private service state."""
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import os
+import stat
 from pathlib import Path
 import shutil
 import subprocess
 import threading
 
-from qwen_catalog import LARGE, LOCAL
+from qwen_catalog import LARGE, LOCAL, open_gguf
 from reference_service import BadRequest, Unavailable, cpu_limit
 
 
@@ -22,12 +24,22 @@ def location(state, name):
     return state / ("weights-" + name)
 
 
+def shard_snapshot(state, name):
+    """Capture a bounded file identity list without following shard symlinks."""
+    folder = location(state, name)
+    if not stat.S_ISDIR(folder.lstat().st_mode):
+        raise FileNotFoundError("missing GGUF directory")
+    result = []
+    for filename, _, _ in LARGE[name][1]:
+        info = (folder / filename).lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise FileNotFoundError("missing GGUF part")
+        result.append((info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size))
+    return result
+
+
 def installed_bytes(state, name):
-    folder = location(state,name)
-    paths = [folder / f for f,_,_ in LARGE[name][1]]
-    if folder.is_symlink() or any(p.is_symlink() or not p.is_file() for p in paths):
-        raise FileNotFoundError("missing GGUF part")
-    return sum(p.stat().st_size for p in paths)
+    return sum(row[-1] for row in shard_snapshot(state, name))
 
 
 def ready(state, name):
@@ -41,30 +53,37 @@ def ready(state, name):
 def valid(path, digest):
     if path.is_symlink() or not path.is_file():
         return False
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest() == digest
+    with open_gguf(path) as stream:
+        return (stat.S_ISREG(os.fstat(stream.fileno()).st_mode)
+                and hashlib.file_digest(stream, "sha256").hexdigest() == digest)
 
 
 def verified_path(state, name):
     folder = location(state, name)
     parts = LARGE[name][1]
-    if folder.is_symlink():
-        raise Unavailable("invalid GGUF set")
+    stop = threading.Event()
 
     def check(part):
         filename, digest, _ = part
-        return valid(folder / filename, digest)
+        if stop.is_set() or not valid(folder / filename, digest):
+            stop.set()
+            return False
+        return True
 
-    # Hash independent shards concurrently. Keep single-file models on the
-    # caller thread and never reuse a verdict across worker launches.
-    workers = min(3, len(parts), cpu_limit()) if len(parts) > 1 else 1
-    if workers == 1:
-        accepted = bool(parts) and all(map(check, parts))
-    else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            accepted = all(pool.map(check, parts))
-    if not accepted:
-        raise Unavailable("invalid GGUF set")
+    # A long set can change while another shard is still hashing. Compare
+    # identities across the complete operation, including same-size swaps.
+    try:
+        before = shard_snapshot(state, name)
+        workers = min(3, len(parts), cpu_limit()) if len(parts) > 1 else 1
+        if workers == 1:
+            accepted = bool(parts) and all(map(check, parts))
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                accepted = all(pool.map(check, parts))
+        if not accepted or shard_snapshot(state, name) != before:
+            raise Unavailable("invalid GGUF set")
+    except OSError as exc:
+        raise Unavailable("invalid GGUF set") from exc
     return folder / parts[0][0]
 
 

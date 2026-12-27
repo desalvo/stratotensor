@@ -319,9 +319,159 @@ class LargeModels(unittest.TestCase):
                 fit = {}
                 load(70000*MIB, fit)
                 self.assertEqual(fit, dict(limit=40960, margin=69040))
+                with self.assertRaises(HipBenchmarkError) as err:
+                    load(70000*MIB, {"limit": 0})
+                self.assertEqual(err.exception.admission["budgetMiB"], 0)
             room.return_value = None
             with self.assertRaises(HipBenchmarkError):
                 load(42000*MIB)
+
+    def test_context_profiles_read_each_shard_once(self):
+        with patch.object(catalog, "_gguf_metadata", wraps=catalog._gguf_metadata) as read:
+            plan = catalog.gguf_profiles(self.paths, minimum=1024, maximum=32768, cache="q8_0")
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual([(row["context"], row["kvMiB"], row["f16MiB"]) for row in plan["contextChoices"]],
+                         [(8192, 1360, 2560), (4096, 680, 1280), (2048, 340, 640), (1024, 170, 320)])
+        output = subprocess.check_output([sys.executable, "-IB", TOOLS/"qwen_catalog.py", "--min-context",
+                                         "1024", "--context", "32768", "--cache", "q8_0", *self.paths])
+        self.assertEqual(json.loads(output), dict(plan, metadataOnly=True))
+        for low, high in ((8192, 4096), (0, 1024), (True, 4096), (4096, 8192.), (16384, 32768)):
+            with self.assertRaises(ValueError):
+                catalog.gguf_profiles(self.paths, minimum=low, maximum=high, cache="f16")
+
+    def test_auto_context_cpu_floor_and_cache_are_explicit(self):
+        # The model supports only 8192. At the artificial host limit Q8_0
+        # can retain 8192 positions, while F16 has to shrink to 4096.
+        with patch.dict(os.environ, STRATO_GGUF_CONTEXT="32768", STRATO_GGUF_MIN_CONTEXT="2048",
+                        STRATO_GGUF_KV="f16"), patch("device_memory.available",return_value=3000*MIB) as room, \
+                patch("studio_bundled.subprocess.Popen") as launch, \
+                patch.object(bundled.Bundled, "request", return_value={"status":"ok"}):
+            for cache, size, kv in (("f16", 4096, 1280), ("q8_0", 8192, 1360)):
+                os.environ["STRATO_GGUF_KV"] = cache
+                launch.return_value.poll.return_value = None
+                worker = bundled.Bundled(self.root, NAME, 1)
+                try:
+                    cmd = launch.call_args.args[0]
+                    self.assertEqual(cmd[cmd.index("--ctx-size")+1], str(size))
+                    self.assertEqual(cmd[cmd.index("--cache-type-k")+1], cache)
+                    self.assertEqual(worker.layout["context"], size)
+                    self.assertEqual(worker.layout["kvMiB"], kv)
+                    self.assertNotIn("contextChoices", worker.layout)
+                    self.assertEqual((worker.layout["contextMin"], worker.layout["contextMax"]), (2048, 32768))
+                finally:
+                    launch.return_value.poll.return_value = 0
+                    worker.close()
+            # A reference run must not inherit either override.
+            audit, _ = bundled.admission_layout(self.root, NAME, audit=True)
+            self.assertEqual(audit, catalog.gguf_plan(self.paths))
+            with patch("studio_bundled.verified_path") as verify:
+                for floor in ("8192", "4097", "", "02048"):
+                    with patch.dict(os.environ, STRATO_GGUF_MIN_CONTEXT=floor, STRATO_GGUF_KV="f16"):
+                        with self.assertRaises(Unavailable):
+                            bundled.Bundled(self.root, NAME, 1)
+                room.return_value = None
+                with self.assertRaises(Unavailable):
+                    bundled.Bundled(self.root, NAME, 1)
+                verify.assert_not_called()
+            self.assertEqual(launch.call_count, 2)
+
+    def test_context_admission_uses_one_gpu_probe_per_launch(self):
+        payload = download.installed_bytes(self.root, NAME)
+        with patch.dict(os.environ, STRATO_GGUF_CONTEXT="8192", STRATO_GGUF_MIN_CONTEXT="1024",
+                        STRATO_GGUF_KV="q8_0"), patch("device_memory.available",return_value=2020*MIB) as room, \
+                patch("studio_bundled.subprocess.run") as probe, patch("studio_bundled.subprocess.Popen") as launch, \
+                patch.object(bundled.Bundled, "request", return_value={"status":"ok"}):
+            probe.return_value = subprocess.CompletedProcess([], 0, b"ROCm0: GPU (114688 MiB, 110000 MiB free)")
+            process = launch.return_value
+            process.poll.return_value = None
+            process.stdout = io.BytesIO(b"offloaded 48/81 layers to GPU\nROCm0 model buffer size = 58.00 MiB\n"
+                                        b"constructing llama_context\n")
+            worker = bundled.Bundled(self.root, NAME, 1, target=("hip", "gfx1151", 0), payload=payload, fit={})
+            try:
+                self.assertEqual((probe.call_count, room.call_count, launch.call_count), (1, 1, 1))
+                self.assertEqual((worker.layout["context"], worker.fit["limit"]), (4096, 60))
+                cmd = launch.call_args.args[0]
+                for arg, expected in (("--ctx-size","4096"), ("--fit-ctx","4096"), ("--fit-target","109940"),
+                                      ("--cache-type-k","q8_0"), ("--cache-type-v","q8_0")):
+                    self.assertEqual(cmd[cmd.index(arg)+1], expected)
+            finally:
+                process.poll.return_value = 0
+                worker.close()
+
+    def test_adaptive_full_and_hybrid_placements(self):
+        # Simulated device and host headroom. The real planner and budget
+        # calculations must agree on every context, down to one byte.
+        for sparse, weights in ((False,42000), (True,70000)):
+            arch = "qwen3moe" if sparse else "llama"
+            fields = {arch+".context_length":32768}
+            if sparse:
+                fields.update({"qwen3moe.expert_count":128, "qwen3moe.expert_used_count":4})
+            self.paths[0].write_bytes(gguf(0, 2, arch, fields))
+            payload = weights*MIB
+            scratch = 256 + (4096 if sparse else 1024)
+            for cache, kv in (("f16",320), ("q8_0",170)):
+                plans = catalog.gguf_profiles(self.paths, minimum=1024, maximum=32768, cache=cache)
+                for size in catalog.CONTEXTS:
+                    for offset in (-1, 0, 1):
+                        available = (weights + scratch + kv*(size//1024))*MIB + offset
+                        for fit in (None, {}, {"limit":40960}):
+                            layout = dict(plans)
+                            with patch("studio_bundled.subprocess.run") as probe, \
+                                    patch("device_memory.available",return_value=available):
+                                probe.return_value = subprocess.CompletedProcess([], 0, b"ROCm0: GPU (114688 MiB, 110000 MiB free)")
+                                if size == 1024 and offset < 0:
+                                    with self.assertRaises(HipBenchmarkError):
+                                        bundled.hip_device(self.root, {}, arch="gfx1151", layout=layout,
+                                                           payload=payload, state=self.root, fit=fit)
+                                else:
+                                    bundled.hip_device(self.root, {}, arch="gfx1151", layout=layout,
+                                                       payload=payload, state=self.root, fit=fit)
+                                    self.assertEqual(layout["context"], size//2 if offset < 0 else size)
+                                    if fit is not None:
+                                        self.assertLessEqual(fit["limit"], available//MIB - scratch - layout["kvMiB"])
+            with patch("studio_bundled.subprocess.run") as probe, patch("device_memory.available",return_value=100000*MIB):
+                # If full placement fits at 4096, prefer it over hybrid at 8192.
+                free = weights + scratch + 680
+                probe.return_value = subprocess.CompletedProcess([], 0, f"CUDA0: GPU (96000 MiB, {free} MiB free)".encode())
+                for fit, context in (({}, 4096), ({"limit":40960},32768)):
+                    layout = dict(plans)
+                    bundled.hip_device(self.root, {}, api="cuda", arch="sm_89", layout=layout,
+                                       payload=payload, state=self.root, fit=fit)
+                    self.assertEqual(layout["context"], context)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires POSIX FIFOs")
+    def test_metadata_refuses_fifo_without_waiting_for_a_writer(self):
+        self.paths[1].unlink()
+        os.mkfifo(self.paths[1])
+        result = subprocess.run([sys.executable, "-IB", TOOLS/"qwen_catalog.py", *self.paths],
+                                capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"unsupported or unreadable GGUF metadata", result.stderr)
+        self.assertFalse(download.ready(self.root, NAME))
+
+    def test_changed_shard_identity_blocks_launch(self):
+        original = download.valid
+        def swap(path, digest):
+            if path == self.paths[-1]:
+                # Simulate a replacement after part 1 has passed its digest.
+                replacement = self.folder/"replacement"
+                replacement.write_bytes(self.paths[0].read_bytes())
+                replacement.replace(self.paths[0])
+            return original(path, digest)
+        with patch.object(download, "cpu_limit", return_value=1), patch.object(download, "valid", side_effect=swap):
+            with self.assertRaises(Unavailable):
+                download.verified_path(self.root, NAME)
+        # Replacing a part before verification must also invalidate the metadata pass.
+        inspect = bundled.admission_layout
+        def replace_before_hash(*args, **kwargs):
+            result = inspect(*args, **kwargs)
+            swap(self.paths[-1], self.entries[-1]["sha256"])
+            return result
+        with patch.object(bundled, "admission_layout", side_effect=replace_before_hash), \
+                patch("device_memory.available",return_value=64000*MIB), patch("studio_bundled.subprocess.Popen") as launch:
+            with self.assertRaises(Unavailable):
+                bundled.Bundled(self.root, NAME, 1)
+            launch.assert_not_called()
 
     def test_cgroup_throttle_and_missing_usage(self):
         (self.root/"self").mkdir()

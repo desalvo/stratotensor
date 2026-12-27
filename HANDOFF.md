@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2026-12-26**
+**UAHP v1.0 • 2026-12-27**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`bbd2849b65bcbfb31346a03e1817fb11529306c5`](https://github.com/desalvo/stratotensor/commit/bbd2849b65bcbfb31346a03e1817fb11529306c5).
+Baseline source commit: [`ee0c54e2a3d92d724f94ca3094280330a95ec100`](https://github.com/desalvo/stratotensor/commit/ee0c54e2a3d92d724f94ca3094280330a95ec100).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,16 @@ Baseline source commit: [`bbd2849b65bcbfb31346a03e1817fb11529306c5`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-161 to ST-168 · RC6, RC7 and RC8
+
+RC6 groups mixed HIP/CUDA projections and limits XDNA retries. RC7 fits GGUF context within explicit bounds, checks shard identity and expands mapped Qwen3 prefill to 256 positions. RC8 requires exact bilingual follow-ups and checks the long cache comparison, cited numbers and CPU checkpoint recovery.
+
+[Previous virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52038045570). The RC4 and RC5 receipt on ee0c54e verified 34/34. Local checks for RC6 through RC8 passed 157 benchmark and 135 Node tests, the packed CPU and spill fixtures, 22 large-model tests and 7 training tests. The sandbox denied three private socket tests, also on the baseline. Verify these on hosted Linux and require a new 34-job receipt on the exact candidate. Keep the CPU comparison separate. No tag, publication, deployment or CT change.
+
+Use the per-device procedures for physical qualification. The 70B and 120B tests use simulated budgets. Confirm real model answers, placement, pressure recovery, power and latency on an authorized host. Independent machines, live media, external review and production signing remain open.
+
+La RC6 riduce le copie e le proiezioni separate e limita i tentativi NPU. La RC7 dimensiona il contesto GGUF e legge fino a 256 posizioni insieme con pesi mappati. La RC8 verifica risposte bilingui, citazioni numeriche, contesti lunghi e ripresa dell’addestramento. Ripetere i 34 controlli sul commit finale. Le prove 70B e 120B misurano il dimensionamento simulato. Restano da verificare pesi e dispositivi reali, host indipendenti e requisiti di produzione. Nessuna pubblicazione o modifica al CT.
 
 ## ST-160 · RC5 matched HIP controls and long-context validation
 

@@ -157,6 +157,8 @@ def cache_trials(binary, model, threads):
                                               headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(expanded, timeout=720) as response:
                 score = score_long(json.load(response))
+            if not score["exact"]:
+                raise RuntimeError(f"incomplete or incorrect {cache} long reply")
             profiles[cache] = dict(context=8192, answer=text, usage=data["usage"], longReport=score)
             print("CPU KV profile", cache, profiles[cache], flush=True)
     if profiles["f16"]["longReport"]["promptTokens"] != profiles["q8_0"]["longReport"]["promptTokens"]:
