@@ -2,6 +2,14 @@
 
 Updated 2026-12-27 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-169 · RC8 · Keep SIMD spill in the host compiler
+
+Compile the HIP/CUDA spill routine in the host translation unit and bind it when constructing a CPU matrix. Keep one-pass 256-position mapped prefill and adaptive XDNA verification. Record the elapsed time of the warm 4B long API call per KV format.
+
+[CUDA log](https://github.com/desalvo/stratotensor/actions/runs/52068387925/job/160997251896) · [Studio tests](https://github.com/desalvo/stratotensor/actions/runs/52068387897/job/160997251867). On a584fab the HIP SDK build and all 51 hosted provider tests passed. CUDA 13.1 failed to compile AVX2 intrinsics. Local host compilation, the two-unit callback probe, 11 quantization formats and six GGUF comparison tests passed after the fix. Rebuild all five device targets and verify 34 fresh jobs on the corrected commit. No physical or production claim.
+
+Il compilatore C++ del sistema prepara il percorso SIMD dei pesi rimasti sulla CPU. La prova GGUF registra separatamente il tempo della richiesta lunga per ciascun formato KV. Ripetere la verifica virtuale su questa revisione. Restano aperte le prove fisiche e di produzione.
+
 ## ST-161 to ST-168 · RC6, RC7 and RC8
 
 RC6 groups mixed HIP/CUDA projections and limits XDNA retries. RC7 fits GGUF context within explicit bounds, checks shard identity and expands mapped Qwen3 prefill to 256 positions. RC8 requires exact bilingual follow-ups and checks the long cache comparison, cited numbers and CPU checkpoint recovery.

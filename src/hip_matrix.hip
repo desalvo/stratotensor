@@ -721,7 +721,8 @@ struct HipPackedMatrix::Buffer : hip_detail::UploadedProjection {
     }
 };
 HipPackedMatrix::HipPackedMatrix()=default;
-HipPackedMatrix::HipPackedMatrix(PackedMatrix host):host_(std::move(host)){}
+HipPackedMatrix::HipPackedMatrix(Spill& project,PackedMatrix host)
+    :host_(std::move(host)),spill_(&project){}
 HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context,Role role)
     :host_(std::move(host)),context_(std::move(context)){
     if(!context_||host_.empty()||host_.cols()>context_->p_->max_input||host_.rows()>context_->p_->max_output)
@@ -877,7 +878,8 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
             const auto slot=parts[i].slot;
             auto* m=matrices[slot];
             if(!parts[i].context){
-                hip_detail::spill(m->host_,inputs,result,slot);
+                if(!m->spill_)throw std::logic_error("missing CPU projection");
+                m->spill_(m->host_,inputs,result,slot);
                 ++i;
                 continue;
             }

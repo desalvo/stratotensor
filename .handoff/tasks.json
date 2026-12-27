@@ -3117,5 +3117,18 @@
       "docs/xdna-stability.md",
       "docs/large-models.md"
     ]
+  },
+  {
+    "id": "ST-169",
+    "status": "done",
+    "title": "RC8 · Keep SIMD spill in the host compiler",
+    "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52068387925/job/160997251896",
+      "https://github.com/desalvo/stratotensor/actions/runs/52068387897/job/160997251867",
+      "include/strato/hip_matrix.hpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "benchmarks/qwen/compare.py"
+    ]
   }
 ]

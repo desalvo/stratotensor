@@ -155,11 +155,16 @@ def cache_trials(binary, model, threads):
                 raise RuntimeError(f"incomplete or incorrect {cache} cache reply")
             expanded = urllib.request.Request(url+"/v1/chat/completions", data=json.dumps(long_request()).encode(),
                                               headers={"Content-Type": "application/json"})
+            # Time the identical long request after the short health trial.
+            # Report a single warm API observation separately from decode rate.
+            start = time.perf_counter()
             with urllib.request.urlopen(expanded, timeout=720) as response:
                 score = score_long(json.load(response))
+            elapsed = time.perf_counter() - start
             if not score["exact"]:
                 raise RuntimeError(f"incomplete or incorrect {cache} long reply")
-            profiles[cache] = dict(context=8192, answer=text, usage=data["usage"], longReport=score)
+            profiles[cache] = dict(context=8192, answer=text, usage=data["usage"], longReport=score,
+                                   longSeconds=elapsed)
             print("CPU KV profile", cache, profiles[cache], flush=True)
     if profiles["f16"]["longReport"]["promptTokens"] != profiles["q8_0"]["longReport"]["promptTokens"]:
         raise RuntimeError("inconsistent long prompt lengths")

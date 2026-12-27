@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`ee0c54e2a3d92d724f94ca3094280330a95ec100`](https://github.com/desalvo/stratotensor/commit/ee0c54e2a3d92d724f94ca3094280330a95ec100).
+Baseline source commit: [`a584fab242e530e16629b3122d86fe4e0bc5b42b`](https://github.com/desalvo/stratotensor/commit/a584fab242e530e16629b3122d86fe4e0bc5b42b).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`ee0c54e2a3d92d724f94ca3094280330a95ec100`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-169 · RC8 · Keep SIMD spill in the host compiler
+
+Compile the HIP/CUDA spill routine in the host translation unit and bind it when constructing a CPU matrix. Keep one-pass 256-position mapped prefill and adaptive XDNA verification. Record the elapsed time of the warm 4B long API call per KV format.
+
+[CUDA log](https://github.com/desalvo/stratotensor/actions/runs/52068387925/job/160997251896) · [Studio tests](https://github.com/desalvo/stratotensor/actions/runs/52068387897/job/160997251867). On a584fab the HIP SDK build and all 51 hosted provider tests passed. CUDA 13.1 failed to compile AVX2 intrinsics. Local host compilation, the two-unit callback probe, 11 quantization formats and six GGUF comparison tests passed after the fix. Rebuild all five device targets and verify 34 fresh jobs on the corrected commit. No physical or production claim.
+
+Il compilatore C++ del sistema prepara il percorso SIMD dei pesi rimasti sulla CPU. La prova GGUF registra separatamente il tempo della richiesta lunga per ciascun formato KV. Ripetere la verifica virtuale su questa revisione. Restano aperte le prove fisiche e di produzione.
 
 ## ST-161 to ST-168 · RC6, RC7 and RC8
 

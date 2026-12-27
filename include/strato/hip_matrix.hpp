@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 #pragma once
+#include "strato/packed_matrix.hpp"
+#if !defined(__CUDACC__) && !defined(__HIPCC__)
 #include "strato/packed_columns.hpp"
+#endif
 #include "strato/transformer_ops.hpp"
 #include <memory>
 #include <array>
@@ -84,6 +87,11 @@ public:
     std::size_t host_storage_bytes()const noexcept{return host_.storage_bytes();}
     std::vector<float> row(std::size_t r)const{return host_.row(r);}
 private:
+    // The host compiler owns SIMD dispatch. Keep the CPU-only constructor
+    // and its callback out of the device compiler's translation unit.
+    using Spill=void(const PackedMatrix&,std::span<const std::span<const float>>,std::span<Outputs>,std::size_t);
+    Spill* spill_=nullptr;
+    HipPackedMatrix(Spill&,PackedMatrix);
     std::uint32_t ggml_type()const noexcept;
     std::vector<Outputs> project_views(std::span<const std::span<const float>>,const HipPackedMatrix*,const HipPackedMatrix*)const;
     bool fused_batch(std::span<const std::span<const float>>,const HipPackedMatrix&,const HipPackedMatrix&,Columns&)const;
@@ -117,6 +125,7 @@ inline std::vector<float> consume_gate(HipPackedMatrix::Outputs pair){
     return std::move(pair[0]);
 }
 
+#if !defined(__CUDACC__) && !defined(__HIPCC__)
 // Keep the CPU spill on the submitting thread. Four prompt positions
 // share one pass over the packed blocks without copying the input tile.
 inline void spill(const PackedMatrix& w,std::span<const std::span<const float>> inputs,
@@ -133,6 +142,14 @@ inline void spill(const PackedMatrix& w,std::span<const std::span<const float>> 
         for(std::size_t j=0;j<stripe.size();++j)result[t+j][slot]=std::move(stripe[j]);
     }
 }
+
+} // namespace hip_detail
+
+inline HipPackedMatrix::HipPackedMatrix(PackedMatrix host)
+    :HipPackedMatrix(hip_detail::spill,std::move(host)){}
+
+namespace hip_detail {
+#endif
 
 // A null context denotes a CPU matrix. In exact mode Q and V may share a
 // launch even when K stays on the CPU. Preserve their original output slots.
