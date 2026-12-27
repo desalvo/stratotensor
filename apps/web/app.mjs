@@ -191,7 +191,7 @@ $("native-send").addEventListener("click",async()=>{
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=sourceRequest(nativeHistory,rag,1);}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
  const draft=selected?.device==="draft:hip:gfx1151:0";
- if(draft&&!confirm("Verify one answer with "+selected.model+" on the GPU and qwen3-0.6b-FLM on the local Lemonade NPU? Both receive this conversation, including context, memory and excerpts. When FLM runs, the GPU verifies a second pass and can take longer. If FLM is skipped, only the GPU runs."))return;
+ if(draft&&!confirm("Verify one answer with "+selected.model+" on the GPU and qwen3-0.6b-FLM on the local Lemonade NPU? Both receive this conversation, including context, memory and excerpts. The GPU may verify a second pass, which takes longer. If FLM is skipped or stopped after a prefix check, you receive the GPU answer."))return;
  if(selected?.device?.match(/^(openai|lemonade|ollama|llamacpp|vllm):/)&&!confirm("Send this conversation, including any attachments, memory and selected excerpts, to the configured local provider "+selected.model+"?"))return;
  if(selected)body.profile=selected;
  const epoch=nativeEpoch;nativeBusy=true;nativeStarted=false;nativeStopping=false;
@@ -343,7 +343,9 @@ $("native-send").addEventListener("click",async()=>{
   if(terminal.draft){
    const {accepted,proposed,gpuMs,draftMs}=terminal.draft;
    const skipped={short:"short answer",late:"draft expected too late",cooldown:"recent drafts did not help"}[terminal.draft.skipReason];
-   const note=el("small",terminal.draft.bypassed?
+   const note=el("small",terminal.draft.skipReason==="prefix"?
+    "GPU answer · FLM prefix differed · "+gpuMs.toFixed(0)+" ms + "+draftMs.toFixed(0)+" ms prefix check":
+    terminal.draft.bypassed?
     "GPU only · FLM skipped"+(skipped?" ("+skipped+")":"")+" · "+gpuMs.toFixed(0)+" ms"+(draftMs?" + "+draftMs.toFixed(0)+" ms verification":""):
     "Verified GPU + NPU · "+(proposed?accepted+" of "+proposed+" proposed tokens accepted":
     terminal.draft.expired?"GPU continued before FLM was ready":"no usable draft prefix")+

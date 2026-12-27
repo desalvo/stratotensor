@@ -62,7 +62,8 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
      terminal.draft={proposed:d.proposed,accepted:d.accepted,gpuMs:d.gpuMs,draftMs:d.draftMs};
      if(d.bypassed===true&&!d.proposed){
       terminal.draft.bypassed=true;
-      if(["short","late","cooldown"].includes(d.skipReason))terminal.draft.skipReason=d.skipReason;
+      if(["short","late","cooldown"].includes(d.skipReason)||
+         (d.skipReason==="prefix"&&d.draftMs>0&&!d.expired))terminal.draft.skipReason=d.skipReason;
      }
      else if(d.expired===true&&!d.proposed)terminal.draft.expired=true;
     }

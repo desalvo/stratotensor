@@ -15,7 +15,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 from chat_messages import pack_messages
 from qwen_catalog import LARGE, gguf_plan
 from qwen_download import Downloads, verified_path
-from reference_service import DENSE_GIB, MAX_MODEL_BYTES, packed_worker
+from reference_service import DENSE_GIB, MAX_MODEL_BYTES, packed_worker, cpu_limit
+
+sys.path.insert(0, str(ROOT / "benchmarks/qwen"))
+from cpu_scaling import summarize, comparison
 
 RUST = ROOT / "rust/strato-model/target/release"
 DECODER = ROOT / "build/strato-decode"
@@ -117,6 +120,31 @@ def exercise(model, name, layers, ids, plan, threads, *, mapped=False, panel=())
         worker.close()
 
 
+def thread_trial(model, tokenizer, name):
+    """Same 8B weights, AVX2, prefill width and prompt. Only the row team changes."""
+    threads = min(4, cpu_limit())
+    if threads < 2:
+        return None
+    ids = list(map(int, subprocess.check_output([*tokenizer, "encode"], input=b"1, 2, 3, 4,", timeout=60).split()))
+    if not 1 <= len(ids) <= CONTEXT - 16:
+        raise ValueError("invalid scaling prompt")
+    trials = []
+    for count in (1, threads, 1):
+        export = [RUST / "strato-export-decoder", model, str(CONTEXT), "--packed"]
+        options = ["--packed-kernel=avx2", "--plan=block", f"--threads={count}", "--prefill-width=4", f"--eos={EOS}"]
+        worker = packed_worker(export, DECODER, options, CONTEXT, 600, DENSE_GIB[name] * MAX_MODEL_BYTES)
+        try:
+            expected = dict(plan="block", packed_kernel="avx2", threads=count, prefill_width=4)
+            if any(worker.ready_info.get(k) != v for k, v in expected.items()):
+                raise ValueError("CPU timing profile mismatch")
+            trial = summarize([worker.generate(ids, 16) for _ in range(4)])
+            trials.append(trial)
+            print("8B block", count, "threads", trial["medianDecodeTps"], "decode tokens/s", flush=True)
+        finally:
+            worker.close()
+    return dict(promptIds=ids, **comparison([trials[0], trials[2]], trials[1], threads))
+
+
 def measure(state, size):
     name = f"Qwen3-{size}-Q4_K_M"
     job = Downloads(state)
@@ -162,7 +190,8 @@ def measure(state, size):
         raise ValueError("dense Qwen answer or serial parity failed")
     return dict(model=name, sha256=LARGE[name][1][0][1], gguf=metadata, context=CONTEXT,
                 prompt_sha256=hashlib.sha256(frame).hexdigest(), prompt_tokens=len(ids),
-                answer=answer, eos=EOS, block=block, serial=serial, mappedReplay=replay)
+                answer=answer, eos=EOS, block=block, serial=serial, mappedReplay=replay,
+                blockScaling=thread_trial(model, tokenizer, name) if size == "8B" else None)
 
 
 def main():

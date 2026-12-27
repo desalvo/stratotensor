@@ -79,8 +79,8 @@ class TimingTests(unittest.TestCase):
                 return probe,("wrong" if reason=="text" else "verified"),([1],[3 if reason=="tokens" else 2])
             with patch.object(draft,"turn",side_effect=run):
                 result,answer=draft.compare(gpu,None,None,MESSAGES,12,chat=True,cancelled=stop)
-            if reason!="cancel":
-                self.assertEqual((result["status"],answer),("different-output",None))
+            self.assertEqual((result["status"],answer),
+                             ("cancelled" if reason=="cancel" else "different-output",None))
             self.assertNotIn("draft_history",vars(gpu))
             self.assertNotIn("stream_estimate",vars(gpu))
 
@@ -186,6 +186,187 @@ class TimingTests(unittest.TestCase):
         self.assertNotIn("draft_history",vars(gpu))
         self.assertNotIn("private",json.dumps(row))
         self.assertGreaterEqual(row["firstArrivalMs"],row["firstContentMs"])
+
+
+class PrefixChecks(unittest.TestCase):
+    def setUp(self):
+        self.enable=patch.dict(draft.os.environ,STRATO_XDNA_PREFIX_CHECK="1")
+        self.enable.start()
+        self.addCleanup(self.enable.stop)
+        self.stop=threading.Event()
+        self.answer="Verified by GPU"
+        self.fragment="Different first fragment"
+        self.sent=threading.Event()
+        self.launched=threading.Event()
+        self.gpu=SimpleNamespace(name=draft.g.MOE,backend="test",moe=True,draft_policy="stream",
+                                 draft_protocol=3,helper=Mock(),complete=Mock(side_effect=self.target))
+        self.gpu.helper.return_value.stream.side_effect=self.helper
+        self.sample=draft.g.sample
+
+    def prime(self):
+        now=time.perf_counter()
+        self.gpu.draft_prefix_history=((500,now),(600,now))
+
+    def helper(self,messages,limit,piece):
+        self.assertEqual(messages,MESSAGES)
+        self.assertNotIn("Verified by GPU",json.dumps(messages))
+        stopped=not piece(self.fragment)
+        self.sent.set()
+        return dict(firstContentMs=500,requestMs=501,placementMs=1,stopped=stopped,
+                    chunks=1,helperTokens=None,transport="sse")
+
+    def target(self,name,backend,messages,budget,*,draft,policy=None):
+        if draft:
+            self.launched.set()
+            self.assertTrue(self.sent.wait(3))
+            self.assertEqual(draft(5),self.fragment)
+            draft()
+            self.sent.clear()
+        self.gpu.audit_ids=([1,2],list(range(32)))
+        self.gpu.timings=dict(ggmlDecisions=32,ggmlReset=False,firstMs=100,draftTokens=5,
+            draftWaitMs=0,ggmlProposed=0,ggmlAccepted=0,specPasses=0,ggmlPasses=31,
+            replayTokens=0,replayMs=0,draftAfter=5,draftPolls=1,halted="prefix",lastPoll=5,
+            streamWindows=[],firstCommon=0,firstCompared=4)
+        return dict(text=self.answer,finish_reason="length",prompt_tokens=2,
+                    native_generated_tokens=32,reused_tokens=0,seconds=1)
+
+    def check(self):
+        def measured(inputs,outputs,stop,budget,elapsed,first,decode):
+            return self.sample(inputs,outputs,stop,budget,10,first,decode)
+        with ThreadPoolExecutor(max_workers=1) as pool, patch.object(draft.g,"sample",measured):
+            return draft.compare(self.gpu,None,pool,MESSAGES,32,chat=True,cancelled=self.stop)
+
+    def test_repeated_disjoint_prefixes_avoid_only_redundant_gpu_passes(self):
+        for enabled,passes,conflicts in (("0",60,0),("1",54,6)):
+            self.reset_worker()
+            with patch.dict(draft.os.environ,STRATO_XDNA_PREFIX_CHECK=enabled):
+                skips=[]
+                for _ in range(52):
+                    info,answer=self.check()
+                    self.assertEqual((info["status"],answer),("matched",self.answer))
+                    self.assertNotIn(self.fragment,json.dumps(info))
+                    if info.get("skipReason")=="prefix":
+                        self.assertGreater(info["draftMs"],0)
+                        self.assertEqual((info["accepted"],info["proposed"]),(0,0))
+                    skips.append(info.get("skipReason"))
+                self.assertEqual(skips.count("prefix"),conflicts)
+                self.assertEqual(skips.count("cooldown"),44)
+                self.assertEqual(self.gpu.helper.call_count,8)
+                self.assertEqual(self.gpu.complete.call_count,passes)
+
+    def reset_worker(self):
+        for field in ("draft_prefix_history","draft_history","draft_backoff","stream_estimate"):
+            vars(self.gpu).pop(field,None)
+        self.gpu.complete.reset_mock()
+        self.gpu.helper.reset_mock()
+        self.sent.clear()
+
+    def test_ambiguous_first_byte_or_shared_initial_preserves_full_token_check(self):
+        for fragment in ("V","Vague","Verified by GPU"," Verified by GPU","\tX","?V","È","\u200dV"):
+            with self.subTest(fragment=fragment):
+                self.reset_worker()
+                self.prime()
+                self.fragment=fragment
+                info,answer=self.check()
+                self.assertFalse(info["bypassed"])
+                self.assertEqual(answer,self.answer)
+                self.assertEqual(self.gpu.helper.call_count,1)
+                self.assertEqual(self.gpu.complete.call_count,2)
+
+    def test_split_first_token_can_still_produce_an_accepted_proposal(self):
+        self.prime()
+        self.fragment="Verified by"
+        def helper(messages,limit,piece):
+            self.assertTrue(piece("V"))
+            self.assertTrue(piece("erified by"))
+            self.sent.set()
+            return dict(firstContentMs=500,requestMs=501,placementMs=1,stopped=False,
+                        chunks=2,helperTokens=3,transport="sse")
+        def accepted(*args,**kw):
+            result=self.target(*args,**kw)
+            if kw["draft"]:
+                self.gpu.timings.update(firstCommon=4,ggmlAccepted=1,ggmlProposed=1,
+                                        specPasses=1,streamWindows=[[5,1,1]],halted=None)
+            return result
+        self.gpu.helper.return_value.stream.side_effect=helper
+        self.gpu.complete.side_effect=accepted
+        info,answer=self.check()
+        self.assertEqual((info["accepted"],info["proposed"],answer),(1,1,self.answer))
+        self.assertEqual(self.gpu.helper.call_count,1)
+        self.assertEqual(self.gpu.draft_prefix_history,())
+
+    def test_full_pass_still_rejects_mismatched_ids_for_identical_text(self):
+        self.prime()
+        self.fragment=self.answer
+        def wrong(*args,**kw):
+            result=self.target(*args,**kw)
+            if kw["draft"]:
+                self.gpu.audit_ids[1][0]=42
+            return result
+        self.gpu.complete.side_effect=wrong
+        result,answer=self.check()
+        self.assertEqual((result["status"],answer),("different-output",None))
+        self.assertNotIn("draft_history",vars(self.gpu))
+
+    def test_admission_requires_recent_verified_disjoint_streams_and_sufficient_time(self):
+        self.prime()
+        window=lambda ms=10000: draft._prefix_window(self.gpu,self.answer,ms)
+        self.assertEqual(window(),("V",.76))
+        self.assertIsNone(window(3000))
+        for name,value in (("draft_policy","realign"),("force_stream",True),("draft_protocol",2),
+                           ("name","other"),("draft_prefix_history",((500,time.perf_counter()-61),(500,time.perf_counter())))):
+            with patch.object(self.gpu,name,value,create=True):
+                self.assertIsNone(window())
+        for text in (""," Ver","\nVer","<think>","È","\u200dV"):
+            self.assertIsNone(draft._prefix_window(self.gpu,text,10000))
+        for variant in (dict(firstCommon=1),dict(firstCompared=0),dict(proposed=1),dict(transport="json"),
+                        dict(halted="cost"),dict(accepted=1,proposed=1,halted=None)):
+            self.prime()
+            metrics=dict(firstContentMs=500,accepted=0,proposed=0,halted="prefix",firstCommon=0,
+                         firstCompared=1,transport="sse")
+            metrics.update(variant)
+            draft.observe(self.gpu,metrics,3000,6000,live=True)
+            self.assertIsNone(window())
+
+    def test_late_conflict_does_not_abort_started_gpu_pass(self):
+        self.prime()
+        def late(*args):
+            self.assertTrue(self.launched.wait(3))
+            return self.helper(*args)
+        self.gpu.helper.return_value.stream.side_effect=late
+        with patch.object(draft,"_prefix_window",return_value=("V",.001)):
+            info,answer=self.check()
+        self.assertEqual((info["bypassed"],answer),(False,self.answer))
+        self.assertEqual(self.gpu.complete.call_count,2)
+
+    def test_unconfirmed_stop_or_cancellation_releases_no_answer(self):
+        for issue in ("stop","chunks","cancel","failure","placement","timing","tokens","extra"):
+            self.reset_worker()
+            self.stop.clear()
+            self.prime()
+            history=self.gpu.draft_prefix_history
+            def broken(*args):
+                if issue=="failure":
+                    raise draft.npu_plugins.DraftFailure("flm-placement")
+                result=self.helper(*args)
+                self.assertTrue(result["stopped"])
+                if issue=="cancel":
+                    self.stop.set()
+                else:
+                    result.update({"stop":dict(stopped=False),"chunks":dict(chunks=2),
+                                   "placement":dict(placementMs=-1),"timing":dict(requestMs=float("nan")),
+                                   "tokens":dict(helperTokens=True),"extra":dict(text="invalid")}[issue])
+                return result
+            self.gpu.helper.return_value.stream.side_effect=broken
+            if issue=="cancel":
+                info,answer=self.check()
+                self.assertEqual((info["status"],answer),("cancelled",None))
+            else:
+                with self.assertRaises(draft.Unavailable):
+                    self.check()
+            self.assertEqual(self.gpu.complete.call_count,1)
+            self.assertNotIn("draft_history",vars(self.gpu))
+            self.assertEqual(self.gpu.draft_prefix_history,history)
 
 
 class SourceTests(unittest.TestCase):

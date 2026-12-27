@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`a584fab242e530e16629b3122d86fe4e0bc5b42b`](https://github.com/desalvo/stratotensor/commit/a584fab242e530e16629b3122d86fe4e0bc5b42b).
+Baseline source commit: [`a2f1904d8b16521ad5f1cb02cc7cc100b1763cd5`](https://github.com/desalvo/stratotensor/commit/a2f1904d8b16521ad5f1cb02cc7cc100b1763cd5).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,16 @@ Baseline source commit: [`a584fab242e530e16629b3122d86fe4e0bc5b42b`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-170 to ST-176 · RC9, RC10 and RC11
+
+RC9 allows exact HIP and CUDA projections to overlap with bounded CPU work. RC10 shortens divergent XDNA probes, checks split GGUF geometry and separates llama.cpp prompt and decode threads. RC11 measures native CPU scaling and compares device profiles with matched controls.
+
+[Previous virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52073270413). RC8 passed 34/34 on a2f1904. Local checks cover mixed scheduling, recovery and numeric parity, the NPU stream, large-model metadata and comparison logic. Require a fresh 34-job receipt on this commit, check hosted Unix socket tests and review the separate Qwen CPU comparison. No tag, publication, deployment or CT change.
+
+Use the native and GGUF trial commands on isolated machines. Keep extra CPU work off unless the same model, host and placement benefit. Confirm physical placement, throughput, power and recovery on real hardware. Large 70B and 120B deployments, external review, independent hosts, live media and production signing still require evidence.
+
+La RC9 consente di affidare alla CPU proiezioni indipendenti mentre lavora la GPU. La RC10 riduce i tentativi FLM inutili e verifica i metadati dei GGUF divisi in parti. La RC11 confronta i profili CPU con controlli ripetuti. Tenere disattivate le opzioni aggiuntive in assenza di un vantaggio misurato. Ripetere i 34 controlli sulla stessa revisione. Restano aperte la qualifica fisica e di produzione e le prove reali 70B e 120B. Nessuna pubblicazione o modifica al CT.
 
 ## ST-169 · RC8 · Keep SIMD spill in the host compiler
 

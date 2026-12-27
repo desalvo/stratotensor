@@ -3130,5 +3130,84 @@
       "tests/hip_quant.cpp",
       "benchmarks/qwen/compare.py"
     ]
+  },
+  {
+    "id": "ST-170",
+    "title": "RC9 · Overlap exact device projections with independent CPU work and share host rows",
+    "status": "done",
+    "evidence": [
+      "include/strato/hip_matrix.hpp",
+      "include/strato/host_spill.hpp",
+      "src/hip_matrix.hip",
+      "src/hip_bench.cpp",
+      "tests/hip_quant.cpp"
+    ]
+  },
+  {
+    "id": "ST-171",
+    "title": "RC9 · Offer bounded K placement, validate host counts and separate prompt from decode",
+    "status": "done",
+    "evidence": [
+      "src/decode_model.cpp",
+      "tools/reference_service.py",
+      "tests/test_reference_service.py",
+      "docs/gpu-stability.md"
+    ]
+  },
+  {
+    "id": "ST-172",
+    "title": "RC10 · Stop divergent live FLM probes only with validated receipts",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_draft.py",
+      "tools/npu_plugins.py",
+      "benchmarks/test_draft_pipe.py",
+      "benchmarks/test_xdna_stability.py",
+      "apps/web/inference-session.test.mjs",
+      "docs/xdna-stability.md"
+    ]
+  },
+  {
+    "id": "ST-173",
+    "title": "RC10 · Size variable-head GGUFs, verify split shapes and decouple llama prompt threads",
+    "status": "done",
+    "evidence": [
+      "tools/qwen_catalog.py",
+      "tools/studio_bundled.py",
+      "tests/test_large_models.py",
+      "apps/web/server-models.test.mjs",
+      "docs/large-models.md"
+    ]
+  },
+  {
+    "id": "ST-174",
+    "title": "RC11 · Compare controlled CPU and device profiles for dense models and MoE",
+    "status": "done",
+    "evidence": [
+      "benchmarks/qwen/native_cooperation.py",
+      "benchmarks/test_native_cooperation.py",
+      "benchmarks/qwen/local_gguf.py",
+      "benchmarks/qwen/test_downloads.py"
+    ]
+  },
+  {
+    "id": "ST-175",
+    "title": "RC11 · Measure real 4B and 8B native CPU scaling under same-plan parity checks in CI",
+    "status": "done",
+    "evidence": [
+      "benchmarks/qwen/cpu_scaling.py",
+      "benchmarks/qwen/compare.py",
+      "tests/dense_qwen.py"
+    ]
+  },
+  {
+    "id": "ST-176",
+    "title": "Determine CPU assistance per physical device from matched native, llama.cpp and XDNA trials. Confirm gains under sustained load on real operator models.",
+    "status": "pending",
+    "evidence": [
+      "docs/gpu-stability.md",
+      "docs/xdna-stability.md",
+      "docs/large-models.md"
+    ]
   }
 ]

@@ -2,6 +2,16 @@
 
 Updated 2026-12-27 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-170 to ST-176 · RC9, RC10 and RC11
+
+RC9 allows exact HIP and CUDA projections to overlap with bounded CPU work. RC10 shortens divergent XDNA probes, checks split GGUF geometry and separates llama.cpp prompt and decode threads. RC11 measures native CPU scaling and compares device profiles with matched controls.
+
+[Previous virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52073270413). RC8 passed 34/34 on a2f1904. Local checks cover mixed scheduling, recovery and numeric parity, the NPU stream, large-model metadata and comparison logic. Require a fresh 34-job receipt on this commit, check hosted Unix socket tests and review the separate Qwen CPU comparison. No tag, publication, deployment or CT change.
+
+Use the native and GGUF trial commands on isolated machines. Keep extra CPU work off unless the same model, host and placement benefit. Confirm physical placement, throughput, power and recovery on real hardware. Large 70B and 120B deployments, external review, independent hosts, live media and production signing still require evidence.
+
+La RC9 consente di affidare alla CPU proiezioni indipendenti mentre lavora la GPU. La RC10 riduce i tentativi FLM inutili e verifica i metadati dei GGUF divisi in parti. La RC11 confronta i profili CPU con controlli ripetuti. Tenere disattivate le opzioni aggiuntive in assenza di un vantaggio misurato. Ripetere i 34 controlli sulla stessa revisione. Restano aperte la qualifica fisica e di produzione e le prove reali 70B e 120B. Nessuna pubblicazione o modifica al CT.
+
 ## ST-169 · RC8 · Keep SIMD spill in the host compiler
 
 Compile the HIP/CUDA spill routine in the host translation unit and bind it when constructing a CPU matrix. Keep one-pass 256-position mapped prefill and adaptive XDNA verification. Record the elapsed time of the warm 4B long API call per KV format.

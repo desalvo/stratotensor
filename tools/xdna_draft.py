@@ -123,11 +123,26 @@ def observe(gpu, metrics, elapsed_ms, control_ms, *, live=False):
     first=metrics.get("firstArrivalMs",metrics["firstContentMs"])
     if first is not None:
         gpu.stream_estimate=(first,now)
+    if live:
+        # Keep at most two timings from consecutive verified Qwen stream
+        # misses. A rejected proposal or even one common token disqualifies
+        # the pair. A partial response cannot establish this history.
+        history=getattr(gpu,"draft_prefix_history",())
+        if (metrics.get("halted")=="prefix" and metrics.get("proposed")==0
+                and metrics.get("firstCompared",0)>0 and metrics.get("firstCommon")==0
+                and first and first>0 and metrics.get("transport")=="sse"):
+            gpu.draft_prefix_history=history[-1:]+((first,now),)
+        else:
+            gpu.draft_prefix_history=()
+    _record_cost(gpu,metrics["accepted"] and elapsed_ms < control_ms,live,now)
+
+
+def _record_cost(gpu, useful, live, now):
     misses,_,until=vars(gpu).get("draft_history",(0,0,0))
     level=vars(gpu).get("draft_backoff",0) if live else 0
     if now>=until:
         misses=level=0
-    if metrics["accepted"] and elapsed_ms < control_ms:
+    if useful:
         misses=level=0
     else:
         misses+=1
@@ -141,6 +156,30 @@ def observe(gpu, metrics, elapsed_ms, control_ms, *, live=False):
         gpu.draft_history=(misses,0,now+60)
     if live:
         gpu.draft_backoff=level
+
+
+def _prefix_window(gpu, text, control_ms):
+    """Bound a live first-fragment check by the measured cost of replay."""
+    history=getattr(gpu,"draft_prefix_history",())
+    if (len(history)!=2 or time.perf_counter()-history[0][1]>=60
+            or getattr(gpu,"draft_policy",None)!="stream" or getattr(gpu,"force_stream",False)
+            or getattr(gpu,"draft_protocol",None)!=3 or gpu.name not in (g.DENSE,g.MOE)
+            or not text[:1].isascii() or not text[:1].isalnum()
+            or os.environ.get("STRATO_XDNA_PREFIX_CHECK","1")!="1"):
+        return None
+    # Reserve room for a valid stop receipt. If either observed arrival
+    # would already miss the window, overlap the two workers as usual.
+    ceiling=min(2500,control_ms/4,control_ms/2-1000*DRAIN_GRACE)
+    expected=max(ms for ms,_ in history)
+    if expected>=ceiling:
+        return None
+    return text[0], min(ceiling,1.25*expected+10)/1000
+
+
+class _PrefixStop:
+    """An acknowledged FLM stop before launching a second GPU execution."""
+    def __init__(self, elapsed_ms):
+        self.elapsed_ms=elapsed_ms
 
 
 def continuation(messages, prefix):
@@ -159,7 +198,8 @@ def continuation(messages, prefix):
 
 
 def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
-         deadline_ms=None, failure=None, cancelled=None, helper_limit=None, retry_decisions=None):
+         deadline_ms=None, failure=None, cancelled=None, helper_limit=None, retry_decisions=None,
+         prefix_check=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
     pack_messages(messages)
@@ -177,6 +217,13 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     stop=threading.Event()
     live=helper_limit is not None
     guard=_StreamGuard(cancelled) if live and streaming else None
+    # A text difference can veto work, never confirm a token or answer.
+    # An ambiguous first byte, a shared first byte or late content leaves
+    # all token comparisons to the normal GPU verifier on this same stream.
+    checking=prefix_check is not None and live and policy=="stream" and not bypass
+    ready=threading.Event() if checking else None
+    check_until=time.monotonic()+prefix_check[1] if checking else None
+    conflict=False
     latest=sent=""
     replaced=False
     first_poll=None
@@ -193,7 +240,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
 
     def start_stream(client, turns, prefix="", second=False, limit=cap):
         def piece(delta):
-            nonlocal latest
+            nonlocal latest, conflict
             with lock:
                 if not second and not latest:
                     # Measure end-to-end arrival even when already too late.
@@ -201,6 +248,15 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                     metrics["firstArrivalMs"]=1000*(time.perf_counter()-start)
                 if stopping() or replaced!=second:
                     return False
+                if checking and not latest and time.monotonic()<check_until:
+                    initial=delta[:1]
+                    conflict=initial.isascii() and initial.isalnum() and initial!=prefix_check[0]
+                    if conflict:
+                        stop.set()
+                        guard.finish()
+                    ready.set()
+                    if conflict:
+                        return False
                 candidate=(latest or prefix)+delta
                 if len(candidate.encode())>4096:
                     return False
@@ -217,6 +273,10 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
             # A missing receipt is never a successful bypass. The private
             # process has been retired and no answer can be published.
             raise npu_plugins.DraftFailure("flm-stop-timeout") from error
+        if conflict:
+            # The first-fragment path requires a receipt for exactly that
+            # one chunk, even when the adapter is provided by the caller.
+            npu_plugins.checked_stream_receipt(receipt,limit,1,True)
         if second:
             metrics["continuation"]=receipt
         else:
@@ -311,6 +371,22 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     if failure is not None:
         failure.update(step="target", bypassed=bypass)
     try:
+        if checking and future is not None:
+            # Wake also on failure before the first delta. Serialize the
+            # handoff with piece() so a late delta cannot abort a GPU pass.
+            future.add_done_callback(lambda _: ready.set())
+            ready.wait(max(0,check_until-time.monotonic()))
+            with lock:
+                checking=False
+            if stopping() or (future.done() and future.exception() is not None):
+                stop.set()
+                guard.finish()
+                receive("flm-drain",200)
+                if cancelled is not None and cancelled.is_set():
+                    raise PipeCancelled("draft cancelled")
+                if not conflict:
+                    raise Unavailable("invalid prefix stop")
+                return _PrefixStop(1000*(time.perf_counter()-start))
         result = gpu.complete(gpu.name, gpu.backend, messages, budget,
                               draft=available if future else None,
                               **({"policy":policy} if future and policy!="sync" else {}))
@@ -417,13 +493,13 @@ class CheckedChat:
                       seconds=time.perf_counter()-start)
         if not stop:
             result["draft"] = {k:info[k] for k in ("accepted","proposed","gpuMs","draftMs","expired","bypassed")}
-            if info["bypassed"] and info.get("skipReason") in ("short","late","cooldown"):
+            if info["bypassed"] and info.get("skipReason") in ("short","late","cooldown","prefix"):
                 result["draft"]["skipReason"]=info["skipReason"]
         return result
 
 
 def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None, failure=None):
-    deadline_ms = retry_decisions = None
+    deadline_ms = retry_decisions = prefix_check = None
 
     def run(mode, trial=None, control_ms=None, helper_limit=None):
         if failure is not None:
@@ -433,7 +509,7 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
                 failure["trial"] = trial
         result = turn(gpu,provider,pool,messages,budget,mode,control_ms=control_ms,failure=failure,
                       deadline_ms=deadline_ms if mode=="draft" else None,cancelled=cancelled,
-                      helper_limit=helper_limit,retry_decisions=retry_decisions)
+                      helper_limit=helper_limit,retry_decisions=retry_decisions,prefix_check=prefix_check)
         if failure is not None:
             failure["step"] = "parity"
         return result
@@ -456,13 +532,24 @@ def compare(gpu, provider, pool, messages, budget, *, chat=False, cancelled=None
     if reason:
         return dict(status="matched",proposed=0,accepted=0,gpuMs=reference["callMs"],
                     draftMs=0,expired=False,bypassed=True,skipReason=reason,**summary), text
+    if chat:
+        prefix_check=_prefix_window(gpu,text,reference["callMs"])
     try:
-        probe, candidate, candidate_ids = run("draft",control_ms=reference["callMs"],
-                                              helper_limit=summary["generated"] if chat else None)
+        trial=run("draft",control_ms=reference["callMs"],
+                  helper_limit=summary["generated"] if chat else None)
     except PipeCancelled:
         if not chat or cancelled is None or not cancelled.is_set():
             raise
         return dict(status="cancelled",**summary), None
+    if chat and cancelled is not None and cancelled.is_set():
+        return dict(status="cancelled",**summary), None
+    if chat and prefix_check and isinstance(trial,_PrefixStop):
+        # Charge this unsuccessful helper attempt to cooldown. Do not
+        # refresh the two verified timings with an unpaired observation.
+        _record_cost(gpu,False,True,time.perf_counter())
+        return dict(status="matched",proposed=0,accepted=0,gpuMs=reference["callMs"],
+                    draftMs=trial.elapsed_ms,expired=False,bypassed=True,skipReason="prefix",**summary), text
+    probe, candidate, candidate_ids=trial
     if candidate_ids != ids or not same(reference,probe) or candidate != text:
         return dict(status="different-output",stage="initial"), None
     if chat:

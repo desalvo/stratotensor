@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Small, offline fixtures for the real multi-file installer."""
 import hashlib
+import io
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -12,7 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from local_gguf import compare, measure, panel
+from local_gguf import compare, compare_profiles, main, measure, panel, profiles
 from compare import long_request, score_long
 from qwen_download import LARGE, Downloads, ready, verified_path, Unavailable
 
@@ -42,6 +44,115 @@ class Shards(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             trial([])
         self.assertEqual(runtime.close.call_count,3)
+
+    def test_thread_profiles_have_two_controls_and_respect_cpu_limits(self):
+        self.assertEqual(profiles(["2:4", "4:4"], 1, 4), [(1,1),(2,4),(4,4),(1,1)])
+        for bad in ([], ["0:2"], ["1:1"], ["2:3", "2:3"], ["1:5"], ["5:1"], ["1:2:3"],
+                    ["2:4","1:3","1:4","2:2","3:3"], ["02:1"], ["1:2 "], ["1:"+"2"*5000]):
+            with self.assertRaises(ValueError):
+                profiles(bad, 1, 4)
+
+    def test_cpu_cooperation_needs_matching_placement_quality_and_sustained_advantage(self):
+        runtime, worker = Mock(), Mock()
+        worker.backend = "llama.cpp-hip"
+        worker.provider.configure_mock(layout=None, context=4096, layers=40, total_layers=40,
+                                       fit={"resident":2000,"host":18000}, buffer_mib=14000,
+                                       verify_ms=12, alive=True, explicit_batch=True)
+        def select(profile, *, benchmark):
+            self.assertTrue(benchmark)
+            worker.provider.batch_threads = int(os.environ["STRATO_GGUF_BATCH_THREADS"])
+            return worker
+        runtime.select.side_effect = select
+        def trial(pair=(1,1), speed=10, seconds=7, answer="28", panel_time=1, **changes):
+            rows = [dict(text=reply,prompt_tokens=254,native_generated_tokens=2,
+                         finish_reason="eos",seconds=panel_time,prompt_tps=254) for reply in [answer,"43"]*4]
+            sample = dict(text=" ".join(map(str, range(1,33))),prompt_tokens=35,native_generated_tokens=64,
+                          finish_reason="length",seconds=seconds,prompt_tps=150,response_tps=speed)
+            sample.update(changes)
+            worker.complete.side_effect = rows + [dict(sample,response_tps=1,seconds=300)] + [sample]*3
+            with patch.dict(os.environ, STRATO_GGUF_BATCH_THREADS="7"):
+                try:
+                    return measure(runtime, "Qwen4-35B-A3B-Q4_K_M", "llama:experts:hip:gfx1151:0",
+                                   pair[0], 3, batch_threads=pair[1])
+                finally:
+                    self.assertEqual(os.environ["STRATO_GGUF_BATCH_THREADS"], "7")
+        baseline = trial()
+        fast = trial((2,4), 12, 6)
+        report = compare_profiles([baseline,fast,trial()])
+        self.assertTrue(report["stableControls"] and report["matchedTrials"])
+        self.assertAlmostEqual(report["recommendation"]["decodeGainPercent"],20)
+        self.assertEqual(report["recommendation"]["batchThreads"], 4)
+        self.assertEqual(fast["medianDecodeTokensPerSecond"],12)
+        self.assertEqual(fast["medianPromptTokensPerSecond"],150)
+        self.assertEqual(fast["medianPanelPromptTokensPerSecond"],254)
+        self.assertEqual(fast["medianSustainedSeconds"],6)
+        self.assertEqual(fast["medianSeconds"],1)
+        self.assertNotIn("text", fast["sustained"][0])
+        self.assertEqual(runtime.close.call_count,3)
+        for bad in (dict(fast, hostExpertMiB=17000), dict(fast, gpuLayers=31), dict(fast, gpuModelMiB=14001),
+                    trial((2,4), 12, 7.1), trial((2,4), 10.1, 6), trial((2,4), 12, 6, answer="29"),
+                    trial((2,4), 12, 6, panel_time=1.2), trial((2,4), 12, 6, text="1 2 3 4 5 6 7 9"),
+                    trial((2,4), 12, 6, text="1 2 3 4 5 6 7 8"), trial((2,4),12,6,prompt_tokens=39)):
+            self.assertIsNone(compare_profiles([baseline,bad,baseline])["recommendation"])
+        for drift in (trial(speed=9), trial(seconds=8)):
+            report = compare_profiles([baseline,fast,drift])
+            self.assertFalse(report["stableControls"])
+            self.assertIsNone(report["recommendation"])
+        with self.assertRaises(ValueError):
+            compare_profiles([baseline,fast])
+        with self.assertRaises(ValueError):
+            compare_profiles([baseline,dict(fast,sustained=fast["sustained"][:-1]),baseline])
+        for bad in (dict(native_generated_tokens=63),dict(response_tps=None),dict(prompt_tps=float("nan")),
+                    dict(finish_reason="eos"),dict(text=""),dict(text="\ufffd"),dict(response_tps=True)):
+            with self.assertRaises(RuntimeError):
+                trial(**bad)
+        runtime.select.side_effect = RuntimeError("failed launch")
+        before = runtime.close.call_count
+        with self.assertRaisesRegex(RuntimeError, "failed launch"):
+            trial()
+        self.assertEqual(runtime.close.call_count,before+1)
+
+    @unittest.skipUnless(sys.flags.isolated, "offline CLI requires isolated Python")
+    def test_cpu_profile_cli_uses_real_catalog_selection_and_checked_worker_arguments(self):
+        name = "Qwen4-35B-A3B-Q4_K_M"
+        parts = [(f,hashlib.sha256(f.encode()).hexdigest(),len(f)) for f,_,_ in LARGE[name][1]]
+        def reply(suffix, body=None):
+            if suffix == "/health":
+                return {"status":"ok"}
+            self.assertEqual(suffix,"/chat/completions")
+            sustained = body["max_tokens"] == 64
+            text = " ".join(map(str, range(1,33))) if sustained else (
+                "43" if body["messages"][-1]["content"].startswith("Quanti") else "28")
+            return dict(model=name, choices=[dict(message=dict(content=text),
+                        finish_reason="length" if sustained else "stop")],
+                        usage=dict(prompt_tokens=30 if sustained else 260, completion_tokens=64 if sustained else 2),
+                        timings=dict(prompt_per_second=125, predicted_per_second=16))
+        with tempfile.TemporaryDirectory() as state:
+            folder = Path(state) / ("weights-" + name)
+            folder.mkdir()
+            for filename,_,_ in parts:
+                (folder / filename).write_bytes(filename.encode())
+            args = ["local_gguf.py","--state",state,"--model",name,"--device","cpu",
+                    "--threads","1","--cpu-profile","1:2"]
+            process = Mock()
+            process.poll.return_value = None
+            with (patch.dict(LARGE,{name:("test/test",parts)}), patch.object(sys, "argv", args),
+                  patch.object(sys, "stdout", io.StringIO()) as output,
+                  patch("studio_models.cpu_limit", return_value=2),
+                  patch("studio_models.BINARY", Path(__file__)),
+                  patch("studio_bundled.cpu_limit", return_value=2),
+                  patch("device_memory.available",return_value=64*1024**3),
+                  patch("studio_bundled.subprocess.Popen", return_value=process) as launch,
+                  patch("studio_providers.time") as clock,
+                  patch("studio_providers.LocalProvider.request", side_effect=reply)):
+                clock.monotonic.side_effect = count()
+                self.assertEqual(main(), 0)
+                data = json.loads(output.getvalue())
+                self.assertTrue(data["matchedTrials"])
+                self.assertIsNone(data["recommendation"])
+                commands = [call.args[0] for call in launch.call_args_list]
+                self.assertEqual([cmd[cmd.index("--threads-batch")+1] for cmd in commands], ["1","2","1"])
+                self.assertEqual(process.terminate.call_count,3)
 
     def test_context_cli_refuses_incompatible_settings_before_loading(self):
         with tempfile.TemporaryDirectory() as state:

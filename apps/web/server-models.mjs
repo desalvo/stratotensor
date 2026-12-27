@@ -257,6 +257,7 @@ export function placement(r){
    fields.push("MoE top-"+r.activeExperts+" of "+r.expertCount+" routed experts");
   if(Number.isFinite(r.gpuModelMiB)&&r.gpuModelMiB>0)fields.push(r.gpuModelMiB.toFixed(1)+" MiB model buffer");
  }
+ if(Number.isSafeInteger(r.llamaBatchThreads)&&r.llamaBatchThreads>0)fields.push("prompt CPU threads "+r.llamaBatchThreads);
  if(Number.isFinite(r.llamaPromptMs)&&r.llamaPromptMs>0)fields.push("prompt "+r.llamaPromptMs.toFixed(1)+" ms");
  if(Number.isFinite(r.llamaDecodeRate)&&r.llamaDecodeRate>0)fields.push("decode "+r.llamaDecodeRate.toFixed(2)+" tokens/s");
  return fields.map(field=>" · "+field).join("");

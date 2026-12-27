@@ -167,6 +167,7 @@ int main(int argc,char** argv){
                         const strato::HipPackedMatrix spill(cpu);
                         require(spill.can_prune_prefill()==!disabled("STRATO_GPU_PRUNE_PREFILL"));
                         const auto start_mixed=context->launches();
+                        const auto prior=context->counters();
                         const auto mixed=spill.batch(tile,&tail,&hip);
                         require(context->launches()==start_mixed+1);
                         const auto split=hip.batch(tile,&spill,&tail);
@@ -177,6 +178,20 @@ int main(int argc,char** argv){
                             require(split[t][0]==outputs[t][0] && split[t][1]==mixed[t][0] &&
                                     split[t][2]==outputs[t][1]);
                         }
+                        // One-position Q/K/V with K on the host, a gate/up
+                        // pair and the reverse placement with two host jobs.
+                        const auto qkv=hip.group(x,&spill,&tail);
+                        const auto gate=hip.group(x,&spill);
+                        const auto siblings=spill.group(x,&hip,&spill);
+                        require(qkv[0]==b&&qkv[1]==a&&qkv[2]==ref);
+                        require(gate[0]==b&&gate[1]==a&&gate[2].empty());
+                        require(siblings[0]==a&&siblings[1]==b&&siblings[2]==a);
+                        require(context->launches()==start_mixed+5);
+                        const auto* raw=std::getenv("STRATO_GPU_CPU_OVERLAP");
+                        const bool concurrent=raw&&std::string_view(raw)=="1";
+                        const auto now=context->counters();
+                        require(now.cpu_overlap-prior.cpu_overlap==(concurrent?5u:0u));
+                        require(now.cpu_overlap_decode-prior.cpu_overlap_decode==(concurrent?3u:0u));
                         require(tail.host_storage_bytes()==tail.storage_bytes() && tail.row(0).size()==cols);
                         for(unsigned n:{15u,9u,8u,7u,4u,3u,2u}){
                             tile.resize(n);

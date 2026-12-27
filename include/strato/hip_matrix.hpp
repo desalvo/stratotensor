@@ -2,7 +2,7 @@
 #pragma once
 #include "strato/packed_matrix.hpp"
 #if !defined(__CUDACC__) && !defined(__HIPCC__)
-#include "strato/packed_columns.hpp"
+#include "strato/host_spill.hpp"
 #endif
 #include "strato/transformer_ops.hpp"
 #include <memory>
@@ -27,6 +27,9 @@ struct HipCounters {
     std::uint64_t fast_used=0,wide_used=0,shared_used=0;
     std::uint64_t reuse_used=0,quad_used=0,stage_used=0,stage_single=0;
     std::uint64_t oct_used=0,stage_quad_used=0,stage_wide_used=0;
+    // Dispatches carrying an independent host projection between launch
+    // and readback. The second counter is the one-position subset.
+    std::uint64_t cpu_overlap=0,cpu_overlap_decode=0;
     double event_seconds=0;
 };
 class HipProjectionContext {
@@ -91,9 +94,12 @@ private:
     // and its callback out of the device compiler's translation unit.
     using Spill=void(const PackedMatrix&,std::span<const std::span<const float>>,std::span<Outputs>,std::size_t);
     Spill* spill_=nullptr;
-    HipPackedMatrix(Spill&,PackedMatrix);
+    bool threaded_=false;
+    HipPackedMatrix(Spill&,PackedMatrix,bool);
+    struct Pending;
     std::uint32_t ggml_type()const noexcept;
-    std::vector<Outputs> project_views(std::span<const std::span<const float>>,const HipPackedMatrix*,const HipPackedMatrix*)const;
+    std::vector<Outputs> project_views(std::span<const std::span<const float>>,const HipPackedMatrix*,
+                                       const HipPackedMatrix*,const Pending* pending=nullptr)const;
     bool fused_batch(std::span<const std::span<const float>>,const HipPackedMatrix&,const HipPackedMatrix&,Columns&)const;
 public:
     Columns feed_forward_batch(const Columns&,const HipPackedMatrix&,const HipPackedMatrix&)const;
@@ -126,19 +132,19 @@ inline std::vector<float> consume_gate(HipPackedMatrix::Outputs pair){
 }
 
 #if !defined(__CUDACC__) && !defined(__HIPCC__)
-// Keep the CPU spill on the submitting thread. Four prompt positions
+// Only the submitting thread enters the host callback. Four prompt positions
 // share one pass over the packed blocks without copying the input tile.
 inline void spill(const PackedMatrix& w,std::span<const std::span<const float>> inputs,
                   std::span<HipPackedMatrix::Outputs> result,std::size_t slot){
     if(inputs.empty()||inputs.size()>HipPackedMatrix::tile||result.size()!=inputs.size()||slot>=3)
         throw std::invalid_argument("invalid GPU spill tile");
-    if(inputs.size()==1){
+    if(inputs.size()==1&&host_spill_threads()==1){
         result[0][slot]=w.matvec(inputs.front());
         return;
     }
-    RowTeam serial(1);
+    auto& team=host_spill_team();
     for(std::size_t t=0;t<inputs.size();t+=4){
-        auto stripe=project_columns(w,inputs.subspan(t,std::min<std::size_t>(4,inputs.size()-t)),serial);
+        auto stripe=project_columns(w,inputs.subspan(t,std::min<std::size_t>(4,inputs.size()-t)),team);
         for(std::size_t j=0;j<stripe.size();++j)result[t+j][slot]=std::move(stripe[j]);
     }
 }
@@ -146,7 +152,7 @@ inline void spill(const PackedMatrix& w,std::span<const std::span<const float>> 
 } // namespace hip_detail
 
 inline HipPackedMatrix::HipPackedMatrix(PackedMatrix host)
-    :HipPackedMatrix(hip_detail::spill,std::move(host)){}
+    :HipPackedMatrix(hip_detail::spill,std::move(host),host_spill_threads()>1){}
 
 namespace hip_detail {
 #endif
@@ -175,6 +181,42 @@ inline std::size_t group_size(std::span<const Placement> parts,std::size_t capac
     }
     if(!count)throw std::invalid_argument("GPU projection exceeds workspace");
     return count;
+}
+
+// Only independent Q/K/V or gate/up projections can share a launch.
+// The GPU group must fit as a whole. Leave the existing order untouched
+// on failure, including when two contexts are present. The product floor
+// is a work threshold, never proof that concurrency improves throughput.
+inline std::size_t overlap_group(std::span<Placement> parts,std::size_t cols,std::size_t capacity){
+    if(parts.size()<2||parts.size()>3||!cols)return 0;
+    std::array<Placement,3> ordered{};
+    std::size_t gpu=0,device_needed=1+65535/cols,host_needed=device_needed;
+    for(const auto part:parts){
+        if(!part.rows)return 0;
+        if(!part.context){
+            host_needed-=std::min(host_needed,part.rows);
+            continue;
+        }
+        if((gpu&&part.context!=ordered[0].context)||part.rows>capacity)return 0;
+        device_needed-=std::min(device_needed,part.rows);
+        capacity-=part.rows;
+        ordered[gpu++]=part;
+    }
+    if(device_needed||host_needed)return 0;
+    auto next=gpu;
+    for(const auto part:parts)if(!part.context)ordered[next++]=part;
+    std::copy_n(ordered.begin(),parts.size(),parts.begin());
+    return gpu;
+}
+
+// No helper thread may touch the GPU API. After an asynchronous launch the
+// owner can finish CPU work before waiting. A failed CPU job must still
+// drain the device before any mapped buffer can be released or reused.
+template<class Work,class Wait>
+inline void finish_overlap(Work&& work,Wait&& wait){
+    try{work();}
+    catch(...){wait();throw;}
+    wait();
 }
 
 // The wide candidate has the same 128-lane reduction as the baseline.

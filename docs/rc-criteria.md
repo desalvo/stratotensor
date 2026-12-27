@@ -1,6 +1,6 @@
 # First release candidate acceptance
 
-No RC tag is permitted until the required functionality and evidence exist. RC2 through RC8 are development checkpoints. RC6, RC7 and RC8 share one verification cycle. The receipt is bound to the exact candidate.
+No RC tag is permitted until the required functionality and evidence exist. RC2 through RC11 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
 
 ## Virtual qualification for 0.1.0 / Qualifica virtuale della 0.1.0
 

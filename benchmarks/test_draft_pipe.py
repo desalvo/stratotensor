@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch, Mock
@@ -71,8 +72,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             for part in self.server.stream:
                 raw=json.dumps(part,ensure_ascii=False).encode() if isinstance(part,dict) else part
-                self.wfile.write(b"data: "+raw+b"\r\n\r\n")
-                self.wfile.flush()
+                try:
+                    self.wfile.write(b"data: "+raw+b"\r\n\r\n")
+                    self.wfile.flush()
+                except (BrokenPipeError,ConnectionResetError):
+                    # An intentional early FLM stop can close the SSE socket.
+                    return
             return
         self.send(dict(model="qwen3:0.6b",choices=[dict(message=dict(content="candidate"),finish_reason="length")],
                        usage=dict(prompt_tokens=30,completion_tokens=16)))
@@ -303,6 +308,68 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
         self.pipe=npu_plugins.DraftSession(self.provider)
         self.addCleanup(self.pipe.close)
         self.assertEqual(self.ask()["text"],"candidate")
+
+    def prefix_chat(self, stop, events):
+        now=time.perf_counter()
+        gpu=SimpleNamespace(name=trial.g.DENSE,backend="test",moe=False,draft_policy="stream",
+                            draft_protocol=3,helper=lambda provider:self.pipe,
+                            draft_prefix_history=((1700,now),(1800,now)))
+        def target(name,backend,messages,budget,*,draft):
+            self.assertIsNone(draft)
+            gpu.audit_ids=([1,2],list(range(32)))
+            gpu.timings=dict(ggmlDecisions=32,ggmlReset=False,firstMs=100)
+            return dict(text="Verified GPU response",finish_reason="length",prompt_tokens=2,
+                        native_generated_tokens=32,reused_tokens=0,seconds=4)
+        gpu.complete=target
+        chat=trial.CheckedChat(gpu,self.provider,MESSAGES)
+        self.server.stream=self.chunks()
+        self.server.stream[1]["choices"][0]["delta"]["content"]="Other"
+        sample=trial.g.sample
+        def measured(inputs,outputs,reason,budget,elapsed,first,decode):
+            return sample(inputs,outputs,reason,budget,12,first,decode)
+        with patch.object(trial,"preflight",return_value=None), patch.object(trial.g,"sample",measured), \
+                patch.dict(os.environ,STRATO_XDNA_PREFIX_CHECK="1"):
+            return chat.stream("chatml",b"",32,events.append,stop)
+
+    def test_live_prefix_stop_requires_receipt_and_keeps_pipe_reusable(self):
+        events=[]
+        self.server.states=[{},dict(status="in_use"),{}]
+        result=self.prefix_chat(threading.Event(),events)
+        self.assertEqual(events,[dict(type="completion",text="Verified GPU response",generated_tokens=32)])
+        self.assertNotIn("Verified GPU response",json.dumps(self.server.body))
+        self.assertEqual(result["draft"]["skipReason"],"prefix")
+        self.assertGreater(result["draft"]["draftMs"],0)
+        self.assertFalse(self.server.states)
+        self.assertEqual(self.server.calls.count("/v1/chat/completions"),1)
+        self.assertTrue(self.pipe.alive)
+        self.assertFalse(self.pipe.stream(MESSAGES,32,lambda text:True)["stopped"])
+
+    def test_live_prefix_stop_rejects_changed_placement(self):
+        self.server.change=True
+        events=[]
+        with self.assertRaisesRegex(npu_plugins.DraftFailure,"flm-placement"):
+            self.prefix_chat(threading.Event(),events)
+        self.assertFalse(events)
+        self.assertFalse(self.pipe.alive)
+
+    @unittest.skipUnless(os.name=="posix","POSIX accelerator pipes")
+    def test_cancel_before_first_prefix_retires_stalled_pipe(self):
+        stop=threading.Event()
+        self.server.stall=threading.Event()
+        self.server.resume=threading.Event()
+        events=[]
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result=pool.submit(self.prefix_chat,stop,events)
+            try:
+                self.assertTrue(self.server.stall.wait(3))
+                stop.set()
+                receipt=result.result(timeout=3)
+            finally:
+                self.server.resume.set()
+        self.assertEqual(receipt["finish_reason"],"cancelled")
+        self.assertNotIn("draft",receipt)
+        self.assertEqual(events,[dict(type="completion",text="",generated_tokens=32)])
+        self.assertFalse(self.pipe.alive)
 
     def test_releasing_after_stop(self):
         self.server.stream=self.chunks()

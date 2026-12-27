@@ -131,8 +131,13 @@ def open_gguf(path):
     return open(path, "rb", opener=opener)
 
 
+ATTENTION_ARCHES = ("llama", "qwen2", "qwen3", "qwen3moe", "gpt-oss")
+HEAD_ARRAYS = {arch + ".attention." + field for arch in ATTENTION_ARCHES
+               for field in ("head_count", "head_count_kv")}
+
+
 def _gguf_metadata(stream, size):
-    """Read bounded GGUF v3 scalars. Skip tokenizer data without materializing the arrays."""
+    """Read bounded GGUF v3 geometry. Skip tokenizer data without materializing the arrays."""
     limit = min(size, 64 * 1024**2)
     widths = {0:1, 1:1, 2:2, 3:2, 4:4, 5:4, 6:4, 7:1, 10:8, 11:8, 12:8}
     def read(n):
@@ -168,7 +173,11 @@ def _gguf_metadata(stream, size):
         elif kind == 9:
             sub, n = number(4), number(8)
             _check(n <= 2_000_000 and (sub in widths or sub == 8))
-            if sub == 8:
+            if key in HEAD_ARRAYS:
+                _check(sub in (0, 2, 4, 5, 10) and 1 <= n <= 512)
+                fields[key] = tuple(int.from_bytes(read(widths[sub]), "little", signed=sub == 5)
+                                    for _ in range(n))
+            elif sub == 8:
                 for _ in range(n):
                     skip(number(8))
             else:
@@ -185,7 +194,7 @@ CACHES = ("f16", "q8_0")
 
 
 def gguf_plan(paths, *, context=4096, cache="f16"):
-    """Dimension a single KV cache for a uniform attention layout.
+    """Dimension a single KV cache for attention with fixed key and value widths.
 
     Weights use the complete file footprint including all mixed-quantization
     tensors. The pinned llama.cpp backend still validates the tensor directory.
@@ -210,30 +219,43 @@ def gguf_profiles(paths, *, minimum, maximum, cache):
             fields, n = _gguf_metadata(stream, info.st_size)
         if i == 0:
             meta = fields
+            arch = meta.get("general.architecture")
+            _check(arch in ATTENTION_ARCHES)
+            geometry = {arch + "." + key for key in (
+                "block_count", "context_length", "embedding_length", "attention.head_count",
+                "attention.head_count_kv", "attention.key_length", "attention.value_length",
+                "expert_count", "expert_used_count")}
+            geometry.add("general.architecture")
             declared = fields.get("split.tensors.count", n)
+        else:
+            # Secondary shards may omit the geometry but cannot contradict it.
+            _check(all(key in meta and fields[key] == meta[key] for key in geometry.intersection(fields)))
         if len(paths) > 1:
             _check(fields.get("split.no") == i and fields.get("split.count") == len(paths)
                    and fields.get("split.tensors.count") == declared)
         else:
             _check(fields.get("split.no", 0) == 0 and fields.get("split.count", 1) == 1)
-        if "general.architecture" in fields:
-            _check(fields["general.architecture"] == meta.get("general.architecture"))
         tensors += n
         total += info.st_size
     _check(0 < tensors == declared <= 1_000_000 and total <= 256 * 1024**3)
-    arch = meta.get("general.architecture")
-    _check(arch in ("llama", "qwen2", "qwen3", "qwen3moe", "gpt-oss"))
     def positive(key, maximum, default=None):
         value = meta.get(arch + "." + key, default)
         _check(type(value) is int and 0 < value <= maximum)
         return value
     layers = positive("block_count", 512)
-    heads = positive("attention.head_count", 1024)
-    kv_heads = positive("attention.head_count_kv", heads, heads)
+    def per_layer(key, default=None):
+        counts = meta.get(arch + ".attention." + key, default)
+        if type(counts) is int:
+            counts = (counts,) * layers
+        _check(isinstance(counts, tuple) and len(counts) == layers
+               and all(0 < n <= 1024 for n in counts))
+        return counts
+    heads = per_layer("head_count")
+    kv_heads = per_layer("head_count_kv", heads)
     width = positive("embedding_length", 262144)
     model_maximum = positive("context_length", 2**31)
-    _check(heads % kv_heads == 0 and model_maximum >= minimum)
-    default = width // heads if width % heads == 0 else None
+    _check(all(h % kv == 0 for h, kv in zip(heads, kv_heads)) and model_maximum >= minimum)
+    default = width // heads[0] if len(set(heads)) == 1 and width % heads[0] == 0 else None
     key = positive("attention.key_length", 4096, default)
     value = positive("attention.value_length", 4096, default)
     experts = meta.get(arch + ".expert_count", 0)
@@ -243,7 +265,7 @@ def gguf_profiles(paths, *, minimum, maximum, cache):
     # All contexts are multiples of the backend's 256-position padding.
     # Require complete Q8_0 blocks within each head. Each has 32 signed
     # bytes and one 16-bit scale, for both keys and values.
-    stride = layers * kv_heads * (key + value)
+    stride = sum(kv_heads) * (key + value)
     if cache == "q8_0":
         _check(key % 32 == value % 32 == 0)
     choices = []

@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from reference_service import HipBenchmarkError, Unavailable, snapshot_model
+from reference_service import HipBenchmarkError, Unavailable, cpu_limit, snapshot_model
 from studio_providers import LocalProvider
 from qwen_download import LARGE, QWEN_MOE, verified_path, installed_bytes, location, shard_snapshot
 from qwen_catalog import CONTEXTS, LOCAL, gguf_plan, gguf_profiles
@@ -162,9 +162,11 @@ def fit_options(device, plan, context=4096):
             "--fit-ctx", str(context), "--log-colors", "off", "--log-verbosity", "4"]
 
 
-def server_command(binary, sock, model, name, threads, options, context=4096):
+def server_command(binary, sock, model, name, threads, options, context=4096, *, batch_threads=None):
+    if batch_threads is None:
+        batch_threads = threads
     return [str(binary), "--host", sock, "--model", str(model), "--alias", name,
-            "--threads", str(threads), "--threads-batch", str(threads), "--ctx-size", str(context),
+            "--threads", str(threads), "--threads-batch", str(batch_threads), "--ctx-size", str(context),
             "--parallel", "1", "--no-ui", "--no-warmup", "--reasoning", "off",
             "--no-cache-prompt", "--cache-ram", "0", *options]
 
@@ -238,6 +240,13 @@ class Bundled(LocalProvider):
         self.reader = None
         self.confirmed = threading.Event()
         self.name = name
+        self.batch_threads = threads
+        self.explicit_batch = (name in LARGE and audit_tile is None and "STRATO_GGUF_BATCH_THREADS" in os.environ)
+        if self.explicit_batch:
+            batch = os.environ["STRATO_GGUF_BATCH_THREADS"]
+            if not re.fullmatch(r"[1-9][0-9]{0,5}", batch) or int(batch) > cpu_limit():
+                raise Unavailable("invalid STRATO_GGUF_BATCH_THREADS for available CPUs")
+            self.batch_threads = int(batch)
         self.process = None
         self.tmp = tempfile.TemporaryDirectory(prefix="studio-llm-")
         folder = Path(self.tmp.name)
@@ -300,7 +309,9 @@ class Bundled(LocalProvider):
                 options.extend(audit_options(audit_tile,audit_no_checkpoints))
             elif audit_no_checkpoints:
                 raise ValueError("checkpoint switch requires an audit profile")
-            cmd = server_command(CUDA_BINARY if cuda else HIP_BINARY if target else BINARY, self.socket, model, name, threads, options, context)
+            self.context = context
+            cmd = server_command(CUDA_BINARY if cuda else HIP_BINARY if target else BINARY, self.socket,
+                                 model, name, threads, options, context, batch_threads=self.batch_threads)
             self.process = subprocess.Popen(cmd,
                 cwd=folder, env=env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if target else subprocess.DEVNULL,
@@ -394,6 +405,8 @@ class Bundled(LocalProvider):
         data = super().request(suffix, body)
         if suffix == "/chat/completions":
             self.timings = {}
+            if getattr(self, "explicit_batch", False):
+                self.timings["llamaBatchThreads"] = self.batch_threads
             timing = data.get("timings")
             if isinstance(timing, dict):
                 for key, field in (("prompt_ms", "llamaPromptMs"), ("predicted_per_second", "llamaDecodeRate")):

@@ -435,7 +435,8 @@ struct ProjectionTrial {
         }
     }
 };
-using ShapeKey=std::array<std::size_t,8>;
+// Do not train a GPU-only projection on timings that include CPU work.
+using ShapeKey=std::array<std::size_t,9>;
 
 }
 HipDeviceInfo hip_device_info(int ordinal){
@@ -480,7 +481,7 @@ struct HipProjectionContext::Impl {
     bool grouped=false;
     double wait_seconds=0;
     bool tune=true;
-    bool pipeline=false,prune_prefill=true,wide_prefill=false;
+    bool pipeline=false,prune_prefill=true,wide_prefill=false,cpu_overlap=false;
     HipCounters counters{};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
     precision::Policy policy{};
@@ -604,6 +605,7 @@ struct HipProjectionContext::Impl {
         // All admitted targets have a 32-lane wave or warp. The grouped
         // exact kernel competes per shape, including on CUDA and gfx1103.
         grouped=true;
+        if(const auto* raw=std::getenv("STRATO_GPU_CPU_OVERLAP"))cpu_overlap=std::strcmp(raw,"1")==0;
         wide_prefill=hip_detail::wide_prefill(info.architecture,std::getenv("STRATO_GPU_WIDE_PREFILL"));
         if(const auto* raw=std::getenv("STRATO_HIP_LANE8");raw&&std::strcmp(raw,"0")==0)grouped=false;
         if(const auto* raw=std::getenv("STRATO_GPU_WAVE32");raw&&std::strcmp(raw,"0")==0)tune=false;
@@ -721,8 +723,8 @@ struct HipPackedMatrix::Buffer : hip_detail::UploadedProjection {
     }
 };
 HipPackedMatrix::HipPackedMatrix()=default;
-HipPackedMatrix::HipPackedMatrix(Spill& project,PackedMatrix host)
-    :host_(std::move(host)),spill_(&project){}
+HipPackedMatrix::HipPackedMatrix(Spill& project,PackedMatrix host,bool threaded)
+    :host_(std::move(host)),spill_(&project),threaded_(threaded){}
 HipPackedMatrix::HipPackedMatrix(PackedMatrix host,std::shared_ptr<HipProjectionContext> context,Role role)
     :host_(std::move(host)),context_(std::move(context)){
     if(!context_||host_.empty()||host_.cols()>context_->p_->max_input||host_.rows()>context_->p_->max_output)
@@ -822,7 +824,12 @@ std::vector<float> HipPackedMatrix::feed_forward(std::span<const float> x,
     return down.matvec(hip_detail::consume_gate(group(x,&up)));
 }
 std::vector<float> HipPackedMatrix::matvec(std::span<const float> x)const{
-    if(!device_)return host_.matvec(x);
+    if(!device_){
+        if(!threaded_||!spill_)return host_.matvec(x);
+        std::array<Outputs,1> result;
+        spill_(host_,{&x,1},result,0);
+        return std::move(result[0][0]);
+    }
     auto result=group(x);
     return std::move(result[0]);
 }
@@ -839,9 +846,23 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::batch(const Columns& inpu
     for(std::size_t t=0;t<inputs.size();++t)views[t]=inputs[t];
     return project_views({views.data(),inputs.size()},second,third);
 }
+// A pending projection borrows the caller's original input and destination.
+// It never sees the device staging buffers or the private GPU result tile.
+struct HipPackedMatrix::Pending {
+    const HipPackedMatrix* const* matrices;
+    std::span<const hip_detail::Placement> host;
+    std::span<Outputs> result;
+    void run(std::span<const std::span<const float>> inputs)const{
+        for(auto part:host){
+            const auto* m=matrices[part.slot];
+            if(!m->spill_)throw std::logic_error("missing CPU projection");
+            m->spill_(m->host_,inputs,result,part.slot);
+        }
+    }
+};
 std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
         std::span<const std::span<const float>> inputs,
-        const HipPackedMatrix* second,const HipPackedMatrix* third)const{
+        const HipPackedMatrix* second,const HipPackedMatrix* third,const Pending* pending)const{
     const auto x=inputs.front();
     const HipPackedMatrix* matrices[]{this,second,third};
     const unsigned count=third?3u:(second?2u:1u);
@@ -858,11 +879,14 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
     if(!shared||rows_total>context_->p_->max_output||n>context_->p_->width){
         // Preserve the full prompt tile for each resident subset. A partial
         // QKV offload must not force a device round trip per token per matrix.
+        if(pending)throw std::logic_error("overlap requires one GPU launch");
         std::array<hip_detail::Placement,3> parts{};
+        const HipPackedMatrix* resident=nullptr;
         for(unsigned i=0;i<count;++i){
             const auto* m=matrices[i];
             parts[i]={m->context_.get(),m->rows(),i};
             if(!m->device_)continue;
+            resident=m;
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
             const auto& policy=m->context_->p_->policy;
             if(policy.single!=precision::accurate||policy.batch!=precision::accurate){
@@ -872,6 +896,18 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
                 return result;
             }
 #endif
+        }
+        if(resident&&resident->context_->p_->cpu_overlap){
+            const auto& owner=*resident->context_->p_;
+            const auto k=n<=owner.width?hip_detail::overlap_group({parts.data(),count},x.size(),owner.max_output):0;
+            if(k){
+                const Pending work{matrices,{parts.data()+k,count-k},result};
+                const auto* first=matrices[parts[0].slot];
+                auto projected=first->project_views(inputs,k==2?matrices[parts[1].slot]:nullptr,nullptr,&work);
+                for(std::size_t t=0;t<n;++t)
+                    for(std::size_t j=0;j<k;++j)result[t][parts[j].slot]=std::move(projected[t][j]);
+                return result;
+            }
         }
         if(device_)hip_detail::group_resident({parts.data(),count},context_->p_->max_output);
         for(std::size_t i=0;i<count;){
@@ -925,7 +961,8 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
 #endif
     if(p.tune&&std::all_of(batch.part,batch.part+count,[](const Projection& m){return m.type>=12 && m.type<=14;})){
         const ShapeKey shape{cols(),n,batch.part[0].rows,batch.part[0].type,
-                             batch.part[1].rows,batch.part[1].type,batch.part[2].rows,batch.part[2].type};
+                             batch.part[1].rows,batch.part[1].type,batch.part[2].rows,batch.part[2].type,
+                             pending?pending->host.size():0};
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)
         if(mode!=precision::accurate){
             if(auto it=p.races.find(shape);it!=p.races.end())race=&it->second;
@@ -1030,15 +1067,22 @@ std::vector<HipPackedMatrix::Outputs> HipPackedMatrix::project_views(
         p.end_profile(nullptr);
 #endif
         p.submit_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-submitted).count();
-        if(p.host_output){
-            // Establish host visibility before reading the mapped allocation.
-            check(STRATO_GPU_API(StreamSynchronize)(nullptr),"GPU mapped result synchronization");
-            p.wait_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-submitted).count();
-            if(direct)hip_detail::split_projection({p.host_output,rows_total*n},{sizes,count},result);
-            else std::memcpy(y.data(),p.host_output,y.size()*sizeof(float));
-        }else{
-            check(STRATO_GPU_API(Memcpy)(y.data(),p.output,y.size()*sizeof(float),STRATO_GPU_API(MemcpyDeviceToHost)),"GPU result download");
-        }
+        const auto readback=[&](){
+            if(p.host_output){
+                // Establish host visibility before reading the mapped allocation.
+                check(STRATO_GPU_API(StreamSynchronize)(nullptr),"GPU mapped result synchronization");
+                p.wait_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-submitted).count();
+                if(direct)hip_detail::split_projection({p.host_output,rows_total*n},{sizes,count},result);
+                else std::memcpy(y.data(),p.host_output,y.size()*sizeof(float));
+            }else{
+                check(STRATO_GPU_API(Memcpy)(y.data(),p.output,y.size()*sizeof(float),STRATO_GPU_API(MemcpyDeviceToHost)),"GPU result download");
+            }
+        };
+        if(pending){
+            hip_detail::finish_overlap([&](){pending->run(inputs);},readback);
+            ++p.counters.cpu_overlap;
+            if(n==1)++p.counters.cpu_overlap_decode;
+        }else readback();
         const auto returned=std::chrono::steady_clock::now();
         ++p.counters.syncs;
 #if !defined(STRATO_HAS_CUDA) && !defined(STRATO_PHOENIX)

@@ -162,7 +162,9 @@
       "GPU and NPU work selection",
       "In exact tiled prefill the last layer keeps all keys and values and computes the output and feed-forward path for the last position. Q5_K joins the GPU projections. Experimental XDNA2 assistance can skip a late draft. The target verifies proposed tokens. Check output equality and elapsed time on the same host before enabling a profile.",
       "RC6 · Keeping the target in control",
-      "When Q and V share a device and K remains on the host, a single GPU launch can cover the two compatible projections. The CPU can unpack a shared tile for four input positions. The unfused feed-forward step reuses the gate buffer. A paired XDNA2 probe verifies tokens with the GPU target. When comparable probes fail to help, Studio waits 4, then 8 and finally 16 turns between probes. A stalled POSIX helper has a one-second grace period after target completion or cancellation. Device timings and power need measurements on the intended machine."
+      "When Q and V share a device and K remains on the host, a single GPU launch can cover the two compatible projections. The CPU can unpack a shared tile for four input positions. The unfused feed-forward step reuses the gate buffer. A paired XDNA2 probe verifies tokens with the GPU target. When comparable probes fail to help, Studio waits 4, then 8 and finally 16 turns between probes. A stalled POSIX helper has a one-second grace period after target completion or cancellation. Device timings and power need measurements on the intended machine.",
+      "RC9 · Concurrent projections",
+      "An exact HIP or CUDA launch can cover Q and V while the submitting thread computes K on the CPU. Threads in the same process can share rows. Synchronization follows the independent work, including on failure. Placement can follow the existing memory budget or move selected K matrices to the host. This is optional. Measured end-to-end gain and token agreement on the intended device determine whether to keep it."
     ],
     "it": [
       "V · Hardware",
@@ -185,7 +187,9 @@
       "Selezione del lavoro su GPU e NPU",
       "Nel prefill esatto a blocchi l’ultimo strato conserva chiavi e valori di tutte le posizioni e calcola uscita e rete feed-forward per l’ultima. La GPU gestisce anche Q5_K. L’assistenza sperimentale XDNA2 può evitare una proposta tardiva. Il modello principale verifica i token proposti. Prima di attivare un profilo confrontare risultati e tempi sullo stesso host.",
       "RC6 · Verifica sul modello principale",
-      "Se Q e V risiedono sullo stesso dispositivo e K rimane sulla CPU, un solo lancio può eseguire le due proiezioni compatibili. La CPU decodifica un blocco per quattro posizioni e il percorso non fuso riutilizza il vettore gate. La GPU verifica i token proposti da XDNA2. Se le prove confrontabili non portano vantaggi, Studio attende prima 4, poi 8 e infine 16 turni. Dopo la conclusione o l’interruzione del modello principale il processo ausiliario POSIX bloccato ha un secondo per terminare. Tempi e consumi vanno misurati sulla macchina prevista."
+      "Se Q e V risiedono sullo stesso dispositivo e K rimane sulla CPU, un solo lancio può eseguire le due proiezioni compatibili. La CPU decodifica un blocco per quattro posizioni e il percorso non fuso riutilizza il vettore gate. La GPU verifica i token proposti da XDNA2. Se le prove confrontabili non portano vantaggi, Studio attende prima 4, poi 8 e infine 16 turni. Dopo la conclusione o l’interruzione del modello principale il processo ausiliario POSIX bloccato ha un secondo per terminare. Tempi e consumi vanno misurati sulla macchina prevista.",
+      "RC9 · Proiezioni concorrenti",
+      "Durante un lancio HIP o CUDA in modalità esatta per Q e V il thread principale può calcolare K sulla CPU e distribuire le righe ad altri thread. La sincronizzazione segue il lavoro indipendente anche se questo fallisce. Si può mantenere la distribuzione dettata dal budget oppure assegnare alcune matrici K alla CPU. La scelta è facoltativa e richiede un vantaggio misurato e token identici sul dispositivo previsto."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -260,7 +264,9 @@
       "Prefill, cache and cancellation in RC4 and RC5",
       "Large Qwen3 AVX2 blocks can reuse expanded weights across up to 64 positions. HIP and CUDA free the packed host projection after upload while retaining embeddings and CPU work. In the bundled attention worker the context and KV format determine admission. At 8192 positions, 80 layers and eight heads of width 128, F16 takes 2560 MiB for keys and values. Q8_0 uses 1360 MiB and requires compatible flash attention. Device placement and quality still require verification. The checked FLM path limits helper output using the GPU control. Stop can retire the assistant without killing other chats.",
       "RC7 · Fitting large models",
-      "The mapped AVX2 plan for Qwen3 8B to 32B can traverse 256 prompt positions together. Resident weights use 64 by default. On suitable CPUs, AVX-512F processes eight positions in parallel with FP64 partial sums. The bundled GGUF path can separately compare a range of context budgets before startup. It keeps the requested KV precision, prefers full GPU placement in automatic mode and shows the chosen window. A 70B or 120B capacity calculation alone gives no information about response quality."
+      "The mapped AVX2 plan for Qwen3 8B to 32B can traverse 256 prompt positions together. Resident weights use 64 by default. On suitable CPUs, AVX-512F processes eight positions in parallel with FP64 partial sums. The bundled GGUF path can separately compare a range of context budgets before startup. It keeps the requested KV precision, prefers full GPU placement in automatic mode and shows the chosen window. A 70B or 120B capacity calculation alone gives no information about response quality.",
+      "RC10 · Early divergence and large GGUFs",
+      "Two recent failed prefix probes can justify waiting briefly for the first FLM fragment. A clear initial mismatch and a valid stop receipt can spare a second GPU execution. Uncertain fragments still require full verification. For large split GGUFs, a per-layer KV head count changes the cache estimate. Repeated shape metadata must agree across shards. Bundled llama.cpp trials can vary batch and decode thread counts independently."
     ],
     "it": [
       "VI · Inferenza",
@@ -291,7 +297,9 @@
       "Prefill, cache e arresto in RC4 e RC5",
       "I blocchi AVX2 per Qwen3 di grandi dimensioni riutilizzano i pesi espansi fino a 64 posizioni. HIP e CUDA rilasciano la copia CPU delle proiezioni trasferite e conservano embedding e lavoro sulla CPU. Nel server incluso, contesto e formato KV determinano la memoria richiesta. Con 8192 posizioni, 80 strati e otto teste di larghezza 128, chiavi e valori F16 occupano 2560 MiB. Q8_0 richiede 1360 MiB e un backend compatibile con flash attention. Restano da verificare collocazione e qualità. Il percorso FLM verificato limita la risposta ausiliaria in base al controllo GPU. L’arresto può chiudere l’assistente senza interrompere le altre chat.",
       "RC7 · Modelli di grandi dimensioni",
-      "Il piano AVX2 con pesi mappati di Qwen3 da 8B a 32B raggruppa fino a 256 posizioni del prompt. Con pesi residenti ne usa normalmente 64. Sui processori compatibili AVX-512F esegue otto posizioni in parallelo con somme parziali FP64. Il percorso GGUF integrato può confrontare più finestre prima dell’avvio. Mantiene la precisione KV richiesta, preferisce il caricamento interamente sulla GPU in modalità automatica e mostra la finestra scelta. Il calcolo di capacità per 70B o 120B lascia aperta la verifica della qualità delle risposte."
+      "Il piano AVX2 con pesi mappati di Qwen3 da 8B a 32B raggruppa fino a 256 posizioni del prompt. Con pesi residenti ne usa normalmente 64. Sui processori compatibili AVX-512F esegue otto posizioni in parallelo con somme parziali FP64. Il percorso GGUF integrato può confrontare più finestre prima dell’avvio. Mantiene la precisione KV richiesta, preferisce il caricamento interamente sulla GPU in modalità automatica e mostra la finestra scelta. Il calcolo di capacità per 70B o 120B lascia aperta la verifica della qualità delle risposte.",
+      "RC10 · Divergenza iniziale e GGUF di grandi dimensioni",
+      "Dopo due confronti recenti senza prefisso comune si può attendere brevemente il primo frammento FLM. Una divergenza certa e una conferma di arresto valida possono evitare una seconda esecuzione sulla GPU. I casi dubbi richiedono la verifica completa. Per i GGUF divisi in parti si calcola la cache con il numero di teste KV di ciascuno strato. Le dimensioni ripetute devono coincidere. Le prove con llama.cpp integrato possono variare separatamente il numero di thread per prompt e generazione."
     ],
     "eq": [
       "\\hat{x}_{t}=\\arg\\max_j z_j",
@@ -655,7 +663,9 @@
       "15.2 · Statistical and quality controls",
       "Report cold model load separately from warm TTFT, inter-token latency, decode rate, complete-request wall time, peak allocated memory, energy per generated token and tail quantiles with adequate sample sizes. The ARM64 portable panel compares internal revisions only. CPU training loss is measured on repetitive held-out text; it cannot establish language generalization. Memory pairs record both correct names and format, with the latency of the entire request. Numerical retrieval reports exact source-matching results separately. Repeat on physical hardware and publish raw samples before production rankings.",
       "Following a benchmark",
-      "The comparison CLI separates the first request, checks matching outputs and reports warm p95 and p99. Studio measures three warm runs. RAG and MCP use the same test corpus. Match source digests and check the code, time, citation and absence of obsolete IDs. In chat ≈ includes the first decision and excludes reused input."
+      "The comparison CLI separates the first request, checks matching outputs and reports warm p95 and p99. Studio measures three warm runs. RAG and MCP use the same test corpus. Match source digests and check the code, time, citation and absence of obsolete IDs. In chat ≈ includes the first decision and excludes reused input.",
+      "RC11 · Separate CPU scaling from device overlap",
+      "Compare the resident 4B digit panel and the 8B block plan separately. Each parallel trial is bracketed by single-thread controls with the same weights, prompt, context and plan. Count only tokens after the first in the decode rate. Record time to first token, total time and output identity. A device trial additionally checks budget, placement and mixed operations. A CPU result cannot establish an accelerator speedup."
     ],
     "it": [
       "XV · Benchmark",
@@ -666,7 +676,9 @@
       "15.2 · Controlli statistici e qualitativi",
       "Riportare caricamento a freddo separato da TTFT caldo, latenza inter-token, velocità di decode, tempo completo, picco memoria allocata, joule per token e quantili di coda con campioni adeguati. Il panel portatile ARM64 confronta solo revisioni interne. La perdita del training CPU è misurata su testo ripetitivo riservato; non stabilisce generalizzazione linguistica. Le coppie di memoria misurano nomi corretti e formato, con latenza dell'intera richiesta. Il recupero numerico riporta risultati di corrispondenza esatta separatamente. Ripetere su hardware fisico e pubblicare campioni grezzi prima delle classifiche di produzione.",
       "Seguire un benchmark",
-      "La CLI di confronto separa la prima richiesta, verifica la corrispondenza delle risposte e calcola p95 e p99 a caldo. Studio misura tre prove a caldo. RAG e MCP usano le stesse fonti di test. Confrontare le impronte delle fonti e verificare codice, ora, citazione e assenza di codici obsoleti. In chat ≈ include la prima decisione ed esclude il contesto riusato."
+      "La CLI di confronto separa la prima richiesta, verifica la corrispondenza delle risposte e calcola p95 e p99 a caldo. Studio misura tre prove a caldo. RAG e MCP usano le stesse fonti di test. Confrontare le impronte delle fonti e verificare codice, ora, citazione e assenza di codici obsoleti. In chat ≈ include la prima decisione ed esclude il contesto riusato.",
+      "RC11 · Separare il contributo CPU dalla sovrapposizione con la GPU",
+      "Le prove sul piano digit16 del 4B e sul piano a blocchi dell’8B sono distinte. Prima e dopo la prova parallela si ripete il controllo con un thread a parità di pesi, prompt, contesto e piano. Per la velocità di generazione si contano solo i token successivi al primo. Si registrano anche attesa iniziale, durata complessiva e identità dei token. Sul dispositivo si controllano inoltre budget, distribuzione dei pesi e operazioni miste. Un risultato CPU non dimostra l’accelerazione sulla GPU."
     ],
     "eq": [
       "E_{token}=\\int_{t_0}^{t_1}P(t)dt/N",

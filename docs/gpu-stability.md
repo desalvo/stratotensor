@@ -71,3 +71,44 @@ Eseguire `build/strato_hip_quant_tests --spill` dopo la compilazione Release. Do
 | Q4_K | 6.859 | 2.985 |
 | Q5_K | 8.085 | 3.742 |
 | Q6_K | 8.011 | 3.432 |
+
+## RC9–RC11 · CPU and GPU cooperation
+
+Start a fresh HIP or CUDA worker with `STRATO_GPU_CPU_OVERLAP=1` to try overlapping independent projections during prefill and single-token decode. With exact precision the owner launches the resident Q/K/V or gate/up projections, computes the remaining projections on CPU, then waits for readback. Only the owner calls the GPU API. A CPU failure still drains the submitted GPU work. Output slots and reduction order stay unchanged.
+
+Both sides need at least 65,536 matrix entries each. The GPU subset must fit a single launch on one context, including the entire input tile. Smaller groups, separate contexts, calibration, fully resident groups and CPU-only groups keep their previous scheduling. The default is off. Set `STRATO_GPU_CPU_OVERLAP=0` for the control.
+
+- `STRATO_GPU_CPU_THREADS` selects 1–8 CPU threads including the owner. The default is 1. An active worker reuses the same team for CPU projections, including standalone ones.
+- `STRATO_GPU_CPU_K_STRIDE` defaults to 0 for normal budget placement. On Qwen, 1–64 keeps the key projection on CPU starting with the first layer and then every specified number of layers. For example, 4 selects layers 1, 5, 9 and so on.
+- `gpu_cpu_overlap` counts GPU dispatches with host work before readback. `gpu_cpu_overlap_decode` in the decoder counts only single-position dispatches after the first token. The projection microbenchmark has no prompt boundary. Elapsed time from launch to readback includes that work. These counters alone cannot establish simultaneous hardware activity or a speedup.
+
+Run the physical projection benchmark twice with overlap off and on to check mixed placements. Compare repeated whole-model runs with identical prompts, generated IDs and memory budgets. First isolate overlap at fixed placement and thread count, then compare the best candidate with the ordinary budget policy. Keep cooperation enabled only where measured decode tokens per second reliably increase.
+
+## RC9–RC11 · Cooperazione tra CPU e GPU
+
+Avviare un nuovo processo HIP o CUDA con `STRATO_GPU_CPU_OVERLAP=1` per provare a sovrapporre proiezioni indipendenti durante il prefill e la generazione di un token alla volta. In modalità esatta il thread principale avvia le proiezioni Q/K/V o gate/up residenti sulla GPU, calcola le altre sulla CPU e poi attende i risultati. Solo questo thread accede alle API della GPU. Anche se il calcolo sulla CPU fallisce, il processo attende la conclusione del lavoro già inviato. L’ordine delle uscite e delle riduzioni rimane invariato.
+
+Servono almeno 65.536 elementi di matrice per parte. Le proiezioni sulla GPU devono rientrare in un singolo lancio su un unico contesto per tutte le posizioni in ingresso. Gruppi più piccoli, contesti distinti, calibrazione e gruppi interamente su CPU o su GPU mantengono la sequenza precedente. La funzione è disattivata per impostazione predefinita. Per il controllo usare `STRATO_GPU_CPU_OVERLAP=0`.
+
+- `STRATO_GPU_CPU_THREADS` seleziona da 1 a 8 thread CPU compreso quello principale. Il valore predefinito è 1. Il processo riutilizza gli stessi thread anche per le singole proiezioni sulla CPU.
+- `STRATO_GPU_CPU_K_STRIDE` vale 0 per la normale assegnazione in base alla memoria. Con Qwen, i valori da 1 a 64 mantengono la proiezione K sulla CPU a partire dal primo strato e poi a intervalli regolari. Con 4 si selezionano gli strati 1, 5, 9 e così via.
+- `gpu_cpu_overlap` conta i lanci GPU con lavoro sulla CPU prima della lettura del risultato. `gpu_cpu_overlap_decode` nel decoder conta solo i lanci a posizione singola dopo il primo token. Il microbenchmark delle proiezioni non distingue il prompt. Il tempo dal lancio alla lettura include il lavoro sulla CPU. I due contatori da soli non dimostrano né la simultaneità fisica né un aumento di velocità.
+
+Eseguire il benchmark delle proiezioni sul dispositivo prima senza e poi con la sovrapposizione per controllare le assegnazioni miste. Ripetere le prove sul modello completo a parità di prompt, ID generati e limiti di memoria. Isolare prima la sovrapposizione a parità di assegnazione dei pesi e numero di thread, poi confrontare il candidato migliore con l’assegnazione ordinaria. Mantenere attiva la cooperazione solo dove aumentano in modo ripetibile i token generati al secondo.
+
+### Local comparison on the same weights / Confronto locale a parità di pesi
+
+On an isolated host, use absolute paths to the plugin root, Studio state with the selected GGUF and directory containing the native Rust tools. Use available space for one verified snapshot at a time. The comparison never fetches weights or saves a policy. The budget argument is an additional ceiling. Stored and operator limits, available memory and reserve still apply.
+
+Su un host isolato indicare percorsi assoluti per i plugin, lo stato di Studio con il GGUF selezionato e la directory degli strumenti Rust. Occorre spazio per una copia verificata alla volta. La prova non scarica pesi e non salva impostazioni. Il limite richiesto si aggiunge ai vincoli dell’operatore, della memoria disponibile, dello stato e della riserva.
+
+```sh
+python3 -IB benchmarks/qwen/native_cooperation.py \
+  --root "$PLUGIN_ROOT" --state "$STATE" --bin-dir "$RUST_BIN" \
+  --target gfx1151 --device 0 --model Qwen3-8B-Q4_K_M \
+  --budget-mib 8192 --threads 4 --key-stride 4
+```
+
+The two fixed EN/IT prompts each need one warmup and three completions of 32 tokens. The control runs first and last. The script compares the original to threaded spill when available, optional key placement, and matched overlap at each placement. Zero stride skips forced placement. The comparison uses exact precision, identical prompt and output IDs, unchanged device and budget, CPU affinity and quota. It rejects more than 10% drift in control decode rate or wall time. Every prompt must gain at least 5% in median decode rate against both original controls and, for overlap, the corresponding serial schedule. Both elapsed times must fall and median time to first token may grow by at most 5%. An overlap recommendation needs observed decode dispatches. Apply any suggestion only to the same hardware, software, limits and model after sustained checks.
+
+Ogni prompt fisso in inglese e in italiano richiede un riscaldamento e tre generazioni di 32 token. La prova originale apre e chiude la serie. Il confronto include calcolo multicore per i pesi già sulla CPU, assegnazione facoltativa delle chiavi e sovrapposizione a parità di assegnazione. Con passo zero si esclude l’assegnazione forzata. Servono precisione esatta, ID identici, dispositivo e budget invariati e rispetto delle CPU disponibili. Lo scarto fra controlli non può superare il 10% per velocità o tempo complessivo. Per ogni prompt la mediana dei token/s dopo il primo deve migliorare almeno del 5% rispetto ai due controlli originali e, per la sovrapposizione, anche rispetto alla stessa assegnazione in sequenza. Devono diminuire i tempi del decoder e dell’intera chiamata, con aumento massimo del 5% per il primo token. Servono lanci misti osservati in generazione. Ripetere la verifica sotto carico prima di applicare il suggerimento alla stessa configurazione.

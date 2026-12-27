@@ -129,20 +129,48 @@ def valid_ids(ids, max_count, vocab):
             and all(type(i) is int and 0 <= i < vocab for i in ids))
 
 
+def gpu_host_environment():
+    """Limit spill work to the process quota. Attention and spill run in disjoint phases."""
+    threads = os.environ.get("STRATO_GPU_CPU_THREADS", "1")
+    stride = os.environ.get("STRATO_GPU_CPU_K_STRIDE", "0")
+    overlap = os.environ.get("STRATO_GPU_CPU_OVERLAP", "0")
+    if (not re.fullmatch("[1-8]", threads) or not re.fullmatch("0|[1-9][0-9]?", stride)
+            or int(stride) > 64 or overlap not in ("0", "1")):
+        raise ValueError("invalid native GPU cooperation settings")
+    available = cpu_limit()
+    return dict(os.environ, STRATO_GPU_CPU_THREADS=str(min(available, int(threads))),
+                STRATO_GPU_CPU_K_STRIDE=stride, STRATO_GPU_CPU_OVERLAP=overlap)
+
+
 def hip_host_environment():
     # Keep HIP host work inside the service CPU quota, including the submitter.
     value = os.environ.get("STRATO_HIP_ATTENTION_THREADS", "auto")
     if value != "auto" and not re.fullmatch("[0-8]", value):
         raise ValueError("STRATO_HIP_ATTENTION_THREADS must be auto or 0..8")
     count = min(cpu_limit(), 8 if value == "auto" else int(value))
-    return dict(os.environ, STRATO_HIP_ATTENTION_THREADS=str(count))
+    return dict(gpu_host_environment(), STRATO_HIP_ATTENTION_THREADS=str(count))
+
+
+def check_gpu_host(info, env):
+    threads, stride = int(env["STRATO_GPU_CPU_THREADS"]), int(env["STRATO_GPU_CPU_K_STRIDE"])
+    fields = ("gpu_cpu_threads", "gpu_cpu_key_stride", "gpu_cpu_keys", "gpu_cpu_matrices", "gpu_cpu_payload_bytes")
+    # Older plugins may continue using the original default placement.
+    if not any(k in info for k in fields) and (threads, stride, env["STRATO_GPU_CPU_OVERLAP"]) == (1, 0, "0"):
+        return
+    if (any(type(info.get(k)) is not int for k in fields)
+            or info["gpu_cpu_threads"] != threads or info["gpu_cpu_key_stride"] != stride
+            or not 0 <= info["gpu_cpu_keys"] <= info["gpu_cpu_matrices"]
+            or not 0 <= info["gpu_cpu_payload_bytes"] <= info["weight_payload_bytes"]
+            or bool(info["gpu_cpu_matrices"]) != bool(info["gpu_cpu_payload_bytes"])):
+        raise Unavailable("invalid mixed placement")
 
 
 class Worker:
     """One native process, one outstanding request; failed transport is terminal."""
     def __init__(self, command, context, timeout, limit=MAX_MODEL_BYTES, *, pass_fds=()):
         self.timeout = timeout
-        env = hip_host_environment() if "--packed-kernel=hip" in command else None
+        env = (hip_host_environment() if "--packed-kernel=hip" in command else
+               gpu_host_environment() if "--packed-kernel=cuda" in command else None)
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
                                         stderr=subprocess.DEVNULL, bufsize=0, pass_fds=pass_fds)
         try:
@@ -154,6 +182,8 @@ class Worker:
                     or any(type(info.get(k)) is not int or not 0 <= info[k] <= limit
                            for k in ("kv_payload_bytes", "weight_payload_bytes"))):
                 raise Unavailable("invalid worker handshake")
+            if env is not None:
+                check_gpu_host(info, env)
         except BaseException:
             self.close()
             raise
@@ -216,8 +246,15 @@ class Worker:
             if type(obj.get("gpu_projections")) is not int or obj["gpu_projections"] <= 0:
                 raise Unavailable("missing completed GPU operations")
             fields = HIP_FIELDS if backend.startswith("hip-") else CUDA_FIELDS
-            if any(obj.get(k) != self.ready_info.get(k) for k in (*fields, "device_only_weight_payload_bytes")):
+            if any(obj.get(k) != self.ready_info.get(k) for k in (*fields, "device_only_weight_payload_bytes",
+                    "gpu_cpu_threads", "gpu_cpu_key_stride", "gpu_cpu_keys", "gpu_cpu_matrices", "gpu_cpu_payload_bytes")):
                 raise Unavailable("GPU worker backend changed")
+            if "gpu_cpu_threads" in self.ready_info:
+                count = obj.get("gpu_cpu_overlap")
+                decoded = obj.get("gpu_cpu_overlap_decode")
+                if (type(count) is not int or type(decoded) is not int or not 0 <= decoded <= count
+                        or count > obj["gpu_projections"]):
+                    raise Unavailable("invalid mixed projection counters")
         return obj
 
     def stream(self, ids, n, on_token, eos=None):

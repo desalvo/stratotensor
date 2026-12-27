@@ -233,20 +233,29 @@ class DraftSession(AcceleratorPipe):
                     raise Unavailable("draft too large")
                 stopped=not on_piece(piece)
                 frame=b"stop\n" if stopped else b"next\n"
-            tokens=record.get("helperTokens")
-            if (set(record)!={"transport","firstContentMs","chunks","requestMs","placementMs","stopped","helperTokens"}
-                    or record["transport"] not in ("sse","json","fallback")
-                    or not chunks or type(record["chunks"]) is not int or record["chunks"]!=chunks
-                    or record["stopped"] is not stopped or self.installed()!=self.identity
-                    or tokens is not None and (type(tokens) is not int or not 1<=tokens<=budget)
-                    or any(type(record[k]) not in (int,float) or not 0<=record[k]<=200000
-                           for k in ("firstContentMs","requestMs","placementMs"))
-                    or record["firstContentMs"]>record["requestMs"]):
-                raise Unavailable("invalid stream receipt")
-            return record
+            if self.installed()!=self.identity:
+                raise Unavailable("draft plugin changed")
+            return checked_stream_receipt(record,budget,chunks,stopped)
         except BaseException:
             self.close()
             raise
+
+
+def checked_stream_receipt(record,budget,chunks,stopped):
+    """Match the terminal frame against the consumer's own stop and counts."""
+    if type(record) is not dict:
+        raise Unavailable("invalid stream receipt")
+    tokens=record.get("helperTokens")
+    if (set(record)!={"transport","firstContentMs","chunks","requestMs","placementMs","stopped","helperTokens"}
+            or record["transport"] not in ("sse","json","fallback")
+            or not chunks or type(record["chunks"]) is not int or record["chunks"]!=chunks
+            or record["stopped"] is not stopped
+            or tokens is not None and (type(tokens) is not int or not 1<=tokens<=budget)
+            or any(type(record[k]) not in (int,float) or not 0<=record[k]<=200000
+                   for k in ("firstContentMs","requestMs","placementMs"))
+            or record["firstContentMs"]>record["requestMs"]):
+        raise Unavailable("invalid stream receipt")
+    return record
 
 
 def configured(plugins):

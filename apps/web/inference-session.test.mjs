@@ -82,6 +82,11 @@ test("show only bounded aggregate draft verification counters",async()=>{
  assert.equal((await receive({...d,accepted:0,proposed:0,bypassed:true})).draft.bypassed,true);
  assert.equal((await receive({...d,bypassed:true})).draft.bypassed,undefined);
  assert.equal((await receive({...d,accepted:0,proposed:0,bypassed:true,draftMs:0})).draft.draftMs,0);
+ const prefix={...d,accepted:0,proposed:0,bypassed:true,skipReason:"prefix"};
+ assert.deepEqual((await receive({...prefix,firstByte:"private"})).draft,prefix);
+ for(const invalid of [{expired:true},{bypassed:false},{draftMs:0},{proposed:1}]){
+  assert.equal((await receive({...prefix,...invalid})).draft.skipReason,undefined);
+ }
  for(const skipReason of ["short","late","cooldown","private"]){
   const skipped=await receive({...d,accepted:0,proposed:0,bypassed:true,draftMs:0,skipReason});
   assert.equal(skipped.draft.skipReason,skipReason==="private"?undefined:skipReason);

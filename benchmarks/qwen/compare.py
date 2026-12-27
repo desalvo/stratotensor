@@ -74,6 +74,8 @@ def native_trials(model, threads):
     # A separate interpreter keeps candidate imports independent of the installed RPM.
     sys.path.insert(0, "/candidate")
     from reference_service import cpu_limit, pack_messages, packed_worker
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from cpu_scaling import summarize, comparison
 
     if not 1 <= threads <= min(4, cpu_limit()):
         raise ValueError("invalid native CPU quota")
@@ -84,18 +86,28 @@ def native_trials(model, threads):
     ids = list(map(int, encoded.split()))
     trial = dict(context=512, promptIds=ids, scope="resident prefill and generation", plans={})
     baseline = None
-    for plan in ("block", "digit16"):
+    controls = []
+    parallel = None
+    profiles = [("block", threads), ("digit16", threads)]
+    if threads > 1:
+        profiles = [profiles[0], ("digit16", 1), profiles[1], ("digit16", 1)]
+    for plan, count in profiles:
         export = ["/candidate/strato-export-decoder", model, "512", "--packed"]
-        options = ["--plan=" + plan, f"--threads={threads}", "--packed-kernel=avx2", "--eos=151645"]
+        options = ["--plan=" + plan, f"--threads={count}", "--packed-kernel=avx2", "--eos=151645"]
         worker = packed_worker(export, "/candidate/strato-decode", options, 512, 240, 3 * 1024**3)
         try:
             info = worker.ready_info
-            if (info["plan"], info["threads"], info["packed_kernel"]) != (plan, threads, "avx2"):
+            if (info["plan"], info["threads"], info["packed_kernel"]) != (plan, count, "avx2"):
                 raise RuntimeError("unexpected native execution plan")
             rows = [worker.generate(ids, 32) for _ in range(4)]
             tokens = rows[0]["tokens"]
             if not tokens or any(row["tokens"] != tokens for row in rows):
                 raise RuntimeError("inconsistent native output")
+            if plan == "digit16" and threads > 1:
+                if count == 1:
+                    controls.append(summarize(rows))
+                    continue
+                parallel = summarize(rows)
             if baseline is None:
                 baseline = tokens
             median = statistics.median(len(tokens)/r["prefill_and_generate_seconds"] for r in rows[1:])
@@ -105,6 +117,8 @@ def native_trials(model, threads):
                   "same IDs", baseline == tokens, "panel bytes", info["index_bytes"], file=sys.stderr)
         finally:
             worker.close()
+    if parallel:
+        trial["digit16Scaling"] = comparison(controls, parallel, threads)
     return trial
 
 

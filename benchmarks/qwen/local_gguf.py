@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import statistics
 import sys
 import time
@@ -32,20 +33,79 @@ def panel(long=False):
                                  dict(role="assistant", content="503" if long else "53"), dict(role="user", content=question)]
 
 
-def measure(runtime, name, device, threads, repeats, timeout=600, *, long=False):
+def profiles(values, threads, limit):
+    """Bracket up to four trials with the normal tied decode/prompt thread count."""
+    control = (threads, threads)
+    order = [control]
+    if not 1 <= len(values) <= 4 or not 1 <= threads <= limit:
+        raise ValueError("use one to four CPU profiles and an available baseline thread count")
+    for value in values:
+        if not re.fullmatch(r"[1-9][0-9]{0,5}:[1-9][0-9]{0,5}", value):
+            raise ValueError("expected DECODE:BATCH thread counts")
+        pair = tuple(map(int, value.split(":")))
+        if pair in order or max(pair) > limit:
+            raise ValueError("CPU profiles must be distinct from each other and baseline and within CPU limit")
+        order.append(pair)
+    return order + [control]
+
+
+def sustained(worker, context, repeats):
+    request = [dict(role="user", content="List the integers from 1 through 200 in ascending order. "
+                    "Separate numbers with spaces. Output only the numbers.")]
+    rows = []
+    expected = " ".join(map(str, range(1,201)))
+    for i in range(repeats+1):
+        result = worker.complete(request, 64)
+        prompt, generated = result["prompt_tokens"], result["native_generated_tokens"]
+        seconds, prefill, decode = (result.get(k) for k in ("seconds", "prompt_tps", "response_tps"))
+        text = result["text"]
+        if (type(prompt) is not int or not 0 < prompt <= context-64
+                or type(generated) is not int or generated != 64 or result["finish_reason"] != "length"
+                or not isinstance(text, str) or not text.strip() or "\ufffd" in text
+                or any(type(n) not in (int,float) or not 0 < n < 1e9 for n in (seconds,prefill,decode))):
+            raise RuntimeError("requires 64 generated tokens and separate prefill and decode timings")
+        # A token limit can cut off the last integer. Score the observed prefix.
+        normalized = " ".join(text.split())
+        rows.append(dict(warmup=i==0, promptTokens=prompt, generated=generated, seconds=seconds,
+                         promptTokensPerSecond=prefill, decodeTokensPerSecond=decode,
+                         outputDigest=hashlib.sha256(text.encode()).hexdigest(),
+                         correctPrefix=len(normalized.split()) >= 8 and expected.startswith(normalized)))
+    return rows
+
+
+def measure(runtime, name, device, threads, repeats, timeout=600, *, long=False, batch_threads=None):
     before = time.monotonic()
     try:
-        worker = runtime.select(dict(model=name, device=device, threads=threads), benchmark=True)
+        # This standalone command loads one worker at a time. Scope the override to its launch.
+        key = "STRATO_GGUF_BATCH_THREADS"
+        previous = os.environ.get(key)
+        try:
+            if batch_threads is not None:
+                os.environ[key] = str(batch_threads)
+            worker = runtime.select(dict(model=name, device=device, threads=threads), benchmark=True)
+        finally:
+            if batch_threads is not None:
+                if previous is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = previous
         load = time.monotonic()-before
         server = worker.provider
         if not hasattr(server,"generation_timeout"):
             raise RuntimeError("requires a matching bundled provider")
         server.generation_timeout = timeout
-        if not server.layout or not server.alive:
-            raise RuntimeError("no loaded attention worker")
+        layout = server.layout
+        if batch_threads is not None:
+            if not server.explicit_batch or server.batch_threads != batch_threads:
+                raise RuntimeError("requested batch thread count was not applied")
+            # Pinned recurrent and small default profiles use a fixed server window.
+            if layout is None and not name.startswith("Local-"):
+                layout = dict(context=server.context)
+        if not layout or not server.alive:
+            raise RuntimeError("no loaded GGUF worker")
         if device != "cpu" and (server.layers < 1 or server.buffer_mib <= 0):
             raise RuntimeError("missing device placement")
-        context = server.layout.get("context")
+        context = layout.get("context")
         if type(context) is not int or context not in CONTEXTS:
             raise RuntimeError("missing or unsupported worker context")
         if long and context<8192:
@@ -66,14 +126,26 @@ def measure(runtime, name, device, threads, repeats, timeout=600, *, long=False)
                                  promptTokens=result["prompt_tokens"], generated=result["native_generated_tokens"],
                                  seconds=result["seconds"], outputDigest=hashlib.sha256(raw.encode()).hexdigest(),
                                  exact=result["finish_reason"]=="eos" and raw.strip()==answer))
+                if batch_threads is not None:
+                    prefill = result.get("prompt_tps")
+                    if type(prefill) not in (int,float) or not 0 < prefill < 1e9:
+                        raise RuntimeError("missing prompt evaluation timing")
+                    rows[-1]["promptTokensPerSecond"] = prefill
         measured = [row for row in rows if not row["warmup"]]
-        return dict(device=device, backend=worker.backend, layout=server.layout, timeoutSeconds=timeout,
+        report = dict(device=device, backend=worker.backend, layout=layout, timeoutSeconds=timeout,
                     loadSeconds=load, verificationMs=server.verify_ms, gpuLayers=server.layers,
                     gpuModelMiB=server.buffer_mib, samples=rows,
                     medianSeconds=statistics.median(r["seconds"] for r in measured),
                     medianByLanguage={lang:statistics.median(r["seconds"] for r in measured if r["language"]==lang)
                                       for lang in ("en","it")},
                     exact=sum(r["exact"] for r in measured), count=len(measured))
+        if batch_threads is not None:
+            fit = server.fit or {}
+            report.update(threads=threads, batchThreads=batch_threads, totalLayers=server.total_layers,
+                          medianPanelPromptTokensPerSecond=statistics.median(r["promptTokensPerSecond"] for r in measured),
+                          expertCacheMiB=fit.get("resident", 0), hostExpertMiB=fit.get("host", 0),
+                          sustained=sustained(worker, context, repeats))
+        return report
     finally:
         # Never leave the CPU baseline resident alongside the next profile.
         runtime.close()
@@ -121,11 +193,55 @@ def compare(runs, *, allow_context_fit=False):
                 scope="Fixed numeric replies including warmup. Timing excludes warmup. No device speed claim.")
 
 
+def compare_profiles(runs):
+    """Recommend only when both controls agree and all runs keep the same work and placement."""
+    report = compare(runs)
+    configs = [(r["threads"],r["batchThreads"]) for r in runs]
+    if (len(runs)<3 or configs[0]!=configs[-1] or configs[0][0]!=configs[0][1]
+            or len(set(configs)) != len(runs)-1):
+        raise ValueError("missing or duplicate CPU trial control")
+    placement = ("device", "backend", "gpuLayers", "totalLayers", "gpuModelMiB", "expertCacheMiB", "hostExpertMiB")
+    same_placement = all(all(r[k] == runs[0][k] for k in placement) for r in runs)
+    signatures = set()
+    for run in runs:
+        rows = run["sustained"]
+        if (len(rows)<4 or len(rows)*2!=len(run["samples"]) or any(
+                row["warmup"] is not (i==0) or row["generated"]!=64 for i,row in enumerate(rows))):
+            raise ValueError("incomplete CPU trial")
+        signatures.update((r["promptTokens"],r["outputDigest"]) for r in rows)
+        for field, summary in (("promptTokensPerSecond","medianPromptTokensPerSecond"),
+                               ("decodeTokensPerSecond","medianDecodeTokensPerSecond"),
+                               ("seconds","medianSustainedSeconds")):
+            run[summary] = statistics.median(r[field] for r in rows[1:])
+    controls = runs[0], runs[-1]
+    speeds = [r["medianDecodeTokensPerSecond"] for r in controls]
+    elapsed = [r["medianSustainedSeconds"] for r in controls]
+    stable = max(speeds) <= 1.05*min(speeds) and max(elapsed) <= 1.10*min(elapsed)
+    correct = all(row["correctPrefix"] for run in runs for row in run["sustained"])
+    matched = same_placement and len(signatures)==1 and correct and report["allExact"] and report["sameReplies"]
+    eligible = [r for r in runs[1:-1] if matched and stable
+                and r["medianDecodeTokensPerSecond"] >= 1.05*max(speeds)
+                and r["medianSustainedSeconds"] < min(elapsed)
+                and r["medianSeconds"] <= 1.05*min(c["medianSeconds"] for c in controls)]
+    recommendation = None
+    if eligible:
+        best = max(eligible, key=lambda r:r["medianDecodeTokensPerSecond"])
+        recommendation = dict(threads=best["threads"], batchThreads=best["batchThreads"],
+                              decodeGainPercent=100*(best["medianDecodeTokensPerSecond"]/max(speeds)-1))
+    report.update(samePlacement=same_placement, sameGeneration=len(signatures)==1, correctPrefixes=correct,
+                  stableControls=stable, matchedTrials=matched, recommendation=recommendation,
+                  scope="Fixed numeric replies and 64-token counting prefix. Medians exclude warmup. "
+                        "A recommendation applies only to this model, device and placement.")
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", required=True, type=Path)
     parser.add_argument("--model", required=True)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--cpu-profile", action="append", metavar="DECODE:BATCH",
+                        help="compare CPU thread pairs on a single placement with --threads as both controls")
     parser.add_argument("--device", action="append", required=True, help="cpu or an installed llama device")
     parser.add_argument("--timeout", type=int, choices=(180,300,600,900,1200,1800), default=600,
                         help="offline generation socket timeout in seconds")
@@ -137,10 +253,21 @@ def main():
         parser.error("use python3 -IB and an absolute Studio state directory")
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"tools"))
     from autodetect import detect
-    from qwen_catalog import LOCAL
+    from qwen_catalog import LARGE, LOCAL
+    from qwen_download import QWEN_MOE
     from studio_models import StudioModels, cpu_limit
-    if args.model not in LOCAL or not 1 <= args.threads <= cpu_limit():
-        parser.error("choose a pinned Local- entry and an available thread count")
+    limit = cpu_limit()
+    if args.model not in (LARGE if args.cpu_profile else LOCAL) or not 1 <= args.threads <= limit:
+        parser.error("choose a pinned Local- entry (or catalog entry for --cpu-profile) and an available thread count")
+    if args.cpu_profile:
+        if len(args.device)!=1 or args.allow_context_fit or args.repeats<3:
+            parser.error("--cpu-profile requires one device, matching windows and at least three repeats")
+        if args.long and args.model in QWEN_MOE:
+            parser.error("pinned recurrent GGUF has a fixed 4096-token context")
+        try:
+            trials = profiles(args.cpu_profile, args.threads, limit)
+        except ValueError as exc:
+            parser.error(str(exc))
     if len(args.device)>3 or len(set(args.device)) != len(args.device):
         parser.error("choose one to three distinct devices")
     if args.allow_context_fit and "STRATO_GGUF_MIN_CONTEXT" not in os.environ:
@@ -151,14 +278,25 @@ def main():
     runtime = StudioModels(args.state, None, None, args.threads, hardware=hardware)
     installed = {key for key in runtime.llama_devices() if key.startswith("llama:")}
     allowed = installed | {key.replace("llama:", "llama:fit:", 1) for key in installed} | {"cpu"}
+    if args.cpu_profile and args.model in QWEN_MOE:
+        allowed.update(key.replace("llama:", "llama:experts:", 1) for key in installed)
     if not set(args.device) <= allowed:
         parser.error("unavailable device")
-    rows = [measure(runtime, args.model, device, args.threads, args.repeats, args.timeout, long=args.long) for device in args.device]
-    report = compare(rows, allow_context_fit=args.allow_context_fit)
+    if args.cpu_profile:
+        rows = [measure(runtime, args.model, args.device[0], threads, args.repeats, args.timeout,
+                        long=args.long, batch_threads=batch) for threads,batch in trials]
+        report = compare_profiles(rows)
+        report.update(model=args.model, cpuLimit=limit)
+    else:
+        rows = [measure(runtime, args.model, device, args.threads, args.repeats, args.timeout, long=args.long)
+                for device in args.device]
+        report = compare(rows, allow_context_fit=args.allow_context_fit)
     report["longTrial"] = args.long
-    pins = [digest for _,digest,_ in LOCAL[args.model][1]]
+    pins = [digest for _,digest,_ in LARGE[args.model][1]]
     report.update(threads=args.threads, partsDigest=hashlib.sha256("".join(pins).encode()).hexdigest())
     print(json.dumps(report, indent=2, allow_nan=False))
+    if args.cpu_profile:
+        return 0 if report["matchedTrials"] and report["stableControls"] else 2
     return 0 if report["allExact"] and report["sameReplies"] else 2
 
 

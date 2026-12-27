@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## RC9 through RC11 · CPU assistance
+
+Compare [native CPU and GPU projections](gpu-stability.md), [XDNA2 verification](xdna-stability.md) and [large split models](large-models.md). Review digit16Scaling in the 4B comparison and blockScaling in the 8B artifact separately. Each uses a different CPU plan and prompt. The required receipt covers one commit. No additional device path is enabled by a hosted CPU result.
+
+Le prove 4B e 8B usano piani e prompt diversi. Confrontare ciascun profilo multicore con i controlli dello stesso modello. La verifica virtuale è legata a un solo commit. La cooperazione con gli acceleratori richiede prove sul dispositivo.
+
 ## RC6 through RC8 · One candidate
 
 Follow [GPU](gpu-stability.md), [XDNA2](xdna-stability.md), [native inference](native-dense.md) and [large model trials](large-models.md) to compare the new paths with the retained controls. Require one fresh [virtual receipt](../.handoff/virtual-rc.md). Next measure matched device timings, memory pressure recovery and real operator weights. The physical and production criteria below remain open.

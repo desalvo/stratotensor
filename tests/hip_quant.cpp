@@ -9,6 +9,7 @@
 #include <random>
 #include <algorithm>
 #include <chrono>
+#include <future>
 namespace {
 void require(bool ok){if(!ok)throw std::runtime_error("HIP shared element decoder mismatch");}
 
@@ -37,6 +38,98 @@ void spill_trial(const strato::PackedMatrix& w,std::span<const std::span<const f
     std::cout<<"CPU spill GGML "<<w.ggml_type()<<" "<<(w.vectorized()?"avx2":"scalar")
              <<" "<<w.rows()<<"x"<<w.cols()<<" x "<<views.size()
              <<" positions, median of 9 (ms), single "<<serial[4]<<", grouped "<<batch[4]<<", equal\n";
+}
+
+void check_overlap(){
+    using namespace strato;
+    using namespace hip_detail;
+    int devices[2]{};
+    const void* choices[]={nullptr,&devices[0],&devices[1]};
+    for(auto a:choices)for(auto b:choices)for(auto c:choices)
+        for(std::size_t n:{2u,3u})for(std::size_t capacity:{255u,256u,511u,512u}){
+            Placement p[]={{a,256,0},{b,256,1},{c,256,2}};
+            const auto one=unsigned(a==devices)+unsigned(b==devices)+unsigned(n==3&&c==devices);
+            const auto two=unsigned(a==devices+1)+unsigned(b==devices+1)+unsigned(n==3&&c==devices+1);
+            const auto gpu=one+two;
+            const auto k=overlap_group({p,n},256,capacity);
+            const bool valid=(one==0||two==0)&&gpu&&gpu<n&&capacity>=256*gpu;
+            require(k==(valid?gpu:0));
+            for(std::size_t i=0;i<n;++i){
+                if(!k)require(p[i].slot==i);
+                else{
+                    require(bool(p[i].context)==(i<k));
+                    if(i&&i!=k)require(p[i].slot>p[i-1].slot);
+                }
+            }
+        }
+    Placement small[]={{nullptr,255,0},{devices,256,1}};
+    require(!overlap_group(small,257,256)); // 65,535 host entries
+    small[0].rows=256;
+    small[1].rows=255;
+    require(!overlap_group(small,257,256)); // 65,535 device entries
+    small[1].rows=256;
+    require(!overlap_group(small,0,256)&&!overlap_group({},256,256));
+
+    // Model an asynchronous device launch. Neither side can complete
+    // before seeing its peer. Never time a sleep to infer concurrency.
+    require(host_spill_threads()==1);
+    for(auto invalid:{0u,9u}){
+        try{HostSpill scope(invalid);require(false);}catch(const std::invalid_argument&){}
+    }
+    constexpr std::size_t side=256;
+    std::vector<std::uint8_t> data(PackedMatrix::required_bytes(side,side,2));
+    for(std::size_t i=0;i<data.size();++i)data[i]=static_cast<std::uint8_t>(i%18==1?0x30:i);
+    PackedMatrix w(side,side,2,data);
+    std::array<float,side> x{};
+    for(std::size_t i=0;i<side;++i)x[i]=float(i)/37.f;
+    const auto expected=w.matvec(x);
+    std::array<std::span<const float>,5> views;
+    views.fill(x);
+    for(auto threads:{1u,2u,3u}){
+        HostSpill scope(threads);
+        auto* pool=&host_spill_team();
+        try{HostSpill nested(1);require(host_spill_threads()==1);throw 7;}catch(int){}
+        // A helper exception must join all readers and leave the same
+        // team usable by the next projection.
+        if(threads>1){
+            try{
+                pool->rows(side,side,[](std::size_t first,std::size_t){
+                    if(first)throw std::overflow_error("test worker failure");
+                });
+                require(false);
+            }catch(const std::overflow_error&){}
+        }
+        require(host_spill_threads()==threads&&pool==&host_spill_team());
+        for(std::size_t n:{1u,5u}){
+            std::vector<HipPackedMatrix::Outputs> out(n);
+            std::promise<void> launched,entered;
+            auto ready=launched.get_future(),started=entered.get_future();
+            constexpr auto timeout=std::chrono::seconds(5);
+            auto device=std::async(std::launch::async,[&](){
+                launched.set_value();
+                require(started.wait_for(timeout)==std::future_status::ready);
+                require(host_spill_threads()==1);
+                return w.matvec(x);
+            });
+            finish_overlap([&](){
+                require(ready.wait_for(timeout)==std::future_status::ready);
+                entered.set_value();
+                require(host_spill_threads()==threads);
+                spill(w,{views.data(),n},out,1);
+            },[&](){require(device.get()==expected);});
+            for(const auto& item:out)require(item[0].empty()&&item[1]==expected&&item[2].empty());
+            require(pool==&host_spill_team());
+        }
+    }
+    require(host_spill_threads()==1);
+    for(int errors:{0,1,2,3}){
+        int calls=0;
+        try{
+            finish_overlap([&](){if(errors&1)throw 1;},[&](){++calls;if(errors&2)throw 2;});
+            require(!errors);
+        }catch(int e){require(e==((errors&2)?2:1));}
+        require(calls==1);
+    }
 }
 
 void check_spill(bool benchmark){
@@ -98,6 +191,7 @@ int main(int argc,char** argv){
             return 0;
         }
         check_spill(false);
+        check_overlap();
         using strato::hip_detail::wide_prefill;
         for(auto arch:{"gfx1151","gfx1103","sm_86","sm_89","sm_120","sm_121"}){
             require(wide_prefill(arch,nullptr)==(std::string_view(arch)=="gfx1151"));

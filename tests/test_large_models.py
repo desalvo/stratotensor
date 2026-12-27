@@ -43,6 +43,8 @@ def gguf(i=0, parts=1, arch="llama", custom=None):
         raw += string(key)
         if isinstance(value, str):
             raw += struct.pack("<I", 8) + string(value)
+        elif isinstance(value, list):
+            raw += struct.pack("<IIQ", 9, 4, len(value)) + struct.pack(f"<{len(value)}I", *value)
         elif key in ("split.no", "split.count"):
             raw += struct.pack("<IH", 2, value)
         else:
@@ -233,7 +235,8 @@ class LargeModels(unittest.TestCase):
             with patch("studio_bundled.admission_layout", return_value=(plan, payload*MIB)), \
                     patch("studio_bundled.installed_bytes", return_value=payload*MIB), \
                     patch("device_memory.available",return_value=100000*MIB), \
-                    patch.dict(os.environ, STRATO_GPU_MAX_MIB="40960"), \
+                    patch("studio_bundled.cpu_limit", return_value=4), \
+                    patch.dict(os.environ, STRATO_GPU_MAX_MIB="40960", STRATO_GGUF_BATCH_THREADS="4"), \
                     patch("studio_bundled.subprocess.run") as probe, \
                     patch("studio_bundled.subprocess.Popen", return_value=process) as launch, \
                     patch.object(bundled.Bundled, "request", return_value={"status":"ok"}):
@@ -242,6 +245,8 @@ class LargeModels(unittest.TestCase):
                                          payload=payload*MIB, fit={})
                 cmd = launch.call_args.args[0]
                 self.assertEqual(cmd[cmd.index("--model")+1], str(self.paths[0]))
+                self.assertEqual(cmd[cmd.index("--threads")+1], "1")
+                self.assertEqual(cmd[cmd.index("--threads-batch")+1], "4")
                 self.assertEqual(cmd[cmd.index("--fit-target")+1], "69040")
                 self.assertEqual(cmd[cmd.index("--fit-ctx")+1], "4096")
                 self.assertEqual(cmd[cmd.index("--cache-type-v")+1], "f16")
@@ -249,6 +254,68 @@ class LargeModels(unittest.TestCase):
                 self.assertEqual((worker.layers, worker.total_layers), (48, 81))
                 process.poll.return_value = 0
                 worker.close()
+
+    def test_cpu_batch_limit_checked_before_opening_weights(self):
+        cmd = bundled.server_command("bin", "sock", "model", NAME, 2, [])
+        self.assertEqual(cmd[cmd.index("--threads-batch")+1], "2")
+        with patch("studio_bundled.cpu_limit", return_value=4), patch("studio_bundled.shard_snapshot") as snapshot:
+            for value in ("", "0", "5", "-1", "2.0", "02", "1 2", "2"*9999):
+                with patch.dict(os.environ, STRATO_GGUF_BATCH_THREADS=value), self.assertRaisesRegex(Unavailable, "BATCH_THREADS"):
+                    bundled.Bundled(self.root, NAME, 1)
+            snapshot.assert_not_called()
+        provider = bundled.Bundled.__new__(bundled.Bundled)
+        provider.batch_threads, provider.explicit_batch = 3, True
+        with patch.object(bundled.LocalProvider, "request", return_value={"timings":{"predicted_per_second":12}}):
+            provider.request("/chat/completions")
+            self.assertEqual(provider.timings, {"llamaBatchThreads":3, "llamaDecodeRate":12})
+
+    def test_per_layer_kv_heads_and_repeated_split_metadata(self):
+        kv = "llama.attention.head_count_kv"
+        counts = [8,4] * 40
+        self.paths[0].write_bytes(gguf(0, 2, custom={kv:counts}))
+        self.paths[1].write_bytes(gguf(1, 2, custom={kv:counts, "llama.block_count":80}))
+        self.assertEqual(catalog.gguf_plan(self.paths)["kvMiB"], 960)
+        self.assertEqual(catalog.gguf_plan(self.paths, cache="q8_0")["kvMiB"], 510)
+        for bad in ({kv:counts[::-1]}, {"llama.block_count":81}, {"llama.expert_count":128},
+                    {"llama.context_length":32768}, {"llama.attention.key_length":256}):
+            self.paths[1].write_bytes(gguf(1, 2, custom=bad))
+            with self.assertRaises(ValueError):
+                catalog.gguf_plan(self.paths)
+        self.paths[1].write_bytes(gguf(1, 2))
+        for bad in ([], counts[1:], counts+[4], [8]*513, [0]+counts[1:], [3]+counts[1:]):
+            self.paths[0].write_bytes(gguf(0, 2, custom={kv:bad}))
+            with self.assertRaises(ValueError):
+                catalog.gguf_plan(self.paths)
+        metadata = {kv:counts, "llama.attention.head_count":[64,32]*40}
+        self.paths[0].write_bytes(gguf(0, 2, custom=metadata))
+        with self.assertRaises(ValueError):
+            catalog.gguf_plan(self.paths)
+        metadata.update({"llama.attention.key_length":128, "llama.attention.value_length":128})
+        self.paths[0].write_bytes(gguf(0, 2, custom=metadata))
+        self.assertEqual(catalog.gguf_plan(self.paths)["kvMiB"], 960)
+
+    def test_maximum_shard_count_through_admission_and_verification(self):
+        parts = []
+        for i in range(64):
+            fields = {"qwen3moe.expert_count":128, "qwen3moe.expert_used_count":4,
+                      "qwen3moe.attention.head_count_kv":[8,4]*40} if not i else {}
+            blob = gguf(i, 64, "qwen3moe", fields)
+            filename = f"moe-{i+1:05}-of-00064.gguf"
+            (self.folder / filename).write_bytes(blob)
+            parts.append(dict(file=filename, sha256=hashlib.sha256(blob).hexdigest(), bytes=len(blob)))
+        self.manifest.write_text(json.dumps({NAME:parts}))
+        pins = catalog.local_catalog(self.manifest)
+        with patch.dict(catalog.LOCAL, pins), patch.dict(catalog.LARGE, pins), patch.dict(os.environ,
+                STRATO_GGUF_KV="q8_0", STRATO_GGUF_CONTEXT="8192", STRATO_GGUF_MIN_CONTEXT="4096"):
+            profile, payload = bundled.admission_layout(self.root, NAME)
+            self.assertEqual(payload, sum(p["bytes"] for p in parts))
+            self.assertEqual((profile["parts"],profile["activeExperts"]),(64,4))
+            self.assertEqual([x["kvMiB"] for x in profile["contextChoices"]], [1020,510])
+            self.assertEqual(download.verified_path(self.root, NAME), self.folder / parts[0]["file"])
+            last = self.folder / parts[-1]["file"]
+            last.write_bytes(last.read_bytes()[:-1]+b"x")
+            with self.assertRaises(Unavailable):
+                download.verified_path(self.root, NAME)
 
     def test_bad_geometry_and_truncated_shards(self):
         for paths in (self.paths[:1], self.paths[::-1], self.paths*2):

@@ -4,6 +4,7 @@
 #include <memory>
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
 #include "strato/hip_matrix.hpp"
+#include "strato/host_spill.hpp"
 #endif
 #if defined(__linux__)
 #include <unistd.h>
@@ -108,6 +109,19 @@ std::size_t parse(std::string_view s){
     if(ec!=std::errc{}||end!=s.data()+s.size())throw std::invalid_argument("invalid integer argument");
     return n;
 }
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+std::size_t host_option(const char* key,std::size_t fallback){
+#if defined(_MSC_VER)
+    char storage[8]{};
+    std::size_t length=0;
+    if(getenv_s(&length,storage,sizeof(storage),key)!=0)throw std::invalid_argument("invalid CPU setting");
+    const char* text=length?storage:nullptr;
+#else
+    const auto* text=std::getenv(key);
+#endif
+    return text?parse(text):fallback;
+}
+#endif
 struct ExecutionBackend {
     bool packed=false,hip=false,vnni=false;
     std::size_t prefill_width=1;
@@ -118,6 +132,7 @@ struct ExecutionBackend {
     std::size_t device_weights=0,device_workspace=0,device_budget=0;
     int device=-1,runtime=0,driver=0;
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+    std::size_t host_threads=1,key_stride=0,cpu_keys=0,host_projections=0,host_bytes=0;
     const strato::HipProjectionContext* gpu=nullptr;
     strato::HybridAttention* attention=nullptr;
     std::uint64_t before=0,launch_start=0;
@@ -140,7 +155,12 @@ void backend_fields(const ExecutionBackend& backend){
              <<",\"device_workspace_bytes\":"<<backend.device_workspace
              <<",\"device_budget_bytes\":"<<backend.device_budget;
 #if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
-    if(backend.gpu)std::cout<<",\"device_only_weight_payload_bytes\":"<<backend.gpu->device_only_weight_bytes();
+    if(backend.gpu)std::cout<<",\"device_only_weight_payload_bytes\":"<<backend.gpu->device_only_weight_bytes()
+        <<",\"gpu_cpu_threads\":"<<backend.host_threads
+        <<",\"gpu_cpu_key_stride\":"<<backend.key_stride
+        <<",\"gpu_cpu_keys\":"<<backend.cpu_keys
+        <<",\"gpu_cpu_matrices\":"<<backend.host_projections
+        <<",\"gpu_cpu_payload_bytes\":"<<backend.host_bytes;
 #endif
     if(backend.hip)std::cout<<",\"" STRATO_GPU_NAME "_device\":"<<backend.device
         <<",\"" STRATO_GPU_NAME "_architecture\":\"" STRATO_GPU_ARCH "\",\"" STRATO_GPU_NAME "_runtime_version\":"<<backend.runtime
@@ -155,6 +175,8 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                              <<",\"gpu_attention_prefill_seconds\":"<<backend.attention->prefill_seconds()
                              <<",\"gpu_attention_decode_seconds\":"<<backend.attention->decode_seconds();
     if(backend.gpu)std::cout<<",\"gpu_projections\":"<<(backend.gpu->completed()-backend.before)
+                             <<",\"gpu_cpu_overlap\":"<<(backend.gpu->counters().cpu_overlap-backend.counters.cpu_overlap)
+                             <<",\"gpu_cpu_overlap_decode\":"<<(backend.gpu->counters().cpu_overlap_decode-backend.counters.cpu_overlap_decode)
                              <<",\"gpu_launches\":"<<(backend.gpu->launches()-backend.launch_start)
                              <<",\"gpu_wave_launches\":"<<(backend.gpu->wave_launches()-backend.wave_start)
                              <<",\"gpu_mapped_input\":"<<backend.gpu->mapped_input()
@@ -246,7 +268,14 @@ void execute(Decoder& decoder,const strato::DecoderShape& s,bool worker,Executio
         bool seen=false;
         strato::PlanStats stats;
         auto on_token=[&](std::size_t id){
-            if(!seen){first=std::chrono::duration<double>(Clock::now()-start).count();seen=true;}
+            if(!seen){
+                first=std::chrono::duration<double>(Clock::now()-start).count();
+                seen=true;
+#if defined(STRATO_HAS_HIP) || defined(STRATO_HAS_CUDA)
+                // A short last prompt tile can also be one position wide.
+                if(backend.gpu)backend.counters.cpu_overlap_decode=backend.gpu->counters().cpu_overlap_decode;
+#endif
+            }
             if(!streaming)return true;
             std::cout<<"{\"token\":"<<id<<"}\n"<<std::flush;
             // Each token consumes exactly one credit. Invalid/truncated credits are
@@ -369,7 +398,7 @@ strato::DecoderWeightsT<Matrix> load_packed(std::istream& in,const strato::Decod
     if(!tied)w.output=matrix(s.vocab,s.hidden);
     for(std::size_t i=0;i<s.layers;++i){
         w.layers.push_back({packed_norm(in,s.hidden,left),matrix(s.heads*s.head_dim(),s.hidden),
-            matrix(kv,s.hidden),matrix(kv,s.hidden),matrix(s.hidden,s.heads*s.head_dim()),
+            matrix(kv,s.hidden,i+1),matrix(kv,s.hidden),matrix(s.hidden,s.heads*s.head_dim()),
             packed_norm(in,s.hidden,left),matrix(s.ff,s.hidden),matrix(s.ff,s.hidden),
             matrix(s.hidden,s.ff)});
         if(s.qwen_dim){
@@ -554,17 +583,31 @@ int main(int argc,char** argv){
                 auto context=std::make_shared<strato::HipProjectionContext>(static_cast<int>(hip_device),
                     strato::checked_product(hip_budget_mib,std::size_t{1024*1024}),std::max(s.hidden,s.ff),
                     std::max({s.vocab,s.hidden,s.ff}),true);
+                // K is the only explicit placement override. Zero means
+                // ordinary budget placement. Layer numbers start at one.
+                backend.key_stride=host_option("STRATO_GPU_CPU_K_STRIDE",0);
+                backend.host_threads=host_option("STRATO_GPU_CPU_THREADS",1);
+                if(backend.key_stride>64||(!qwen&&backend.key_stride))
+                    throw std::invalid_argument("invalid CPU key projection stride");
+                strato::HostSpill pool(backend.host_threads);
                 bool embedding=true;
                 const auto host_kernel=qwen&&strato::packed_kernel_supported(strato::PackedKernel::avx2)?
                     strato::PackedKernel::avx2:strato::PackedKernel::scalar;
-                auto w=load_packed<strato::HipPackedMatrix>(in,s,tied!=0,left,[&](std::size_t rows,std::size_t cols){
+                auto w=load_packed<strato::HipPackedMatrix>(in,s,tied!=0,left,[&](std::size_t rows,std::size_t cols,std::size_t key_layer=0){
                     auto host=packed_tensor(in,rows,cols,left,host_kernel);
                     const bool lookup=embedding;
                     embedding=false;
                     // Keep the host lookup table and overflow tensors on CPU for Qwen.
                     const auto room=context->budget_bytes()-context->workspace_bytes()-context->device_weight_bytes();
-                    if(qwen&&((lookup&&!tied)||host.storage_bytes()>room))
+                    const bool key_on_cpu=key_layer&&backend.key_stride&&(key_layer-1)%backend.key_stride==0;
+                    if(qwen&&((lookup&&!tied)||host.storage_bytes()>room||key_on_cpu)){
+                        if(!lookup||tied){
+                            ++backend.host_projections;
+                            backend.host_bytes+=host.storage_bytes();
+                            if(key_layer)++backend.cpu_keys;
+                        }
                         return strato::HipPackedMatrix(std::move(host));
+                    }
                     using Role=strato::HipPackedMatrix::Role;
                     return strato::HipPackedMatrix(std::move(host),context,lookup?Role::lookup:Role::projection);
                 });
@@ -601,7 +644,7 @@ int main(int argc,char** argv){
                 backend.file_backed=true;
             }
 #endif
-            auto w=load_packed<strato::PackedMatrix>(in,s,tied!=0,left,[&](std::size_t rows,std::size_t cols){
+            auto w=load_packed<strato::PackedMatrix>(in,s,tied!=0,left,[&](std::size_t rows,std::size_t cols,std::size_t=0){
 #if defined(__linux__)
                 if(mapped)return mapped->matrix(in,rows,cols,left,kernel);
 #endif

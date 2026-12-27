@@ -27,6 +27,38 @@ class Fake:
 
 
 class ServiceTests(unittest.TestCase):
+    def test_gpu_cpu_cooperation(self):
+        import reference_service as service
+        from unittest.mock import patch
+        with patch.dict(service.os.environ, STRATO_GPU_CPU_THREADS="8", STRATO_GPU_CPU_K_STRIDE="4",
+                        STRATO_GPU_CPU_OVERLAP="1"), patch.object(service,"cpu_limit",return_value=3):
+            self.assertEqual(service.gpu_host_environment()["STRATO_GPU_CPU_THREADS"], "3")
+            self.assertEqual(service.hip_host_environment()["STRATO_GPU_CPU_THREADS"], "3")
+            for key, value in (("THREADS", "0"), ("K_STRIDE", "65"), ("OVERLAP", "2")):
+                with patch.dict(service.os.environ, {"STRATO_GPU_CPU_" + key: value}), self.assertRaises(ValueError):
+                    service.gpu_host_environment()
+        env = dict(STRATO_GPU_CPU_THREADS="1", STRATO_GPU_CPU_K_STRIDE="0", STRATO_GPU_CPU_OVERLAP="0")
+        service.check_gpu_host({}, env)
+        with self.assertRaises(service.Unavailable):
+            service.check_gpu_host({}, dict(env, STRATO_GPU_CPU_OVERLAP="1"))
+        worker = object.__new__(service.Worker)
+        for api in ("hip", "cuda"):
+            worker.ready_info = dict(backend=api+"-ggml-hybrid-reference", vocab=100, weight_payload_bytes=120,
+                                     kv_payload_bytes=20, gpu_cpu_threads=3, gpu_cpu_key_stride=4, gpu_cpu_keys=1,
+                                     gpu_cpu_matrices=1, gpu_cpu_payload_bytes=40)
+            settings = dict(env, STRATO_GPU_CPU_THREADS="3", STRATO_GPU_CPU_K_STRIDE="4")
+            service.check_gpu_host(worker.ready_info, settings)
+            for key, value in (("gpu_cpu_threads", True), ("gpu_cpu_matrices", 0), ("gpu_cpu_payload_bytes", 121)):
+                with self.assertRaises(service.Unavailable):
+                    service.check_gpu_host(dict(worker.ready_info, **{key: value}), settings)
+            row = dict(worker.ready_info, tokens=[1, 2], resident=True, load_seconds=0, gpu_projections=8,
+                       gpu_cpu_overlap=2, gpu_cpu_overlap_decode=1, prefill_and_generate_seconds=0.1)
+            self.assertIs(worker.validate_result(row, 2), row)
+            for key, value in (("gpu_cpu_threads", 1), ("gpu_cpu_overlap_decode", 3),
+                               ("gpu_cpu_overlap", 9), ("gpu_cpu_overlap", True)):
+                with self.assertRaises(service.Unavailable):
+                    worker.validate_result(dict(row, **{key: value}), 2)
+
     def test_hip_host_quota(self):
         import reference_service as service
         from unittest.mock import patch

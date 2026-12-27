@@ -61,6 +61,8 @@ test("direct ggml compares identical outputs, stops and placement after independ
 
 test("partial GPU telemetry never hides a benchmark result",()=>{
  assert.equal(placement({}),"");
+ assert.equal(placement({llamaBatchThreads:8,llamaDecodeRate:14.25})," · prompt CPU threads 8 · decode 14.25 tokens/s");
+ for(const bad of [0,-1,1.5,true,"8"])assert.equal(placement({llamaBatchThreads:bad}),"");
  assert.equal(placement({gpuLayers:31})," · 31 layers on GPU");
  assert.equal(placement({gpuLayers:31,gpuModelMiB:null,llamaPromptMs:"unknown"})," · 31 layers on GPU");
  assert.equal(placement({gpuLayers:31,gpuModelMiB:98.921})," · 31 layers on GPU · 98.9 MiB model buffer");
