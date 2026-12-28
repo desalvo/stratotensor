@@ -3208,7 +3208,8 @@
       "docs/gpu-stability.md",
       "docs/xdna-stability.md",
       "docs/large-models.md",
-      "benchmarks/field/strix-halo-rc11-87.json"
+      "benchmarks/field/strix-halo-rc11-87.json",
+      "benchmarks/field/strix-halo-rc12-88.json"
     ]
   },
   {
@@ -3351,14 +3352,81 @@
   {
     "id": "ST-189",
     "title": "Verify the signed RC12 upgrade, installed command, archive, Pages and public Early transaction",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/rc12.py",
       "dnf/check-rc12.sh",
       "dnf/retention.py",
       "dnf/test-rc12.py",
       "packaging/fieldkit/README.md",
-      ".github/workflows/rc12-fieldkit.yml"
+      ".github/workflows/rc12-fieldkit.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/52349342590",
+      "https://github.com/desalvo/stratotensor/actions/runs/52349786258",
+      "https://github.com/desalvo/stratotensor/actions/runs/52352743066"
+    ]
+  },
+  {
+    "id": "ST-190",
+    "title": "Diagnose LXC cgroup and DRM counter visibility without retaining process identifiers",
+    "status": "done",
+    "evidence": [
+      "tools/activity.py",
+      "tools/lemonade_worker.py",
+      "benchmarks/fieldkit/meter.py"
+    ]
+  },
+  {
+    "id": "ST-191",
+    "title": "Limit FLM startup work and compare first content across matched requests",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/test_draft_pipe.py",
+      "benchmarks/fieldkit/diagnose.py"
+    ]
+  },
+  {
+    "id": "ST-192",
+    "title": "Overlap draft generation with the GPU control and bound verification to one proposal",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_draft.py",
+      "benchmarks/test_xdna_draft.py"
+    ]
+  },
+  {
+    "id": "ST-193",
+    "title": "Classify chat intent and prepare an extractive summary in parallel with GPU inference",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "tools/studio_models.py",
+      "apps/web/app.mjs",
+      "tests/studio-browser-smoke.mjs"
+    ]
+  },
+  {
+    "id": "ST-194",
+    "title": "Run a short targeted diagnostic on FLM and both paired models",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/fieldkit/campaign.py",
+      "benchmarks/test_fieldkit_rc13.py",
+      "packaging/fieldkit/LEGGIMI.md"
+    ]
+  },
+  {
+    "id": "ST-195",
+    "title": "Verify the signed RC13 upgrade, installed command, archive, Pages and public Early transaction",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/rc13.py",
+      "dnf/check-rc13.sh",
+      "dnf/retention.py",
+      "dnf/test-rc13.py",
+      "packaging/fieldkit/README.md",
+      ".github/workflows/rc13-fieldkit.yml"
     ]
   }
 ]

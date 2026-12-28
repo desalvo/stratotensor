@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""EL10 RC12. Run locally installed weights in isolated, serially scheduled trials."""
+"""EL10 RC13. Run locally installed weights in isolated, serially scheduled trials."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -187,7 +187,7 @@ class Sensors:
 def isolated(kind, config, timeout, sensors):
     # A worker may launch further native processes. Stop its whole group on
     # timeout, interruption or an unexpected exit before removing scratch.
-    with tempfile.TemporaryDirectory(prefix="rc12-") as tmp, tempfile.TemporaryFile() as output:
+    with tempfile.TemporaryDirectory(prefix="rc13-") as tmp, tempfile.TemporaryFile() as output:
         env = dict(PATH="/usr/bin:/bin", LC_ALL="C.UTF-8", TMPDIR=tmp, HOME=tmp,
                    STRATO_GPU_RESERVE_MIB=str(config["reserve_mib"]),
                    STRATO_GPU_MAX_MIB=str(config["budget_mib"]))
@@ -249,7 +249,8 @@ def campaign(args):
     models = list(dict.fromkeys(args.model or ()))
     if any(n not in weights.LARGE for n in models):
         raise ValueError("unknown model")
-    focused = getattr(args, "accelerators_only", False)
+    diagnostic = getattr(args, "diagnose", False)
+    focused = getattr(args, "accelerators_only", False) or diagnostic
     if focused and any(n not in PAIRED for n in models):
         raise ValueError("unsupported paired model")
     ready = [] if args.self_test else [n for n in weights.LARGE if (not focused or n in PAIRED) and weights.ready(args.state, n)]
@@ -260,9 +261,9 @@ def campaign(args):
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("missing provenance")
     config = dict(root=str(ROOT), state=str(args.state), threads=threads, repeats=3,
-                  focused=focused, device=0, arch="gfx1151", budget_mib=cap, reserve_mib=reserve, catalog=args.catalog)
+                  focused=focused, diagnostic=diagnostic, device=0, arch="gfx1151", budget_mib=cap, reserve_mib=reserve, catalog=args.catalog)
     report = dict(schema="stratotensor.fieldkit.v1", commit=sha, selfTest=args.self_test,
-                  acceleratorsOnly=focused,
+                  acceleratorsOnly=focused, diagnostic=diagnostic,
                   startedUtc=datetime.now(timezone.utc).isoformat(), threads=threads,
                   cpuLimit=reference_service.cpu_limit(), hostAvailableBytes=device_memory.available(),
                   budgetMiB=cap, reserveMiB=reserve, architecture=config["arch"], device=0,
@@ -288,6 +289,8 @@ def campaign(args):
         report["nodes"] = [{k: n[k] for k in ("node", "present", "rw")} for n in activity.nodes()
                            if re.fullmatch(r"(renderD|accel)[0-9]+", n["node"])]
     trials = list(plan(names, ready, args.self_test, focused))
+    if diagnostic:
+        trials = [row for row in trials if row[0] in ("npu", "gpu-npu-draft")]
     interrupted = False
     for index, (kind, name, reason) in enumerate(trials, 1):
         start = time.monotonic()
@@ -322,6 +325,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--accelerators-only", action="store_true",
                       help="FLM, independent requests and verified drafting only")
+    mode.add_argument("--diagnose", action="store_true",
+                      help="DRM visibility, FLM first content, early draft and context on the same GPU turn")
     mode.add_argument("--self-test", action="store_true", help="offline packed CPU kernel parity only")
     parser.add_argument("--state", default=STATE, type=Path, help="absolute Studio trial state path")
     parser.add_argument("--catalog", help="absolute path to an optional pinned Local-* manifest")

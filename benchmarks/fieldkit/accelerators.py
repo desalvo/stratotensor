@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC11 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC13 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -48,18 +48,46 @@ def _node_ready(nodes):
 
 
 def _sample(worker, device):
+    flags = set()
     if device == "npu":
         reader = getattr(worker, "_service_meter", None)
-        service = reader.snapshot() if isinstance(reader, ServiceMeter) else flm.service_counters()
+        if isinstance(reader, ServiceMeter):
+            service = reader.snapshot()
+            flags.update(reader.flags)
+        else:
+            service = flm.service_counters(diagnostics=flags)
+        if service:
+            flags.add("matched-client")
+        _record(worker, flags)
         return service, flm.device_commands()
     try:
-        start, ticks, counters = activity.counters(worker.process.pid, include_gpu_cycles=device == "gpu")
-    except (OSError, ValueError, IndexError):
+        start, ticks, counters = activity.counters(worker.process.pid, include_gpu_cycles=device == "gpu",
+                                                   diagnostics=flags)
+    except (OSError, ValueError, IndexError) as error:
+        _record(worker, {"proc-denied" if isinstance(error, PermissionError) else "proc-unreadable"})
         return {}, {}
     if device == "cpu":
         return {start: ticks * 10**9 // os.sysconf("SC_CLK_TCK")}, {}
-    return {(k[0], start, *k[1:]): v for k, v in counters.items()
-            if k[0] in ("gpu", "gpu-cycles") and k[1] == "amdgpu"}, xdna_pair._busy()
+    selected = {(k[0], start, *k[1:]): v for k, v in counters.items()
+                if k[0] in ("gpu", "gpu-cycles") and k[1] == "amdgpu"}
+    if selected:
+        flags.add("matched-client")
+    _record(worker, flags)
+    return selected, xdna_pair._busy()
+
+
+def _record(worker, flags):
+    # A missing client with readable fdinfo is different from denied access.
+    if "drm-present" not in flags and not flags.intersection({
+            "matched-client", "proc-denied", "proc-unreadable", "meter-disconnected",
+            "cgroup-missing", "cgroup-unreadable", "cgroup-empty", "cgroup-limit"}):
+        flags.add("no-visible-drm")
+    vars(worker).setdefault("_drm_flags", set()).update(flags)
+
+
+def _diagnostics(metrics, **workers):
+    metrics["diagnostics"] = {name: sorted(vars(worker).get("_drm_flags", ()))
+                              for name, worker in workers.items() if name != "cpu"}
 
 
 def _call(device, worker, name, barrier=None):
@@ -162,6 +190,7 @@ def _trial(workers, repeats, metrics):
                      for rows in group]
             metrics[mode + "RequestOverlapMs"] = median(max(0, d) for d in spans) / 1e6
             overlap &= min(spans) > 0
+    _diagnostics(metrics, **{k: pair[0] for k, pair in workers.items() if pair})
     if not overlap:
         return _result("inconclusive", "no-request-overlap", **metrics)
     if "parallel" in batches:
@@ -227,6 +256,7 @@ def _draft(gpu, provider, metrics, *, focused=False):
                     or baseline["metrics"]["generated"] != tokens):
         return _result("failed", "probe-control-drift")
     commands = flm.command_delta(initial, final)
+    _diagnostics(metrics, gpu=gpu, npu=provider)
     gpu_state = _counter_state(before_gpu, after_gpu)
     npu_state = _counter_state(before_npu, after_npu)
     metrics.update(gpuCounter=gpu_state, npuCounter=npu_state,
@@ -343,6 +373,34 @@ def _hybrid(kind, config, nodes, workers, metrics):
         if draft:
             if isinstance(getattr(workers["npu"][0], "_service_meter", None), ServiceMeter):
                 provider._service_meter = workers["npu"][0]._service_meter
+            if config.get("diagnostic"):
+                import diagnose
+                start_gpu, card0 = _sample(gpu, "gpu")
+                start_npu, initial = _sample(provider, "npu")
+                result = diagnose.compare(gpu, provider)
+                if result is None:
+                    return _result("failed", "different-output", **metrics)
+                end_npu, final = _sample(provider, "npu")
+                end_gpu, card1 = _sample(gpu, "gpu")
+                commands = flm.command_delta(initial, final)
+                _diagnostics(metrics, gpu=gpu, npu=provider)
+                metrics.update(result, gpuCounter=_counter_state(start_gpu, end_gpu),
+                               npuCounter=_counter_state(start_npu, end_npu),
+                               gpuDeviceActive=xdna_pair._busy_active([card0, card1]),
+                               npuDeviceActive=bool(commands and commands["submitted"] and commands["completed"]))
+                issues = []
+                if metrics["gpuCounter"] not in ("active", "cycles") or metrics["npuCounter"] != "active":
+                    issues.append("activity-unconfirmed")
+                if not result["accepted"]:
+                    issues.append("no-acceptance" if result["proposed"] else "no-proposal")
+                if result["contextSelections"] != 2:
+                    issues.append("incomplete-context")
+                if any(not row["overlapMs"] for row in result["rows"]):
+                    issues.append("overlap-unconfirmed")
+                metrics["issues"] = issues
+                if issues:
+                    return _result("inconclusive", issues[0], **metrics)
+                return _result("ok", "matched", **metrics)
             return _draft(gpu, provider, metrics, focused=config.get("focused", False))
         return _trial(workers, config["repeats"], metrics)
 
@@ -384,7 +442,16 @@ def run(kind, config):
             else:
                 metrics["npuCounterSource"] = "service-uid"
         if kind == "npu":
-            return _trial(workers, config["repeats"], metrics)
+            result = _trial(workers, config["repeats"], metrics)
+            if config.get("diagnostic") and result["status"] != "failed":
+                if name != xdna_draft.HELPER:
+                    return _result("skipped", "draft-helper-required", **metrics)
+                import diagnose
+                probe = diagnose.latency(provider)
+                result["metrics"]["latency"] = probe
+                if not probe["comparable"] and result["status"] == "ok":
+                    result.update(status="inconclusive", reason="latency-unconfirmed")
+            return result
         return _hybrid(kind, config, nodes, workers, metrics)
     except ggml.HipBenchmarkError as exc:
         code = str(exc).removeprefix("benchmark-hip-")

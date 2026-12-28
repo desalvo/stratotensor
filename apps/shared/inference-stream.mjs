@@ -54,16 +54,24 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
    terminal={type:"done",...(x.context_limited===true?{context_limited:true}:{}),...(x.storage_error===true?{storage_error:true}:{}),
     ...(validRequestId(x.file?.id)&&validRequestId(x.file?.chat)?{file:{id:x.file.id,chat:x.file.chat,...(Number.isSafeInteger(x.file.turn)&&x.file.turn>0?{turn:x.file.turn}:{})}}:{}),finish_reason:x.finish_reason,generated_tokens:count,native_generated_tokens:x.native_generated_tokens,prompt_tokens:x.prompt_tokens,seconds:x.seconds};
    if(x.finish_reason!=="cancelled"){
+    const c=x.outline;
+    if(aggregate&&!x.draft&&["compare","summary","fact"].includes(c?.intent)&&
+       Array.isArray(c.sources)&&int(c.sources.length,1,3)&&new Set(c.sources).size===c.sources.length&&
+       c.sources.every(i=>int(i,1,6)))terminal.outline={intent:c.intent,sources:[...c.sources]};
     const d=x.draft;
     if(aggregate&&int(d?.proposed,0,maxTokens-2)&&int(d.accepted,0,Math.min(d.proposed,count))&&
        Number.isFinite(d.gpuMs)&&d.gpuMs>0&&d.gpuMs<660000&&
        ((Number.isFinite(d.draftMs)&&d.draftMs>0&&d.draftMs<660000)||
         (d.draftMs===0&&d.bypassed===true&&!d.proposed&&!d.accepted))){
      terminal.draft={proposed:d.proposed,accepted:d.accepted,gpuMs:d.gpuMs,draftMs:d.draftMs};
+     if(d.prefetch===true){
+      terminal.draft.prefetch=true;
+      terminal.draft.overlapped=d.overlapped===true;
+     }
      if(d.bypassed===true&&!d.proposed){
       terminal.draft.bypassed=true;
-      if(["short","late","cooldown"].includes(d.skipReason)||
-         (d.skipReason==="prefix"&&d.draftMs>0&&!d.expired))terminal.draft.skipReason=d.skipReason;
+      if(["short","late","cooldown"].includes(d.skipReason)||(d.prefetch===true&&d.skipReason==="empty")||
+         (d.skipReason==="prefix"&&(d.draftMs>0||d.prefetch===true)&&!d.expired))terminal.draft.skipReason=d.skipReason;
      }
      else if(d.expired===true&&!d.proposed)terminal.draft.expired=true;
     }

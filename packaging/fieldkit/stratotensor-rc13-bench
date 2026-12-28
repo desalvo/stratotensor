@@ -4,7 +4,7 @@
 set -eu
 umask 077
 cd /
-campaign=/usr/libexec/stratotensor-rc12/benchmarks/fieldkit/campaign.py
+campaign=/usr/libexec/stratotensor-rc13/benchmarks/fieldkit/campaign.py
 if [ "$(/usr/bin/id -u)" = 0 ]; then
     exec /usr/bin/python3 -ISB "${campaign%/*}/identity.py" "$@"
 fi

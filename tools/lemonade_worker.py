@@ -259,25 +259,39 @@ class Lemonade(LocalProvider):
         return result
 
 
-def service_counters(group=SERVICE, proc=Path("/proc")):
+def service_counters(group=SERVICE, proc=Path("/proc"), *, diagnostics=None):
+    flags = diagnostics if diagnostics is not None else set()
     import os
     from activity import counters
     # Fixed systemd scope, same UID only. Deduplicate inherited DRM descriptors.
     clients = {}
     try:
         pids = (group/"cgroup.procs").read_text().split()
-    except OSError:
+    except FileNotFoundError:
+        flags.add("cgroup-missing")
         return clients
+    except OSError:
+        flags.add("cgroup-unreadable")
+        return clients
+    if not pids:
+        flags.add("cgroup-empty")
     if len(pids) > 512:
+        flags.add("cgroup-limit")
         return clients
     for pid in pids:
         if not pid.isdecimal():
             continue
         try:
             if (proc/pid).stat().st_uid != os.getuid():
+                flags.add("other-user")
                 continue
-            _, _, values = counters(pid, proc)
+            flags.add("service-user")
+            _, _, values = counters(pid, proc, diagnostics=flags)
+        except PermissionError:
+            flags.add("proc-denied")
+            continue
         except (OSError, ValueError, IndexError):
+            flags.add("proc-unreadable")
             continue
         for key, ns in values.items():
             if key[0]=="npu" and key[1] in ("amdxdna","amdxdna_accel_driver"):

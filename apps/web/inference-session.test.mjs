@@ -97,3 +97,13 @@ test("show only bounded aggregate draft verification counters",async()=>{
   assert.equal((await receive({...d,...extra})).draft,undefined);
  }
 });
+test("local outline accepts only bounded intent and indices from completed turns",async()=>{
+ const receive=(outline,finish_reason="eos")=>readInferenceStream(bytes([start,
+  {type:"completion",generated_tokens:4,text:"Verified"},
+  {...done,generated_tokens:4,native_generated_tokens:4,finish_reason,outline}]),{requestId:id,maxTokens:10});
+ const valid={intent:"compare",sources:[1,6]};
+ assert.deepEqual((await receive({...valid,text:"private"})).outline,valid);
+ for(const sources of [[1,1],[1,2,3,4],["1"],[],[0],[7]])assert.equal((await receive({...valid,sources})).outline,undefined);
+ assert.equal((await receive({...valid,intent:"private"})).outline,undefined);
+ assert.equal((await receive(valid,"cancelled")).outline,undefined);
+});

@@ -199,7 +199,7 @@ def continuation(messages, prefix):
 
 def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
          deadline_ms=None, failure=None, cancelled=None, helper_limit=None, retry_decisions=None,
-         prefix_check=None):
+         prefix_check=None, prepared=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
     pack_messages(messages)
@@ -208,10 +208,10 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     start = time.perf_counter()
     metrics = {}
 
-    policy = getattr(gpu,"draft_policy","sync")
+    policy = "sync" if prepared is not None else getattr(gpu,"draft_policy","sync")
 
     streaming = policy in ("stream","realign")
-    reason=skip_reason(gpu,budget,control_ms,deadline_ms) if mode=="draft" else None
+    reason=skip_reason(gpu,budget,control_ms,deadline_ms) if mode=="draft" and prepared is None else None
     bypass=bool(reason)
     lock=threading.Lock()
     stop=threading.Event()
@@ -294,6 +294,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     def propose():
         if cancelled is not None and cancelled.is_set():
             raise PipeCancelled("draft cancelled")
+        if prepared is not None:
+            return prepared
         client = gpu.helper(provider) if hasattr(gpu,"draft_protocol") else provider
         if streaming:
             start_stream(client,messages)
@@ -463,7 +465,9 @@ def same(a,b):
 
 class CheckedChat:
     """Exclusive Studio profile. No text leaves the worker pair until verified."""
-    def __init__(self, gpu, provider, messages):
+    def __init__(self, gpu, provider, messages, *, context_only=False, prefetch=False):
+        self.prefetch = prefetch
+        self.context_only = context_only
         self.gpu, self.provider, self.messages = gpu, provider, messages
 
     def stream(self, operation, prompt, n, emit, cancelled):
@@ -483,7 +487,21 @@ class CheckedChat:
             if cancelled.is_set():
                 return cancelled_before_generation()
             with ThreadPoolExecutor(max_workers=1) as pool:
-                info, answer = compare(self.gpu,self.provider,pool,self.messages,n,chat=True,cancelled=cancelled)
+                ahead = self.prefetch
+                if self.context_only or ahead:
+                    if getattr(self.gpu,"draft_protocol",0) != 3:
+                        raise Unavailable("unsupported parallel profile")
+                    import xdna_parallel
+                    try:
+                        info, answer, timing = xdna_parallel.run(
+                            self.gpu, self.provider, pool, self.messages, n,
+                            cancelled=cancelled, context_only=self.context_only)
+                    except PipeCancelled:
+                        if cancelled.is_set():
+                            return cancelled_before_generation()
+                        raise
+                else:
+                    info, answer = compare(self.gpu,self.provider,pool,self.messages,n,chat=True,cancelled=cancelled)
         except (KeyError,TypeError,AttributeError) as error:
             raise Unavailable("invalid draft result") from error
         finally:
@@ -496,10 +514,15 @@ class CheckedChat:
         result = dict(native_generated_tokens=count,prompt_tokens=info["input"],
                       finish_reason="cancelled" if stop else info["finish"],
                       seconds=time.perf_counter()-start)
-        if not stop:
+        if not stop and self.context_only:
+            result["outline"] = info.get("outline", dict(intent="unavailable", sources=[]))
+        elif not stop:
             result["draft"] = {k:info[k] for k in ("accepted","proposed","gpuMs","draftMs","expired","bypassed")}
-            if info["bypassed"] and info.get("skipReason") in ("short","late","cooldown","prefix"):
+            if info["bypassed"] and info.get("skipReason") in ("short","late","cooldown","prefix","empty"):
                 result["draft"]["skipReason"]=info["skipReason"]
+            if ahead:
+                result["draft"]["prefetch"] = True
+                result["draft"]["overlapped"] = timing["overlapMs"] > 0
         return result
 
 

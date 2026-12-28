@@ -2,6 +2,20 @@
 
 Updated 2026-12-28 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-190 to ST-195 · RC13 · 28 December 2026
+
+[RC12 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52349342590) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52349786258) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52352743066) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc12-88.json)
+
+RC12 build 88 on bcfd9ce921a7c696ceac156857f61d34eae3620f passed 34 virtual checks and public installation. All seven hardware trials were inconclusive with zero failures. The connected service meter could not attribute 33 XDNA and 30 GPU device samples. All eight FLM requests were late with zero proposals. The first HTTP content took 2320.673 ms with Qwen3 4B and 1836.253 ms with Qwen4 35B.
+
+RC13 records fixed DRM visibility and counter categories, requests short FLM completions without thinking, starts drafting during the GPU control and discards late results. A separate experimental profile classifies intent and selects earlier user turns in parallel for a local extractive summary. The GPU retains control of the answer. Both new profiles require explicit opt-in. The short diagnostic measures FLM start-up and compares both profiles against matching controls. Keep ST-176 open for measured latency, attribution and useful overlap. Require a fresh receipt, installed kit, Qwen CPU comparison, signed Early archive, Pages and public installation for this commit. No tag, stable release or CT operations.
+
+La RC12 ha superato i 34 controlli virtuali e l’installazione pubblica. Le sette prove fisiche restano inconclusive. Le otto richieste FLM sono arrivate in ritardo, senza proposte. La RC13 distingue i problemi di accesso ai contatori DRM, accorcia le richieste FLM e anticipa la bozza durante la risposta di controllo della GPU. Un profilo sperimentale separato usa la NPU per classificare la richiesta e selezionare i messaggi per un riepilogo estrattivo locale. La prova breve confronta i profili con due controlli per modello e misura l’avvio di FLM. Per ST-176 misurare ancora latenza, attribuzione e lavoro utile sulla macchina fisica. È autorizzato solo il canale di prova firmato Early.
+
+```bash
+sudo stratotensor-rc13-bench --diagnose > stratotensor-rc13.json
+```
+
 ## ST-185 to ST-189 · RC12 · 28 December 2026
 
 [RC11 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52289777579) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52289866671) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52291535073) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc11-87.json)

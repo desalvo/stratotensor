@@ -1,0 +1,57 @@
+{
+  "commit": "bcfd9ce921a7c696ceac156857f61d34eae3620f",
+  "build": 88,
+  "sourceSha256": "704e974a6c645d21a3cdf9cfe8788a910e25f2674d32e49065268913c9510d70",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "budgetMiB": 40960,
+  "counts": {
+    "ok": 0,
+    "skipped": 0,
+    "inconclusive": 7,
+    "failed": 0
+  },
+  "serviceMeter": "connected",
+  "GPU": {
+    "deviceSamples": 30,
+    "missingProcessSamples": 30
+  },
+  "NPU": {
+    "deviceSamples": 33,
+    "missingProcessSamples": 33
+  },
+  "results": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "gpuLayers": 37,
+      "matchedControls": true,
+      "serialPairMs": 4514.302,
+      "parallelPairMs": 2857.077,
+      "serialTripleMs": 4564.237,
+      "parallelTripleMs": 2872.69,
+      "gpuOnlyWallTps": 70.686,
+      "boundedWallTps": 69.08,
+      "firstContentMs": 2320.673,
+      "helperCalls": 4,
+      "lateStops": 4,
+      "proposed": 0,
+      "accepted": 0
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "gpuLayers": 41,
+      "matchedControls": true,
+      "serialPairMs": 6498.171,
+      "parallelPairMs": 4821.996,
+      "serialTripleMs": 6535.378,
+      "parallelTripleMs": 4847.562,
+      "gpuOnlyWallTps": 40.449,
+      "boundedWallTps": 40.389,
+      "firstContentMs": 1836.253,
+      "helperCalls": 4,
+      "lateStops": 4,
+      "proposed": 0,
+      "accepted": 0
+    }
+  ]
+}

@@ -286,6 +286,18 @@ The proxy derives an opaque conversation identifier and checks cancellation agai
 
 On [Early.67](benchmarks-gfx1151.md), the paired workload finished 36.81% sooner with the dense GPU model and 27.11% sooner with MoE. Individual NPU calls took 36.77% and 23.99% longer. These benchmark timings predate the Studio scheduler. They measure independent requests and cannot establish per-process engine overlap or speedup for a single answer.
 
+#### RC13 · Local parallel chat / Chat locale in parallelo
+
+With the existing experimental flag `STRATO_XDNA_DRAFT_CHAT=1`, eight threads, matching ggml HIP and Lemonade plugins, Qwen3 4B or Qwen4 35B Q4_K_M and only qwen3-0.6b-FLM loaded locally on XDNA2, Studio offers two additional managed text profiles. Confirm each turn. The original verified stream remains available separately.
+
+- **Early FLM draft** starts a private, no-thinking request with a maximum of 16 tokens during the GPU reference pass. The deadline is the earlier of GPU completion and five seconds. The provider may ignore the template option. Late, empty or divergent initial text cannot supply tokens. A usable proposal goes through a separate GPU pass with exact prompt, decisions, answer and stop checks. Both passes cost time. Judge end-to-end latency.
+- **NPU context summary** sends up to 320 characters from each of the latest six user turns to the local helper, with a 48-token limit. Intent and up to three valid excerpt indices let the browser show an extractive summary from visible user turns. No generated prose is inserted into the GPU prompt, persisted in memory or used to execute an action. Invalid or late selections leave the answer alone.
+
+Con l’opzione sperimentale esistente `STRATO_XDNA_DRAFT_CHAT=1`, otto thread, plugin ggml HIP e Lemonade della stessa build, Qwen3 4B o Qwen4 35B Q4_K_M e solo qwen3-0.6b-FLM attivo sulla NPU locale, Studio offre due profili aggiuntivi per la chat testuale gestita. Confermare ogni turno. Resta disponibile la modalità precedente.
+
+- **Bozza FLM anticipata** avvia fino a 16 token durante la prima generazione GPU e chiede al provider di disattivare il ragionamento. Il provider può ignorare l’opzione. La finestra termina al completamento della GPU o dopo cinque secondi. Una proposta utile richiede una nuova esecuzione GPU con confronto esatto di input, decisioni, risposta e arresto. Valutare il tempo complessivo.
+- **Riepilogo del contesto** usa al massimo 320 caratteri per ciascuno degli ultimi sei messaggi utente e 48 token ausiliari. La NPU classifica la domanda e sceglie fino a tre indici validi. Il browser mostra un riassunto estrattivo basato sui messaggi già visibili. Il testo generato dalla NPU non entra nella risposta, nella memoria o nelle azioni. La GPU procede anche senza una selezione valida.
+
 #### Chat parallele
 
 Studio gestito ammette una richiesta alla volta per impostazione predefinita. Con [l’opzione RPM](../rpm/README.md#independent-gpu-and-npu-chats--chat-indipendenti-su-gpu-e-npu) due chat di testo indipendenti possono procedere insieme. Una usa Qwen3-4B o Qwen4-35B-A3B Q4_K_M già residente su ggml HIP gfx1151:0 con 8 thread e rispettivamente 37 o 41 layer. L’altra seleziona esplicitamente qwen3-0.6b-FLM sul plugin NPU locale. Il plugin verifica il dispositivo prima e dopo la generazione. Models mostra lo stato all’ultimo aggiornamento. Il caricamento iniziale sulla GPU, la CPU, gli altri modelli, gli allegati multimediali, le API esterne a Studio gestito, i benchmark e le modifiche ai modelli restano esclusivi.

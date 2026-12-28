@@ -90,6 +90,8 @@ def projection_metrics(report):
 NATIVE_QWEN = "Qwen3-4B-Q4_K_M"
 PAIRED_FLM = "lemonade/qwen3-0.6b-FLM"
 DRAFT_DEVICE = "draft:hip:gfx1151:0"
+PREFETCH_DEVICE = "prefetch:hip:gfx1151:0"
+CONTEXT_DEVICE = "context:hip:gfx1151:0"
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
 MODELS = {
     DEFAULT: ("135M", "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"),
@@ -375,6 +377,8 @@ class StudioModels:
                         and gpu_plugins.draft_capable(plugins.get(("ggml", *PAIRED_TARGET[:2])), item["id"] == PAIRED_MOE)
                         and "ggml:" + label(PAIRED_TARGET) in item.get("ggmlDevices", ())):
                     item["draftDevice"] = DRAFT_DEVICE
+                    item["contextDevice"] = CONTEXT_DEVICE
+                    item["prefetchDevice"] = PREFETCH_DEVICE
         return dict(default=DEFAULT, **self.options(), threads=self.threads, maxThreads=cpu_limit(), models=native,
                     pairedChat=self.paired_status(native), lemonadeConfigured="lemonade" in self.providers,
                     npuPlugins=sorted(self.npus), pluginRPM=(gpu_plugins.ROOT / "plugins").is_dir(),
@@ -510,7 +514,9 @@ class StudioModels:
             raise BadRequest("invalid model")
         if name in LOCAL and not BINARY.is_file():
             raise BadRequest("operator-managed models require bundled llama.cpp")
-        draft = device == DRAFT_DEVICE
+        context_only = device == CONTEXT_DEVICE
+        prefetch = device == PREFETCH_DEVICE
+        draft = device == DRAFT_DEVICE or context_only or prefetch
         if draft:
             if benchmark or resident_only or name not in (NATIVE_QWEN, PAIRED_MOE) or threads != 8 or not self.draft_enabled():
                 raise BadRequest("unsupported draft profile")
@@ -586,7 +592,8 @@ class StudioModels:
                 if self.extra.layers != (41 if name == PAIRED_MOE else 37) or self.extra.text_draft is not True:
                     self.close()
                     raise Unavailable("invalid draft placement")
-                return CheckedChat(self.extra,self.providers["lemonade"],messages)
+                return CheckedChat(self.extra,self.providers["lemonade"],messages,
+                                   context_only=context_only, prefetch=prefetch)
             return ProviderModel(self.extra, name, self.extra.backend, messages)
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):
             raise BadRequest("invalid threads")

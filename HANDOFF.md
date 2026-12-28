@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`9a7007c68e9051f4f179f7c839a86323aaa63ac7`](https://github.com/desalvo/stratotensor/commit/9a7007c68e9051f4f179f7c839a86323aaa63ac7).
+Baseline source commit: [`bcfd9ce921a7c696ceac156857f61d34eae3620f`](https://github.com/desalvo/stratotensor/commit/bcfd9ce921a7c696ceac156857f61d34eae3620f).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,20 @@ Baseline source commit: [`9a7007c68e9051f4f179f7c839a86323aaa63ac7`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-190 to ST-195 · RC13 · 28 December 2026
+
+[RC12 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52349342590) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52349786258) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52352743066) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc12-88.json)
+
+RC12 build 88 on bcfd9ce921a7c696ceac156857f61d34eae3620f passed 34 virtual checks and public installation. All seven hardware trials were inconclusive with zero failures. The connected service meter could not attribute 33 XDNA and 30 GPU device samples. All eight FLM requests were late with zero proposals. The first HTTP content took 2320.673 ms with Qwen3 4B and 1836.253 ms with Qwen4 35B.
+
+RC13 records fixed DRM visibility and counter categories, requests short FLM completions without thinking, starts drafting during the GPU control and discards late results. A separate experimental profile classifies intent and selects earlier user turns in parallel for a local extractive summary. The GPU retains control of the answer. Both new profiles require explicit opt-in. The short diagnostic measures FLM start-up and compares both profiles against matching controls. Keep ST-176 open for measured latency, attribution and useful overlap. Require a fresh receipt, installed kit, Qwen CPU comparison, signed Early archive, Pages and public installation for this commit. No tag, stable release or CT operations.
+
+La RC12 ha superato i 34 controlli virtuali e l’installazione pubblica. Le sette prove fisiche restano inconclusive. Le otto richieste FLM sono arrivate in ritardo, senza proposte. La RC13 distingue i problemi di accesso ai contatori DRM, accorcia le richieste FLM e anticipa la bozza durante la risposta di controllo della GPU. Un profilo sperimentale separato usa la NPU per classificare la richiesta e selezionare i messaggi per un riepilogo estrattivo locale. La prova breve confronta i profili con due controlli per modello e misura l’avvio di FLM. Per ST-176 misurare ancora latenza, attribuzione e lavoro utile sulla macchina fisica. È autorizzato solo il canale di prova firmato Early.
+
+```bash
+sudo stratotensor-rc13-bench --diagnose > stratotensor-rc13.json
+```
 
 ## ST-185 to ST-189 · RC12 · 28 December 2026
 

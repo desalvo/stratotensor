@@ -234,6 +234,15 @@ class Draft(unittest.TestCase):
                 m.select(spec,self.messages)
         with patch.dict(os.environ, STRATO_XDNA_DRAFT_CHAT="1"),patch.object(models,"cpu_limit",return_value=8):
             self.assertIsInstance(m.select(spec,self.messages),trial.CheckedChat)
+            for device in (models.CONTEXT_DEVICE,models.PREFETCH_DEVICE):
+                parallel = dict(spec,device=device)
+                live = m.select(parallel,self.messages)
+                self.assertEqual(live.context_only,device==models.CONTEXT_DEVICE)
+                self.assertEqual(live.prefetch,device==models.PREFETCH_DEVICE)
+                with self.assertRaises(trial.BadRequest):
+                    m.select(parallel,self.messages,benchmark=True)
+                with self.assertRaises(trial.BadRequest):
+                    m.select(dict(parallel,threads=7),self.messages)
             for change in (dict(threads=1),dict(model="Qwen4-35B-A3B-Q8_0")):
                 with self.assertRaises(trial.BadRequest):
                     m.select(dict(spec,**change),self.messages)

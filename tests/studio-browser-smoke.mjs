@@ -52,9 +52,9 @@ const upstream=createServer(async(req,res)=>{
    removed=true;
   }
   return res.end(JSON.stringify(["list","remove"].includes(data.action)?{memory:{reserveMiB:256,moeExtraMiB:4096,requestedMiB:limitMiB,capMiB:limitMiB,pools:[{device:"hip:gfx1151:0",unified:true}],loads:[],cards:[]},outputTokens,default:"test",threads:2,maxThreads:16,gpuPlugins:["llamacpp-hip","ggml-hip"],pluginVendors:["hip"],pluginRPM:true,pairedChat:"warm",lemonadeConfigured:true,npuPlugins:["lemonade"],models:[{id:"test",devices:["cpu","hip:gfx1151:0"],ggmlDevices:["ggml:hip:gfx1151:0"],llamaDevices:["llama:hip:gfx1151:0"],installed:true,source:"test/model"},
-    {id:"Qwen4-35B-A3B-Q4_K_M",draftDevice:"draft:hip:gfx1151:0",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",ggmlDevices:["ggml:hip:gfx1151:0"],fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
+    {id:"Qwen4-35B-A3B-Q4_K_M",draftDevice:"draft:hip:gfx1151:0",prefetchDevice:"prefetch:hip:gfx1151:0",contextDevice:"context:hip:gfx1151:0",runtime:"llama.cpp-cpu",source:"ggml-org/test",downloadBytes:32900000000,parts:3,architecture:"MoE",ggmlDevices:["ggml:hip:gfx1151:0"],fitDevices:["llama:fit:hip:gfx1151:0"],devices:["cpu"],installed:true},
     ...removed?[]:[{id:"local",devices:["cpu","native:cpu"],installed:true,removable:true}],
-    {id:"Qwen3-4B-Q4_K_M",devices:["cpu"],ggmlDevices:["ggml:hip:gfx1151:0"],installed:true,draftDevice:"draft:hip:gfx1151:0"},
+    {id:"Qwen3-4B-Q4_K_M",devices:["cpu"],ggmlDevices:["ggml:hip:gfx1151:0"],installed:true,draftDevice:"draft:hip:gfx1151:0",prefetchDevice:"prefetch:hip:gfx1151:0",contextDevice:"context:hip:gfx1151:0"},
     {id:"openai/audio-fixture",provider:"openai",inputs:["audio"],installed:true,devices:["openai:provider"]},
     {id:"ollama/test",provider:"ollama",inputs:["image"],installed:true,devices:["ollama:provider"]}]}:
     {...data.profile,...(data.profile.device.startsWith("ggml:")?{gpuModelMiB:98.9,ggmlSelection:data.profile.ggmlMode==="lookahead"?"graph":data.profile.ggmlMode,ggmlDecisions:32,gpuLayers:31,
@@ -78,11 +78,18 @@ const upstream=createServer(async(req,res)=>{
   emit({type:"done",native_generated_tokens:words,generated_tokens:words,prompt_tokens:1,seconds,finish_reason:"eos"});
   active=null;res.end();return;
  }
- if(data.profile?.device==="draft:hip:gfx1151:0"){
+ if(data.profile?.device==="context:hip:gfx1151:0"){
   assert.equal(data.profile.threads,8);
   emit({type:"completion",text:"Target answer",generated_tokens:4});
   emit({type:"done",native_generated_tokens:4,generated_tokens:4,prompt_tokens:10,seconds:1,finish_reason:"eos",
-        draft:{accepted:2,proposed:3,gpuMs:420,draftMs:580}});
+        outline:{intent:"summary",sources:[1],text:"never display this"}});
+  active=null;res.end();return;
+ }
+ if(["draft:hip:gfx1151:0","prefetch:hip:gfx1151:0"].includes(data.profile?.device)){
+  assert.equal(data.profile.threads,8);
+  emit({type:"completion",text:"Target answer",generated_tokens:4});
+  emit({type:"done",native_generated_tokens:4,generated_tokens:4,prompt_tokens:10,seconds:1,finish_reason:"eos",
+        draft:{accepted:2,proposed:3,gpuMs:420,draftMs:580,prefetch:data.profile.device.startsWith("prefetch:"),overlapped:data.profile.device.startsWith("prefetch:")}});
   active=null;res.end();return;
  }
  emit({type:"token",token_id:5,generated_tokens:1,text:"<strong>"});
@@ -904,6 +911,23 @@ runpy.run_path(sys.argv[0],run_name="__main__")
     await turnsReady(2);
     assert.equal(turns.length,countBeforeDraft+1);
     assert.equal(turns.at(-1).profile.model,name);
+    await page.click("#native-reset");
+  }
+  for(const mode of ["context","prefetch"]){
+    await page.selectOption("#chat-engine","Qwen3-4B-Q4_K_M");
+    await page.click('#chat .chat-links [data-go="chat-options"]');
+    await page.selectOption("#chat-device",mode+":hip:gfx1151:0");
+    await page.click('#chat-options [data-go="chat"]');
+    await page.fill("#native-prompt","Summarize constraints");
+    page.once("dialog", d=>d.accept());
+    await page.click("#native-send");
+    await turnsReady(2);
+    if(mode==="context"){
+      const card=page.locator("#native-history details").filter({hasText:"Local NPU context"});
+      await card.locator("summary").click();
+      assert.equal(await card.locator("p").innerText(),"Summarize constraints");
+      assert.doesNotMatch(await card.innerText(),/never display this/);
+    }else await page.locator("#native-history small").filter({hasText:"extra verification"}).waitFor();
     await page.click("#native-reset");
   }
   await page.selectOption("#chat-engine","ollama/test");

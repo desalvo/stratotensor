@@ -190,7 +190,9 @@ $("native-send").addEventListener("click",async()=>{
  const prompt=question||(file?(file.type.startsWith("image/")?"Describe this image.":"Transcribe this audio."):"");
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=sourceRequest(nativeHistory,rag,1);}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
- const draft=selected?.device==="draft:hip:gfx1151:0";
+ const outline=selected?.device==="context:hip:gfx1151:0";
+ if(outline&&!confirm("Run a local context summary alongside the GPU answer? Lemonade on XDNA receives up to 320 characters from each of the six latest user turns, which may contain excerpts. Only selected items from this chat will appear in the summary."))return;
+ const draft=["draft:hip:gfx1151:0","prefetch:hip:gfx1151:0"].includes(selected?.device);
  if(draft&&!confirm("Verify one answer with "+selected.model+" on the GPU and qwen3-0.6b-FLM on the local Lemonade NPU? Both receive this conversation, including context, memory and excerpts. The GPU may verify a second pass, which takes longer. If FLM is skipped or stopped after a prefix check, you receive the GPU answer."))return;
  if(selected?.device?.match(/^(openai|lemonade|ollama|llamacpp|vllm):/)&&!confirm("Send this conversation, including any attachments, memory and selected excerpts, to the configured local provider "+selected.model+"?"))return;
  if(selected)body.profile=selected;
@@ -303,7 +305,7 @@ $("native-send").addEventListener("click",async()=>{
   }
   body.max_new_tokens=await engines.limit();
   if(!Number.isInteger(body.max_new_tokens)||body.max_new_tokens<1||body.max_new_tokens>1024)throw Error("Choose a limit from 1 to 1,024 in Chat options.");
-  if(draft&&(body.max_new_tokens<3||file))throw Error("Draft verification needs text and at least three output tokens.");
+  if((draft||outline)&&(body.max_new_tokens<3||file))throw Error("GPU + NPU mode needs text and at least three output tokens.");
   if(file)body.media=await encodeMedia(file);
   if(epoch!==nativeEpoch)return;
   const terminal=await inferenceStream(nativeToken,body,nativeRequestId,event=>{
@@ -340,10 +342,27 @@ $("native-send").addEventListener("click",async()=>{
   $("native-prompt").value="";clearRag();clearMedia();
   nativeBlocked=!text.trim()||/<\|im_(?:start|end)\|>/.test(text)||nativeHistory.length>30;
   $("native-status").textContent=terminal.finish_reason==="length"?(terminal.context_limited?"Model context full. Start a new chat.":"Output limit reached · "+terminal.generated_tokens+" tokens. Choose a longer reply or ask to continue."):nativeBlocked?"Start a new chat.":"";
+  if(outline){
+   const c=terminal.outline;
+   const prompts=nativeHistory.filter(m=>m.role==="user").reverse();
+   if(c&&c.sources.every(i=>i<=prompts.length)){
+    const card=el("details");
+    card.append(el("summary","Local NPU context · "+c.intent+" · selected messages"));
+    for(const i of c.sources){
+     const excerpt=prompts[i-1].content;
+     card.append(el("p",excerpt.length>180?excerpt.slice(0,180)+"…":excerpt));
+    }
+    answerRow.append(card);
+   }else answerRow.append(el("small","GPU answer · no validated NPU context selection"));
+  }
   if(terminal.draft){
    const {accepted,proposed,gpuMs,draftMs}=terminal.draft;
    const skipped={short:"short answer",late:"draft expected too late",cooldown:"recent drafts did not help"}[terminal.draft.skipReason];
-   const note=el("small",terminal.draft.skipReason==="prefix"?
+   const note=el("small",terminal.draft.prefetch?
+    "GPU answer · "+gpuMs.toFixed(0)+" ms first pass · "+(terminal.draft.bypassed?
+     ({empty:"empty FLM stream",late:"FLM missed the window",prefix:"FLM prefix differed",short:"short reply",cooldown:"FLM paused"}[terminal.draft.skipReason]||"no proposal"):
+     accepted+" of "+proposed+" tokens accepted · "+draftMs.toFixed(0)+" ms extra verification"):
+    terminal.draft.skipReason==="prefix"?
     "GPU answer · FLM prefix differed · "+gpuMs.toFixed(0)+" ms + "+draftMs.toFixed(0)+" ms prefix check":
     terminal.draft.bypassed?
     "GPU only · FLM skipped"+(skipped?" ("+skipped+")":"")+" · "+gpuMs.toFixed(0)+" ms"+(draftMs?" + "+draftMs.toFixed(0)+" ms verification":""):

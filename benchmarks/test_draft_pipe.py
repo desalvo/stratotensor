@@ -182,6 +182,68 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
                                      (dict(content="è"),None),(dict(content=" pronto"),None),
                                      (dict(content=""),"length"))]+[b"[DONE]"]
 
+    def test_parallel_prefetch_verified_with_real_pipe(self):
+        self.server.stream=self.chunks()
+        ready=threading.Event()
+        client=self.pipe
+        class Gateway:
+            def stream(_, *args, **kwargs):
+                try:
+                    return client.stream(*args, **kwargs)
+                finally:
+                    ready.set()
+        gpu=SimpleNamespace(name=trial.g.DENSE, backend="test", moe=False, draft_policy="stream",
+                            draft_protocol=3, helper=lambda provider: Gateway())
+        def target(name,backend,messages,budget,*,draft):
+            if draft:
+                self.assertEqual(draft(),"è pronto")
+            else:
+                self.assertTrue(ready.wait(4))
+                time.sleep(.02)
+            gpu.audit_ids=([1,2],list(range(13)))
+            gpu.timings=dict(ggmlDecisions=13,ggmlReset=False,firstMs=.01,draftTokens=3,draftWaitMs=.001,
+                             ggmlProposed=2,ggmlAccepted=2,specPasses=1,ggmlPasses=10)
+            return dict(text="è pronto e verificato",finish_reason="eos",prompt_tokens=2,
+                        native_generated_tokens=12,reused_tokens=0,seconds=.0001)
+        gpu.complete=target
+        events=[]
+        chat=trial.CheckedChat(gpu,self.provider,MESSAGES,prefetch=True)
+        with patch.object(trial,"preflight",return_value=None):
+            result=chat.stream("chatml",b"",192,events.append,threading.Event())
+        self.assertEqual(result["draft"]["accepted"],2)
+        self.assertTrue(result["draft"]["overlapped"])
+        self.assertEqual(self.server.body["max_tokens"],16)
+        self.assertEqual(self.server.body["messages"],MESSAGES)
+        self.assertEqual(self.server.calls.count("/v1/chat/completions"),1)
+        self.assertEqual(events[0]["text"],"è pronto e verificato")
+        self.assertNotIn("è pronto",json.dumps(result,ensure_ascii=False))
+        self.assertIsNone(gpu.audit_ids)
+
+    def test_parallel_timeout_retires_stalled_pipe(self):
+        self.server.stall=threading.Event()
+        self.server.resume=threading.Event()
+        gpu=SimpleNamespace(name=trial.g.DENSE, backend="test", moe=False, draft_policy="stream",
+                            draft_protocol=3, helper=lambda provider: self.pipe)
+        def target(name,backend,messages,budget,*,draft):
+            self.assertIsNone(draft)
+            self.assertTrue(self.server.stall.wait(4))
+            gpu.audit_ids=([1,2],list(range(13)))
+            gpu.timings=dict(ggmlDecisions=13,ggmlReset=False,firstMs=.01)
+            return dict(text="GPU only",finish_reason="eos",prompt_tokens=2,
+                        native_generated_tokens=12,reused_tokens=0,seconds=.0001)
+        gpu.complete=target
+        chat=trial.CheckedChat(gpu,self.provider,MESSAGES,prefetch=True)
+        events=[]
+        try:
+            with patch.object(trial,"preflight",return_value=None):
+                result=chat.stream("chatml",b"",192,events.append,threading.Event())
+        finally:
+            self.server.resume.set()
+        self.assertEqual(result["draft"]["skipReason"],"late")
+        self.assertFalse(self.pipe.alive)
+        self.assertEqual(events[0]["text"],"GPU only")
+        self.assertIsNone(gpu.audit_ids)
+
     def test_real_format_without_usage(self):
         self.server.stream=self.chunks()
         pieces=[]

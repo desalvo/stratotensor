@@ -1,5 +1,13 @@
 # 0.1.0 roadmap
 
+## RC13 · Parallel context and early drafting
+
+[RC12 hardware report](../benchmarks/field/strix-halo-rc12-88.json) · [RC13 diagnostic](../packaging/fieldkit/README.md) · [Istruzioni](../packaging/fieldkit/LEGGIMI.md)
+
+Use the short diagnostic to compare FLM first content under two limits and to test early verified drafts and extractive context selection during GPU inference. Record DRM access and counter categories separately. Preserve exact GPU output and report latency including verification. Require attributable activity, accepted proposals or useful context selection as applicable before claiming a benefit. Validate relevance separately. Only signed Early distribution is authorized.
+
+La prova breve confronta due limiti FLM e verifica la bozza anticipata e la selezione del contesto in parallelo alla GPU. Conservare la parità della risposta e misurare anche il costo di verifica. Distinguere accesso a DRM, contatori attribuibili e contributo utile. Valutare la pertinenza del contesto separatamente. La qualifica fisica resta aperta.
+
 ## RC12 · Focused accelerator checks
 
 RC12 may be published on signed Early DNF after the complete virtual matrix and matching package checks. No new tag, stable release or CT access. [Run the focused checks](../packaging/fieldkit/README.md) with the RC11 control data available for comparison. Missing service activity or a zero-offer draft cannot establish a speedup.

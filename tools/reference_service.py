@@ -887,6 +887,7 @@ def create_server(engine, token, port, models=None):
                             elif cancelled.is_set() and event["type"] == "done":
                                 event = dict(event, finish_reason="cancelled")
                                 event.pop("draft", None)
+                                event.pop("outline", None)
                     data = json.dumps(event, ensure_ascii=False, allow_nan=False).encode("utf-8") + b"\n"
                     size += len(data)
                     if len(data) > MAX_REPLY or size > MAX_STREAM:

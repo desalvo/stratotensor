@@ -1,6 +1,14 @@
 # First release candidate acceptance
 
-No RC tag is permitted until the required functionality and evidence exist. RC2 through RC12 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
+No RC tag is permitted until the required functionality and evidence exist. RC2 through RC13 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
+
+## RC13 · Parallel context and early drafting
+
+[RC12 hardware report](../benchmarks/field/strix-halo-rc12-88.json) · [RC13 diagnostic](../packaging/fieldkit/README.md) · [Istruzioni](../packaging/fieldkit/LEGGIMI.md)
+
+Use the short diagnostic to compare FLM first content under two limits and to test early verified drafts and extractive context selection during GPU inference. Record DRM access and counter categories separately. Preserve exact GPU output and report latency including verification. Require attributable activity, accepted proposals or useful context selection as applicable before claiming a benefit. Validate relevance separately. Only signed Early distribution is authorized.
+
+La prova breve confronta due limiti FLM e verifica la bozza anticipata e la selezione del contesto in parallelo alla GPU. Conservare la parità della risposta e misurare anche il costo di verifica. Distinguere accesso a DRM, contatori attribuibili e contributo utile. Valutare la pertinenza del contesto separatamente. La qualifica fisica resta aperta.
 
 ## RC12 · Focused accelerator checks
 
