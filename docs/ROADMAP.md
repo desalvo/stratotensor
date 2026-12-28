@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## RC11 · Installable trial
+
+Use the [standalone test RPM](../packaging/fieldkit/README.md) to collect a single JSON report on the target hardware. Verify token parity and compare each proposed change to its own control. Retain the previous configuration if the evidence is inconclusive.
+
+L’[RPM di collaudo](../packaging/fieldkit/LEGGIMI.md) genera un unico rapporto JSON. Verificare l’identità dei token e confrontare ciascuna variante con il suo controllo. Mantenere la configurazione precedente quando mancano riscontri sufficienti.
+
 ## RC9 through RC11 · CPU assistance
 
 Compare [native CPU and GPU projections](gpu-stability.md), [XDNA2 verification](xdna-stability.md) and [large split models](large-models.md). Review digit16Scaling in the 4B comparison and blockScaling in the 8B artifact separately. Each uses a different CPU plan and prompt. The required receipt covers one commit. No additional device path is enabled by a hosted CPU result.

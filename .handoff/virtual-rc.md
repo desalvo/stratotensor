@@ -4,6 +4,16 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-177 to ST-179 · RC11 installable benchmark kit
+
+The RC11 EL10 test RPM adds one unprivileged benchmark command with JSON results for CPU, HIP, XDNA2, mixed projections, independent jobs and verified single-answer drafts. It keeps existing services, model selection and configuration intact.
+
+[Previous virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52142461816). The preceding RC11 source passed 34/34. Local checks covered 197 benchmark tests and 135 Node tests. Recheck three private socket tests on hosted Linux. Require a fresh virtual receipt, the installed RPM trial and the separate Qwen CPU comparison on this exact revision. No tag, release, feed, deployment or CT change.
+
+Use packaging/fieldkit/README.md or LEGGIMI.md. After installation in an authorized lab run `sudo stratotensor-rc11-bench > stratotensor-rc11.json`. Inspect the commit and each row. ST-176 remains open until the target hardware has produced matched measurements.
+
+Il pacchetto di collaudo RC11 è separato da Studio. L’unico comando misura CPU, GPU, NPU, cooperazione e richieste indipendenti. Il codice 2 indica un rapporto parziale. Per ST-176 servono ancora misure fisiche con gli stessi pesi. Ripetere i controlli virtuali e il collaudo RPM sulla revisione esatta. Nessuna pubblicazione o modifica al CT.
+
 ## ST-170 to ST-176 · RC9, RC10 and RC11
 
 RC9 allows exact HIP and CUDA projections to overlap with bounded CPU work. RC10 shortens divergent XDNA probes, checks split GGUF geometry and separates llama.cpp prompt and decode threads. RC11 measures native CPU scaling and compares device profiles with matched controls.

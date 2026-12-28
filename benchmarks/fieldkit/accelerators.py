@@ -1,0 +1,343 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Read-only XDNA2 and independent inference jobs for the RC11 trial kit."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing
+from hashlib import sha256
+import os
+from pathlib import Path
+import shutil
+from statistics import median
+import subprocess
+import tempfile
+from threading import Barrier
+from time import monotonic_ns
+
+import activity
+import benchmark_cases
+import ggml_field as ggml
+import lemonade_worker as flm
+import npu_plugins
+import reference_service
+import studio_bundled
+import studio_models
+import xdna_draft
+import xdna_pair
+
+
+def _result(status, reason, **metrics):
+    return dict(status=status, reason=reason, metrics=metrics)
+
+
+def _node_ready(nodes):
+    kfd = Path("/dev/kfd")
+    return (kfd.is_char_device() and os.access(kfd, os.R_OK | os.W_OK)
+            and any(n["node"].startswith("renderD") and n["rw"]
+                    and n["driver"] in ("amdgpu", "unknown") for n in nodes))
+
+
+def _sample(worker, device):
+    if device == "npu":
+        return flm.service_counters(), flm.device_commands()
+    try:
+        start, ticks, counters = activity.counters(worker.process.pid)
+    except (OSError, ValueError, IndexError):
+        return {}, {}
+    if device == "cpu":
+        return {start: ticks * 10**9 // os.sysconf("SC_CLK_TCK")}, {}
+    return {k: v for k, v in counters.items() if k[:2] == ("gpu", "amdgpu")}, {}
+
+
+def _call(device, worker, name, barrier=None):
+    before, initial = _sample(worker, device)
+    if barrier is not None:
+        barrier.wait(timeout=10)
+    start = monotonic_ns()
+    if device == "gpu":
+        _, row = ggml.direct(worker, "analysis")
+        end = monotonic_ns()
+        decode = row["decodeTPS"]
+        # The GGML audit includes the terminal EOS decision in the digest.
+        signature = (row["promptTokens"], row["decisions"] - int(row["stop"] == "eos"),
+                     row["stop"], row["output"], row["prompt"])
+    else:
+        task, budget = ("italian", 64) if device == "npu" else ("count", 32)
+        endpoint = "lemonade:npu" if device == "npu" else studio_bundled.BACKEND
+        reply = worker.complete(name, endpoint, benchmark_cases.task(task, None)[0], budget)
+        end = monotonic_ns()
+        decode = reply.get("response_tps")
+        if not reply["text"].strip():
+            raise ValueError("empty response")
+        signature = (reply["prompt_tokens"], reply["native_generated_tokens"],
+                     reply["finish_reason"], sha256(reply["text"].encode()).hexdigest())
+    after, final = _sample(worker, device)
+    if not 0 < end - start < 210 * 10**9 or signature[1] < 1:
+        raise ValueError("invalid trial")
+    return dict(start=start, end=end, signature=signature, decode=decode,
+                active=(xdna_pair.delta(before, after) or 0) > 0,
+                commands=flm.command_delta(initial, final))
+
+
+def _batch(pool, workers, mode, reverse):
+    if mode == "serial":
+        order = list(workers)[::(-1 if reverse else 1)]
+        return {k: _call(k, *workers[k]) for k in order}
+    # Staged runs complete the same three requests as parallel runs, but
+    # CPU inference happens before or after the concurrent GPU/NPU pair.
+    staged = mode == "staged"
+    group = ("gpu", "npu") if staged else workers
+    barrier = Barrier(len(group))
+    rows = {}
+    if staged and reverse:
+        rows["cpu"] = _call("cpu", *workers["cpu"])
+    jobs = {k: pool.submit(_call, k, *workers[k], barrier) for k in group}
+    rows.update({k: job.result() for k, job in jobs.items()})
+    if staged and not reverse:
+        rows["cpu"] = _call("cpu", *workers["cpu"])
+    return rows
+
+
+def _trial(workers, repeats, metrics):
+    # One discarded warm call per resident model. Compare each engine only
+    # to its own output. The three tokenizers can use different vocabularies.
+    warm = {k: _call(k, *v)["signature"] for k, v in workers.items()}
+    modes = ["serial", "parallel", "staged"][:len(workers)]
+    batches = {mode: [] for mode in modes}
+    with ThreadPoolExecutor(max_workers=len(workers)) as pool:
+        for i in range(repeats):
+            first = i % len(modes)
+            for mode in modes[first:] + modes[:first]:
+                rows = _batch(pool, workers, mode, bool(i % 2))
+                if any(row["signature"] != warm[k] for k, row in rows.items()):
+                    return _result("failed", "different-output")
+                batches[mode].append(rows)
+
+    metrics.update(repeats=repeats, independentJobs=len(workers))
+    for k, sig in warm.items():
+        metrics[k + "Tokens"] = sig[1]
+        metrics[k + "OutputSha256"] = sig[3]
+    observed = overlap = True
+    for mode, group in batches.items():
+        for k in workers:
+            calls = [rows[k] for rows in group]
+            prefix = mode + k.upper()
+            metrics[prefix + "WallTps"] = median(
+                warm[k][1] * 1e9 / (r["end"] - r["start"]) for r in calls)
+            if all(r["decode"] for r in calls):
+                metrics[prefix + "DecodeTps"] = median(r["decode"] for r in calls)
+            active = sum(r["active"] for r in calls)
+            metrics[prefix + "ActiveSamples"] = active
+            observed &= active == repeats
+        # Device commands are system-wide. They cannot establish placement
+        # for lemond.service when its UID differs from the trial user's.
+        metrics[mode + "NPUDeviceSamples"] = sum(
+            bool(d and d["submitted"] > 0 and d["completed"] > 0)
+            for d in (rows["npu"]["commands"] for rows in group))
+        metrics[mode + "WallMs"] = median(
+            (max(r["end"] for r in rows.values()) - min(r["start"] for r in rows.values())) / 1e6
+            for rows in group)
+        if mode != "serial":
+            keys = workers if mode == "parallel" else ("gpu", "npu")
+            spans = [min(rows[k]["end"] for k in keys) - max(rows[k]["start"] for k in keys)
+                     for rows in group]
+            metrics[mode + "RequestOverlapMs"] = median(max(0, d) for d in spans) / 1e6
+            overlap &= min(spans) > 0
+    if not overlap:
+        return _result("inconclusive", "no-request-overlap", **metrics)
+    if "parallel" in batches:
+        # Keep instrumentation gaps visible so they cannot create a gain.
+        parallel = metrics["parallelWallMs"]
+        metrics["serialOverParallel"] = metrics["serialWallMs"] / parallel
+        metrics["serialWithoutGapsOverParallel"] = median(
+            sum(r["end"] - r["start"] for r in rows.values()) / 1e6
+            for rows in batches["serial"]) / parallel
+    if "staged" in batches:
+        metrics["stagedOverParallel"] = metrics["stagedWallMs"] / parallel
+        metrics["stagedWithoutGapsOverParallel"] = median(
+            (rows["cpu"]["end"] - rows["cpu"]["start"]
+             + max(rows["gpu"]["end"], rows["npu"]["end"])
+             - min(rows["gpu"]["start"], rows["npu"]["start"])) / 1e6
+            for rows in batches["staged"]) / parallel
+    if not observed:
+        return _result("inconclusive", "activity-unconfirmed", **metrics)
+    return _result("ok", "matched", **metrics)
+
+
+def _cpu_model(state):
+    for name in ("Qwen3-0.6B-Q8_0", *studio_models.MODELS, "Qwen2.5-0.5B-Instruct-Q4_K_M"):
+        path = state / (name + ".gguf")
+        if not path.is_symlink() and path.is_file():
+            digest = studio_models.MODELS[name][1] if name in studio_models.MODELS else None
+            return name, digest, path.stat().st_size
+    return ggml.DENSE, None, ggml.installed_bytes(state, ggml.DENSE)
+
+
+def _draft(gpu, provider, metrics):
+    # The standard benchmark warms both modes and compares all eight measured
+    # responses, including target IDs, decoded text and terminal decisions.
+    if gpu.moe and not gpu.draft_diagnostics:
+        return _result("skipped", "draft-protocol")
+    gpu.draft_policy = "realign" if gpu.moe else "stream"
+    gpu.adaptive_realign = gpu.moe
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        before_gpu, _ = _sample(gpu, "gpu")
+        before_npu, initial = _sample(provider, "npu")
+        result, _ = xdna_draft.compare(gpu, provider, pool, *benchmark_cases.task("analysis", None))
+        after_npu, final = _sample(provider, "npu")
+        after_gpu, _ = _sample(gpu, "gpu")
+    if result["status"] != "matched":
+        return _result("failed", "different-output")
+    rows = result["rows"]
+    tokens = rows[0]["decisions"] - int(rows[0]["stop"] == "eos")
+    if tokens < 1 or tuple(r["mode"] for r in rows) != xdna_draft.ORDER:
+        return _result("failed", "invalid-draft-trial")
+    commands = flm.command_delta(initial, final)
+    metrics.update(singleSequence=True, realignment=gpu.moe, repeats=len(rows) // 2,
+                   outputSha256=rows[0]["output"], generated=tokens,
+                   gpuWallTps=1000 * tokens / result["gpuMs"],
+                   draftWallTps=1000 * tokens / result["draftMs"],
+                   helperCalls=result["helperCalls"], bypassed=result["bypassed"],
+                   proposed=result["proposed"], accepted=result["accepted"],
+                   gpuTrialActive=(xdna_pair.delta(before_gpu, after_gpu) or 0) > 0,
+                   npuTrialActive=(xdna_pair.delta(before_npu, after_npu) or 0) > 0,
+                   npuDeviceActive=bool(commands and commands["submitted"] and commands["completed"]))
+    if not result["helperCalls"]:
+        return _result("inconclusive", "helper-bypassed", **metrics)
+    if not metrics["gpuTrialActive"] or not metrics["npuTrialActive"]:
+        return _result("inconclusive", "activity-unconfirmed", **metrics)
+    return _result("ok", "matched", **metrics)
+
+
+def _hybrid(kind, config, nodes, workers, metrics):
+    name = config["model"]
+    moe = name == ggml.MOE
+    if name not in (ggml.DENSE, ggml.MOE):
+        return _result("skipped", "unsupported-model")
+    if ("hip", config["arch"], config["device"]) != ggml.TARGET:
+        return _result("skipped", "unsupported-gpu")
+    if not _node_ready(nodes):
+        return _result("skipped", "gpu-node-unavailable")
+    root, state = Path(config["root"]), Path(config["state"])
+    plugins = ggml.gpu_plugins.discover(root)
+    folder = plugins.get(("ggml", *ggml.TARGET[:2]))
+    if not folder or (moe and not ggml.gpu_plugins.qwen4_capable(folder)):
+        return _result("skipped", "ggml-plugin-unavailable")
+    threads = min(8, config["threads"], reference_service.cpu_limit())
+    draft = kind == "gpu-npu-draft"
+    if draft:
+        if threads != 8:
+            return _result("skipped", "draft-needs-eight-threads")
+        if workers["npu"][1] != xdna_draft.HELPER:
+            return _result("skipped", "draft-helper-required")
+        plugin = npu_plugins.discover(root, checked_only=True).get("lemonade")
+        if not plugin or not ggml.gpu_plugins.draft_capable(folder, moe):
+            return _result("skipped", "draft-plugin-unavailable")
+        provider = npu_plugins.Worker("lemonade", "http://127.0.0.1:13305/v1", plugin)
+        reason = xdna_draft.preflight(provider)
+        if reason:
+            return _result("skipped", reason)
+    try:
+        payload = ggml.installed_bytes(state, name)
+    except FileNotFoundError:
+        return _result("skipped", "weights-unavailable")
+    # The native probe checks the physical architecture against its compiled
+    # target. The GGML list operation alone reports only the backend name.
+    native = plugins.get(("native", *ggml.TARGET[:2]))
+    if not native:
+        return _result("skipped", "hip-probe-unavailable")
+    memory = ggml.device_memory
+    try:
+        probe = memory.probe(native / "bench", ggml.TARGET[2], state=state,
+                             arch=ggml.TARGET[1], moe=moe)
+    except memory.ReserveExhausted:
+        return _result("skipped", "gpu-budget")
+    except subprocess.CalledProcessError:
+        return _result("skipped", "hip-runtime-or-device")
+    cap = min(config["budget_mib"], probe["budgetMiB"], 40960 if moe else 4096)
+    if payload > cap * memory.MIB:
+        return _result("skipped", "gpu-budget")
+    reserve, room = probe["reserveMiB"], probe["hostAvailableBytes"]
+    if room is None or room < payload + (reserve + 1024) * memory.MIB:
+        return _result("skipped", "host-budget")
+    with ExitStack() as stack:
+        if kind == "cpu-gpu-npu":
+            if threads < 2:
+                return _result("skipped", "insufficient-cpus")
+            if not os.access(root / "llama-server", os.X_OK):
+                return _result("skipped", "cpu-binary-unavailable")
+            try:
+                cpu_name, digest, size = _cpu_model(state)
+            except FileNotFoundError:
+                return _result("skipped", "cpu-weights-unavailable")
+            if cpu_name != ggml.DENSE and shutil.disk_usage(tempfile.gettempdir()).free < size + 256 * memory.MIB:
+                return _result("skipped", "scratch-space")
+            if room < payload + size + (reserve + 2048) * memory.MIB:
+                return _result("skipped", "host-budget")
+            cpu = stack.enter_context(closing(studio_bundled.Bundled(
+                state, cpu_name, threads - 1, digest=digest)))
+            workers["cpu"] = cpu, cpu_name
+            metrics.update(cpuModel=cpu_name, cpuThreads=threads - 1)
+            threads = 1  # Reserve a host thread for the HIP worker.
+        # Apply the tighter trial cap before Direct's live UMA and reserve
+        # checks. No system configuration, service state or policy edits.
+        key = "STRATO_GPU_MAX_MIB"
+        old = os.environ.get(key)
+        try:
+            os.environ[key] = str(cap)
+            gpu = stack.enter_context(closing(ggml.Direct(
+                state, name, threads, target=ggml.TARGET, binary=folder / "strato-ggml",
+                digest=None, payload=payload, sampling="graph", audit=(512, False), text_draft=draft)))
+        finally:
+            if old is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old
+        if gpu.layers != (41 if moe else 37) or not 0 < gpu.buffer_mib <= cap:
+            return _result("failed", "gpu-placement")
+        workers["gpu"] = gpu, name
+        metrics.update(gpuLayers=gpu.layers, gpuHostThreads=threads, gpuCapMiB=cap)
+        if draft:
+            return _draft(gpu, provider, metrics)
+        return _trial(workers, config["repeats"], metrics)
+
+
+def run(kind, config):
+    """Run in the unprivileged trial subprocess. No model management calls."""
+    try:
+        if os.geteuid() == 0:
+            return _result("skipped", "unprivileged-user-required")
+        if (kind not in ("npu", "gpu-npu", "cpu-gpu-npu", "gpu-npu-draft")
+                or type(config["repeats"]) is not int or config["repeats"] != 3
+                or not Path(config["root"]).is_absolute() or not Path(config["state"]).is_absolute()
+                or type(config["threads"]) is not int or config["threads"] < 1
+                or type(config["budget_mib"]) is not int
+                or not 1 <= config["budget_mib"] <= ggml.device_memory.MAX_MIB):
+            return _result("failed", "invalid-config")
+        nodes = activity.nodes()
+        if not any(n["node"].startswith("accel") and n["present"] for n in nodes):
+            return _result("skipped", "npu-node-unavailable")
+        provider = flm.Lemonade("lemonade", "http://127.0.0.1:13305/v1")
+        try:
+            info = provider.inspect_npu()
+        except (ValueError, OSError, RuntimeError, LookupError, TypeError, AttributeError):
+            return _result("skipped", "daemon-or-catalog")
+        name = xdna_pair.select_model(info)
+        if not name:
+            return _result("skipped", xdna_pair.readiness(info))
+        loaded = [m for m in info["models"] if m["placement"]]
+        if len(loaded) != 1 or loaded[0]["recipe"] != "flm":
+            return _result("skipped", "need-one-flm")
+        workers = {"npu": (provider, name)}
+        metrics = dict(npuModelSha256=sha256(name.encode()).hexdigest())
+        if kind == "npu":
+            return _trial(workers, config["repeats"], metrics)
+        return _hybrid(kind, config, nodes, workers, metrics)
+    except ggml.HipBenchmarkError as exc:
+        code = str(exc).removeprefix("benchmark-hip-")
+        if code not in exc.reasons:
+            code = "startup"
+        return _result("skipped" if code == "budget" else "failed", "gpu-" + code)
+    except PermissionError:
+        return _result("skipped", "access-denied")
+    except (ValueError, TypeError, RuntimeError, ArithmeticError, AttributeError,
+            LookupError, OSError, subprocess.SubprocessError):
+        return _result("failed", "trial-failed")

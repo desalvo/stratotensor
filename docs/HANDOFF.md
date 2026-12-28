@@ -2,6 +2,16 @@
 
 Updated 2026-12-27 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-177 to ST-179 · RC11 installable benchmark kit
+
+The RC11 EL10 test RPM adds one unprivileged benchmark command with JSON results for CPU, HIP, XDNA2, mixed projections, independent jobs and verified single-answer drafts. It keeps existing services, model selection and configuration intact.
+
+[Previous virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52142461816). The preceding RC11 source passed 34/34. Local checks covered 197 benchmark tests and 135 Node tests. Recheck three private socket tests on hosted Linux. Require a fresh virtual receipt, the installed RPM trial and the separate Qwen CPU comparison on this exact revision. No tag, release, feed, deployment or CT change.
+
+Use packaging/fieldkit/README.md or LEGGIMI.md. After installation in an authorized lab run `sudo stratotensor-rc11-bench > stratotensor-rc11.json`. Inspect the commit and each row. ST-176 remains open until the target hardware has produced matched measurements.
+
+Il pacchetto di collaudo RC11 è separato da Studio. L’unico comando misura CPU, GPU, NPU, cooperazione e richieste indipendenti. Il codice 2 indica un rapporto parziale. Per ST-176 servono ancora misure fisiche con gli stessi pesi. Ripetere i controlli virtuali e il collaudo RPM sulla revisione esatta. Nessuna pubblicazione o modifica al CT.
+
 ## ST-170 to ST-176 · RC9, RC10 and RC11
 
 RC9 allows exact HIP and CUDA projections to overlap with bounded CPU work. RC10 shortens divergent XDNA probes, checks split GGUF geometry and separates llama.cpp prompt and decode threads. RC11 measures native CPU scaling and compares device profiles with matched controls.

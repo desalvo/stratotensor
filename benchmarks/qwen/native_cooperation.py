@@ -127,7 +127,7 @@ def run(args):
         trial = setting(count, stride, overlap)
         with options(dict(trial, STRATO_GPU_MAX_MIB=str(cap), STRATO_HIP_PRECISION="accurate")):
             with service.ResidentModel(model, digest, args.bin_dir, folder / "decoder", context=512,
-                                       timeout=1200, gpu_target=(api, args.target, args.device),
+                                       timeout=600, gpu_target=(api, args.target, args.device),
                                        gpu_state=args.state) as engine:
                 info = engine.worker.ready_info
                 placement = {k: info[k] for k in PLACEMENT}

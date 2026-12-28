@@ -3209,5 +3209,40 @@
       "docs/xdna-stability.md",
       "docs/large-models.md"
     ]
+  },
+  {
+    "id": "ST-177",
+    "title": "RC11 · Package a separate Rocky Linux 10 x86_64 test RPM and verify its installed command in a disposable guest",
+    "status": "done",
+    "evidence": [
+      ".github/workflows/rc11-fieldkit.yml",
+      "packaging/fieldkit/build.sh",
+      "packaging/fieldkit/verify.sh",
+      "packaging/fieldkit/stratotensor-rc11.spec",
+      "packaging/fieldkit/stratotensor-rc11-bench"
+    ]
+  },
+  {
+    "id": "ST-178",
+    "title": "RC11 · Run CPU, HIP and mixed native and large GGUF benchmarks with one bounded JSON controller",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/campaign.py",
+      "benchmarks/fieldkit/compute.py",
+      "benchmarks/test_fieldkit_campaign.py",
+      "benchmarks/test_fieldkit_compute.py",
+      "benchmarks/qwen/native_cooperation.py"
+    ]
+  },
+  {
+    "id": "ST-179",
+    "title": "RC11 · Compare XDNA2 inference, single-answer drafts and two-way or three-way independent jobs",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/test_fieldkit_accelerators.py",
+      "packaging/fieldkit/README.md",
+      "packaging/fieldkit/LEGGIMI.md"
+    ]
   }
 ]

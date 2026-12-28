@@ -164,7 +164,9 @@
       "RC6 · Keeping the target in control",
       "When Q and V share a device and K remains on the host, a single GPU launch can cover the two compatible projections. The CPU can unpack a shared tile for four input positions. The unfused feed-forward step reuses the gate buffer. A paired XDNA2 probe verifies tokens with the GPU target. When comparable probes fail to help, Studio waits 4, then 8 and finally 16 turns between probes. A stalled POSIX helper has a one-second grace period after target completion or cancellation. Device timings and power need measurements on the intended machine.",
       "RC9 · Concurrent projections",
-      "An exact HIP or CUDA launch can cover Q and V while the submitting thread computes K on the CPU. Threads in the same process can share rows. Synchronization follows the independent work, including on failure. Placement can follow the existing memory budget or move selected K matrices to the host. This is optional. Measured end-to-end gain and token agreement on the intended device determine whether to keep it."
+      "An exact HIP or CUDA launch can cover Q and V while the submitting thread computes K on the CPU. Threads in the same process can share rows. Synchronization follows the independent work, including on failure. Placement can follow the existing memory budget or move selected K matrices to the host. This is optional. Measured end-to-end gain and token agreement on the intended device determine whether to keep it.",
+      "RC11 · Device evidence",
+      "Strix Halo trials read the visible CPU quota and shared memory headroom. The stored GPU limit and the operator ceiling further restrict the budget. The runner samples host sensors where readable. Device-wide counters can include other work. Missing activity for the individual worker or service leaves the measurement inconclusive."
     ],
     "it": [
       "V · Hardware",
@@ -189,7 +191,9 @@
       "RC6 · Verifica sul modello principale",
       "Se Q e V risiedono sullo stesso dispositivo e K rimane sulla CPU, un solo lancio può eseguire le due proiezioni compatibili. La CPU decodifica un blocco per quattro posizioni e il percorso non fuso riutilizza il vettore gate. La GPU verifica i token proposti da XDNA2. Se le prove confrontabili non portano vantaggi, Studio attende prima 4, poi 8 e infine 16 turni. Dopo la conclusione o l’interruzione del modello principale il processo ausiliario POSIX bloccato ha un secondo per terminare. Tempi e consumi vanno misurati sulla macchina prevista.",
       "RC9 · Proiezioni concorrenti",
-      "Durante un lancio HIP o CUDA in modalità esatta per Q e V il thread principale può calcolare K sulla CPU e distribuire le righe ad altri thread. La sincronizzazione segue il lavoro indipendente anche se questo fallisce. Si può mantenere la distribuzione dettata dal budget oppure assegnare alcune matrici K alla CPU. La scelta è facoltativa e richiede un vantaggio misurato e token identici sul dispositivo previsto."
+      "Durante un lancio HIP o CUDA in modalità esatta per Q e V il thread principale può calcolare K sulla CPU e distribuire le righe ad altri thread. La sincronizzazione segue il lavoro indipendente anche se questo fallisce. Si può mantenere la distribuzione dettata dal budget oppure assegnare alcune matrici K alla CPU. La scelta è facoltativa e richiede un vantaggio misurato e token identici sul dispositivo previsto.",
+      "RC11 · Riscontri sui dispositivi",
+      "Su Strix Halo le prove leggono la quota CPU e la memoria condivisa disponibile. Il limite GPU salvato e il tetto imposto dal gestore restringono ulteriormente il budget. Il comando legge i sensori accessibili. I contatori generali possono includere altre attività. Se manca un riscontro sul singolo processo o servizio la misura resta inconcludente."
     ],
     "eq": [
       "P\\leq \\min(P_{peak},BW\\cdot I)",
@@ -665,7 +669,9 @@
       "Following a benchmark",
       "The comparison CLI separates the first request, checks matching outputs and reports warm p95 and p99. Studio measures three warm runs. RAG and MCP use the same test corpus. Match source digests and check the code, time, citation and absence of obsolete IDs. In chat ≈ includes the first decision and excludes reused input.",
       "RC11 · Separate CPU scaling from device overlap",
-      "Compare the resident 4B digit panel and the 8B block plan separately. Each parallel trial is bracketed by single-thread controls with the same weights, prompt, context and plan. Count only tokens after the first in the decode rate. Record time to first token, total time and output identity. A device trial additionally checks budget, placement and mixed operations. A CPU result cannot establish an accelerator speedup."
+      "Compare the resident 4B digit panel and the 8B block plan separately. Each parallel trial is bracketed by single-thread controls with the same weights, prompt, context and plan. Count only tokens after the first in the decode rate. Record time to first token, total time and output identity. A device trial additionally checks budget, placement and mixed operations. A CPU result cannot establish an accelerator speedup.",
+      "RC11 · One JSON report",
+      "Run stratotensor-rc11-bench and redirect stdout to a JSON file. CPU and HIP controls use the same installed model as the corresponding mixed trials. FLM drafting verifies one answer against the GPU target. Independent two-way and three-way jobs compare time to finish a batch. Check reason and status before interpreting rates or recommending a change. Exit 2 retains partial evidence."
     ],
     "it": [
       "XV · Benchmark",
@@ -678,7 +684,9 @@
       "Seguire un benchmark",
       "La CLI di confronto separa la prima richiesta, verifica la corrispondenza delle risposte e calcola p95 e p99 a caldo. Studio misura tre prove a caldo. RAG e MCP usano le stesse fonti di test. Confrontare le impronte delle fonti e verificare codice, ora, citazione e assenza di codici obsoleti. In chat ≈ include la prima decisione ed esclude il contesto riusato.",
       "RC11 · Separare il contributo CPU dalla sovrapposizione con la GPU",
-      "Le prove sul piano digit16 del 4B e sul piano a blocchi dell’8B sono distinte. Prima e dopo la prova parallela si ripete il controllo con un thread a parità di pesi, prompt, contesto e piano. Per la velocità di generazione si contano solo i token successivi al primo. Si registrano anche attesa iniziale, durata complessiva e identità dei token. Sul dispositivo si controllano inoltre budget, distribuzione dei pesi e operazioni miste. Un risultato CPU non dimostra l’accelerazione sulla GPU."
+      "Le prove sul piano digit16 del 4B e sul piano a blocchi dell’8B sono distinte. Prima e dopo la prova parallela si ripete il controllo con un thread a parità di pesi, prompt, contesto e piano. Per la velocità di generazione si contano solo i token successivi al primo. Si registrano anche attesa iniziale, durata complessiva e identità dei token. Sul dispositivo si controllano inoltre budget, distribuzione dei pesi e operazioni miste. Un risultato CPU non dimostra l’accelerazione sulla GPU.",
+      "RC11 · Un unico rapporto JSON",
+      "Eseguire stratotensor-rc11-bench e redirigere lo standard output in un file JSON. I controlli CPU e HIP usano gli stessi pesi delle rispettive prove miste. La generazione assistita da FLM confronta una singola risposta con quella della GPU. Le prove con due o tre richieste indipendenti confrontano il tempo per completare il gruppo. Controllare stato e motivazione prima di interpretare i risultati. Il codice 2 conserva le misure parziali."
     ],
     "eq": [
       "E_{token}=\\int_{t_0}^{t_1}P(t)dt/N",
@@ -736,7 +744,9 @@
       "17.1 · Memory accounting",
       "For N parameters at nominal q bits, weight payload lower estimate is Nq/8 bytes. Actual allocations include group metadata, padding, unquantized tensors, compiled panels, KV, temporary projections, model importer, worker stacks and allocator overhead. The current packed persistent budget is 1 GiB including specified resident payloads, not entire system memory. GPU/NPU candidates may need device scratch buffers even on UMA. Limit admission according to actual available memory, not nominal parameter weight alone.",
       "17.2 · Packaging and lifecycle",
-      "Linux physical and container environments need compatible driver devices, permissions and libraries; LXC shares the host kernel. OCI images should remain immutable and updated by the orchestrator. macOS Apple Silicon portable CPU path has test evidence; Windows, native iOS/Android and broader accelerators require qualification. Signed workers retain one verified fallback. Removing a worker preserves its highest signed sequence. Automatic updates respect rollback, removal and disabled state. Production feeds still require key rotation and revocation."
+      "Linux physical and container environments need compatible driver devices, permissions and libraries; LXC shares the host kernel. OCI images should remain immutable and updated by the orchestrator. macOS Apple Silicon portable CPU path has test evidence; Windows, native iOS/Android and broader accelerators require qualification. Signed workers retain one verified fallback. Removing a worker preserves its highest signed sequence. Automatic updates respect rollback, removal and disabled state. Production feeds still require key rotation and revocation.",
+      "RC11 · Isolated EL10 test RPM",
+      "Install the standalone stratotensor-rc11 test package alongside Studio on a disposable Rocky 10 x86_64 system. The launcher drops privileges before opening weights. Workers are private to the package. Drivers, model weights, ROCm and the local Lemonade service remain operator-managed. The build workflow verifies the package in a second container and retains only a test artifact."
     ],
     "it": [
       "XVII · Deployment",
@@ -745,7 +755,9 @@
       "17.1 · Contabilità della memoria",
       "Per N parametri a q bit nominali una stima inferiore del payload pesi è Nq/8 byte. Le allocazioni reali includono metadati dei gruppi, padding, tensori non quantizzati, pannelli compilati, KV, proiezioni temporanee, importatore, stack e overhead. Il budget packed persistente corrente è 1 GiB per payload residenti specificati, non per l'intera memoria di sistema. Candidati GPU/NPU possono richiedere scratch del dispositivo anche su UMA. Limitare ammissione in base alla memoria effettivamente disponibile, oltre ai pesi nominali.",
       "17.2 · Pacchetti e ciclo di vita",
-      "Ambienti Linux fisici e container richiedono device, permessi e librerie driver compatibili; LXC condivide il kernel host. Le immagini OCI dovrebbero restare immutabili e aggiornate dall'orchestratore. Il percorso CPU portatile macOS Apple Silicon ha evidenze; Windows, iOS/Android nativi e ulteriori acceleratori richiedono qualifica. I worker firmati conservano una versione di riserva. La rimozione mantiene la sequenza firmata massima. Gli aggiornamenti rispettano rollback, rimozione e disattivazione. Restano da qualificare rotazione e revoca delle chiavi."
+      "Ambienti Linux fisici e container richiedono device, permessi e librerie driver compatibili; LXC condivide il kernel host. Le immagini OCI dovrebbero restare immutabili e aggiornate dall'orchestratore. Il percorso CPU portatile macOS Apple Silicon ha evidenze; Windows, iOS/Android nativi e ulteriori acceleratori richiedono qualifica. I worker firmati conservano una versione di riserva. La rimozione mantiene la sequenza firmata massima. Gli aggiornamenti rispettano rollback, rimozione e disattivazione. Restano da qualificare rotazione e revoca delle chiavi.",
+      "RC11 · RPM di collaudo isolato per EL10",
+      "Il pacchetto di prova stratotensor-rc11 può affiancare Studio su un ambiente Rocky 10 x86_64 di collaudo. Il comando abbandona i privilegi prima di aprire i pesi e usa eseguibili dedicati. Driver, modelli, ROCm e il servizio Lemonade locale rimangono a cura del gestore. La procedura di build verifica il pacchetto in un secondo container e conserva solo un artefatto di prova."
     ],
     "eq": [
       "B_{weights}\\gtrsim Nq/8",
