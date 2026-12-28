@@ -8,12 +8,7 @@ dnf -qy install rpm-build python3 nodejs systemd systemd-rpm-macros shadow-utils
 cat /etc/rocky-release
 g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/ggml_protocol.cpp -o /tmp/strato-ggml-protocol
 /tmp/strato-ggml-protocol | python3 -IB tests/ggml_protocol.py
-# Check the host implementation of the exact pipeline header with the
-# packaging compiler before starting the longer accelerator builds.
-g++ -std=c++20 -O3 -DNDEBUG -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude tests/hip_quant.cpp -o /tmp/strato-hip-quant
-/tmp/strato-hip-quant
-g++ -std=c++20 -O3 -mno-fma -ffp-contract=off -pthread -Wall -Wextra -Wpedantic -Werror -Iinclude tests/kv_cache.cpp -o /tmp/strato-hip-attention
-/tmp/strato-hip-attention --measure
+bash rpm/test-host.sh
 top=/tmp/studio-build
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 cp out/StratoTensor-auto-linux-x86_64.tar.gz "$top/SOURCES/studio.tar.gz"

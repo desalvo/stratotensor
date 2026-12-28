@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`665b7f9ff4c063a969b76b690f6d338f717cae9e`](https://github.com/desalvo/stratotensor/commit/665b7f9ff4c063a969b76b690f6d338f717cae9e).
+Baseline source commit: [`02b50033d3f25f3c88346fb995e19a9f3d5fc2bd`](https://github.com/desalvo/stratotensor/commit/02b50033d3f25f3c88346fb995e19a9f3d5fc2bd).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`665b7f9ff4c063a969b76b690f6d338f717cae9e`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-183 · RC11 Rocky host compilation
+
+[Build 85](https://github.com/desalvo/stratotensor/actions/runs/52265705381/job/161641049286) · Align the Rocky 10 quantization and KV tests with the AVX2 no-FMA host workers. Run the same flags under x86-64-v3 before requesting the ordered workflows. Select the Qwen comparison on every virtual candidate.
+
+Studio build 85 stopped before signing on a GCC 14 target mismatch. Reproduced locally with x86-64-v3, then verified 238336 values, 65536 binary16 conversions, 11 GGML formats and KV parity after the fix. Require fresh CI, signed staging and public DNF verification on the corrected commit. Previous [Qwen trials](https://github.com/desalvo/stratotensor/actions/runs/52265705348) and [CPU comparison](https://github.com/desalvo/stratotensor/actions/runs/52265705481) passed on 02b5003. The last fully verified virtual baseline is 665b7f9.
+
+Su Rocky 10.3 GCC 14 ha rifiutato il test di quantizzazione durante la build 85. La prova ora usa le stesse opzioni dei worker AVX2 e del test KV. Verificare nuovamente tutti i risultati sulla revisione corretta, inclusi firma, indice pubblico e installazione. Resta autorizzato solo il canale DNF di collaudo, senza modifiche al CT.
 
 ## ST-180 to ST-182 · Signed RC11 on Early
 

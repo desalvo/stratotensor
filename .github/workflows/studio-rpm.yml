@@ -178,6 +178,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Exercise the Rocky x86-64-v3 host test flags before packaging
+        run: |
+          set -euo pipefail
+          bash rpm/test-host.sh -march=x86-64-v3
       - name: Require ordered Bootstrap, macOS, virtual receipt and installed kit on this push
         env:
           GH_TOKEN: ${{ github.token }}

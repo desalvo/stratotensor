@@ -3278,5 +3278,17 @@
       "packaging/fieldkit/README.md",
       "packaging/fieldkit/LEGGIMI.md"
     ]
+  },
+  {
+    "id": "ST-183",
+    "title": "Match GCC 14 x86-64-v3 host flags to AVX2 kernels in Rocky packaging tests",
+    "status": "done",
+    "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52265705381/job/161641049286",
+      "rpm/test-host.sh",
+      "rpm/build.sh",
+      ".github/workflows/studio-rpm.yml",
+      ".github/workflows/qwen-comparison.yml"
+    ]
   }
 ]

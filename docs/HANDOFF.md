@@ -2,6 +2,14 @@
 
 Updated 2026-12-28 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-183 · RC11 Rocky host compilation
+
+[Build 85](https://github.com/desalvo/stratotensor/actions/runs/52265705381/job/161641049286) · Align the Rocky 10 quantization and KV tests with the AVX2 no-FMA host workers. Run the same flags under x86-64-v3 before requesting the ordered workflows. Select the Qwen comparison on every virtual candidate.
+
+Studio build 85 stopped before signing on a GCC 14 target mismatch. Reproduced locally with x86-64-v3, then verified 238336 values, 65536 binary16 conversions, 11 GGML formats and KV parity after the fix. Require fresh CI, signed staging and public DNF verification on the corrected commit. Previous [Qwen trials](https://github.com/desalvo/stratotensor/actions/runs/52265705348) and [CPU comparison](https://github.com/desalvo/stratotensor/actions/runs/52265705481) passed on 02b5003. The last fully verified virtual baseline is 665b7f9.
+
+Su Rocky 10.3 GCC 14 ha rifiutato il test di quantizzazione durante la build 85. La prova ora usa le stesse opzioni dei worker AVX2 e del test KV. Verificare nuovamente tutti i risultati sulla revisione corretta, inclusi firma, indice pubblico e installazione. Resta autorizzato solo il canale DNF di collaudo, senza modifiche al CT.
+
 ## ST-180 to ST-182 · Signed RC11 on Early
 
 RC11 uses the signed stratotensor-early EL10 channel for Studio, HIP and CUDA plugins, XDNA via Lemonade, embedded search and the separate JSON benchmark command. Release package 1-5 extends the allowlist. All eleven payloads share the Studio build number.

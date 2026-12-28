@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['benchmarks/qwen/**', '.github/workflows/qwen-comparison.yml']
+    paths: ['.handoff/virtual-rc.md', 'benchmarks/qwen/**', '.github/workflows/qwen-comparison.yml']
 permissions:
   contents: read
   actions: read
