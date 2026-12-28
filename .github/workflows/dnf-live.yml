@@ -9,7 +9,8 @@ on:
     workflows: ['Documentation preview']
     types: [completed]
     branches: [main]
-permissions: {}
+permissions:
+  contents: read
 jobs:
   public:
     if: >-
@@ -17,11 +18,16 @@ jobs:
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_run'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Install using the public channel with pinned bootstrap and key
+        env:
+          REQUIRE_RC11: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[rc11-dnf]') }}
         run: |
-          docker run --rm -i quay.io/rockylinux/rockylinux:10 bash -seu <<'SH'
+          docker run --rm -i -e GITHUB_SHA -e REQUIRE_RC11 -v "$PWD/dnf/check-rc11.sh:/check-rc11.sh:ro" quay.io/rockylinux/rockylinux:10 bash -seu <<'SH'
           base=https://desalvo.github.io/stratotensor/early-release
           curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/RPM-GPG-KEY-stratotensor-early"
           curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/stratotensor-release-early.rpm"
@@ -75,7 +81,7 @@ jobs:
           echo "Rejected modified metadata and package on Rocky Linux"
           dnf -qy --refresh upgrade stratotensor-release-early
           rpm -V stratotensor-release-early
-          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-[34].el10.noarch ]]; then
+          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-[345].el10.noarch ]]; then
             if rpm -q stratotensor-lemonade-server; then exit 1; fi
             dnf -qy --refresh --best install stratotensor-plugin-npu-lemonade
             rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
@@ -84,10 +90,10 @@ jobs:
             echo "Verified automatic Lemonade dependency from signed public DNF"
           fi
           # Bootstrap metadata can lag the signed feed. Resolve the server
-          # again, then inspect the three public HIP payloads without ROCm.
+          # again, then inspect all six public GPU payloads without vendor runtimes.
           dnf -qy --refresh --best upgrade stratotensor-studio-server
           rpm -V stratotensor-studio-server
-          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-4.el10.noarch ]]; then
+          if [[ "$(rpm -q stratotensor-release-early)" == stratotensor-release-early-1-[45].el10.noarch ]]; then
             dnf -qy --refresh --best install stratotensor-plugin-searxng
             rpm -V stratotensor-plugin-searxng
             server=$(rpm -q stratotensor-studio-server)
@@ -99,12 +105,22 @@ jobs:
           fi
           server=$(rpm -q stratotensor-studio-server)
           version=${server#stratotensor-studio-server-}
-          [[ "$version" =~ ^[0-9.]+-0[.]early[.][0-9]+[.]el10[.]x86_64$ ]]
+          [[ "$version" =~ ^[0-9.]+-0[.]early[.][0-9]+([.]rc11)?[.]el10[.]x86_64$ ]]
           echo "Public server after refresh $server"
+          if [[ $REQUIRE_RC11 == true ]]; then
+            [[ "$version" == *.rc11.el10.x86_64 ]]
+          fi
+          if [[ "$version" == *.rc11.el10.x86_64 ]]; then
+            dnf -qy --refresh --best install stratotensor-rc11 stratotensor-plugin-npu-lemonade
+            test "$(rpm -q stratotensor-plugin-npu-lemonade)" = "stratotensor-plugin-npu-lemonade-$version"
+            rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
+            if [[ $REQUIRE_RC11 != true ]]; then unset GITHUB_SHA; fi
+            bash /check-rc11.sh
+          fi
           mkdir -p /tmp/early-keys
           rpm --dbpath /tmp/early-keys --import RPM-GPG-KEY-stratotensor-early
-          for engine in native ggml llamacpp; do
-            package="stratotensor-plugin-$engine-hip-$version"
+          for engine in {native,ggml,llamacpp}-{hip,cuda}; do
+            package="stratotensor-plugin-$engine-$version"
             dnf -q --disablerepo='*' --enablerepo=stratotensor-early list --available "$package"
             curl -fsS --retry 4 --retry-all-errors --retry-delay 4 -o plugin.rpm "$base/dnf/$package.rpm"
             rpmkeys --dbpath /tmp/early-keys --checksig --verbose plugin.rpm >plugin.log
@@ -113,7 +129,7 @@ jobs:
             test "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' plugin.rpm)" = "$package"
             rpm -qp --requires plugin.rpm >requires.log
             grep -Fx "stratotensor-studio-server(x86-64) = ${version%.x86_64}" requires.log
-            echo "Verified public HIP payload $package"
+            echo "Verified public GPU payload $package"
           done
           SH
   handoff:

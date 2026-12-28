@@ -3244,5 +3244,39 @@
       "packaging/fieldkit/README.md",
       "packaging/fieldkit/LEGGIMI.md"
     ]
+  },
+  {
+    "id": "ST-180",
+    "title": "Bind the RC11 Studio, HIP, CUDA, NPU and benchmark RPMs to the same main push",
+    "status": "done",
+    "evidence": [
+      ".github/workflows/studio-rpm.yml",
+      ".github/workflows/rc11-fieldkit.yml",
+      ".github/workflows/early-dnf.yml",
+      "dnf/rc11.py"
+    ]
+  },
+  {
+    "id": "ST-181",
+    "title": "Implement checks for the RC11 signed repository migration, rollback and build retention",
+    "status": "done",
+    "evidence": [
+      "dnf/retention.py",
+      "dnf/sign.sh",
+      "dnf/test-rc11.py",
+      "dnf/test.sh",
+      "dnf/check-rc11.sh"
+    ]
+  },
+  {
+    "id": "ST-182",
+    "title": "Verify RC11 signing, Pages propagation and installation from the public Early channel",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/check-rc11.sh",
+      ".github/workflows/dnf-live.yml",
+      "packaging/fieldkit/README.md",
+      "packaging/fieldkit/LEGGIMI.md"
+    ]
   }
 ]

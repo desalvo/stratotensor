@@ -746,7 +746,7 @@
       "17.2 · Packaging and lifecycle",
       "Linux physical and container environments need compatible driver devices, permissions and libraries; LXC shares the host kernel. OCI images should remain immutable and updated by the orchestrator. macOS Apple Silicon portable CPU path has test evidence; Windows, native iOS/Android and broader accelerators require qualification. Signed workers retain one verified fallback. Removing a worker preserves its highest signed sequence. Automatic updates respect rollback, removal and disabled state. Production feeds still require key rotation and revocation.",
       "RC11 · Isolated EL10 test RPM",
-      "Install the standalone stratotensor-rc11 test package alongside Studio on a disposable Rocky 10 x86_64 system. The launcher drops privileges before opening weights. Workers are private to the package. Drivers, model weights, ROCm and the local Lemonade service remain operator-managed. The build workflow verifies the package in a second container and retains only a test artifact."
+      "Install the standalone stratotensor-rc11 test package alongside Studio on a disposable Rocky 10 x86_64 system. The launcher drops privileges before opening weights. Workers are private to the package. Drivers, model weights, ROCm and the local Lemonade service remain operator-managed. The separate CI archive is unsigned. The Early signing workflow checks the Studio and kit commits, tests the signed DNF transaction and runs the command again with no weights. Upgrade the repository configuration to 1-5 before installing the kit."
     ],
     "it": [
       "XVII · Deployment",
@@ -757,7 +757,7 @@
       "17.2 · Pacchetti e ciclo di vita",
       "Ambienti Linux fisici e container richiedono device, permessi e librerie driver compatibili; LXC condivide il kernel host. Le immagini OCI dovrebbero restare immutabili e aggiornate dall'orchestratore. Il percorso CPU portatile macOS Apple Silicon ha evidenze; Windows, iOS/Android nativi e ulteriori acceleratori richiedono qualifica. I worker firmati conservano una versione di riserva. La rimozione mantiene la sequenza firmata massima. Gli aggiornamenti rispettano rollback, rimozione e disattivazione. Restano da qualificare rotazione e revoca delle chiavi.",
       "RC11 · RPM di collaudo isolato per EL10",
-      "Il pacchetto di prova stratotensor-rc11 può affiancare Studio su un ambiente Rocky 10 x86_64 di collaudo. Il comando abbandona i privilegi prima di aprire i pesi e usa eseguibili dedicati. Driver, modelli, ROCm e il servizio Lemonade locale rimangono a cura del gestore. La procedura di build verifica il pacchetto in un secondo container e conserva solo un artefatto di prova."
+      "Il pacchetto di prova stratotensor-rc11 può affiancare Studio su un ambiente Rocky 10 x86_64 di collaudo. Il comando abbandona i privilegi prima di aprire i pesi e usa eseguibili dedicati. Driver, modelli, ROCm e il servizio Lemonade locale rimangono a cura del gestore. L’archivio separato della CI resta senza firma. La procedura Early controlla i commit di Studio e del kit, prova la transazione DNF firmata e ripete il comando senza pesi. Aggiornare la configurazione del repository alla versione 1-5 prima di installare il kit."
     ],
     "eq": [
       "B_{weights}\\gtrsim Nq/8",
@@ -765,6 +765,8 @@
     ],
     "fig": "deployment",
     "refs": [
+      "dnf/rc11.py",
+      "dnf/check-rc11.sh",
       "packaging/preview.cmake",
       "packaging/oci/Dockerfile",
       "packaging/evidence.py",

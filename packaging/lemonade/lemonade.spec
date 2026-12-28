@@ -2,7 +2,7 @@
 Name: stratotensor-lemonade-server
 Version: 2026.51.5
 %{!?sequence:%global sequence 0}
-%if %{sequence} > 0
+%if "%{sequence}" != "0"
 Release: 1.early.%{sequence}%{?dist}
 %else
 Release: 1%{?dist}

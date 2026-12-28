@@ -1,5 +1,24 @@
 # StratoTensor 0.1.0 RC11 · Collaudo su Rocky Linux 10 x86_64
 
+## RC11 firmata sul canale Early
+
+Su Rocky 10 x86_64 fare prima un backup di Studio. Per la prima installazione verificare [RPM di configurazione e chiave](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). Con stratotensor-early già attivo, aggiornare la configurazione in una transazione separata. La versione 1-5 aggiunge il kit all’elenco dei pacchetti ammessi. Se il file .repo è stato personalizzato, esaminare il file .rpmnew e integrare la nuova voce mantenendo tutti i controlli di firma.
+
+Per Strix Halo con il repository ROCm 7.2 configurato usare i comandi seguenti nell’ambiente di prova. DNF aggiorna i componenti presenti e aggiunge quelli mancanti. Per la sola CPU bastano stratotensor-studio-server e stratotensor-rc11. Su NVIDIA sono disponibili i tre plugin Studio equivalenti con suffisso -cuda e dipendenze CUDA 13.1. La campagna RC11 misura CPU, HIP e XDNA locale. CUDA resta fuori dal benchmark.
+
+```bash
+sudo dnf --refresh --best upgrade stratotensor-release-early
+sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc11 \
+  stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip \
+  stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade
+rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc11
+cmp /usr/libexec/stratotensor-{studio,rc11}/COMMIT
+```
+
+Verificare 0.early.N.rc11 per Studio e i plugin e 0.rc11.N per il kit. I due file COMMIT devono coincidere con la revisione pubblicata. Pianificare il riavvio dei servizi dopo l’aggiornamento e controllare il modello FLM attivo prima della misura.
+
+## Archivio autonomo della CI
+
 Questo RPM di prova affianca Studio. Installa il comando e i suoi eseguibili privati. Non installa servizi, driver, runtime ROCm o modelli. Non configura repository. Il pacchetto è privo di firma di produzione. Verificare anche la provenienza dell’archivio e la revisione del workflow prima di usarlo.
 
 ## Preparazione

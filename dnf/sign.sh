@@ -24,6 +24,9 @@ dest=$base/dnf
 key=RPM-GPG-KEY-stratotensor-early
 gpg --batch --armor --export "$fingerprint" > "$base/$key"
 test -s "$base/$key"
+if [[ "$fingerprint" == E75546DC4FA8BFBFFFF915FBF29DD42FB7AF229E ]]; then
+  echo "f25e32fd50213b2b5f10f8d96534982d1f7c5209212fde2345f116fbcaf9fd46  $base/$key" | sha256sum -c -
+fi
 printf '%s\n' "$fingerprint" > "$base/fingerprint.txt"
 db=$GNUPGHOME/rpmdb
 rpm --dbpath "$db" --import "$base/$key"
@@ -41,35 +44,25 @@ test -f "$dest/$bootstrap"
 echo "59de2756078d110ac16a0f74593f57662bb7bb37bbcd2821bc546fcde2bce123  $dest/$bootstrap" | sha256sum -c -
 # Never expose a new dependency via the bootstrap upgrade until a tested
 # Lemonade RPM is included in this signed snapshot. Preserve version 1-2.
-if [[ ! -f "$dest/stratotensor-release-early-1-2.el10.noarch.rpm" ]]; then
-  top="$RUNNER_TEMP/rpm-release-v2"
+release_package() {
+  local revision=$1 top="$RUNNER_TEMP/rpm-release-v$1"
+  local rpm="stratotensor-release-early-1-$1.el10.noarch.rpm"
+  if [[ -f "$dest/$rpm" ]]; then return; fi
   mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
-  sed 's/,stratotensor-lemonade-server,stratotensor-plugin-searxng$//' dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
-  sed 's/^Release: 4.el10$/Release: 2.el10/' dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
+  # Preserve older allowlists for clients installing the pinned bootstrap.
+  sed "$2" dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
+  sed "s/^Release: 5.el10$/Release: $revision.el10/" dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
   cp "$base/$key" LICENSE "$top/SOURCES/"
   rpmbuild -bb --define "_topdir $top" "$top/SPECS/release.spec"
-  cp "$top/RPMS/noarch/stratotensor-release-early-1-2.el10.noarch.rpm" incoming/
-fi
-if [[ ! -f "$dest/stratotensor-release-early-1-3.el10.noarch.rpm" ]] &&
-   { compgen -G 'incoming/stratotensor-lemonade-server-*.rpm' >/dev/null ||
-     compgen -G "$dest/stratotensor-lemonade-server-*.rpm" >/dev/null; }; then
-  top="$RUNNER_TEMP/rpm-release"
-  mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
-  sed 's/,stratotensor-plugin-searxng$//' dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
-  sed 's/^Release: 4.el10$/Release: 3.el10/' dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
-  cp "$base/$key" LICENSE "$top/SOURCES/"
-  rpmbuild -bb --define "_topdir $top" "$top/SPECS/release.spec"
-  cp "$top/RPMS/noarch/stratotensor-release-early-1-3.el10.noarch.rpm" incoming/
-fi
-if [[ ! -f "$dest/stratotensor-release-early-1-4.el10.noarch.rpm" ]] &&
-   { compgen -G 'incoming/stratotensor-plugin-searxng-*.rpm' >/dev/null ||
-     compgen -G "$dest/stratotensor-plugin-searxng-*.rpm" >/dev/null; }; then
-  top="$RUNNER_TEMP/rpm-release-v4"
-  mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
-  cp dnf/stratotensor-early.repo "$base/$key" LICENSE "$top/SOURCES/"
-  rpmbuild -bb --define "_topdir $top" dnf/stratotensor-release-early.spec
-  cp "$top/RPMS/noarch/stratotensor-release-early-1-4.el10.noarch.rpm" incoming/
-fi
+  cp "$top/RPMS/noarch/$rpm" incoming/
+}
+present() {
+  compgen -G "incoming/$1-*.rpm" >/dev/null || compgen -G "$dest/$1-*.rpm" >/dev/null
+}
+release_package 2 's/,stratotensor-lemonade-server,.*$//'
+if present stratotensor-lemonade-server; then release_package 3 's/,stratotensor-plugin-searxng,.*$//'; fi
+if present stratotensor-plugin-searxng; then release_package 4 's/,stratotensor-rc11$//'; fi
+if present stratotensor-rc11; then release_package 5 ''; fi
 for f in incoming/*.rpm; do
   [[ "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$f")" == "${f##*/}" ]]
   rpmsign --define "_gpg_name $fingerprint" --define "__gpg $GNUPGHOME/signer" \

@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## RC11 · Signed Early channel
+
+Use [the signed DNF procedure](../packaging/fieldkit/README.md) for Studio and its plugins. Require the exact commit in the two installed packages and the report. Physical checks still apply to stable.
+
+Seguire la [procedura DNF firmata](../packaging/fieldkit/LEGGIMI.md). Verificare che Studio, il kit e il rapporto identifichino la stessa revisione. Restano aperte le prove fisiche per la stabile.
+
 ## RC11 · Installable trial
 
 Use the [standalone test RPM](../packaging/fieldkit/README.md) to collect a single JSON report on the target hardware. Verify token parity and compare each proposed change to its own control. Retain the previous configuration if the evidence is inconclusive.

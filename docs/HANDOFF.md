@@ -1,6 +1,16 @@
 # StratoTensor 0.1.0 — Development handoff
 
-Updated 2026-12-27 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
+Updated 2026-12-28 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
+
+## ST-180 to ST-182 · Signed RC11 on Early
+
+RC11 uses the signed stratotensor-early EL10 channel for Studio, HIP and CUDA plugins, XDNA via Lemonade, embedded search and the separate JSON benchmark command. Release package 1-5 extends the allowlist. All eleven payloads share the Studio build number.
+
+[Previous virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52219823927) · [Baseline test RPM](https://github.com/desalvo/stratotensor/actions/runs/52214319687). Baseline 665b7f9 passed 34/34 and the separate installed RPM test. Locally passed 17 DNF checks, 13 receipt tests, 25 fieldkit and 9 Qwen download tests. Require fresh CI on this commit, protected signing, Rocky upgrade and rollback, Pages and public DNF verification. Only the test channel is authorized. No new tag, stable publication or CT operation.
+
+Use the workflow runs on the exact commit as the live record. Require a successful Early DNF archive, Pages index comparison and public installation. Check the two COMMIT files and the SHA-256 manifest before using the benchmark report. A failed stage leaves publication unconfirmed. Keep ST-176 open for physical measurements.
+
+Per la RC11 è autorizzata la sola pubblicazione DNF di collaudo sul canale Early. Verificare che gli undici RPM corrispondano alla stessa build e che la configurazione 1-5 permetta l’installazione del kit. Controllare le firme, l’indice pubblico e l’esito di `sudo stratotensor-rc11-bench > stratotensor-rc11.json`. Il codice 2 indica risultati parziali. Nessun nuovo tag, rilascio stabile o intervento sul CT.
 
 ## ST-177 to ST-179 · RC11 installable benchmark kit
 

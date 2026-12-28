@@ -2,6 +2,12 @@
 
 No RC tag is permitted until the required functionality and evidence exist. RC2 through RC11 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
 
+## RC11 test channel · 28 December 2026
+
+The owner separately authorized signed EL10 test packages on Early for this RC11 cycle. On the authorized main push, [Studio RPM](../.github/workflows/studio-rpm.yml) requests the two ordered dispatches and the receipt. [Early DNF](../.github/workflows/early-dnf.yml) rechecks the matrix and pulls the exact tested artifacts. The only release asset added is a signed DNF snapshot on the existing Early prerelease. Verify Pages and the public installation separately. The historical qualification decision below remains independent of publication.
+
+L’autorizzazione riguarda il solo canale DNF Early della RC11. Restano esclusi nuovi tag, rilascio stabile e interventi sul CT. La matrice virtuale e il collaudo dei pacchetti firmati hanno esiti separati.
+
 ## Virtual qualification for 0.1.0 / Qualifica virtuale della 0.1.0
 
 On 26 December 2026 the owner accepted virtual trials and disposable test signatures for the RC. Physical and production checks move to stable. This decision supersedes earlier timing requirements below, including physical Metal. Keep the two ordered manual checks on the identical source SHA. No tag, publication, deployment or CT change is authorized.

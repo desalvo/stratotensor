@@ -1,5 +1,7 @@
 # Studio Server · Rocky Linux 10 x86_64
 
+[RC11 · Signed DNF update and benchmark command](../packaging/fieldkit/README.md) · [RC11 · Aggiornamento DNF firmato e comando di collaudo](../packaging/fieldkit/LEGGIMI.md)
+
 [GitHub · server-packages-early](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early)
 
 [Kubernetes HAProxy Ingress · processi, porte e IP fidati / processes, ports and trusted peers](../docs/kubernetes-haproxy.md) · [Endpoints](../docs/examples/haproxy-endpoints.yaml) · [EndpointSlice](../docs/examples/haproxy-endpointslice.yaml)

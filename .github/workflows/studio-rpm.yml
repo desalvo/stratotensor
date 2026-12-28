@@ -12,6 +12,8 @@ on:
       - '.github/workflows/studio-rpm.yml'
 permissions:
   contents: read
+env:
+  BUILD_SEQUENCE: ${{ format('{0}{1}', github.run_number, contains(github.event.head_commit.message, '[rc11-dnf]') && '.rc11' || '') }}
 jobs:
   search:
     runs-on: ubuntu-24.04
@@ -32,7 +34,7 @@ jobs:
           test "$(git -C upstream rev-parse HEAD)" = 83df62b08fba75f8bc54de31e44a105291cbd125
           mkdir result
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/upstream:/upstream:ro" -v "$PWD/result:/result" \
-            quay.io/rockylinux/rockylinux:10 bash /src/packaging/searxng/build.sh "$GITHUB_RUN_NUMBER"
+            quay.io/rockylinux/rockylinux:10 bash /src/packaging/searxng/build.sh "$BUILD_SEQUENCE"
       - name: Test the actual plugin offline under an unprivileged user
         run: |
           set -euo pipefail
@@ -62,7 +64,7 @@ jobs:
         run: |
           mkdir result
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" \
-            quay.io/rockylinux/rockylinux:10 bash /src/packaging/lemonade/build.sh "$GITHUB_RUN_NUMBER"
+            quay.io/rockylinux/rockylinux:10 bash /src/packaging/lemonade/build.sh "$BUILD_SEQUENCE"
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result:ro" \
             quay.io/rockylinux/rockylinux:10 bash -ec '
               dnf -qy install /result/*.rpm util-linux python3
@@ -123,7 +125,7 @@ jobs:
           (cd search && sha256sum --strict -c SHA256SUMS)
           mkdir result
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" -v "$PWD/lemonade:/lemonade:ro" \
-            quay.io/rockylinux/rockylinux:10 bash /src/rpm/build.sh "$GITHUB_RUN_NUMBER"
+            quay.io/rockylinux/rockylinux:10 bash /src/rpm/build.sh "$BUILD_SEQUENCE"
           (cd result && sha256sum -c SHA256SUMS)
       - id: verify
         run: |
@@ -155,7 +157,7 @@ jobs:
         run: |
           mkdir result
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/result:/result" \
-            quay.io/rockylinux/rockylinux:10 bash /src/rpm/build-cuda.sh "$GITHUB_RUN_NUMBER"
+            quay.io/rockylinux/rockylinux:10 bash /src/rpm/build-cuda.sh "$BUILD_SEQUENCE"
           cd result
           test "$(ls *.rpm | wc -l)" = 3
           sha256sum -c SHA256SUMS
@@ -165,8 +167,23 @@ jobs:
           name: studio-cuda-el10-x86_64
           path: result/
           if-no-files-found: error
+  rc11-checks:
+    if: github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[rc11-dnf]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 145
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require ordered Bootstrap, macOS, virtual receipt and installed kit on this push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB dnf/rc11.py qualify
   publish-early:
-    if: github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'
+    if: "!contains(github.event.head_commit.message, '[rc11-dnf]') && github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'"
     needs: [el10, cuda]
     runs-on: ubuntu-24.04
     timeout-minutes: 12

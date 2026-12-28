@@ -8,7 +8,7 @@ KEEP = 10
 CHANNELS = ("early-release", "stable")
 PACKAGE = re.compile(
     r"stratotensor-(?P<name>[a-z][a-z0-9-]*)-(?P<version>[0-9]+(?:\.[0-9]+)*)-"
-    r"(?P<release>[0-9]+)(?:\.(?P<stream>early|stable)\.(?P<build>[0-9]+))?"
+    r"(?P<release>[0-9]+)(?:\.(?P<stream>early|stable)\.(?P<build>[0-9]+)(?P<candidate>\.rc11)?)?"
     r"(?:\.el[0-9]+)?\.(?:x86_64|aarch64|noarch|arm64|amd64)\.rpm"
 )
 
@@ -20,6 +20,8 @@ def retain(directory, channel):
             or (directory/"repodata").exists()):
         raise ValueError("expected an unindexed channel staging directory")
     stream = "early" if channel == "early-release" else "stable"
+    kits = set()
+    candidates = set()
     groups = {}
     anchors = set()
     formats = set()
@@ -29,12 +31,23 @@ def retain(directory, channel):
         if re.fullmatch(rf"stratotensor-release-{stream}-[0-9]+-[0-9]+\.el[0-9]+\.noarch\.rpm", path.name):
             # Installation key and repository configuration, outside the build count.
             continue
+        kit = re.fullmatch(r"stratotensor-rc11-0\.1\.0-0\.rc11\.([1-9][0-9]*)\.el10\.x86_64\.rpm", path.name)
+        if kit and stream == "early":
+            key = (int(kit[1]),)
+            kits.add(key)
+            groups.setdefault(key, []).append(path)
+            continue
         match = PACKAGE.fullmatch(path.name)
         if not match or (match["stream"] or "stable") != stream:
             raise ValueError(f"unexpected {channel} RPM: {path.name}")
         if match["build"] is not None:
             # Studio, plugins and Lemonade share the build number, not the upstream version.
             key = (int(match["build"]),)
+            if match["candidate"]:
+                if stream != "early":
+                    raise ValueError("RC package in stable repository")
+                if match["name"] == "studio-server":
+                    candidates.add(key)
             formats.add("sequence")
         else:
             key = (tuple(map(int,match["version"].split("."))), int(match["release"]))
@@ -42,6 +55,8 @@ def retain(directory, channel):
         groups.setdefault(key, []).append(path)
         if match["name"] in ("studio-server", "core"):
             anchors.add(key)
+    if kits != candidates:
+        raise ValueError("RC11 kit and Studio must share the same build")
     if len(formats) != 1 or groups.keys() != anchors:
         raise ValueError("missing server/core or mixed DNF release conventions")
     retained = sorted(anchors)[-KEEP:]

@@ -20,6 +20,10 @@ with tarfile.open(sys.argv[1]) as archive:
 PY
   test -s "$dest/stratotensor-release-early-1-1.el10.noarch.rpm"
 fi
+if [[ ${RESTORE_ONLY:-} == 1 ]]; then
+  [[ -n "$previous" && -z "${SOURCE_RUN:-}" ]]
+  exit 0
+fi
 # Restoring an existing snapshot must never bring expired builds back.
 # The historical seeds are only for a first bootstrap without a snapshot.
 if [[ -z "$previous" ]]; then
@@ -51,7 +55,7 @@ fi
 # an archive timeout. Never reintroduce a superseded build or trust a tag alone.
 if [[ -n "$previous" && -z "${SOURCE_RUN:-}" && "${GITHUB_EVENT_NAME:-}" == push ]]; then
   newest=$(find "$dest" -name 'stratotensor-studio-server-*.rpm' -printf '%f\n' |
-    sed -nE 's/^.*\.early\.([0-9]+)\.el10\.x86_64\.rpm$/\1/p' | sort -n | tail -1)
+    sed -nE 's/^.*\.early\.([0-9]+)(\.rc11)?\.el10\.x86_64\.rpm$/\1/p' | sort -n | tail -1)
   [[ "$newest" =~ ^[0-9]+$ ]]
   run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/studio-rpm.yml/runs?branch=main&event=push&status=success&per_page=1" |
     jq -er --arg repo "$GITHUB_REPOSITORY" '.workflow_runs[0] |

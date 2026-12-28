@@ -2,6 +2,25 @@
 
 [Italiano](LEGGIMI.md)
 
+## Signed RC11 on the Early channel
+
+On Rocky 10 x86_64, back up Studio first. For a first installation verify the [bootstrap RPM and key](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). With stratotensor-early enabled, upgrade its configuration separately. Version 1-5 adds the benchmark package to the allowlist. If the repository file was customized, review the .rpmnew file and merge that entry while preserving all signature checks.
+
+For Strix Halo with the ROCm 7.2 package repository configured, run the following in the test environment. DNF updates installed components and adds missing ones. The CPU-only pair is stratotensor-studio-server and stratotensor-rc11. CUDA hosts can use the three matching -cuda Studio plugins with the CUDA 13.1 repositories. The RC11 campaign measures CPU, HIP and local XDNA. It does not benchmark CUDA.
+
+```bash
+sudo dnf --refresh --best upgrade stratotensor-release-early
+sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc11 \
+  stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip \
+  stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade
+rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc11
+cmp /usr/libexec/stratotensor-{studio,rc11}/COMMIT
+```
+
+Check for 0.early.N.rc11 on Studio and its plugins and 0.rc11.N on the kit. Both COMMIT files must match the published revision. Plan a service restart after upgrades. Check the active FLM model before measuring.
+
+## Standalone CI archive
+
 This unsigned test RPM can coexist with Studio. It contains a command and private workers. It installs no services, drivers, ROCm runtime, model weights or repositories. Verify the archive origin and workflow revision. In an authorized lab, extract into an empty directory and check the files before installing the local RPM.
 
 ```bash
