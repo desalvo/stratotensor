@@ -8,7 +8,7 @@ import sys
 import time
 
 
-def counters(pid, proc=Path("/proc")):
+def counters(pid, proc=Path("/proc"), *, include_gpu_cycles=False):
     root = proc / str(pid)
     raw = (root / "stat").read_text().rsplit(")", 1)[1].split()
     identity = int(raw[19])
@@ -26,13 +26,22 @@ def counters(pid, proc=Path("/proc")):
         if not client.isdigit() or not driver:
             continue
         for key, raw_value in fields.items():
-            value = re.fullmatch(r"\s*(\d+)\s+ns", raw_value)
+            # Some DRM clients publish only per-engine busy cycles. Never
+            # convert these to ns or use total cycles / capacity as work.
+            if include_gpu_cycles and driver == "amdgpu" and re.fullmatch(
+                    r"drm-cycles-(?:compute|gfx|render)\d*", key):
+                cycles = re.fullmatch(r"\s*([0-9]{1,20})\s*", raw_value)
+                if cycles:
+                    idx = ("gpu-cycles", driver, fields.get("drm-pdev", "").strip(), client, key)
+                    clients[idx] = max(clients.get(idx, 0), int(cycles[1]))
+                continue
+            value = re.fullmatch(r"\s*([0-9]{1,20})\s+ns\s*", raw_value)
             if not value:
                 continue
             if key == "drm-engine-npu" or (driver in ("amdxdna","amdxdna_accel_driver")
                     and key == "drm-engine-"+driver and "drm-engine-npu" not in fields):
                 kind = "npu"
-            elif key in ("drm-engine-compute", "drm-engine-gfx", "drm-engine-render"):
+            elif re.fullmatch(r"drm-engine-(?:compute|gfx|render)\d*", key):
                 kind = "gpu"
             else:
                 continue

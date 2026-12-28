@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Bind RC11 Studio, plugins and the installed benchmark test to one main push."""
+"""Bind RC12 Studio, plugins and the installed benchmark test to one main push."""
 import hashlib
 import json
 import os
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import rc_checks as rc
 
 STUDIO = "studio-rpm.yml"
-KIT = "rc11-fieldkit.yml"
+KIT = "rc12-fieldkit.yml"
 RECEIPT = "virtual-rc.yml"
 COMPARE = "qwen-comparison.yml"
 
@@ -27,7 +27,7 @@ def push(flow, sha):
     rc.require(run["path"] == f".github/workflows/{flow}" and run["head_sha"] == sha and
                run["event"] == "push" and run["head_branch"] == "main" and
                run["head_repository"]["full_name"] == rc.REPO and
-               "[rc11-dnf]" in run["head_commit"]["message"] and
+               "[rc12-dnf]" in run["head_commit"]["message"] and
                type(run["run_number"]) is int and run["run_number"] > 0, "unexpected build")
     return run
 
@@ -71,13 +71,13 @@ def qualify(sha):
 
 
 def contents(build):
-    version = f"0.1.0-0.early.{build}.rc11.el10.x86_64.rpm"
+    version = f"0.1.0-0.early.{build}.rc12.el10.x86_64.rpm"
     def plugins(backend):
         return {f"stratotensor-plugin-{engine}-{backend}-{version}" for engine in ("ggml", "llamacpp", "native")}
     server = plugins("hip") | {f"stratotensor-{name}-{version}" for name in
                                ("studio-server", "plugin-npu-lemonade", "plugin-searxng")}
-    server.add(f"stratotensor-lemonade-server-2026.51.5-1.early.{build}.rc11.el10.x86_64.rpm")
-    return server, plugins("cuda"), {f"stratotensor-rc11-0.1.0-0.rc11.{build}.el10.x86_64.rpm"}
+    server.add(f"stratotensor-lemonade-server-2026.51.5-1.early.{build}.rc12.el10.x86_64.rpm")
+    return server, plugins("cuda"), {f"stratotensor-rc12-0.1.0-0.rc12.{build}.el10.x86_64.rpm"}
 
 
 def verify(folder, expected):
@@ -99,7 +99,7 @@ def stage(sha):
     build = studio["run_number"]
     rc.require(str(studio["id"]) == os.environ["SOURCE_RUN"] and str(build) == os.environ["BUILD"]
                and green(studio) and green(kit) and green(push(COMPARE, sha))
-               and green(rc.latest(RECEIPT, sha)), "missing matching RC11 evidence")
+               and green(rc.latest(RECEIPT, sha)), "missing matching RC12 evidence")
     rc.check(sha, virtual=True)
     info = json.loads(subprocess.check_output(
         ["gh", "release", "view", "server-packages-early", "--json", "isPrerelease,isDraft"]))
@@ -110,7 +110,7 @@ def stage(sha):
     groups = contents(build)
     dest = Path("site/early-release/dnf")
     data = [(studio, "studio-server-el10-x86_64"), (studio, "studio-cuda-el10-x86_64"),
-            (kit, "rc11-fieldkit-el10-x86_64-" + sha)]
+            (kit, "rc12-fieldkit-el10-x86_64-" + sha)]
     for (run, name), expected in zip(data, groups, strict=True):
         folder = Path("verified") / name
         subprocess.run(["gh", "run", "download", str(run["id"]), "-n", name, "-D", str(folder)], check=True)

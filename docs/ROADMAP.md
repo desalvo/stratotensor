@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## RC12 · Focused accelerator checks
+
+RC12 may be published on signed Early DNF after the complete virtual matrix and matching package checks. No new tag, stable release or CT access. [Run the focused checks](../packaging/fieldkit/README.md) with the RC11 control data available for comparison. Missing service activity or a zero-offer draft cannot establish a speedup.
+
+Sono autorizzati la CI completa e il canale di prova firmato Early. Nessun nuovo tag, rilascio stabile o intervento sul CT. [Usare la prova mirata](../packaging/fieldkit/LEGGIMI.md). Attribuzione dei contatori e vantaggio della generazione assistita richiedono riscontri separati.
+
 ## RC11 · Signed Early channel
 
 Use [the signed DNF procedure](../packaging/fieldkit/README.md) for Studio and its plugins. Require the exact commit in the two installed packages and the report. Physical checks still apply to stable.

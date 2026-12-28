@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
-Name: stratotensor-rc11
+Name: stratotensor-rc12
 Version: 0.1.0
-Release: 0.rc11.%{sequence}%{?dist}
-Summary: Standalone StratoTensor RC11 benchmark kit
+Release: 0.rc12.%{sequence}%{?dist}
+Summary: Standalone StratoTensor RC12 benchmark kit
 License: EUPL-1.2 AND MIT AND BSD-2-Clause AND Apache-2.0
 Provides: bundled(llama.cpp) = 13414
 URL: https://github.com/desalvo/stratotensor
@@ -10,7 +10,6 @@ ExclusiveArch: x86_64
 Source0: fieldkit.tar.gz
 Requires: python3 >= 3.11
 Requires: /usr/bin/id
-Requires: /usr/sbin/runuser
 
 # Keep ELF dependency checks for the CPU programs. The HIP workers in the
 # private plugin tree are optional and use a host-provided ROCm installation.

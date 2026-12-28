@@ -4,6 +4,20 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-185 to ST-189 · RC12 · 28 December 2026
+
+[RC11 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52289777579) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52289866671) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52291535073) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc11-87.json)
+
+Build 87 on 9a7007c68e9051f4f179f7c839a86323aaa63ac7 passed 34 virtual checks and signed DNF installation. Its physical campaign had eight passes, seven inconclusive trials and no failures. On Qwen4 35B Q4_K_M full HIP decoded 39.365 tokens/s and host expert caching with eight threads decoded 38.559. Outputs matched. Activity in 33 XDNA device windows did not establish process attribution. Neither draft case proposed a token. Keep ST-176 open.
+
+RC12 instruments the service and GPU client separately, limits the live helper stream and prefers full HIP in automatic placement when the verified payload fits the effective budget. Explicit expert placement stays available. Require a new 34-job receipt, installed kit, Qwen CPU comparison, signed Early archive, Pages and public installation on this revision. After a controlled upgrade, compare the targeted diagnostic with the archived measurements. The owner authorized signed test publication only. No tag, stable release or CT operations.
+
+La RC11 ha superato la verifica pubblica su Rocky 10. Sulla macchina fisica otto prove sono riuscite e sette restano inconclusive. Le 33 finestre con comandi XDNA non dimostrano l’attribuzione al servizio. Il profilo con tutti i 41 strati sulla GPU ha mantenuto la parità delle risposte. La RC12 aggiunge la telemetria di servizio e di processo, il confronto con proposte FLM brevi e la preferenza HIP completa in modalità automatica. Per ST-176 acquisire ancora la prova mirata dopo l’aggiornamento autorizzato dell’ambiente.
+
+```bash
+sudo stratotensor-rc12-bench --accelerators-only > stratotensor-rc12.json
+```
+
 ## ST-184 · RC11 installed GGML checks
 
 [Build 86](https://github.com/desalvo/stratotensor/actions/runs/52270304777/job/161660900280) · Verify propagation of the NPU inspection cancellation event, no tokens or answer on early cancellation, and recovery on the next request. Log both worker checks separately on Rocky.

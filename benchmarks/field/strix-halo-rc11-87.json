@@ -1,0 +1,66 @@
+{
+  "commit": "9a7007c68e9051f4f179f7c839a86323aaa63ac7",
+  "sourceSha256": "e2f3a832f9b75f0b6d9c2e88dfcaef510d743ed141c8fd41564bad7e655ea714",
+  "build": 87,
+  "architecture": "gfx1151",
+  "threads": 8,
+  "budgetMiB": 40960,
+  "counts": {
+    "ok": 8,
+    "skipped": 0,
+    "inconclusive": 7,
+    "failed": 0
+  },
+  "results": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "gpuBackend": "native-hip",
+      "cpuDecodeTps": [
+        7.438,
+        7.767
+      ],
+      "gpuDecodeTps": [
+        13.295,
+        13.25
+      ],
+      "mixedDecodeTps": [
+        13.212,
+        13.245
+      ],
+      "matchedControls": true,
+      "serialPairMs": 4570.322,
+      "parallelPairMs": 2894.183,
+      "gpuOnlyWallTps": 70.736,
+      "draftWallTps": 70.594,
+      "helperCalls": 0,
+      "proposed": 0,
+      "accepted": 0,
+      "bypassed": 4
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "gpuBackend": "llama.cpp-hip",
+      "cpuDecodeTps": [
+        19.063
+      ],
+      "gpuDecodeTps": [
+        39.365
+      ],
+      "mixedDecodeTps": [
+        38.559
+      ],
+      "matchedControls": true,
+      "serialPairMs": 6499.817,
+      "parallelPairMs": 4830.672,
+      "gpuOnlyWallTps": 40.283,
+      "draftWallTps": 40.283,
+      "helperCalls": 1,
+      "proposed": 0,
+      "accepted": 0,
+      "bypassed": 3
+    }
+  ],
+  "npuDeviceSamples": 33,
+  "npuServiceSamples": 0,
+  "gpuProcessSamples": 0
+}

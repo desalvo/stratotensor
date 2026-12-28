@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""EL10 RC11. Run locally installed weights in isolated, serially scheduled trials."""
+"""EL10 RC12. Run locally installed weights in isolated, serially scheduled trials."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -54,15 +54,17 @@ def limits(ceiling, state, config=SYSCONFIG):
     return cap, reserve
 
 
-def plan(names, ready, self_test):
-    yield "cpu-kernel", None, None
-    if self_test:
-        return
-    yield "gpu-kernel", None, None
+def plan(names, ready, self_test, accelerators_only=False):
+    if not accelerators_only:
+        yield "cpu-kernel", None, None
+        if self_test:
+            return
+        yield "gpu-kernel", None, None
     yield "npu", None, None
-    for name in names or [None]:
-        for kind in KINDS[:3]:
-            yield kind, name, None if name in ready else "weights-unavailable"
+    if not accelerators_only:
+        for name in names or [None]:
+            for kind in KINDS[:3]:
+                yield kind, name, None if name in ready else "weights-unavailable"
     paired = [name for name in names if name in PAIRED]
     for name in paired or [None]:
         for kind in ("gpu-npu", "cpu-gpu-npu", "gpu-npu-draft"):
@@ -185,7 +187,7 @@ class Sensors:
 def isolated(kind, config, timeout, sensors):
     # A worker may launch further native processes. Stop its whole group on
     # timeout, interruption or an unexpected exit before removing scratch.
-    with tempfile.TemporaryDirectory(prefix="rc11-") as tmp, tempfile.TemporaryFile() as output:
+    with tempfile.TemporaryDirectory(prefix="rc12-") as tmp, tempfile.TemporaryFile() as output:
         env = dict(PATH="/usr/bin:/bin", LC_ALL="C.UTF-8", TMPDIR=tmp, HOME=tmp,
                    STRATO_GPU_RESERVE_MIB=str(config["reserve_mib"]),
                    STRATO_GPU_MAX_MIB=str(config["budget_mib"]))
@@ -195,7 +197,13 @@ def isolated(kind, config, timeout, sensors):
         env["LD_LIBRARY_PATH"] = ":".join(str(p / lib) for p in rocm for lib in ("lib", "lib64"))
         deadline = time.monotonic() + timeout
         command = [sys.executable, "-IB", str(Path(__file__).resolve()), "--worker", kind]
-        proc = subprocess.Popen(command, start_new_session=True, env=env, cwd=tmp, stdin=subprocess.PIPE,
+        pass_fds = ()
+        if "npu" in kind and "STRATO_SERVICE_METER" in os.environ:
+            fd = int(os.environ["STRATO_SERVICE_METER"])
+            if fd >= 3:
+                pass_fds = (fd,)
+                env["STRATO_SERVICE_METER"] = str(fd)
+        proc = subprocess.Popen(command, pass_fds=pass_fds, start_new_session=True, env=env, cwd=tmp, stdin=subprocess.PIPE,
                                 stdout=output, stderr=subprocess.DEVNULL)
         try:
             with proc.stdin:
@@ -241,7 +249,10 @@ def campaign(args):
     models = list(dict.fromkeys(args.model or ()))
     if any(n not in weights.LARGE for n in models):
         raise ValueError("unknown model")
-    ready = [] if args.self_test else [n for n in weights.LARGE if weights.ready(args.state, n)]
+    focused = getattr(args, "accelerators_only", False)
+    if focused and any(n not in PAIRED for n in models):
+        raise ValueError("unsupported paired model")
+    ready = [] if args.self_test else [n for n in weights.LARGE if (not focused or n in PAIRED) and weights.ready(args.state, n)]
     names = models or ready
     threads = min(args.threads, reference_service.cpu_limit())
     cap, reserve = limits(args.budget_mib, args.state) if not args.self_test else (args.budget_mib, 256)
@@ -249,16 +260,34 @@ def campaign(args):
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("missing provenance")
     config = dict(root=str(ROOT), state=str(args.state), threads=threads, repeats=3,
-                  device=0, arch="gfx1151", budget_mib=cap, reserve_mib=reserve, catalog=args.catalog)
+                  focused=focused, device=0, arch="gfx1151", budget_mib=cap, reserve_mib=reserve, catalog=args.catalog)
     report = dict(schema="stratotensor.fieldkit.v1", commit=sha, selfTest=args.self_test,
+                  acceleratorsOnly=focused,
                   startedUtc=datetime.now(timezone.utc).isoformat(), threads=threads,
                   cpuLimit=reference_service.cpu_limit(), hostAvailableBytes=device_memory.available(),
                   budgetMiB=cap, reserveMiB=reserve, architecture=config["arch"], device=0,
                   repeats=3, results=[])
     if not args.self_test:
+        # A functioning socket does not prove that the service was active.
+        report["serviceMeter"] = "direct"
+        if "STRATO_SERVICE_METER" in os.environ:
+            from meter import ServiceMeter
+            report["serviceMeter"] = "unavailable"
+            try:
+                fd = int(os.environ["STRATO_SERVICE_METER"])
+                if fd >= 3:
+                    link = ServiceMeter(os.dup(fd))
+                    with link.channel:
+                        link.snapshot()
+                        if link.channel.fileno() >= 0:
+                            report["serviceMeter"] = "connected"
+            except (OSError, ValueError):
+                pass
+            if report["serviceMeter"] != "connected":
+                os.environ.pop("STRATO_SERVICE_METER", None)
         report["nodes"] = [{k: n[k] for k in ("node", "present", "rw")} for n in activity.nodes()
                            if re.fullmatch(r"(renderD|accel)[0-9]+", n["node"])]
-    trials = list(plan(names, ready, args.self_test))
+    trials = list(plan(names, ready, args.self_test, focused))
     interrupted = False
     for index, (kind, name, reason) in enumerate(trials, 1):
         start = time.monotonic()
@@ -290,7 +319,10 @@ def main():
         print(json.dumps(worker(sys.argv[2], json.load(sys.stdin)), allow_nan=False))
         return 0
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--self-test", action="store_true", help="offline packed CPU kernel parity only")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--accelerators-only", action="store_true",
+                      help="FLM, independent requests and verified drafting only")
+    mode.add_argument("--self-test", action="store_true", help="offline packed CPU kernel parity only")
     parser.add_argument("--state", default=STATE, type=Path, help="absolute Studio trial state path")
     parser.add_argument("--catalog", help="absolute path to an optional pinned Local-* manifest")
     parser.add_argument("--model", action="append", help="restrict CPU/GPU models by catalog ID, repeatable")

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd /src/packaging/lemonade
 sequence=${1:-0}
-[[ "$sequence" =~ ^[0-9]+([.]rc11)?$ ]]
+[[ "$sequence" =~ ^[0-9]+([.]rc12)?$ ]]
 # On EL10 systemd-devel requires matching systemd-rpm-macros when
 # rpm-build is present. Let that dependency select the exact build even
 # when BaseOS advertises a newer macro package than AppStream supports.

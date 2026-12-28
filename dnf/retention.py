@@ -8,7 +8,7 @@ KEEP = 10
 CHANNELS = ("early-release", "stable")
 PACKAGE = re.compile(
     r"stratotensor-(?P<name>[a-z][a-z0-9-]*)-(?P<version>[0-9]+(?:\.[0-9]+)*)-"
-    r"(?P<release>[0-9]+)(?:\.(?P<stream>early|stable)\.(?P<build>[0-9]+)(?P<candidate>\.rc11)?)?"
+    r"(?P<release>[0-9]+)(?:\.(?P<stream>early|stable)\.(?P<build>[0-9]+)(?P<candidate>\.rc1[12])?)?"
     r"(?:\.el[0-9]+)?\.(?:x86_64|aarch64|noarch|arm64|amd64)\.rpm"
 )
 
@@ -31,10 +31,10 @@ def retain(directory, channel):
         if re.fullmatch(rf"stratotensor-release-{stream}-[0-9]+-[0-9]+\.el[0-9]+\.noarch\.rpm", path.name):
             # Installation key and repository configuration, outside the build count.
             continue
-        kit = re.fullmatch(r"stratotensor-rc11-0\.1\.0-0\.rc11\.([1-9][0-9]*)\.el10\.x86_64\.rpm", path.name)
+        kit = re.fullmatch(r"stratotensor-(rc1[12])-0\.1\.0-0\.\1\.([1-9][0-9]*)\.el10\.x86_64\.rpm", path.name)
         if kit and stream == "early":
-            key = (int(kit[1]),)
-            kits.add(key)
+            key = (int(kit[2]),)
+            kits.add((key, kit[1]))
             groups.setdefault(key, []).append(path)
             continue
         match = PACKAGE.fullmatch(path.name)
@@ -47,7 +47,7 @@ def retain(directory, channel):
                 if stream != "early":
                     raise ValueError("RC package in stable repository")
                 if match["name"] == "studio-server":
-                    candidates.add(key)
+                    candidates.add((key, match["candidate"][1:]))
             formats.add("sequence")
         else:
             key = (tuple(map(int,match["version"].split("."))), int(match["release"]))
@@ -55,8 +55,8 @@ def retain(directory, channel):
         groups.setdefault(key, []).append(path)
         if match["name"] in ("studio-server", "core"):
             anchors.add(key)
-    if kits != candidates:
-        raise ValueError("RC11 kit and Studio must share the same build")
+    if kits != candidates or len(kits) != len({key for key, _ in kits}):
+        raise ValueError("RC kit and Studio must share the same candidate and build")
     if len(formats) != 1 or groups.keys() != anchors:
         raise ValueError("missing server/core or mixed DNF release conventions")
     retained = sorted(anchors)[-KEEP:]

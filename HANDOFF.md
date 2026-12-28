@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`7de92d52a77e08f5a306a3011cf89730e27a5502`](https://github.com/desalvo/stratotensor/commit/7de92d52a77e08f5a306a3011cf89730e27a5502).
+Baseline source commit: [`9a7007c68e9051f4f179f7c839a86323aaa63ac7`](https://github.com/desalvo/stratotensor/commit/9a7007c68e9051f4f179f7c839a86323aaa63ac7).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,20 @@ Baseline source commit: [`7de92d52a77e08f5a306a3011cf89730e27a5502`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-185 to ST-189 · RC12 · 28 December 2026
+
+[RC11 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52289777579) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52289866671) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52291535073) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc11-87.json)
+
+Build 87 on 9a7007c68e9051f4f179f7c839a86323aaa63ac7 passed 34 virtual checks and signed DNF installation. Its physical campaign had eight passes, seven inconclusive trials and no failures. On Qwen4 35B Q4_K_M full HIP decoded 39.365 tokens/s and host expert caching with eight threads decoded 38.559. Outputs matched. Activity in 33 XDNA device windows did not establish process attribution. Neither draft case proposed a token. Keep ST-176 open.
+
+RC12 instruments the service and GPU client separately, limits the live helper stream and prefers full HIP in automatic placement when the verified payload fits the effective budget. Explicit expert placement stays available. Require a new 34-job receipt, installed kit, Qwen CPU comparison, signed Early archive, Pages and public installation on this revision. After a controlled upgrade, compare the targeted diagnostic with the archived measurements. The owner authorized signed test publication only. No tag, stable release or CT operations.
+
+La RC11 ha superato la verifica pubblica su Rocky 10. Sulla macchina fisica otto prove sono riuscite e sette restano inconclusive. Le 33 finestre con comandi XDNA non dimostrano l’attribuzione al servizio. Il profilo con tutti i 41 strati sulla GPU ha mantenuto la parità delle risposte. La RC12 aggiunge la telemetria di servizio e di processo, il confronto con proposte FLM brevi e la preferenza HIP completa in modalità automatica. Per ST-176 acquisire ancora la prova mirata dopo l’aggiornamento autorizzato dell’ambiente.
+
+```bash
+sudo stratotensor-rc12-bench --accelerators-only > stratotensor-rc12.json
+```
 
 ## ST-184 · RC11 installed GGML checks
 

@@ -227,7 +227,12 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     latest=sent=""
     replaced=False
     first_poll=None
-    fast=getattr(gpu,"fast_stream",False) is True
+    # Limit only the helper on a checked Studio turn. A shorter stream
+    # avoids spending the full target budget on a late or divergent FLM
+    # proposal. Keep ordinary benchmarks and the target budget unchanged.
+    fast=(getattr(gpu,"fast_stream",False) is True or
+          (live and streaming and getattr(gpu,"draft_protocol",0)==3
+           and isinstance(provider,npu_plugins.Worker)))
     cap=min(budget,32 if fast else 256)
     if helper_limit is not None:
         # Bound FLM work by the reference answer in live chat only. The

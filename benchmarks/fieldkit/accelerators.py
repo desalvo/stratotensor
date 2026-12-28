@@ -22,6 +22,18 @@ import studio_bundled
 import studio_models
 import xdna_draft
 import xdna_pair
+from meter import ServiceMeter
+
+
+def _counter_state(before, after):
+    if not before or not after:
+        return "missing"
+    if before.keys() != after.keys() or any(after[k] < v for k, v in before.items()):
+        return "changed"
+    for k, v in before.items():
+        if after[k] > v:
+            return "cycles" if isinstance(k, tuple) and k[0] == "gpu-cycles" else "active"
+    return "idle"
 
 
 def _result(status, reason, **metrics):
@@ -37,14 +49,17 @@ def _node_ready(nodes):
 
 def _sample(worker, device):
     if device == "npu":
-        return flm.service_counters(), flm.device_commands()
+        reader = getattr(worker, "_service_meter", None)
+        service = reader.snapshot() if isinstance(reader, ServiceMeter) else flm.service_counters()
+        return service, flm.device_commands()
     try:
-        start, ticks, counters = activity.counters(worker.process.pid)
+        start, ticks, counters = activity.counters(worker.process.pid, include_gpu_cycles=device == "gpu")
     except (OSError, ValueError, IndexError):
         return {}, {}
     if device == "cpu":
         return {start: ticks * 10**9 // os.sysconf("SC_CLK_TCK")}, {}
-    return {k: v for k, v in counters.items() if k[:2] == ("gpu", "amdgpu")}, {}
+    return {(k[0], start, *k[1:]): v for k, v in counters.items()
+            if k[0] in ("gpu", "gpu-cycles") and k[1] == "amdgpu"}, xdna_pair._busy()
 
 
 def _call(device, worker, name, barrier=None):
@@ -72,9 +87,11 @@ def _call(device, worker, name, barrier=None):
     after, final = _sample(worker, device)
     if not 0 < end - start < 210 * 10**9 or signature[1] < 1:
         raise ValueError("invalid trial")
+    state = _counter_state(before, after)
     return dict(start=start, end=end, signature=signature, decode=decode,
-                active=(xdna_pair.delta(before, after) or 0) > 0,
-                commands=flm.command_delta(initial, final))
+                active=state in ("active", "cycles"), counter=state,
+                card=device == "gpu" and xdna_pair._busy_active([initial, final]),
+                commands=flm.command_delta(initial, final) if device == "npu" else None)
 
 
 def _batch(pool, workers, mode, reverse):
@@ -127,6 +144,10 @@ def _trial(workers, repeats, metrics):
             active = sum(r["active"] for r in calls)
             metrics[prefix + "ActiveSamples"] = active
             observed &= active == repeats
+            if k != "cpu":
+                metrics[prefix + "Counters"] = [c.get("counter", "missing") for c in calls]
+            if k == "gpu":
+                metrics[mode + "GPUDeviceSamples"] = sum(bool(c.get("card")) for c in calls)
         # Device commands are system-wide. They cannot establish placement
         # for lemond.service when its UID differs from the trial user's.
         metrics[mode + "NPUDeviceSamples"] = sum(
@@ -171,37 +192,61 @@ def _cpu_model(state):
     return ggml.DENSE, None, ggml.installed_bytes(state, ggml.DENSE)
 
 
-def _draft(gpu, provider, metrics):
+def _draft(gpu, provider, metrics, *, focused=False):
     # The standard benchmark warms both modes and compares all eight measured
     # responses, including target IDs, decoded text and terminal decisions.
     if gpu.moe and not gpu.draft_diagnostics:
         return _result("skipped", "draft-protocol")
     gpu.draft_policy = "realign" if gpu.moe else "stream"
     gpu.adaptive_realign = gpu.moe
+    # In the focused diagnostic, check a bounded short FLM stream against
+    # exactly the same reference even if ordinary scheduling never calls it.
+    if focused:
+        # Keep the adaptive baseline and bypass reasons, then run one short
+        # comparison on the same loaded worker. No tuning persists to Studio.
+        baseline = _draft(gpu, provider, {})
+        if baseline["status"] in ("failed", "skipped"):
+            return baseline
+        metrics["adaptive"] = baseline
+        gpu.fast_stream = True
+        gpu.force_stream = True
+    metrics["policy"] = "bounded-probe" if focused else "adaptive"
     with ThreadPoolExecutor(max_workers=1) as pool:
-        before_gpu, _ = _sample(gpu, "gpu")
+        before_gpu, card0 = _sample(gpu, "gpu")
         before_npu, initial = _sample(provider, "npu")
         result, _ = xdna_draft.compare(gpu, provider, pool, *benchmark_cases.task("analysis", None))
         after_npu, final = _sample(provider, "npu")
-        after_gpu, _ = _sample(gpu, "gpu")
+        after_gpu, card1 = _sample(gpu, "gpu")
     if result["status"] != "matched":
         return _result("failed", "different-output")
     rows = result["rows"]
     tokens = rows[0]["decisions"] - int(rows[0]["stop"] == "eos")
     if tokens < 1 or tuple(r["mode"] for r in rows) != xdna_draft.ORDER:
         return _result("failed", "invalid-draft-trial")
+    if focused and (baseline["metrics"]["outputSha256"] != rows[0]["output"]
+                    or baseline["metrics"]["generated"] != tokens):
+        return _result("failed", "probe-control-drift")
     commands = flm.command_delta(initial, final)
+    gpu_state = _counter_state(before_gpu, after_gpu)
+    npu_state = _counter_state(before_npu, after_npu)
+    metrics.update(gpuCounter=gpu_state, npuCounter=npu_state,
+                   gpuDeviceActive=xdna_pair._busy_active([card0, card1]),
+                   skips=result["skips"], stops=result["stops"], expired=result["expired"],
+                   firstContentMs=result["firstContentMs"], warmupFirstMs=result["warmupFirstMs"],
+                   transports=result["transports"], lateRetriesSkipped=result["lateRetriesSkipped"])
     metrics.update(singleSequence=True, realignment=gpu.moe, repeats=len(rows) // 2,
                    outputSha256=rows[0]["output"], generated=tokens,
                    gpuWallTps=1000 * tokens / result["gpuMs"],
                    draftWallTps=1000 * tokens / result["draftMs"],
                    helperCalls=result["helperCalls"], bypassed=result["bypassed"],
                    proposed=result["proposed"], accepted=result["accepted"],
-                   gpuTrialActive=(xdna_pair.delta(before_gpu, after_gpu) or 0) > 0,
-                   npuTrialActive=(xdna_pair.delta(before_npu, after_npu) or 0) > 0,
+                   gpuTrialActive=gpu_state in ("active", "cycles"),
+                   npuTrialActive=npu_state == "active",
                    npuDeviceActive=bool(commands and commands["submitted"] and commands["completed"]))
     if not result["helperCalls"]:
         return _result("inconclusive", "helper-bypassed", **metrics)
+    if not result["proposed"]:
+        return _result("inconclusive", "no-proposal", **metrics)
     if not metrics["gpuTrialActive"] or not metrics["npuTrialActive"]:
         return _result("inconclusive", "activity-unconfirmed", **metrics)
     return _result("ok", "matched", **metrics)
@@ -296,7 +341,9 @@ def _hybrid(kind, config, nodes, workers, metrics):
         workers["gpu"] = gpu, name
         metrics.update(gpuLayers=gpu.layers, gpuHostThreads=threads, gpuCapMiB=cap)
         if draft:
-            return _draft(gpu, provider, metrics)
+            if isinstance(getattr(workers["npu"][0], "_service_meter", None), ServiceMeter):
+                provider._service_meter = workers["npu"][0]._service_meter
+            return _draft(gpu, provider, metrics, focused=config.get("focused", False))
         return _trial(workers, config["repeats"], metrics)
 
 
@@ -328,6 +375,14 @@ def run(kind, config):
             return _result("skipped", "need-one-flm")
         workers = {"npu": (provider, name)}
         metrics = dict(npuModelSha256=sha256(name.encode()).hexdigest())
+        metrics["npuCounterSource"] = "same-uid"
+        if "STRATO_SERVICE_METER" in os.environ:
+            try:
+                provider._service_meter = ServiceMeter(int(os.environ["STRATO_SERVICE_METER"]))
+            except (OSError, ValueError):
+                metrics["npuCounterSource"] = "unavailable"
+            else:
+                metrics["npuCounterSource"] = "service-uid"
         if kind == "npu":
             return _trial(workers, config["repeats"], metrics)
         return _hybrid(kind, config, nodes, workers, metrics)

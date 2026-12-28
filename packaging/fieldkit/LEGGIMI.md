@@ -1,21 +1,35 @@
-# StratoTensor 0.1.0 RC11 · Collaudo su Rocky Linux 10 x86_64
+# StratoTensor 0.1.0 RC12 · Collaudo su Rocky Linux 10 x86_64
 
-## RC11 firmata sul canale Early
+## RC12 firmata sul canale Early
 
-Su Rocky 10 x86_64 fare prima un backup di Studio. Per la prima installazione verificare [RPM di configurazione e chiave](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). Con stratotensor-early già attivo, aggiornare la configurazione in una transazione separata. La versione 1-5 aggiunge il kit all’elenco dei pacchetti ammessi. Se il file .repo è stato personalizzato, esaminare il file .rpmnew e integrare la nuova voce mantenendo tutti i controlli di firma.
+Su Rocky 10 x86_64 fare prima un backup di Studio. Per la prima installazione verificare [RPM di configurazione e chiave](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). Con stratotensor-early già attivo, aggiornare la configurazione in una transazione separata. La versione 1-6 aggiunge il kit all’elenco dei pacchetti ammessi. Se il file .repo è stato personalizzato, esaminare il file .rpmnew e integrare la nuova voce mantenendo tutti i controlli di firma.
 
-Per Strix Halo con il repository ROCm 7.2 configurato usare i comandi seguenti nell’ambiente di prova. DNF aggiorna i componenti presenti e aggiunge quelli mancanti. Per la sola CPU bastano stratotensor-studio-server e stratotensor-rc11. Su NVIDIA sono disponibili i tre plugin Studio equivalenti con suffisso -cuda e dipendenze CUDA 13.1. La campagna RC11 misura CPU, HIP e XDNA locale. CUDA resta fuori dal benchmark.
+Per Strix Halo con il repository ROCm 7.2 configurato usare i comandi seguenti nell’ambiente di prova. DNF aggiorna i componenti presenti e aggiunge quelli mancanti. Per la sola CPU bastano stratotensor-studio-server e stratotensor-rc12. Su NVIDIA sono disponibili i tre plugin Studio equivalenti con suffisso -cuda e dipendenze CUDA 13.1. La campagna RC12 misura CPU, HIP e XDNA locale. CUDA resta fuori dal benchmark.
 
 ```bash
 sudo dnf --refresh --best upgrade stratotensor-release-early
-sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc11 \
+sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc12 \
   stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip \
   stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade
-rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc11
-cmp /usr/libexec/stratotensor-{studio,rc11}/COMMIT
+rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc12
+cmp /usr/libexec/stratotensor-{studio,rc12}/COMMIT
 ```
 
-Verificare 0.early.N.rc11 per Studio e i plugin e 0.rc11.N per il kit. I due file COMMIT devono coincidere con la revisione pubblicata. Pianificare il riavvio dei servizi dopo l’aggiornamento e controllare il modello FLM attivo prima della misura.
+Verificare 0.early.N.rc12 per Studio e i plugin e 0.rc12.N per il kit. I due file COMMIT devono coincidere con la revisione pubblicata. Pianificare il riavvio dei servizi dopo l’aggiornamento e controllare il modello FLM attivo prima della misura.
+
+## RC12 · Prova mirata dopo la build 87
+
+Dopo l’aggiornamento DNF controllare i due file COMMIT, pianificare il riavvio dei servizi e verificare che qwen3-0.6b-FLM sia l’unico modello residente su XDNA2. Servono almeno otto thread disponibili. Il kit RC11 può restare installato. Usare il comando della RC12.
+
+```bash
+sudo stratotensor-rc12-bench --accelerators-only > stratotensor-rc12.json
+```
+
+Con Qwen3 4B e Qwen4 35B Q4_K_M installati si eseguono sette prove. Si evitano le lunghe misure separate su CPU, HIP e CPU+GPU. La prova a tre include ancora una richiesta breve sulla CPU. Per limitare il confronto a un modello aggiungere `--model Qwen4-35B-A3B-Q4_K_M`. Per l’intera campagna omettere `--accelerators-only`.
+
+Nella prova della singola risposta, `metrics.adaptive` contiene il confronto ordinario e i motivi delle esclusioni. Il confronto aggiuntivo `bounded-probe` chiede a FLM di disattivare il ragionamento e limita ogni flusso ausiliario a 32 token anche se il primo confronto ha escluso la NPU. Il provider può ignorare l’opzione. Entrambi i confronti verificano la risposta e gli identificativi dei token della GPU. Se mancano le proposte, il contributo della NPU resta da dimostrare. Conservare il JSON anche con codice 2.
+
+Con sudo e i due utenti di servizio presenti, un lettore separato eseguito come lemonade invia il tempo aggregato di lemond.service tramite un socket privato. L’inferenza resta affidata a stratostudio. Senza sudo si vedono solo i contatori accessibili all’utente. Gli stati sono active, cycles, idle, missing e changed. I cicli del client GPU indicano attività senza fornire una durata in nanosecondi. I picchi di sistema e i comandi globali del dispositivo restano distinti dai contatori di processo.
 
 ## Archivio autonomo della CI
 
@@ -27,7 +41,7 @@ Estrarre l’archivio in una directory vuota. Da quella directory, in un ambient
 
 ```bash
 sha256sum --strict -c SHA256SUMS
-sudo dnf install ./stratotensor-rc11-*.x86_64.rpm
+sudo dnf install ./stratotensor-rc12-*.x86_64.rpm
 ```
 
 Per misurare gli acceleratori su Strix Halo utilizzare un ambiente libero da altre richieste, con ROCm 7.2.4, accesso a KFD e al nodo render AMD, XDNA2 e Lemonade locale su 127.0.0.1 porta 13305. Lasciare un solo modello FLM già caricato sulla NPU. La prova della singola risposta assistita richiede qwen3-0.6b-FLM e otto thread disponibili. Il comando usa solo l’inferenza locale e i pesi presenti, senza scaricarli, caricare modelli in Lemonade o riavviare servizi.
@@ -35,7 +49,7 @@ Per misurare gli acceleratori su Strix Halo utilizzare un ambiente libero da alt
 ## Un solo comando
 
 ```bash
-sudo stratotensor-rc11-bench > stratotensor-rc11.json
+sudo stratotensor-rc12-bench > stratotensor-rc12.json
 ```
 
 La shell apre il file nella directory corrente. Usare un nome libero per conservare i risultati precedenti. L’avanzamento va al terminale. Da root il comando passa all’utente stratostudio, oppure a nobody se Studio è assente. I processi di prova lavorano senza privilegi e usano directory temporanee private. L’account deve poter leggere i pesi e accedere ai dispositivi.
@@ -58,4 +72,4 @@ Le prove native dense coprono Qwen3 4B, 8B, 14B e 32B Q4_K_M. Gli altri GGUF usa
 
 Il JSON stratotensor.fieldkit.v1 contiene il commit, i limiti e la lista results. Ogni prova riporta kind, model, status, reason, metrics, seconds e hostPeaks. I codici di uscita sono 0 per prove riuscite, 2 per risultati parziali con skipped o inconclusive, 1 per errori e 130 per interruzione durante una prova. Conservare il JSON anche con codice 2. Il kit non applica automaticamente eventuali ottimizzazioni.
 
-I due JSON nell’archivio sono controlli di CI su CPU. Per rimuovere solo il kit usare `sudo dnf --noautoremove remove stratotensor-rc11`.
+I due JSON nell’archivio sono controlli di CI su CPU. Per rimuovere solo il kit usare `sudo dnf --noautoremove remove stratotensor-rc12`.

@@ -124,6 +124,10 @@ def hip_device(folder, env, *, api="hip", payload=None, state=None, arch=None, m
             budget = min(fit.get("limit", budget), budget)
             if budget < 1:
                 raise HipBenchmarkError("budget", memory.admission(payload, config, pool, 0))
+            if fit.get("preferFull") and api == "hip" and not fit.get("experts"):
+                # The live budget includes the host/cgroup, persistent cap,
+                # operator limit and model-specific context/workspace reserve.
+                fit["full"] = payload <= budget * memory.MIB
             if fit.get("experts"):
                 # Keep the entire verified GGUF set admissible. Host experts
                 # share the UMA pool with GPU weights, but the cache is an
@@ -156,6 +160,8 @@ def hip_options(device, layers="all"):
 def fit_options(device, plan, context=4096):
     if plan.get("experts"):
         return [*hip_options(device),"--cpu-moe","--moe-cache-mib",str(plan["cache"])]
+    if plan.get("full"):
+        return hip_options(device)
     # The pinned fitter handles expert tensor overrides as well as layers.
     # An explicit --gpu-layers would disable its search.
     return ["--device", device, "--fit", "on", "--fit-target", str(plan["margin"]),
@@ -369,7 +375,7 @@ class Bundled(LocalProvider):
                 if match:
                     actual, total = map(int, match.groups())
                     self.total_layers = total
-                    self.layers = actual if actual == total or (fit is not None and 0 < actual < total) else 0
+                    self.layers = actual if actual == total or (fit is not None and not fit.get("full") and 0 < actual < total) else 0
                     if fit is not None:
                         self.buffer_mib = 0
                 match = buffer.search(line)

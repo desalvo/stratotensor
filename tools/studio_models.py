@@ -560,6 +560,8 @@ class StudioModels:
                         args["fit"] = {"limit":info["budgetMiB"]} if info else {}
                         if experts:
                             args["fit"]["experts"] = True
+                        elif target[0] == "hip" and not benchmark:
+                            args["fit"]["preferFull"] = True
                     if device.startswith("ggml:"):
                         folder = gpu_plugins.discover().get(("ggml", *target[:2]))
                         if not folder:

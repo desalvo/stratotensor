@@ -44,7 +44,8 @@ jobs:
             shopt -s nullglob
             files=(stratotensor-studio-server-*.x86_64.rpm)
             [[ ${#files[@]} == 1 ]]
-            if [[ ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc11.el10.x86_64.rpm" ]]; then
+            if [[ ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc11.el10.x86_64.rpm" ||
+               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc12.el10.x86_64.rpm" ]]; then
               server=${files[0]}
             fi
             [[ ${files[0]} == "$server" ]]

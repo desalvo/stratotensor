@@ -241,6 +241,14 @@ class Trial(unittest.TestCase):
                 self.assertNotIn("private", json.dumps(result))
                 self.assertTrue(self.direct.call_args.kwargs["text_draft"])
             self.assertEqual(generate.call_count, 20)
+            focused = trial.run("gpu-npu-draft", dict(config, focused=True))
+            self.assertTrue(self.gpu.fast_stream and self.gpu.force_stream)
+            self.assertEqual(focused["metrics"]["policy"], "bounded-probe")
+            self.assertEqual(focused["metrics"]["adaptive"]["metrics"]["policy"], "adaptive")
+            self.assertEqual(generate.call_count,40)
+            self.assertEqual(focused["metrics"]["skips"]["late"], 0)
+            self.assertEqual(focused["metrics"]["transports"]["sse"], 4)
+            self.assertEqual(focused["metrics"]["accepted"], 12)
             mismatch = True
             self.assertEqual(trial.run("gpu-npu-draft", config)["reason"], "different-output")
 

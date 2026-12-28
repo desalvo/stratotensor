@@ -3203,11 +3203,12 @@
   {
     "id": "ST-176",
     "title": "Determine CPU assistance per physical device from matched native, llama.cpp and XDNA trials. Confirm gains under sustained load on real operator models.",
-    "status": "pending",
+    "status": "in_progress",
     "evidence": [
       "docs/gpu-stability.md",
       "docs/xdna-stability.md",
-      "docs/large-models.md"
+      "docs/large-models.md",
+      "benchmarks/field/strix-halo-rc11-87.json"
     ]
   },
   {
@@ -3271,12 +3272,15 @@
   {
     "id": "ST-182",
     "title": "Verify RC11 signing, Pages propagation and installation from the public Early channel",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/check-rc11.sh",
       ".github/workflows/dnf-live.yml",
       "packaging/fieldkit/README.md",
-      "packaging/fieldkit/LEGGIMI.md"
+      "packaging/fieldkit/LEGGIMI.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/52289777579",
+      "https://github.com/desalvo/stratotensor/actions/runs/52289866671",
+      "https://github.com/desalvo/stratotensor/actions/runs/52291535073"
     ]
   },
   {
@@ -3302,6 +3306,59 @@
       "tests/ggml_direct.py",
       "rpm/build.sh",
       "rpm/check_qwen4.py"
+    ]
+  },
+  {
+    "id": "ST-185",
+    "title": "Preserve matched Strix Halo RC11 controls and distinguish global commands from service activity",
+    "status": "done",
+    "evidence": [
+      "benchmarks/field/strix-halo-rc11-87.json"
+    ]
+  },
+  {
+    "id": "ST-186",
+    "title": "Separate DRM client and service samples under unprivileged identities",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/identity.py",
+      "benchmarks/fieldkit/meter.py",
+      "tools/activity.py",
+      "benchmarks/test_fieldkit_rc12.py"
+    ]
+  },
+  {
+    "id": "ST-187",
+    "title": "Add targeted trials, bypass reasons and bounded verified FLM comparisons",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_draft.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/fieldkit/campaign.py",
+      "benchmarks/test_fieldkit_accelerators.py"
+    ]
+  },
+  {
+    "id": "ST-188",
+    "title": "Prefer full HIP in Studio automatic placement when the model fits the effective limit",
+    "status": "done",
+    "evidence": [
+      "tools/studio_models.py",
+      "tools/studio_bundled.py",
+      "benchmarks/test_fieldkit_rc12.py"
+    ]
+  },
+  {
+    "id": "ST-189",
+    "title": "Verify the signed RC12 upgrade, installed command, archive, Pages and public Early transaction",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/rc12.py",
+      "dnf/check-rc12.sh",
+      "dnf/retention.py",
+      "dnf/test-rc12.py",
+      "packaging/fieldkit/README.md",
+      ".github/workflows/rc12-fieldkit.yml"
     ]
   }
 ]
