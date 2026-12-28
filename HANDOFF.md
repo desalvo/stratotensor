@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`02b50033d3f25f3c88346fb995e19a9f3d5fc2bd`](https://github.com/desalvo/stratotensor/commit/02b50033d3f25f3c88346fb995e19a9f3d5fc2bd).
+Baseline source commit: [`7de92d52a77e08f5a306a3011cf89730e27a5502`](https://github.com/desalvo/stratotensor/commit/7de92d52a77e08f5a306a3011cf89730e27a5502).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`02b50033d3f25f3c88346fb995e19a9f3d5fc2bd`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-184 · RC11 installed GGML checks
+
+[Build 86](https://github.com/desalvo/stratotensor/actions/runs/52270304777/job/161660900280) · Verify propagation of the NPU inspection cancellation event, no tokens or answer on early cancellation, and recovery on the next request. Log both worker checks separately on Rocky.
+
+Build 86 passed the Rocky host checks and installed CPU benchmark. The synthetic NPU fixture rejected the cancellation keyword. The macOS trial runner was cancelled. No signing took place. Reproduced the fixture failure with the actual kit binary on CPU and verified the corrected dense and hybrid MoE tests. Repeat the full qualification on main. [Installed kit](https://github.com/desalvo/stratotensor/actions/runs/52270304797) · [Portable Studio](https://github.com/desalvo/stratotensor/actions/runs/52270304756).
+
+Riprodotto il problema del simulatore NPU con il binario del kit 86 su CPU. Verificati annullamento, ripresa della chat e parità delle risposte con pesi sintetici, inclusa la variante MoE. Resta necessaria la verifica del canale DNF pubblico sulla nuova revisione. Nessun test fisico nel CT.
 
 ## ST-183 · RC11 Rocky host compilation
 

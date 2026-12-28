@@ -110,11 +110,27 @@ def draft_bridge(binary, model):
                 assert row["text"]==answer and target.timings["draftAfter"]==after
                 assert (target.timings["ggmlAccepted"]>0)==bool(after)
             import threading
-            provider.inspect_npu=lambda:dict(available=True,family="XDNA2",models=[
-                dict(id=trial.HELPER,recipe="flm",downloaded=True,placement="lemonade:npu")])
-            events=[]
-            live=trial.CheckedChat(target,provider,messages)
-            done=live.stream("chatml",b"",budget,events.append,threading.Event())
+            stop = threading.Event()
+            inspections = []
+            def inspect_npu(*, cancelled):
+                assert cancelled is stop
+                inspections.append(True)
+                if len(inspections) == 1:
+                    cancelled.set()
+                return dict(available=True,family="XDNA2",models=[
+                    dict(id=trial.HELPER,recipe="flm",downloaded=True,placement="lemonade:npu")])
+            provider.inspect_npu = inspect_npu
+            events = []
+            live = trial.CheckedChat(target,provider,messages)
+            # Cancel during inspection, then submit an already cancelled request.
+            # Neither path may publish an answer or retain target IDs.
+            for _ in range(2):
+                interrupted = live.stream("chatml",b"",budget,events.append,stop)
+                assert interrupted["finish_reason"]=="cancelled" and interrupted["native_generated_tokens"]==0
+                assert not events and target.audit_ids is None and len(inspections)==1
+            stop.clear()
+            done = live.stream("chatml",b"",budget,events.append,stop)
+            assert len(inspections)==2
             assert events==[dict(type="completion",text=answer,generated_tokens=32)]
             assert done["draft"]["accepted"]==14 and target.audit_ids is None
     finally:

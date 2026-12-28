@@ -3290,5 +3290,18 @@
       ".github/workflows/studio-rpm.yml",
       ".github/workflows/qwen-comparison.yml"
     ]
+  },
+  {
+    "id": "ST-184",
+    "title": "Verify NPU inspection cancellation and recovery in installed GGML tests",
+    "status": "done",
+    "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52270304777/job/161660900280",
+      "https://github.com/desalvo/stratotensor/actions/runs/52270304797",
+      "https://github.com/desalvo/stratotensor/actions/runs/52270304756",
+      "tests/ggml_direct.py",
+      "rpm/build.sh",
+      "rpm/check_qwen4.py"
+    ]
   }
 ]

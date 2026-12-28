@@ -2,6 +2,14 @@
 
 Updated 2026-12-28 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-184 · RC11 installed GGML checks
+
+[Build 86](https://github.com/desalvo/stratotensor/actions/runs/52270304777/job/161660900280) · Verify propagation of the NPU inspection cancellation event, no tokens or answer on early cancellation, and recovery on the next request. Log both worker checks separately on Rocky.
+
+Build 86 passed the Rocky host checks and installed CPU benchmark. The synthetic NPU fixture rejected the cancellation keyword. The macOS trial runner was cancelled. No signing took place. Reproduced the fixture failure with the actual kit binary on CPU and verified the corrected dense and hybrid MoE tests. Repeat the full qualification on main. [Installed kit](https://github.com/desalvo/stratotensor/actions/runs/52270304797) · [Portable Studio](https://github.com/desalvo/stratotensor/actions/runs/52270304756).
+
+Riprodotto il problema del simulatore NPU con il binario del kit 86 su CPU. Verificati annullamento, ripresa della chat e parità delle risposte con pesi sintetici, inclusa la variante MoE. Resta necessaria la verifica del canale DNF pubblico sulla nuova revisione. Nessun test fisico nel CT.
+
 ## ST-183 · RC11 Rocky host compilation
 
 [Build 85](https://github.com/desalvo/stratotensor/actions/runs/52265705381/job/161641049286) · Align the Rocky 10 quantization and KV tests with the AVX2 no-FMA host workers. Run the same flags under x86-64-v3 before requesting the ordered workflows. Select the Qwen comparison on every virtual candidate.
