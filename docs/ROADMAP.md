@@ -1,5 +1,13 @@
 # 0.1.0 roadmap
 
+## RC14 · Incremental verification and context relevance
+
+[RC13 field report](../benchmarks/field/strix-halo-rc13-89.json) · [Diagnostic](../packaging/fieldkit/README.md) · [Istruzioni](../packaging/fieldkit/LEGGIMI.md)
+
+Compare the same four-turn workload with two independent GPU controls. Require token and stop parity. For an incremental recommendation both probes must accept tokens and take over 2% less time than the faster control. Check intent, precision and recall against two relevant messages and a distractor. Keep device activity independent from service attribution. The original two-pass profile remains available. Only signed Early distribution is authorized.
+
+Confrontare lo stesso dialogo di quattro turni con due controlli GPU indipendenti e verificare la parità dei token e dell’arresto. Entrambe le prove incrementali devono accettare token e impiegare oltre il 2% in meno del controllo più veloce per raccomandare quel profilo. Valutare intento e pertinenza, distinguendo l’attività del dispositivo dai dati di processo. La qualifica fisica resta aperta.
+
 ## RC13 · Parallel context and early drafting
 
 [RC12 hardware report](../benchmarks/field/strix-halo-rc12-88.json) · [RC13 diagnostic](../packaging/fieldkit/README.md) · [Istruzioni](../packaging/fieldkit/LEGGIMI.md)

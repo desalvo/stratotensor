@@ -75,6 +75,11 @@ test("show only bounded aggregate draft verification counters",async()=>{
   {...done,generated_tokens:4,native_generated_tokens:4,finish_reason:"eos",draft}]),{requestId:id,maxTokens:10});
  const failure={type:"error",error:"draft verification failed"};
  assert.deepEqual(await readInferenceStream(bytes([start,failure]),{requestId:id,maxTokens:10}),failure);
+ const incremental={accepted:2,proposed:5,gpuMs:125,draftMs:0,incremental:true,prefetch:true,overlapped:true,bypassed:false};
+ assert.deepEqual((await receive({...incremental,text:"discarded"})).draft,incremental);
+ for(const extra of [{proposed:1},{accepted:-1},{draftMs:200},{prefetch:false},{bypassed:true}]){
+  assert.equal((await receive({...incremental,...extra})).draft,undefined);
+ }
  const d={accepted:2,proposed:5,gpuMs:125,draftMs:212};
  assert.deepEqual((await receive({...d,text:"private",outputIds:[4]})).draft,d);
  assert.equal((await receive({...d,expired:true})).draft.expired,undefined);

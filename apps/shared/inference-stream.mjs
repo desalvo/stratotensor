@@ -59,7 +59,15 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
        Array.isArray(c.sources)&&int(c.sources.length,1,3)&&new Set(c.sources).size===c.sources.length&&
        c.sources.every(i=>int(i,1,6)))terminal.outline={intent:c.intent,sources:[...c.sources]};
     const d=x.draft;
-    if(aggregate&&int(d?.proposed,0,maxTokens-2)&&int(d.accepted,0,Math.min(d.proposed,count))&&
+    if(aggregate&&d?.incremental===true&&d.prefetch===true&&d.draftMs===0&&
+       Number.isFinite(d.gpuMs)&&d.gpuMs>0&&d.gpuMs<660000&&
+       int(d.proposed,0,maxTokens-2)&&int(d.accepted,0,Math.min(d.proposed,count))&&
+       d.bypassed===(d.proposed===0)){
+     terminal.draft={incremental:true,prefetch:true,gpuMs:d.gpuMs,draftMs:0,proposed:d.proposed,
+                     accepted:d.accepted,bypassed:d.bypassed,overlapped:d.overlapped===true};
+     if(d.bypassed&&["short","cooldown","empty","late","prefix"].includes(d.skipReason))
+      terminal.draft.skipReason=d.skipReason;
+    }else if(aggregate&&d?.incremental===undefined&&int(d?.proposed,0,maxTokens-2)&&int(d.accepted,0,Math.min(d.proposed,count))&&
        Number.isFinite(d.gpuMs)&&d.gpuMs>0&&d.gpuMs<660000&&
        ((Number.isFinite(d.draftMs)&&d.draftMs>0&&d.draftMs<660000)||
         (d.draftMs===0&&d.bypassed===true&&!d.proposed&&!d.accepted))){

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rc13
+import rc14
 from retention import retain
 
 
@@ -17,7 +17,7 @@ class Candidate(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dest = Path(tmp.name) / "early-release/dnf"
         self.dest.mkdir(parents=True)
-        self.files = set.union(*rc13.contents(85))
+        self.files = set.union(*rc14.contents(85))
 
     def test_artifacts(self):
         self.assertEqual(len(self.files), 11)
@@ -27,18 +27,18 @@ class Candidate(unittest.TestCase):
             lines.append(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}")
         manifest = self.dest / "SHA256SUMS"
         manifest.write_text("\n".join(lines))
-        rc13.verify(self.dest, self.files)
+        rc14.verify(self.dest, self.files)
         (self.dest / "extra.rpm").touch()
-        with self.assertRaises(rc13.rc.Blocked):
-            rc13.verify(self.dest, self.files)
+        with self.assertRaises(rc14.rc.Blocked):
+            rc14.verify(self.dest, self.files)
         (self.dest / "extra.rpm").unlink()
         manifest.write_text("\n".join(lines + lines))
-        with self.assertRaises(rc13.rc.Blocked):
-            rc13.verify(self.dest, self.files)
+        with self.assertRaises(rc14.rc.Blocked):
+            rc14.verify(self.dest, self.files)
         manifest.write_text("\n".join(lines))
         (self.dest / sorted(self.files)[0]).write_text("different")
-        with self.assertRaises(rc13.rc.Blocked):
-            rc13.verify(self.dest, self.files)
+        with self.assertRaises(rc14.rc.Blocked):
+            rc14.verify(self.dest, self.files)
 
     def test_rc_window(self):
         for n in range(75, 85):
@@ -50,33 +50,33 @@ class Candidate(unittest.TestCase):
         for n in range(86, 96):
             (self.dest / f"stratotensor-studio-server-0.1.0-0.early.{n}.el10.x86_64.rpm").touch()
         retain(self.dest, "early-release")
-        self.assertFalse(any(self.dest.glob("*rc13*")))
+        self.assertFalse(any(self.dest.glob("*rc14*")))
 
     def test_missing_kit_or_wrong_sequence(self):
-        for name in rc13.contents(85)[0]:
+        for name in rc14.contents(85)[0]:
             (self.dest / name).touch()
         with self.assertRaises(ValueError):
             retain(self.dest, "early-release")
-        (self.dest / next(iter(rc13.contents(86)[2]))).touch()
+        (self.dest / next(iter(rc14.contents(86)[2]))).touch()
         with self.assertRaises(ValueError):
             retain(self.dest, "early-release")
 
     def test_upgrade_candidate_boundary(self):
-        for name in rc13.contents(87)[0] | rc13.contents(87)[2]:
-            (self.dest / name.replace("rc13", "rc11")).touch()
+        for name in rc14.contents(87)[0] | rc14.contents(87)[2]:
+            (self.dest / name.replace("rc14", "rc11")).touch()
         for name in self.files:
             (self.dest / name).touch()
         self.assertEqual(retain(self.dest, "early-release"), [(85,), (87,)])
         kit = next(self.dest.glob("stratotensor-rc11-*.rpm"))
-        kit.rename(self.dest / kit.name.replace("rc11", "rc13"))
+        kit.rename(self.dest / kit.name.replace("rc11", "rc14"))
         with self.assertRaises(ValueError):
             retain(self.dest, "early-release")
 
-    def test_three_generations(self):
-        for i in (11, 12, 13):
-            for name in set.union(*rc13.contents(76+i)):
-                (self.dest / name.replace("rc13", "rc"+str(i))).touch()
-        self.assertEqual(retain(self.dest,"early-release"), [(87,), (88,), (89,)])
+    def test_four_generations(self):
+        for i in (11, 12, 13, 14):
+            for name in set.union(*rc14.contents(76+i)):
+                (self.dest / name.replace("rc14", "rc"+str(i))).touch()
+        self.assertEqual(retain(self.dest,"early-release"), [(87,), (88,), (89,), (90,)])
 
     def test_no_rc_in_stable(self):
         root = self.dest.parents[1] / "stable/dnf"
@@ -88,14 +88,14 @@ class Candidate(unittest.TestCase):
 
     def test_push_origin(self):
         run = dict(path=".github/workflows/studio-rpm.yml", head_sha="a"*40, event="push",
-                   head_branch="main", head_repository={"full_name": rc13.rc.REPO},
-                   run_number=85, head_commit={"message": "Test [rc13-dnf]"})
-        with patch.object(rc13.rc, "api", return_value={"workflow_runs":[run], "total_count":1}):
-            self.assertEqual(rc13.push(rc13.STUDIO, "a"*40), run)
+                   head_branch="main", head_repository={"full_name": rc14.rc.REPO},
+                   run_number=85, head_commit={"message": "Test [rc14-dnf]"})
+        with patch.object(rc14.rc, "api", return_value={"workflow_runs":[run], "total_count":1}):
+            self.assertEqual(rc14.push(rc14.STUDIO, "a"*40), run)
             for key, wrong in (("event","pull_request"), ("head_branch","tmp"), ("head_sha","b"*40),
                                ("head_commit",{"message":"test"}), ("head_repository",{"full_name":"other/repo"})):
-                with patch.dict(run, {key: wrong}), self.assertRaises(rc13.rc.Blocked):
-                    rc13.push(rc13.STUDIO, "a"*40)
+                with patch.dict(run, {key: wrong}), self.assertRaises(rc14.rc.Blocked):
+                    rc14.push(rc14.STUDIO, "a"*40)
 
 
 if __name__ == "__main__":

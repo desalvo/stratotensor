@@ -199,7 +199,7 @@ def continuation(messages, prefix):
 
 def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
          deadline_ms=None, failure=None, cancelled=None, helper_limit=None, retry_decisions=None,
-         prefix_check=None, prepared=None):
+         prefix_check=None, incremental=None):
     # Both receive the same messages. Each applies its own chat template.
     # Work starts only after bounded ChatML validation. No prefix reuse.
     pack_messages(messages)
@@ -208,10 +208,12 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     start = time.perf_counter()
     metrics = {}
 
-    policy = "sync" if prepared is not None else getattr(gpu,"draft_policy","sync")
+    if incremental is not None and (mode != "gpu" or getattr(gpu,"draft_protocol",0) != 3):
+        raise ValueError("incremental audit requires protocol 3")
+    policy = getattr(gpu,"draft_policy","sync")
 
     streaming = policy in ("stream","realign")
-    reason=skip_reason(gpu,budget,control_ms,deadline_ms) if mode=="draft" and prepared is None else None
+    reason=skip_reason(gpu,budget,control_ms,deadline_ms) if mode=="draft" else None
     bypass=bool(reason)
     lock=threading.Lock()
     stop=threading.Event()
@@ -294,8 +296,6 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
     def propose():
         if cancelled is not None and cancelled.is_set():
             raise PipeCancelled("draft cancelled")
-        if prepared is not None:
-            return prepared
         client = gpu.helper(provider) if hasattr(gpu,"draft_protocol") else provider
         if streaming:
             start_stream(client,messages)
@@ -395,8 +395,9 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                     raise Unavailable("invalid prefix stop")
                 return _PrefixStop(1000*(time.perf_counter()-start))
         result = gpu.complete(gpu.name, gpu.backend, messages, budget,
-                              draft=available if future else None,
-                              **({"policy":policy} if future and policy!="sync" else {}))
+                              draft=available if future else incremental,
+                              **({"policy":"stream"} if incremental is not None else
+                                 {"policy":policy} if future and policy!="sync" else {}))
         target_done = time.perf_counter()
     finally:
         stop.set()
@@ -418,6 +419,14 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
         raise ValueError("unmatched evidence")
     row = g.sample(inputs,outputs,result["finish_reason"],budget,elapsed,
                    info["firstMs"],1000*result["seconds"]-info["firstMs"])
+    if incremental is not None:
+        offered, kept = info["ggmlProposed"], info["ggmlAccepted"]
+        if (type(offered) is not int or type(kept) is not int or
+                not 0 <= kept <= min(offered, result["native_generated_tokens"]) or
+                offered > budget-2):
+            raise ValueError("invalid verified draft counts")
+        metrics.update(proposed=offered, accepted=kept, polls=info["draftPolls"],
+                       verifyMs=info.get("specTimeMs",0), replayMs=info.get("replayMs",0))
     if failure is not None:
         failure["step"] = "metrics"
     if future:
@@ -478,7 +487,17 @@ class CheckedChat:
             if cancelled.is_set():
                 return cancelled_before_generation()
             try:
-                if preflight(self.provider,cancelled=cancelled):
+                inspector = self.provider
+                skip = None
+                if self.context_only or self.prefetch:
+                    import xdna_parallel
+                    if self.prefetch:
+                        skip = xdna_parallel.admission(self.gpu, n)
+                    if not skip:
+                        resident = self.gpu.helper(self.provider)
+                        if isinstance(resident, npu_plugins.DraftSession):
+                            inspector = resident
+                if not skip and preflight(inspector,cancelled=cancelled):
                     raise Unavailable("FLM unavailable")
             except PipeCancelled:
                 if not cancelled.is_set():
@@ -495,7 +514,8 @@ class CheckedChat:
                     try:
                         info, answer, timing = xdna_parallel.run(
                             self.gpu, self.provider, pool, self.messages, n,
-                            cancelled=cancelled, context_only=self.context_only)
+                            cancelled=cancelled, context_only=self.context_only,
+                            overhead_ms=(time.perf_counter()-start)*1000, bypass=skip)
                     except PipeCancelled:
                         if cancelled.is_set():
                             return cancelled_before_generation()
@@ -522,6 +542,7 @@ class CheckedChat:
                 result["draft"]["skipReason"]=info["skipReason"]
             if ahead:
                 result["draft"]["prefetch"] = True
+                result["draft"]["incremental"] = True
                 result["draft"]["overlapped"] = timing["overlapMs"] > 0
         return result
 

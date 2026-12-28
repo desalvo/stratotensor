@@ -89,7 +89,7 @@ const upstream=createServer(async(req,res)=>{
   assert.equal(data.profile.threads,8);
   emit({type:"completion",text:"Target answer",generated_tokens:4});
   emit({type:"done",native_generated_tokens:4,generated_tokens:4,prompt_tokens:10,seconds:1,finish_reason:"eos",
-        draft:{accepted:2,proposed:3,gpuMs:420,draftMs:580,prefetch:data.profile.device.startsWith("prefetch:"),overlapped:data.profile.device.startsWith("prefetch:")}});
+        draft:{accepted:2,proposed:3,gpuMs:420,draftMs:data.profile.device.startsWith("prefetch:")?0:580,...(data.profile.device.startsWith("prefetch:")?{incremental:true,bypassed:false}:{}),prefetch:data.profile.device.startsWith("prefetch:"),overlapped:data.profile.device.startsWith("prefetch:")}});
   active=null;res.end();return;
  }
  emit({type:"token",token_id:5,generated_tokens:1,text:"<strong>"});
@@ -927,7 +927,17 @@ runpy.run_path(sys.argv[0],run_name="__main__")
       await card.locator("summary").click();
       assert.equal(await card.locator("p").innerText(),"Summarize constraints");
       assert.doesNotMatch(await card.innerText(),/never display this/);
-    }else await page.locator("#native-history small").filter({hasText:"extra verification"}).waitFor();
+      await page.fill("#native-prompt","Summarize again");
+      page.once("dialog", d=>d.accept());
+      await page.click("#native-send");
+      await turnsReady(4);
+      const next=card.last();
+      await next.locator("summary").click();
+      const vote=next.getByRole("button",{name:"Relevant",exact:true});
+      await vote.click();
+      assert.equal(await vote.getAttribute("aria-pressed"),"true");
+      assert.doesNotMatch(await next.innerText(),/never display this/);
+    }else await page.locator("#native-history small").filter({hasText:"One GPU generation"}).waitFor();
     await page.click("#native-reset");
   }
   await page.selectOption("#chat-engine","ollama/test");

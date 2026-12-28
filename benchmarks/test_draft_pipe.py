@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Exercise the actual isolated FLM pipe with a synthetic loopback provider."""
 from concurrent.futures import ThreadPoolExecutor
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import subprocess
@@ -47,6 +47,14 @@ class Handler(BaseHTTPRequestHandler):
             self.server.inspect.set()
             self.server.resume.wait(8)
             return
+        if self.path=="/v1/system-info":
+            self.send(dict(devices={"amd_npu":dict(family="XDNA2",available=True)},
+                           recipes={"flm":dict(backends={"npu":dict(state="installed")})}))
+            return
+        if self.path=="/v1/models?show_all=true":
+            self.send(dict(data=[dict(id=trial.HELPER,recipe="flm",labels=["chat"],
+                                      downloaded=True,user_registered=False)]))
+            return
         row=dict(model_name=trial.HELPER,recipe="flm",type="llm",checkpoint="qwen3:0.6b",
                  device=self.server.device,loaded=True,backend_alive=True,watchdog_reset=False,status="ready")
         if self.server.states:
@@ -66,6 +74,18 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("stream") and hasattr(self.server,"stream"):
             if self.server.stream=="fallback":
                 self.send_error(422)
+                return
+            if hasattr(self.server,"clients"):
+                self.server.clients.append(self.client_address)
+                data=b"".join(b"data: "+(json.dumps(part,ensure_ascii=False).encode()
+                    if isinstance(part,dict) else part)+b"\r\n\r\n" for part in self.server.stream)
+                self.protocol_version="HTTP/1.1"
+                self.close_connection=False
+                self.send_response(200)
+                self.send_header("Content-Type","text/event-stream")
+                self.send_header("Content-Length",str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
                 return
             self.send_response(200)
             self.send_header("Content-Type","text/event-stream; charset=utf-8")
@@ -115,7 +135,7 @@ sys.stdout.buffer.write(b'{"x":"'+b'a'*50000+b'"}\n{"n":1}\n')
 
 class DraftPipe(unittest.TestCase):
     def setUp(self):
-        server=self.server=HTTPServer(("127.0.0.1",0),Handler)
+        server=self.server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
         server.device,server.change,server.calls="npu",False,[]
         server.states=[]
         thread=threading.Thread(target=server.serve_forever,args=(.01,),daemon=True)
@@ -182,6 +202,20 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
                                      (dict(content="è"),None),(dict(content=" pronto"),None),
                                      (dict(content=""),"length"))]+[b"[DONE]"]
 
+    def test_warm_transport_rechecks_binding_on_the_same_helper(self):
+        self.server.clients=[]
+        self.server.stream=self.chunks()
+        for _ in range(2):
+            self.assertIsNone(trial.preflight(self.pipe,cancelled=threading.Event()))
+            self.pipe.stream(MESSAGES,16,lambda chunk: True,fast=True)
+        self.assertEqual(len(self.server.clients),2)
+        self.assertEqual(self.server.clients[0],self.server.clients[1])
+        self.assertEqual(self.server.calls.count("/v1/system-info"),2)
+        self.assertEqual(self.server.calls.count("/v1/health"),6)
+        self.server.device="cpu"
+        self.assertIsNotNone(trial.preflight(self.pipe))
+        self.assertEqual(len(self.server.clients),2)
+
     def test_parallel_prefetch_verified_with_real_pipe(self):
         self.server.stream=self.chunks()
         ready=threading.Event()
@@ -194,15 +228,14 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
                     ready.set()
         gpu=SimpleNamespace(name=trial.g.DENSE, backend="test", moe=False, draft_policy="stream",
                             draft_protocol=3, helper=lambda provider: Gateway())
-        def target(name,backend,messages,budget,*,draft):
-            if draft:
-                self.assertEqual(draft(),"è pronto")
-            else:
-                self.assertTrue(ready.wait(4))
-                time.sleep(.02)
+        def target(name,backend,messages,budget,*,draft,policy):
+            self.assertEqual(policy,"stream")
+            self.assertTrue(ready.wait(4))
+            self.assertEqual(draft(1),"è pronto")
+            self.assertIsNone(draft(3))
             gpu.audit_ids=([1,2],list(range(13)))
             gpu.timings=dict(ggmlDecisions=13,ggmlReset=False,firstMs=.01,draftTokens=3,draftWaitMs=.001,
-                             ggmlProposed=2,ggmlAccepted=2,specPasses=1,ggmlPasses=10)
+                             draftPolls=2,ggmlProposed=2,ggmlAccepted=2,specPasses=1,ggmlPasses=10)
             return dict(text="è pronto e verificato",finish_reason="eos",prompt_tokens=2,
                         native_generated_tokens=12,reused_tokens=0,seconds=.0001)
         gpu.complete=target
@@ -212,6 +245,7 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
             result=chat.stream("chatml",b"",192,events.append,threading.Event())
         self.assertEqual(result["draft"]["accepted"],2)
         self.assertTrue(result["draft"]["overlapped"])
+        self.assertTrue(result["draft"]["incremental"])
         self.assertEqual(self.server.body["max_tokens"],16)
         self.assertEqual(self.server.body["messages"],MESSAGES)
         self.assertEqual(self.server.calls.count("/v1/chat/completions"),1)
@@ -224,11 +258,12 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
         self.server.resume=threading.Event()
         gpu=SimpleNamespace(name=trial.g.DENSE, backend="test", moe=False, draft_policy="stream",
                             draft_protocol=3, helper=lambda provider: self.pipe)
-        def target(name,backend,messages,budget,*,draft):
-            self.assertIsNone(draft)
+        def target(name,backend,messages,budget,*,draft,policy):
+            self.assertEqual(policy,"stream")
+            self.assertIsNone(draft(1))
             self.assertTrue(self.server.stall.wait(4))
             gpu.audit_ids=([1,2],list(range(13)))
-            gpu.timings=dict(ggmlDecisions=13,ggmlReset=False,firstMs=.01)
+            gpu.timings=dict(ggmlDecisions=13,ggmlReset=False,firstMs=.01,draftPolls=1,ggmlProposed=0,ggmlAccepted=0)
             return dict(text="GPU only",finish_reason="eos",prompt_tokens=2,
                         native_generated_tokens=12,reused_tokens=0,seconds=.0001)
         gpu.complete=target

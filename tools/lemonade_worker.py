@@ -541,6 +541,23 @@ def confirm_stop(agent, model, binding):
         waited=True
 
 
+def _draft_link(agent, binding, now):
+    # Only the single-owner draft worker enables reuse. Reject a socket
+    # closed by Lemonade during idle time. Never retry a submitted POST.
+    import select
+    cached = vars(agent).pop("_draft_http", None)
+    if cached:
+        link, stamp, original = cached
+        try:
+            if (binding == original and 0 <= now-stamp < 15 and link.sock is not None
+                    and not select.select([link.sock], [], [], 0)[0]):
+                return link
+        except (OSError, ValueError):
+            pass
+        link.close()
+    return agent.connection(180)
+
+
 def stream_draft(agent, messages, budget, deliver, *, fast=False):
     """Restricted FLM chat. Only nonempty content deltas reach the private verifier."""
     import http.client
@@ -577,7 +594,8 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
     # providers ignore template options. Measure the actual output separately.
     if fast:
         body["chat_template_kwargs"] = {"enable_thinking":False}
-    link=agent.connection(180)
+    link=_draft_link(agent,binding,begin)
+    reusable=False
     response=None
     transport="sse"
     try:
@@ -656,12 +674,28 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
                 raise ValueError("too many stream events")
         else:
             raise ValueError("unexpected stream format")
+        # Reuse only a fully drained, strictly framed success. Unframed
+        # and interrupted streams always retire their socket.
+        if (getattr(agent,"keep_draft_http",False) is True and fast and not stopped and first is not None
+                and transport=="sse" and not response.will_close and link.sock is not None
+                and (response.chunked or response.length is not None and 0<=response.length<=8)):
+            previous = link.sock.gettimeout()
+            try:
+                link.sock.settimeout(.05)
+                reusable = not response.read(9).strip() and response.isclosed()
+            except (OSError,http.client.HTTPException):
+                reusable = False
+            finally:
+                if link.sock is not None:
+                    link.sock.settimeout(previous)
+
     except http.client.HTTPException as exc:
         raise Unavailable("stream failed") from exc
     finally:
         if response is not None:
             response.close()
-        link.close()
+        if not reusable:
+            link.close()
     end=time.monotonic()
     if first is None:
         raise _StreamFailure("flm-empty")
@@ -669,8 +703,15 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
         raise _StreamFailure("flm-invalid-stream")
     if stopped and transport=="sse":
         confirm_stop(agent,model,binding)
-    elif agent.binding(model)!=binding:
-        raise _StreamFailure("flm-placement")
+    else:
+        try:
+            if agent.binding(model)!=binding:
+                raise _StreamFailure("flm-placement")
+        except BaseException:
+            link.close()
+            raise
+        if reusable:
+            agent._draft_http=(link,time.monotonic(),binding)
     return dict(transport=transport,firstContentMs=1000*first,chunks=chunks,
                 requestMs=1000*(end-begin),placementMs=1000*((begin-start)+(time.monotonic()-end)),
                 stopped=stopped,helperTokens=tokens)
@@ -683,6 +724,8 @@ def draft_session():
     from chat_messages import pack_messages, unique_object
     agent = Lemonade("lemonade","http://127.0.0.1:13305/v1")
 
+    agent.keep_draft_http = True
+
     def emit(piece):
         print(json.dumps({"piece":piece}),flush=True)
         ack=sys.stdin.buffer.readline(6)
@@ -692,6 +735,9 @@ def draft_session():
 
     def respond(raw):
         messages = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+        if type(messages) is dict and set(messages)=={"inspect"} and messages["inspect"] is True:
+            print(json.dumps(agent.inspect_npu(),allow_nan=False),flush=True)
+            return
         if isinstance(messages,dict) and set(messages) in ({"stream","messages"},{"stream","messages","fast"}):
             if "fast" in messages and messages["fast"] is not True:
                 raise ValueError("invalid mode")

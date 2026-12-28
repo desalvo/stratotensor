@@ -2,7 +2,10 @@
 """Short, local A/B probes for service latency and same-chat FLM scheduling."""
 from concurrent.futures import ThreadPoolExecutor
 from statistics import median
+from threading import Event, Thread
+from time import perf_counter
 
+import xdna_pair
 import benchmark_cases
 import lemonade_worker as flm
 import xdna_draft
@@ -15,6 +18,7 @@ def latency(agent):
     messages, _ = benchmark_cases.task("analysis", None)
     rows = []
     for limit in (32, 16, 16, 32):
+        before = flm.device_commands()
         try:
             receipt = flm.stream_draft(agent, messages, limit, lambda _: True, fast=True)
         except flm._StreamFailure as error:
@@ -22,7 +26,9 @@ def latency(agent):
                 raise
             rows.append(dict(limit=limit, state="empty"))
         else:
+            commands = flm.command_delta(before, flm.device_commands())
             rows.append(dict(limit=limit, state="complete", firstMs=receipt["firstContentMs"],
+                             deviceCommands=commands,
                              requestMs=receipt["requestMs"], placementMs=receipt["placementMs"],
                              transport=receipt["transport"]))
     result = dict(rows=rows, comparable=False)
@@ -32,36 +38,135 @@ def latency(agent):
     return result
 
 
+class DeviceWindow:
+    """Fixed-rate sampling inside one call, independent of client DRM records."""
+    def __init__(self):
+        self.stop = Event()
+        self.thread = Thread(target=self._sample, daemon=True)
+        self.samples = self.busy = self.command_intervals = self.both = self.ticks = 0
+        self.submitted = self.completed = 0
+        self.previous = None
+        self.scope = None
+        self.changed = False
+
+    def add(self, card, commands):
+        self.ticks += 1
+        busy = False
+        if card is not None:
+            if self.scope and card["scope"] != self.scope:
+                self.changed = True
+            self.scope = card["scope"]
+            self.samples += 1
+            busy = card["percent"] > 0
+            self.busy += int(busy)
+        delta = flm.command_delta(self.previous, commands) if self.previous else None
+        self.previous = commands
+        if delta:
+            self.command_intervals += 1
+            self.submitted += delta["submitted"]
+            self.completed += delta["completed"]
+            if busy and delta["submitted"] and delta["completed"]:
+                self.both += 1
+
+    def _sample(self):
+        while self.ticks < 1200 and not self.stop.wait(.1):
+            self.add(xdna_pair._busy(), flm.device_commands())
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *args):
+        self.stop.set()
+        self.thread.join()
+
+    def report(self):
+        return dict(scope="device-only", intervalMs=100, samples=self.ticks,
+                    gpuReadings=self.samples, gpuBusyReadings=self.busy if not self.changed else None,
+                    xdnaIntervals=self.command_intervals,
+                    submitted=self.submitted if self.command_intervals else None,
+                    completed=self.completed if self.command_intervals else None,
+                    coincidentIntervals=self.both if not self.changed and self.command_intervals else None)
+
+
+def score(record):
+    # Latest user question is 1. Only 3 and 4 carry the observatory details.
+    # Measure relevance over earlier messages, excluding the mandatory 1.
+    selection = record.get("outline")
+    if not selection:
+        return dict(valid=False, exact=False)
+    previous = set(selection["sources"]) - {1}
+    hits = len(previous & {3, 4})
+    return dict(valid=True, intentCorrect=selection["intent"] == "summary",
+                relevant=hits, irrelevant=len(previous)-hits, recall=hits/2,
+                precision=hits/max(1,len(previous)), exact=previous=={3,4})
+
+
+def conversation(gpu, provider, pool):
+    # Real target replies, no pasted assistant turns, no external histories.
+    turns = [dict(role="system",content="You are a helpful assistant.")]
+    for question in ("Our observatory has two 4 TB disks and a 300 W power limit.",
+                     "The observatory must retain each night's images for 15 days.",
+                     "Unrelated topic: the cafeteria closes at 14:00."):
+        turns.append(dict(role="user",content=question+" Acknowledge briefly."))
+        _, text, _ = xdna_draft.turn(gpu, provider, pool, turns, 32, "gpu")
+        if not text.strip():
+            raise ValueError("empty history")
+        turns.append(dict(role="assistant",content=text))
+    turns.append(dict(role="user",content=(
+        "Summarize only the observatory hardware, power and retention constraints from our "
+        "earlier messages. Explain how to estimate the maximum daily volume and give a "
+        "detailed plan for verifying that the storage and power limits are respected.")))
+    return turns, 192
+
+
 def compare(gpu, provider):
-    # Keep one loaded worker. Compare both modes against the identical control,
-    # including the terminal decision, input IDs and full answer. No raw text
-    # or untrusted provider fields are serialized.
-    messages, budget = benchmark_cases.task("analysis", None)
     rows = []
     with ThreadPoolExecutor(max_workers=1) as pool:
+        messages, budget = conversation(gpu, provider, pool)
+        control_windows = []
         def control():
-            row, text, ids = xdna_draft.turn(gpu, provider, pool, messages, budget, "gpu")
-            return row, text, ids
+            with DeviceWindow() as window:
+                result = xdna_draft.turn(gpu, provider, pool, messages, budget, "gpu")
+            control_windows.append(window.report())
+            return result
+        # Warm the verified private session on a neutral request. No user
+        # input, model load, administrative command or saved conversation.
+        start = perf_counter()
+        warm = xdna_parallel._read(gpu, provider, [dict(role="system",content="You are a helpful assistant."),
+                                                    dict(role="user", content="Reply OK.")],
+                                   4, xdna_parallel.Window(None,start), start)
+        warmup = dict(ms=(perf_counter()-start)*1000, state=warm[-1]["state"] if warm else "late")
         baseline, expected, reference = control()
         for context_only in (False, True, True, False):
-            record, answer, stats = xdna_parallel.run(
-                gpu, provider, pool, messages, budget, context_only=context_only, diagnostic=True,
-                reference=(baseline, expected, reference))
+            with DeviceWindow() as window:
+                record, answer, stats = xdna_parallel.run(
+                    gpu, provider, pool, messages, budget, context_only=context_only, diagnostic=True,
+                    reference=(baseline, expected, reference))
             if record["status"] != "matched" or answer != expected:
                 return None
-            rows.append(dict(mode="context" if context_only else "prefetch",
-                             proposed=record["proposed"], accepted=record["accepted"],
-                             gpuMs=record["gpuMs"], verifyMs=record["draftMs"],
-                             **stats))
+            row = dict(mode="context" if context_only else "incremental",
+                       proposed=record["proposed"], accepted=record["accepted"],
+                       gpuMs=record["gpuMs"], deviceWindow=window.report(), **stats)
+            if context_only:
+                row["relevance"] = score(record)
+            rows.append(row)
         last, text, ids = control()
     if reference != ids or text != expected or not xdna_draft.same(baseline, last):
         return None
-    prepared = [r for r in rows if r["mode"] == "prefetch"]
+    prepared = [r for r in rows if r["mode"] == "incremental"]
     summaries = [r for r in rows if r["mode"] == "context"]
-    return dict(controlMs=[baseline["callMs"], last["callMs"]], rows=rows,
+    controls = [baseline["callMs"], last["callMs"]]
+    accepted = sum(r["accepted"] for r in prepared)
+    elapsed = median(r["totalMs"] for r in prepared)
+    useful = all(xdna_parallel.worthwhile(r["accepted"], r["totalMs"], min(controls))
+                 for r in prepared)
+    return dict(controlMs=controls, controlWindows=control_windows, rows=rows, warmup=warmup, userTurns=4,
                 outputSha256=baseline["output"], generated=baseline["decisions"]-int(baseline["stop"]=="eos"),
                 tokenParity=True, proposed=sum(r["proposed"] for r in prepared),
-                accepted=sum(r["accepted"] for r in prepared),
+                accepted=accepted, recommendation="incremental" if useful else "gpu",
                 contextSelections=sum(r["state"] == "selected" for r in summaries),
-                prefetchMedianMs=median(r["totalMs"] for r in prepared),
+                relevantSelections=sum(r["relevance"]["exact"] for r in summaries),
+                correctIntents=sum(r["relevance"].get("intentCorrect",False) for r in summaries),
+                incrementalMedianMs=elapsed, incrementalRatio=elapsed/median(controls),
                 contextMedianMs=median(r["totalMs"] for r in summaries))

@@ -1,6 +1,6 @@
 # Studio Server · Rocky Linux 10 x86_64
 
-[RC13 · Signed DNF update and benchmark command](../packaging/fieldkit/README.md) · [RC13 · Aggiornamento DNF firmato e comando di collaudo](../packaging/fieldkit/LEGGIMI.md)
+[RC14 · Signed DNF update and benchmark command](../packaging/fieldkit/README.md) · [RC14 · Aggiornamento DNF firmato e comando di collaudo](../packaging/fieldkit/LEGGIMI.md)
 
 [GitHub · server-packages-early](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early)
 

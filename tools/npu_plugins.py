@@ -177,6 +177,19 @@ class DraftSession(AcceleratorPipe):
         stat = self.path.stat()
         return stat.st_dev, stat.st_ino, stat.st_mtime_ns
 
+    def inspect_npu(self, *, cancelled=None):
+        """Recheck the live placement in the resident helper, with no cached decision."""
+        try:
+            if self.installed() != self.identity:
+                raise Unavailable("draft plugin changed")
+            info = self.read(35, b'{"inspect":true}\n', limit=1048576, cancelled=cancelled)
+            if self.installed() != self.identity or not isinstance(info.get("models"), list):
+                raise Unavailable("invalid inspection")
+            return info
+        except BaseException:
+            self.close()
+            raise
+
     def complete(self, name, device, messages, budget):
         try:
             if ((name,device,budget) != ("qwen3-0.6b-FLM","lemonade:npu",16)

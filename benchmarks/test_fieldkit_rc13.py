@@ -120,6 +120,7 @@ class Target:
         return self
 
     def stream(self, messages, limit, add, *, fast, cancelled):
+        parallel.pack_messages(messages)
         if self.fail:
             raise draft.npu_plugins.DraftFailure("flm-placement")
         if self.late:
@@ -136,16 +137,25 @@ class Target:
         self.sent.set()
         return dict(stopped=False, transport="sse", firstContentMs=1)
 
-    def complete(self,name,device,messages,budget,*,draft):
+    def complete(self,name,device,messages,budget,*,draft,policy="sync"):
         self.calls += 1
+        proposed = 0
         if draft:
-            assert draft() == self.proposal
-        elif self.calls == 1 and not self.fail and not getattr(self,"control",False):
+            assert policy=="stream"
+            if not self.fail:
+                assert self.sent.wait(2)
+                text=draft(1)
+                if text is not None:
+                    assert text==self.proposal
+                    proposed = 2 if text.startswith("Shared") else 0
+                assert draft(3) is None
+        elif self.calls==1 and not self.fail and not getattr(self,"control",False):
             assert self.sent.wait(2)
-        time.sleep(.01)
+        time.sleep(.015)
+        self.sent.clear()
         self.audit_ids = ([1,2], [3,4,5,6 if draft and self.mismatch else 7])
         self.timings = dict(ggmlDecisions=4,ggmlReset=False,firstMs=.01,draftTokens=4,draftWaitMs=.001,
-                            ggmlProposed=2,ggmlAccepted=1,specPasses=1,ggmlPasses=2)
+                            ggmlProposed=proposed,ggmlAccepted=int(bool(proposed)),draftPolls=2,specPasses=1,ggmlPasses=2)
         return dict(text="Shared answer",finish_reason="eos",prompt_tokens=2,
                     native_generated_tokens=3,reused_tokens=0,seconds=.001)
 
@@ -165,8 +175,11 @@ class Parallel(unittest.TestCase):
         self.assertEqual((info["proposed"],info["accepted"]), (2,1))
         self.assertTrue(campaign.safe_metrics(stats))
         self.assertNotIn("Shared",json.dumps(stats))
+        self.assertEqual(self.gpu.calls, 1)
+        self.assertEqual(stats["targetRuns"], 1)
         self.gpu.mismatch = True
-        info, text, _ = self.run_turn()
+        reference = draft.turn(self.gpu,None,self.pool,MESSAGES,192,"gpu")
+        info, text, _ = self.run_turn(diagnostic=True,reference=reference)
         self.assertEqual((info["status"], text), ("different-output", None))
 
     def test_late_no_replay(self):
@@ -221,10 +234,13 @@ class Parallel(unittest.TestCase):
 
     def test_comparison(self):
         self.gpu.control = True
+        self.gpu.selection = '{"intent":"summary","sources":[1,3,4]}'
         result = diagnose.compare(self.gpu,None)
         self.assertTrue(result["tokenParity"])
-        self.assertEqual(self.gpu.limits,[16,48,48,16])
+        self.assertEqual(self.gpu.limits,[4,16,48,48,16])
         self.assertEqual((result["contextSelections"],result["accepted"]), (2,2))
+        self.assertEqual((result["relevantSelections"],result["correctIntents"]), (2,2))
+        self.assertEqual(self.gpu.calls, 9)
         self.assertTrue(campaign.safe_metrics(result))
         self.assertNotIn("Shared",json.dumps(result))
         self.gpu.mismatch = True

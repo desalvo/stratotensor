@@ -1,40 +1,42 @@
-# StratoTensor 0.1.0 RC13 · Collaudo su Rocky Linux 10 x86_64
+# StratoTensor 0.1.0 RC14 · Collaudo su Rocky Linux 10 x86_64
 
-## RC13 firmata sul canale Early
+## RC14 firmata sul canale Early
 
-Su Rocky 10 x86_64 fare prima un backup di Studio. Per la prima installazione verificare [RPM di configurazione e chiave](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). Con stratotensor-early già attivo, aggiornare la configurazione in una transazione separata. La versione 1-7 aggiunge il kit all’elenco dei pacchetti ammessi. Se il file .repo è stato personalizzato, esaminare il file .rpmnew e integrare la nuova voce mantenendo tutti i controlli di firma.
+Su Rocky 10 x86_64 fare prima un backup di Studio. Per la prima installazione verificare [RPM di configurazione e chiave](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). Con stratotensor-early già attivo, aggiornare la configurazione in una transazione separata. La versione 1-8 aggiunge il kit all’elenco dei pacchetti ammessi. Se il file .repo è stato personalizzato, esaminare il file .rpmnew e integrare la nuova voce mantenendo tutti i controlli di firma.
 
-Per Strix Halo con il repository ROCm 7.2 configurato usare i comandi seguenti nell’ambiente di prova. DNF aggiorna i componenti presenti e aggiunge quelli mancanti. Per la sola CPU bastano stratotensor-studio-server e stratotensor-rc13. Su NVIDIA sono disponibili i tre plugin Studio equivalenti con suffisso -cuda e dipendenze CUDA 13.1. La campagna RC13 misura CPU, HIP e XDNA locale. CUDA resta fuori dal benchmark.
+Per Strix Halo con il repository ROCm 7.2 configurato usare i comandi seguenti nell’ambiente di prova. DNF aggiorna i componenti presenti e aggiunge quelli mancanti. Per la sola CPU bastano stratotensor-studio-server e stratotensor-rc14. Su NVIDIA sono disponibili i tre plugin Studio equivalenti con suffisso -cuda e dipendenze CUDA 13.1. La campagna RC14 misura CPU, HIP e XDNA locale. CUDA resta fuori dal benchmark.
 
 ```bash
 sudo dnf --refresh --best upgrade stratotensor-release-early
-sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc13 \
+sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc14 \
   stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip \
   stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade
-rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc13
-cmp /usr/libexec/stratotensor-{studio,rc13}/COMMIT
+rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc14
+cmp /usr/libexec/stratotensor-{studio,rc14}/COMMIT
 ```
 
-Verificare 0.early.N.rc13 per Studio e i plugin e 0.rc13.N per il kit. I due file COMMIT devono coincidere con la revisione pubblicata. Pianificare il riavvio dei servizi dopo l’aggiornamento e controllare il modello FLM attivo prima della misura.
+Verificare 0.early.N.rc14 per Studio e i plugin e 0.rc14.N per il kit. I due file COMMIT devono coincidere con la revisione pubblicata. Pianificare il riavvio dei servizi dopo l’aggiornamento e controllare il modello FLM attivo prima della misura.
 
-## RC13 · Diagnostica dopo la build 88
+## RC14 · Una generazione e una conversazione di quattro turni
 
-Con i due modelli abbinati installati il comando breve esegue tre prove. Lasciare solo qwen3-0.6b-FLM caricato su XDNA2. Controllare i file COMMIT e pianificare il riavvio dei servizi dopo l’aggiornamento. I kit RC11 e RC12 possono restare installati.
+Lasciare solo qwen3-0.6b-FLM caricato localmente su XDNA2. Con Qwen3 4B e Qwen4 35B Q4_K_M installati e otto thread CPU disponibili, eseguire le tre prove brevi. I kit RC11, RC12 e RC13 possono restare installati.
 
 ```bash
-sudo stratotensor-rc13-bench --diagnose > stratotensor-rc13.json
+sudo stratotensor-rc14-bench --diagnose > stratotensor-rc14.json
 ```
 
-La prova NPU verifica il servizio e confronta limiti di 32, 16, 16 e 32 token sullo stesso input FLM. Confrontare il primo contenuto HTTP solo con quattro flussi SSE con contenuto. Per ciascun modello GPU ci sono due controlli indipendenti, prima e dopo quattro prove sulla stessa chat. L’ordine è bozza anticipata, contesto, contesto, bozza anticipata. Testo, ID dei token e fine risposta devono coincidere. totalMs include la prima risposta e l’eventuale verifica aggiuntiva. firstMs misura il primo contenuto dall’avvio, httpFirstMs dal lato HTTP, readyMs la proposta completa e overlapMs la sovrapposizione delle chiamate software.
+La prima prova confronta il tempo al primo contenuto SSE con limiti di 32, 16, 16 e 32 token. Ogni modello GPU risponde a tre domande prefissate e riceve la stessa quarta domanda in due controlli e quattro prove. Confrontare le due prove incrementali con entrambi i controlli GPU. Leggere tokenParity, targetRuns, totalMs, accepted e incrementalRatio. Il totale include la verifica e l’eventuale ripristino dello stato MoE. Il controllo separato non fornisce testo alla bozza. Per raccomandare la modalità incrementale entrambe le prove devono accettare token e impiegare oltre il 2% in meno del controllo più veloce. Se FLM resta indietro è possibile che non venga accettato alcun token. Confrontare i tempi della stessa esecuzione perché la domanda della RC13 era diversa.
 
-La sezione diagnostics riporta categorie fisse per visibilità del cgroup, accesso, driver DRM, tipi dei dati e contatori riconosciuti. Anche con il canale collegato possono mancare contatori. I dati globali della scheda e di XDNA non identificano il processo. Se mancano attribuzione, accettazione di token, selezione del contesto o sovrapposizione, conservare il JSON parziale con codice 2. La validità della selezione riguarda la struttura dei dati. La pertinenza va valutata separatamente.
+Le due prove di contesto devono riconoscere una richiesta di sintesi e i due messaggi sull’osservatorio, scartando quello sulla mensa. Leggere correctIntents, relevantSelections, precision e recall. Questa prova non dimostra la pertinenza in altre chat. Il rapporto esclude domande, risposte, identificativi dei processi e testo generato dalla NPU.
+
+In deviceWindow leggere i campioni globali di attività GPU e i comandi XDNA inviati e completati durante la prova, con intervalli di circa 100 ms. coincidentIntervals conta i campioni di GPU occupata con progressi XDNA dall’ultima lettura. Non dimostra l’attribuzione al processo o l’esecuzione hardware simultanea. Contatori mancanti, assenza di proposte accettate o selezione incompleta mantengono lo stato parziale. Conservare il JSON anche con codice 2.
 
 ## Ripetere le sette prove sugli acceleratori
 
-Dopo l’aggiornamento DNF controllare i due file COMMIT, pianificare il riavvio dei servizi e verificare che qwen3-0.6b-FLM sia l’unico modello residente su XDNA2. Servono almeno otto thread disponibili. Il kit RC11 può restare installato. Usare il comando della RC13.
+Dopo l’aggiornamento DNF controllare i due file COMMIT, pianificare il riavvio dei servizi e verificare che qwen3-0.6b-FLM sia l’unico modello residente su XDNA2. Servono almeno otto thread disponibili. Il kit RC11 può restare installato. Usare il comando della RC14.
 
 ```bash
-sudo stratotensor-rc13-bench --accelerators-only > stratotensor-rc13.json
+sudo stratotensor-rc14-bench --accelerators-only > stratotensor-rc14.json
 ```
 
 Con Qwen3 4B e Qwen4 35B Q4_K_M installati si eseguono sette prove. Si evitano le lunghe misure separate su CPU, HIP e CPU+GPU. La prova a tre include ancora una richiesta breve sulla CPU. Per limitare il confronto a un modello aggiungere `--model Qwen4-35B-A3B-Q4_K_M`. Per l’intera campagna omettere `--accelerators-only`.
@@ -53,7 +55,7 @@ Estrarre l’archivio in una directory vuota. Da quella directory, in un ambient
 
 ```bash
 sha256sum --strict -c SHA256SUMS
-sudo dnf install ./stratotensor-rc13-*.x86_64.rpm
+sudo dnf install ./stratotensor-rc14-*.x86_64.rpm
 ```
 
 Per misurare gli acceleratori su Strix Halo utilizzare un ambiente libero da altre richieste, con ROCm 7.2.4, accesso a KFD e al nodo render AMD, XDNA2 e Lemonade locale su 127.0.0.1 porta 13305. Lasciare un solo modello FLM già caricato sulla NPU. La prova della singola risposta assistita richiede qwen3-0.6b-FLM e otto thread disponibili. Il comando usa solo l’inferenza locale e i pesi presenti, senza scaricarli, caricare modelli in Lemonade o riavviare servizi.
@@ -61,7 +63,7 @@ Per misurare gli acceleratori su Strix Halo utilizzare un ambiente libero da alt
 ## Un solo comando
 
 ```bash
-sudo stratotensor-rc13-bench > stratotensor-rc13.json
+sudo stratotensor-rc14-bench > stratotensor-rc14.json
 ```
 
 La shell apre il file nella directory corrente. Usare un nome libero per conservare i risultati precedenti. L’avanzamento va al terminale. Da root il comando passa all’utente stratostudio, oppure a nobody se Studio è assente. I processi di prova lavorano senza privilegi e usano directory temporanee private. L’account deve poter leggere i pesi e accedere ai dispositivi.
@@ -84,4 +86,4 @@ Le prove native dense coprono Qwen3 4B, 8B, 14B e 32B Q4_K_M. Gli altri GGUF usa
 
 Il JSON stratotensor.fieldkit.v1 contiene il commit, i limiti e la lista results. Ogni prova riporta kind, model, status, reason, metrics, seconds e hostPeaks. I codici di uscita sono 0 per prove riuscite, 2 per risultati parziali con skipped o inconclusive, 1 per errori e 130 per interruzione durante una prova. Conservare il JSON anche con codice 2. Il kit non applica automaticamente eventuali ottimizzazioni.
 
-I due JSON nell’archivio sono controlli di CI su CPU. Per rimuovere solo il kit usare `sudo dnf --noautoremove remove stratotensor-rc13`.
+I due JSON nell’archivio sono controlli di CI su CPU. Per rimuovere solo il kit usare `sudo dnf --noautoremove remove stratotensor-rc14`.

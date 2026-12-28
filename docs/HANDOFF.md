@@ -2,6 +2,20 @@
 
 Updated 2026-12-28 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-196 to ST-201 · RC14 · 28 December 2026
+
+[RC13 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52371895718) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52371996400) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52373652371) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc13-89.json)
+
+RC13 build 89 on 70099d82cbe451a9a5a43c3919c1bb1f442b3bf5 passed 34 virtual checks and public installation. Its three field trials lacked client attribution. Exact GPU outputs matched, with 12 of 28 proposals accepted and four valid one-turn context selections. Full verification took 5.464 s vs 2.750 s for 4B and 9.795 s vs 4.782 s for 35B.
+
+RC14 uses the incremental target verifier in the adaptive profile. The GPU generates once, with bounded local proposals and possible prefix repair. Slow or unused proposals lead to temporary GPU-only turns. The resident FLM inspector checks placement every time. The short diagnostic brackets four assisted calls with controls on the same four-turn conversation. Check relevance and latency within this run. Separate global activity sampled during inference from process evidence. ST-176 remains open for measured latency, relevance and attribution. Require a fresh receipt, installed kit, Qwen CPU comparison, signed Early archive, Pages and public installation on this commit. No tag, stable release or CT operations.
+
+La RC13 ha accettato 12 proposte su 28 a parità di risposta, ma la seconda generazione ha quasi raddoppiato i tempi. La RC14 verifica le proposte durante la generazione della GPU e sospende temporaneamente FLM quando il contributo è insufficiente. Il servizio residente ricontrolla il modello a ogni richiesta. La prova in quattro turni valuta la pertinenza e distingue i campioni globali dai contatori di processo. Mantenere aperta ST-176 per la verifica sul dispositivo. È autorizzata solo la pubblicazione firmata su Early.
+
+```bash
+sudo stratotensor-rc14-bench --diagnose > stratotensor-rc14.json
+```
+
 ## ST-190 to ST-195 · RC13 · 28 December 2026
 
 [RC12 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52349342590) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52349786258) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52352743066) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc12-88.json)

@@ -1,0 +1,76 @@
+{
+  "commit": "70099d82cbe451a9a5a43c3919c1bb1f442b3bf5",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "budgetMiB": 40960,
+  "counts": {
+    "ok": 0,
+    "skipped": 0,
+    "inconclusive": 3,
+    "failed": 0
+  },
+  "serviceMeter": "connected",
+  "build": 89,
+  "sourceSha256": "a3b1fda3a07318771a647440d1b4b72ab3cab7787faa92280e340d597426309d",
+  "seconds": 106.252,
+  "flmFirstMs": {
+    "first32Ms": 1227.776,
+    "first16Ms": 1194.137
+  },
+  "results": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "layers": 37,
+      "generated": 192,
+      "tokenParity": true,
+      "controlMs": 2750.285,
+      "contextMs": 2770.89,
+      "controlPlusVerificationMs": 5463.688,
+      "proposed": 14,
+      "accepted": 6,
+      "validSelections": 2,
+      "contextUserTurns": 1,
+      "diagnostics": {
+        "gpu": [
+          "amd-gpu",
+          "drm-present"
+        ],
+        "npu": [
+          "no-visible-drm",
+          "service-user"
+        ]
+      },
+      "gpuCounter": "missing",
+      "npuCounter": "missing",
+      "gpuBusyAtBothEndpoints": true,
+      "xdnaDeviceCommands": true
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "layers": 41,
+      "generated": 192,
+      "tokenParity": true,
+      "controlMs": 4781.815,
+      "contextMs": 4740.567,
+      "controlPlusVerificationMs": 9795.079,
+      "proposed": 14,
+      "accepted": 6,
+      "validSelections": 2,
+      "contextUserTurns": 1,
+      "diagnostics": {
+        "gpu": [
+          "amd-gpu",
+          "drm-present"
+        ],
+        "npu": [
+          "no-visible-drm",
+          "service-user"
+        ]
+      },
+      "gpuCounter": "missing",
+      "npuCounter": "missing",
+      "gpuBusyAtBothEndpoints": false,
+      "xdnaDeviceCommands": true
+    }
+  ]
+}

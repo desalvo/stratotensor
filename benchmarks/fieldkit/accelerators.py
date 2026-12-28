@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC13 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC14 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -395,6 +395,8 @@ def _hybrid(kind, config, nodes, workers, metrics):
                     issues.append("no-acceptance" if result["proposed"] else "no-proposal")
                 if result["contextSelections"] != 2:
                     issues.append("incomplete-context")
+                if result["relevantSelections"] != 2 or result["correctIntents"] != 2:
+                    issues.append("context-relevance")
                 if any(not row["overlapMs"] for row in result["rows"]):
                     issues.append("overlap-unconfirmed")
                 metrics["issues"] = issues
@@ -447,7 +449,9 @@ def run(kind, config):
                 if name != xdna_draft.HELPER:
                     return _result("skipped", "draft-helper-required", **metrics)
                 import diagnose
-                probe = diagnose.latency(provider)
+                with diagnose.DeviceWindow() as window:
+                    probe = diagnose.latency(provider)
+                probe["deviceWindow"] = window.report()
                 result["metrics"]["latency"] = probe
                 if not probe["comparable"] and result["status"] == "ok":
                     result.update(status="inconclusive", reason="latency-unconfirmed")

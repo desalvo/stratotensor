@@ -3209,7 +3209,8 @@
       "docs/xdna-stability.md",
       "docs/large-models.md",
       "benchmarks/field/strix-halo-rc11-87.json",
-      "benchmarks/field/strix-halo-rc12-88.json"
+      "benchmarks/field/strix-halo-rc12-88.json",
+      "benchmarks/field/strix-halo-rc13-89.json"
     ]
   },
   {
@@ -3419,14 +3420,80 @@
   {
     "id": "ST-195",
     "title": "Verify the signed RC13 upgrade, installed command, archive, Pages and public Early transaction",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/rc13.py",
       "dnf/check-rc13.sh",
       "dnf/retention.py",
       "dnf/test-rc13.py",
       "packaging/fieldkit/README.md",
-      ".github/workflows/rc13-fieldkit.yml"
+      ".github/workflows/rc13-fieldkit.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/52371895718",
+      "https://github.com/desalvo/stratotensor/actions/runs/52371996400",
+      "https://github.com/desalvo/stratotensor/actions/runs/52373652371"
+    ]
+  },
+  {
+    "id": "ST-196",
+    "title": "Verify streamed proposals during one GPU generation and validate terminal receipts",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_draft.py",
+      "tools/xdna_parallel.py",
+      "benchmarks/test_fieldkit_rc13.py"
+    ]
+  },
+  {
+    "id": "ST-197",
+    "title": "Measure intent and context relevance across four turns and allow local Studio assessment",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/diagnose.py",
+      "apps/web/app.mjs",
+      "tests/studio-browser-smoke.mjs"
+    ]
+  },
+  {
+    "id": "ST-198",
+    "title": "Keep FLM inspection resident and reuse eligible local stream connections safely",
+    "status": "done",
+    "evidence": [
+      "tools/lemonade_worker.py",
+      "tools/npu_plugins.py",
+      "benchmarks/test_draft_pipe.py"
+    ]
+  },
+  {
+    "id": "ST-199",
+    "title": "Sample device activity within requests separately from DRM attribution",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/test_fieldkit_rc14.py"
+    ]
+  },
+  {
+    "id": "ST-200",
+    "title": "Use recent cost and accepted tokens to choose GPU-only cooldown turns",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "apps/shared/inference-stream.mjs",
+      "apps/web/inference-session.test.mjs"
+    ]
+  },
+  {
+    "id": "ST-201",
+    "title": "Verify the signed RC14 upgrade, installed command, archive, Pages and public Early transaction",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/rc14.py",
+      "dnf/check-rc14.sh",
+      "dnf/retention.py",
+      "dnf/test-rc14.py",
+      "packaging/fieldkit/README.md",
+      ".github/workflows/rc14-fieldkit.yml"
     ]
   }
 ]
