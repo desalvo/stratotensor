@@ -17,7 +17,9 @@ FLAGS = ("cgroup-missing", "cgroup-unreadable", "cgroup-empty", "cgroup-limit",
          "other-user", "service-user", "proc-denied", "proc-unreadable", "fd-unreadable",
          "drm-present", "drm-unidentified", "amd-gpu", "amd-xdna", "other-driver",
          "engine-field", "cycles-field", "unknown-unit", "unknown-engine",
-         "gpu-time", "gpu-cycles", "npu-time")
+         "gpu-time", "gpu-cycles", "npu-time", "flm-process", "comm-unavailable",
+         "link-denied", "accel-open", "accel-no-drm", "render-open", "render-no-drm",
+         "kfd-open", "kfd-no-drm", "drm-no-engine")
 DETAIL = struct.Struct("!QQQI")
 
 

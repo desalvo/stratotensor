@@ -286,7 +286,15 @@ The proxy derives an opaque conversation identifier and checks cancellation agai
 
 On [Early.67](benchmarks-gfx1151.md), the paired workload finished 36.81% sooner with the dense GPU model and 27.11% sooner with MoE. Individual NPU calls took 36.77% and 23.99% longer. These benchmark timings predate the Studio scheduler. They measure independent requests and cannot establish per-process engine overlap or speedup for a single answer.
 
-#### RC16 · Local parallel chat / Chat locale in parallelo
+#### RC17 · Diagnostic routing / Instradamento diagnostico
+
+[EL10 diagnostic](../packaging/fieldkit/README.md) · [Guida EL10](../packaging/fieldkit/LEGGIMI.md) · [RC16 measurements](../benchmarks/field/strix-halo-rc16-92.json)
+
+The RC16 field run accepted one token per early MoE probe and took 24.7% longer than the GPU controls. RC17 starts the GPU immediately. Batch groups four cumulative FLM updates for the MoE model and two for the dense model. These are stream fragments. The GPU retokenizes the text and verifies each proposed token. Prefix uses one short fragment of the current answer. Both trials use ABBA order.
+
+Nella RC16 il modello MoE ha accettato un token per prova con anticipo, ma ha impiegato il 24,7% in più rispetto alla sola GPU. La RC17 avvia subito la GPU. Batch raggruppa quattro aggiornamenti FLM per il modello MoE e due per quello denso. Sono frammenti di testo. La GPU ripete la tokenizzazione e verifica ciascun token proposto. Prefix usa un breve prefisso della risposta in corso. Le due prove seguono l’ordine ABBA.
+
+#### RC17 · Local parallel chat / Chat locale in parallelo
 
 With the existing experimental flag `STRATO_XDNA_DRAFT_CHAT=1`, eight threads, matching ggml HIP and Lemonade plugins, Qwen3 4B or Qwen4 35B Q4_K_M and only qwen3-0.6b-FLM loaded locally on XDNA2, Studio offers two additional managed text profiles. Confirm each turn. The original verified stream remains available separately.
 

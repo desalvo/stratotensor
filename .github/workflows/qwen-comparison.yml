@@ -49,7 +49,8 @@ jobs:
                ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc13.el10.x86_64.rpm" ||
                ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc14.el10.x86_64.rpm" ||
                ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc15.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc16.el10.x86_64.rpm" ]]; then
+               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc16.el10.x86_64.rpm" ||
+               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc17.el10.x86_64.rpm" ]]; then
               server=${files[0]}
             fi
             [[ ${files[0]} == "$server" ]]

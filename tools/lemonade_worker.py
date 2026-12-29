@@ -286,6 +286,13 @@ def service_counters(group=SERVICE, proc=Path("/proc"), *, diagnostics=None):
                 flags.add("other-user")
                 continue
             flags.add("service-user")
+            if diagnostics is not None:
+                try:
+                    with (proc/pid/"comm").open() as comm:
+                        if comm.read(32).strip().lower() in {"flm","flm-server","fastflowlm"}:
+                            flags.add("flm-process")
+                except (OSError, UnicodeError):
+                    flags.add("comm-unavailable")
             _, _, values = counters(pid, proc, diagnostics=flags)
         except PermissionError:
             flags.add("proc-denied")
@@ -561,6 +568,10 @@ def _draft_link(agent, binding, now):
 def _prefill_ms(frame):
     # Only a duration explicitly reported by this completion is admissible.
     # A server-wide stats endpoint cannot identify a concurrent request.
+    usage = frame.get("usage")
+    seconds = usage.get("prefill_duration_ttft") if isinstance(usage,dict) else None
+    if type(seconds) in (int,float) and 0 <= seconds <= 200:
+        return seconds * 1000
     detail = frame.get("timings")
     value = detail.get("prompt_ms") if isinstance(detail, dict) else None
     if type(value) in (int, float) and 0 <= value <= 200000:
@@ -604,6 +615,7 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
     # providers ignore template options. Measure the actual output separately.
     if fast:
         body["chat_template_kwargs"] = {"enable_thinking":False}
+        body["stream_options"] = {"include_usage":True}
     payload=json.dumps(body,ensure_ascii=False,separators=(",",":")).encode()
     prepared=time.monotonic()
     link=_draft_link(agent,binding,begin)

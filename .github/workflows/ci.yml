@@ -24,7 +24,7 @@ jobs:
       - name: Test offline DNF rotation, archive retries and incremental transfers
         run: |
           python3 -IB dnf/test-prepare.py
-          python3 -IB dnf/test-rc16.py
+          python3 -IB dnf/test-rc17.py
           python3 -IB dnf/test-snapshot.py
           python3 -IB tests/test_early_retention.py
       - run: python3 -IB tests/test_rc_checks.py

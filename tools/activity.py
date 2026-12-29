@@ -16,6 +16,23 @@ def counters(pid, proc=Path("/proc"), *, include_gpu_cycles=False, diagnostics=N
     ticks = int(raw[11]) + int(raw[12])
     clients = {}
     for entry in (root / "fdinfo").iterdir():
+        node = None
+        if diagnostics is not None and entry.name.isdecimal():
+            try:
+                link = os.readlink(root/"fd"/entry.name)
+            except PermissionError:
+                flags.add("link-denied")
+            except OSError:
+                pass  # closed during enumeration or inaccessible
+            else:
+                if re.fullmatch(r"/dev/accel/accel[0-9]+",link):
+                    node = "accel"
+                elif re.fullmatch(r"/dev/dri/renderD[0-9]+",link):
+                    node = "render"
+                elif link == "/dev/kfd":
+                    node = "kfd"
+                if node:
+                    flags.add(node+"-open")
         try:
             with entry.open() as stream:
                 fields = dict(line.strip().split(":", 1) for line in stream.read(16384).splitlines()
@@ -23,6 +40,8 @@ def counters(pid, proc=Path("/proc"), *, include_gpu_cycles=False, diagnostics=N
         except (OSError, UnicodeError):
             flags.add("fd-unreadable")
             continue
+        if node and not fields:
+            flags.add(node+"-no-drm")
         if not fields:
             continue
         flags.add("drm-present")
@@ -37,6 +56,8 @@ def counters(pid, proc=Path("/proc"), *, include_gpu_cycles=False, diagnostics=N
             flags.add("amd-xdna")
         else:
             flags.add("other-driver")
+        if not any(k.startswith(("drm-engine-","drm-cycles-")) for k in fields):
+            flags.add("drm-no-engine")
         for key, raw_value in fields.items():
             if key.startswith("drm-engine-") and not key.startswith("drm-engine-capacity-"):
                 flags.add("engine-field")

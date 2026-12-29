@@ -8,7 +8,7 @@ KEEP = 10
 CHANNELS = ("early-release", "stable")
 PACKAGE = re.compile(
     r"stratotensor-(?P<name>[a-z][a-z0-9-]*)-(?P<version>[0-9]+(?:\.[0-9]+)*)-"
-    r"(?P<release>[0-9]+)(?:\.(?P<stream>early|stable)\.(?P<build>[0-9]+)(?P<candidate>\.rc1[123456])?)?"
+    r"(?P<release>[0-9]+)(?:\.(?P<stream>early|stable)\.(?P<build>[0-9]+)(?P<candidate>\.rc1[1234567])?)?"
     r"(?:\.el[0-9]+)?\.(?:x86_64|aarch64|noarch|arm64|amd64)\.rpm"
 )
 
@@ -31,7 +31,7 @@ def retain(directory, channel):
         if re.fullmatch(rf"stratotensor-release-{stream}-[0-9]+-[0-9]+\.el[0-9]+\.noarch\.rpm", path.name):
             # Installation key and repository configuration, outside the build count.
             continue
-        kit = re.fullmatch(r"stratotensor-(rc1[123456])-0\.1\.0-0\.\1\.([1-9][0-9]*)\.el10\.x86_64\.rpm", path.name)
+        kit = re.fullmatch(r"stratotensor-(rc1[1234567])-0\.1\.0-0\.\1\.([1-9][0-9]*)\.el10\.x86_64\.rpm", path.name)
         if kit and stream == "early":
             key = (int(kit[2]),)
             kits.add((key, kit[1]))

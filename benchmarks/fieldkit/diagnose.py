@@ -155,7 +155,7 @@ def evidence(rows, controls):
 
 def schedules(gpu, provider, pool, messages, budget, reference, controls, snapshot):
     rows = []
-    for schedule in ("advance", "prefix", "prefix", "advance"):
+    for schedule in ("batch", "prefix", "prefix", "batch"):
         with DeviceWindow(snapshot) as window:
             record, answer, stats = xdna_parallel.run(
                 gpu, provider, pool, messages, budget, reference=reference,
@@ -165,7 +165,7 @@ def schedules(gpu, provider, pool, messages, budget, reference, controls, snapsh
         rows.append(dict(proposed=record["proposed"], accepted=record["accepted"],
                          deviceWindow=window.report(), clientCounters=window.client, **stats))
     result = dict(rows=rows, tokenParity=True)
-    for schedule in ("advance", "prefix"):
+    for schedule in ("batch", "prefix"):
         trials = [r for r in rows if r["schedule"] == schedule]
         result[schedule] = dict(
             medianMs=median(r["totalMs"] for r in trials),
@@ -191,30 +191,59 @@ def throughput(rows):
                 faster=measured and max(concurrent)<.98*min(serial))
 
 
-def independent(gpu, provider, pool, messages, budget, reference, snapshot):
+def independent(gpu, provider, pool, messages, budget, reference, snapshot, *, hybrid=False):
     tasks = (("Compare the advantages of rail and bus travel.", "compare"),
              ("Summarize this note: the library opens at nine and closes at five.", "summary"))
     rows = []
+    if hybrid:
+        # Keep the explicit controls on CPU. Exercise a separate pair of
+        # less explicit questions through FLM, with a CPU-only comparator.
+        tasks += (("How do rail and bus travel differ in cost?", "compare"),
+                  ("Condense this note into a line: the store closes at five.", "summary"))
+    def prepare(question):
+        if hybrid:
+            return xdna_parallel.prepare_hybrid(gpu,provider,question)
+        return xdna_parallel.prepare_next(gpu,provider,question)
     # ABBA, fresh CPU framing and FLM classification on each pass. No speculative
     # access to a user's next message, queue or previous model output.
-    for concurrent, index in ((False,0),(True,0),(True,1),(False,1)):
+    order = [(False,0),(True,0),(True,1),(False,1)]
+    if hybrid:
+        order += [(False,2),(True,2),(True,3),(False,3)]
+    for concurrent, index in order:
         question, expected = tasks[index]
         with DeviceWindow(snapshot) as window:
             begin = perf_counter()
-            future = pool.submit(xdna_parallel.prepare_next, gpu, provider, question) if concurrent else None
+            future = pool.submit(prepare, question) if concurrent else None
             left = perf_counter()
             row, answer, tokens = xdna_draft.turn(gpu, provider, pool, messages, budget, "gpu")
             right = perf_counter()
-            pair = future.result() if concurrent else xdna_parallel.prepare_next(gpu,provider,question)
+            pair = future.result() if concurrent else prepare(question)
             prepared, intent, timing, start, end = pair
             total = 1000*(perf_counter()-begin)
         if not (tokens == reference[2] and answer == reference[1] and xdna_draft.same(reference[0], row)):
             return None
-        rows.append(dict(case=index, concurrent=concurrent, totalMs=total, gpuMs=row["callMs"],
+        extra = {}
+        if hybrid:
+            cpu, label, timing_cpu, _, _ = xdna_parallel.prepare_hybrid(gpu,provider,question,cpu_only=True)
+            extra.update(cpuOnlyMs=timing_cpu["nextMs"],cpuCorrect=bool(cpu) and label==expected)
+        rows.append(dict(case=index, concurrent=concurrent, **extra, totalMs=total, gpuMs=row["callMs"],
                          outputSha256=row["output"], correct=bool(prepared) and intent == expected,
                          overlapMs=1000*max(0,min(right,end)-max(left,start)), preparation=timing,
                          clientCounters=window.client, deviceWindow=window.report()))
-    return throughput(rows)
+    if not hybrid:
+        return throughput(rows)
+    assisted = rows[4:]
+    # Never award an NPU speedup for labels corrected locally. The CPU
+    # baseline measures preparation alone, outside the two-job stopwatch.
+    paired = [dict(row,correct=row["correct"] and row["preparation"]["helperAgreed"] is True)
+              for row in assisted]
+    result = throughput(paired)
+    result.pop("rows")
+    result.update(rows=rows, correctCount=sum(row["correct"] for row in rows),
+                  cpuCorrectCount=sum(row["cpuCorrect"] for row in rows),
+                  fallbackCount=sum(row["preparation"]["route"]=="fallback" for row in rows),
+                  cpuMedianMs=median(row["cpuOnlyMs"] for row in assisted))
+    return result
 
 
 def compare(gpu, provider, snapshot=None):
@@ -248,6 +277,10 @@ def compare(gpu, provider, snapshot=None):
                        gpuMs=record["gpuMs"], deviceWindow=window.report(), clientCounters=window.client, **stats)
             if context_only:
                 row["relevance"] = score(record)
+                local = xdna_parallel.context_fallback(messages)
+                row["cpuRelevance"] = score(dict(outline=dict(sources=local,
+                    intent=xdna_parallel.context.fallback_intent(messages[-1]["content"]))))
+                row["selectionAgreed"] = set((record.get("outline") or {}).get("sources",())) == set(local)
             rows.append(row)
         last, text, ids = control()
         if reference != ids or text != expected or not xdna_draft.same(baseline, last):
@@ -278,6 +311,9 @@ def compare(gpu, provider, snapshot=None):
                 return None
             experiments["independent"] = independent(gpu, provider, pool, messages, budget, ref, snapshot)
             if experiments["independent"] is None:
+                return None
+            experiments["hybrid"] = independent(gpu, provider, pool, messages, budget, ref, snapshot, hybrid=True)
+            if experiments["hybrid"] is None:
                 return None
     prepared = [r for r in rows if r["mode"] == "incremental"]
     summaries = [r for r in rows if r["mode"] == "context"]

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC16 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC17 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -83,6 +83,27 @@ def _record(worker, flags):
             "cgroup-missing", "cgroup-unreadable", "cgroup-empty", "cgroup-limit"}):
         flags.add("no-visible-drm")
     vars(worker).setdefault("_drm_flags", set()).update(flags)
+
+
+def visibility(device, flags):
+    """Explain missing attribution without granting credit for an open fd."""
+    keys = set(flags)
+    if "matched-client" in keys:
+        return "client-counter"
+    if keys & {"proc-denied","proc-unreadable","fd-unreadable","meter-disconnected",
+               "cgroup-missing","cgroup-unreadable","cgroup-empty","cgroup-limit"}:
+        return "scope-unavailable"
+    if keys & {"unknown-unit","unknown-engine","drm-unidentified"}:
+        return "format-unsupported"
+    if ("accel-no-drm" if device=="npu" else "render-no-drm") in keys:
+        return "device-without-drm-fields"
+    if "drm-no-engine" in keys:
+        return "engine-unreported"
+    if "link-denied" in keys:
+        return "link-unavailable"
+    if "flm-process" in keys:
+        return "flm-no-client"
+    return "unresolved"
 
 
 def _diagnostics(metrics, **workers):
@@ -386,6 +407,7 @@ def _hybrid(kind, config, nodes, workers, metrics):
                 end_gpu, card1 = _sample(gpu, "gpu")
                 commands = flm.command_delta(initial, final)
                 _diagnostics(metrics, gpu=gpu, npu=provider)
+                metrics["clientVisibility"] = {k:visibility(k,v) for k,v in metrics["diagnostics"].items()}
                 metrics.update(result, gpuCounter=_counter_state(start_gpu, end_gpu),
                                npuCounter=_counter_state(start_npu, end_npu),
                                gpuEndpointsBusy=xdna_pair._busy_active([card0, card1]),
@@ -412,6 +434,9 @@ def _hybrid(kind, config, nodes, workers, metrics):
                     issues.append("schedules-unavailable")
                 if not result.get("independent", {}).get("valid"):
                     issues.append("classification-unconfirmed")
+                hybrid = result.get("hybrid", {})
+                if hybrid.get("correctCount") != 8 or not hybrid.get("valid"):
+                    issues.append("hybrid-unconfirmed")
                 metrics["issues"] = issues
                 if issues:
                     return _result("inconclusive", issues[0], **metrics)
@@ -475,6 +500,10 @@ def run(kind, config):
                         cached[0].close()
                 probe["deviceWindow"] = window.report()
                 result["metrics"]["latency"] = probe
+                result["metrics"]["clientVisibility"] = dict(npu=visibility("npu",
+                    result["metrics"].get("diagnostics",{}).get("npu",[])))
+                import flm_probe
+                result["metrics"]["backend"] = flm_probe.compare(provider)
                 if not probe["comparable"] and result["status"] == "ok":
                     result.update(status="inconclusive", reason="latency-unconfirmed")
             return result

@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 env:
-  BUILD_SEQUENCE: ${{ format('{0}{1}', github.run_number, contains(github.event.head_commit.message, '[rc16-dnf]') && '.rc16' || '') }}
+  BUILD_SEQUENCE: ${{ format('{0}{1}', github.run_number, contains(github.event.head_commit.message, '[rc17-dnf]') && '.rc17' || '') }}
 jobs:
   search:
     runs-on: ubuntu-24.04
@@ -167,8 +167,8 @@ jobs:
           name: studio-cuda-el10-x86_64
           path: result/
           if-no-files-found: error
-  rc16-checks:
-    if: github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[rc16-dnf]')
+  rc17-checks:
+    if: github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[rc17-dnf]')
     runs-on: ubuntu-24.04
     timeout-minutes: 145
     permissions:
@@ -185,9 +185,9 @@ jobs:
       - name: Require ordered Bootstrap, macOS, virtual receipt and installed kit on this push
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -IB dnf/rc16.py qualify
+        run: python3 -IB dnf/rc17.py qualify
   publish-early:
-    if: "!contains(github.event.head_commit.message, '[rc16-dnf]') && github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'"
+    if: "!contains(github.event.head_commit.message, '[rc17-dnf]') && github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'"
     needs: [el10, cuda]
     runs-on: ubuntu-24.04
     timeout-minutes: 12

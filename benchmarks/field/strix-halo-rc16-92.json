@@ -1,0 +1,82 @@
+{
+  "commit": "3691305df73107a034cc3eaa13474c066300ee42",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "budgetMiB": 40960,
+  "counts": {
+    "ok": 0,
+    "skipped": 0,
+    "inconclusive": 3,
+    "failed": 0
+  },
+  "serviceMeter": "connected",
+  "build": 92,
+  "sourceSha256": "5bc627fad39954cc9fc93463e02a3fc0f38be8e1fd1633097fac53a2cbb85caf",
+  "seconds": 180.021,
+  "models": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "generated": 192,
+      "tokenParity": true,
+      "controlMedianMs": 2663.796,
+      "incrementalMedianMs": 2765.164,
+      "controlCommands": 0,
+      "assistedCommands": 2261,
+      "accepted": 0,
+      "proposed": 0,
+      "contextSelections": 0,
+      "clientActivityConfirmed": false,
+      "independentCorrect": 0,
+      "independentTrials": 4,
+      "independentValid": false,
+      "schedules": {
+        "advance": {
+          "medianMs": 3830.6124364607967,
+          "accepted": 0,
+          "proposed": 4,
+          "fasterWithAcceptance": false
+        },
+        "prefix": {
+          "medianMs": 2743.7546219443902,
+          "accepted": 0,
+          "proposed": 0,
+          "fasterWithAcceptance": false
+        }
+      }
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "generated": 192,
+      "tokenParity": true,
+      "controlMedianMs": 4668.37,
+      "incrementalMedianMs": 4739.634,
+      "controlCommands": 0,
+      "assistedCommands": 2342,
+      "accepted": 0,
+      "proposed": 0,
+      "contextSelections": 0,
+      "clientActivityConfirmed": false,
+      "independentCorrect": 0,
+      "independentTrials": 4,
+      "independentValid": false,
+      "schedules": {
+        "advance": {
+          "medianMs": 5823.698635969777,
+          "accepted": 2,
+          "proposed": 2,
+          "fasterWithAcceptance": false
+        },
+        "prefix": {
+          "medianMs": 4747.128689021338,
+          "accepted": 0,
+          "proposed": 0,
+          "fasterWithAcceptance": false
+        }
+      }
+    }
+  ],
+  "flmFirstMs": {
+    "first16Ms": 1189.025,
+    "first32Ms": 1242.151
+  }
+}

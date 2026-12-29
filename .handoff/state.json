@@ -2,15 +2,24 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "3691305df73107a034cc3eaa13474c066300ee42",
+  "baseline_source_commit": "5e71346e20267dd3a966567766147d64aa66728f",
   "status": "active",
   "updated_at": "2026-12-29",
   "last_agent": "ChatGPT",
-  "summary": "ST-214 verified. Early RC16 build 92 is signed, installed from the public channel and rotated after verification. Retain ggml HIP pending new Strix Halo measurements under ST-176.",
+  "summary": "ST-215 through ST-220. RC17 measures FLM prefill and session reuse, checks hybrid classification, benchmarks independent preparations, coalesces draft updates without waiting and reports process visibility. ST-176 remains open.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "3691305 passed the complete 34-job virtual receipt and Qwen CPU comparison, EL10 kit, Studio, signed upgrade, rollback, database preservation, public Rocky checks and retention. Apple runner retries kept the exact revision. Pages deployed with a size warning.",
+  "ci_status": "5e71346 bootstrap passed. Local RC17 tests passed for the field kit (77), FLM pipe (33), XDNA (82), activity (1), DNF (26). Full CI, Early signing, public installation and rotation pending on this revision.",
   "evidence": [
+    "benchmarks/field/strix-halo-rc16-92.json",
+    "benchmarks/test_fieldkit_rc17.py",
+    "benchmarks/fieldkit/flm_probe.py",
+    "benchmarks/fieldkit/diagnose.py",
+    "dnf/rc17.py",
+    "dnf/test-rc17.py",
+    "dnf/check-rc17.sh",
+    ".github/workflows/rc17-fieldkit.yml",
+    "https://github.com/desalvo/stratotensor/actions/runs/52576150863",
     "https://github.com/desalvo/stratotensor/actions/runs/52573619315",
     "https://github.com/desalvo/stratotensor/actions/runs/52560516169",
     "https://github.com/desalvo/stratotensor/actions/runs/52560516038",
@@ -26,7 +35,6 @@
     "benchmarks/field/strix-halo-rc15-91.json",
     "packaging/fieldkit/LEGGIMI.md",
     "benchmarks/test_fieldkit_rc16.py",
-    "benchmarks/fieldkit/diagnose.py",
     "dnf/rc16.py",
     "dnf/test-rc16.py",
     "dnf/check-rc16.sh",
@@ -690,5 +698,10 @@
     "removed_bytes": 589950732,
     "remaining_release_bytes": 3150372489,
     "physical_qualification": "pending ST-176"
+  },
+  "rc17_test_channel": {
+    "authorized_scope": "RC17 signed Early DNF only, no new tag, stable release or CT operations",
+    "status": "pending CI",
+    "field_test": "sudo stratotensor-rc17-bench --diagnose > stratotensor-rc17.json"
   }
 }

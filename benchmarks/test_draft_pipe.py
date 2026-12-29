@@ -290,6 +290,15 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
         self.assertEqual(self.server.calls,["/v1/health","/v1/chat/completions","/v1/health"])
         self.assertNotIn("pronto",json.dumps(r))
 
+    def test_flm_usage_after_stop(self):
+        self.server.stream=self.chunks()
+        self.server.stream.insert(-1,dict(model="qwen3:0.6b",choices=[],
+            usage=dict(prefill_duration_ttft=.125,completion_tokens=2)))
+        receipt=self.pipe.stream(MESSAGES,16,lambda t:True,fast=True)
+        self.assertEqual(self.server.body["stream_options"],{"include_usage":True})
+        self.assertEqual(receipt["stages"]["prefillMs"],125)
+        self.assertEqual(receipt["helperTokens"],2)
+
     def test_local_timeline(self):
         self.server.stream=self.chunks()
         self.server.stream[1]["timings"]={"prompt_ms":2.5,"untrusted":"private"}

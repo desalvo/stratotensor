@@ -25,9 +25,9 @@ jobs:
           persist-credentials: false
       - name: Install using the public channel with pinned bootstrap and key
         env:
-          REQUIRE_RC16: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[rc16-dnf]') }}
+          REQUIRE_RC17: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[rc17-dnf]') }}
         run: |
-          docker run --rm -i -e GITHUB_SHA -e REQUIRE_RC16 -v "$PWD/dnf/check-rc16.sh:/check-rc16.sh:ro" quay.io/rockylinux/rockylinux:10 bash -seu <<'SH'
+          docker run --rm -i -e GITHUB_SHA -e REQUIRE_RC17 -v "$PWD/dnf/check-rc17.sh:/check-rc17.sh:ro" quay.io/rockylinux/rockylinux:10 bash -seu <<'SH'
           base=https://desalvo.github.io/stratotensor/early-release
           curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/RPM-GPG-KEY-stratotensor-early"
           curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/stratotensor-release-early.rpm"
@@ -81,7 +81,7 @@ jobs:
           echo "Rejected modified metadata and package on Rocky Linux"
           dnf -qy --refresh upgrade stratotensor-release-early
           rpm -V stratotensor-release-early
-          if [[ "$(rpm -q stratotensor-release-early)" =~ ^stratotensor-release-early-1-([3456789]|10)[.]el10[.]noarch$ ]]; then
+          if [[ "$(rpm -q stratotensor-release-early)" =~ ^stratotensor-release-early-1-([3456789]|10|11)[.]el10[.]noarch$ ]]; then
             if rpm -q stratotensor-lemonade-server; then exit 1; fi
             dnf -qy --refresh --best install stratotensor-plugin-npu-lemonade
             rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
@@ -93,7 +93,7 @@ jobs:
           # again, then inspect all six public GPU payloads without vendor runtimes.
           dnf -qy --refresh --best upgrade stratotensor-studio-server
           rpm -V stratotensor-studio-server
-          if [[ "$(rpm -q stratotensor-release-early)" =~ ^stratotensor-release-early-1-([456789]|10)[.]el10[.]noarch$ ]]; then
+          if [[ "$(rpm -q stratotensor-release-early)" =~ ^stratotensor-release-early-1-([456789]|10|11)[.]el10[.]noarch$ ]]; then
             dnf -qy --refresh --best install stratotensor-plugin-searxng
             rpm -V stratotensor-plugin-searxng
             server=$(rpm -q stratotensor-studio-server)
@@ -105,17 +105,17 @@ jobs:
           fi
           server=$(rpm -q stratotensor-studio-server)
           version=${server#stratotensor-studio-server-}
-          [[ "$version" =~ ^[0-9.]+-0[.]early[.][0-9]+([.]rc1[123456])?[.]el10[.]x86_64$ ]]
+          [[ "$version" =~ ^[0-9.]+-0[.]early[.][0-9]+([.]rc1[1234567])?[.]el10[.]x86_64$ ]]
           echo "Public server after refresh $server"
-          if [[ $REQUIRE_RC16 == true ]]; then
-            [[ "$version" == *.rc16.el10.x86_64 ]]
+          if [[ $REQUIRE_RC17 == true ]]; then
+            [[ "$version" == *.rc17.el10.x86_64 ]]
           fi
-          if [[ "$version" == *.rc16.el10.x86_64 ]]; then
-            dnf -qy --refresh --best install stratotensor-rc16 stratotensor-plugin-npu-lemonade
+          if [[ "$version" == *.rc17.el10.x86_64 ]]; then
+            dnf -qy --refresh --best install stratotensor-rc17 stratotensor-plugin-npu-lemonade
             test "$(rpm -q stratotensor-plugin-npu-lemonade)" = "stratotensor-plugin-npu-lemonade-$version"
             rpm -V stratotensor-plugin-npu-lemonade stratotensor-lemonade-server
-            if [[ $REQUIRE_RC16 != true ]]; then unset GITHUB_SHA; fi
-            bash /check-rc16.sh
+            if [[ $REQUIRE_RC17 != true ]]; then unset GITHUB_SHA; fi
+            bash /check-rc17.sh
           fi
           mkdir -p /tmp/early-keys
           rpm --dbpath /tmp/early-keys --import RPM-GPG-KEY-stratotensor-early

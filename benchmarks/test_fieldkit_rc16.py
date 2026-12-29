@@ -81,7 +81,7 @@ class Candidate(unittest.TestCase):
         gpu = SeedTarget()
         data = diagnose.compare(gpu,None)
         self.assertEqual(gpu.seeded,2)
-        self.assertEqual(gpu.calls,19)
+        self.assertEqual(gpu.calls,27)
         self.assertEqual(data["contextSelections"],2)
         self.assertEqual(data["recommendation"],"gpu")
         self.assertTrue(data["independent"]["valid"])

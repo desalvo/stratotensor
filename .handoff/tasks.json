@@ -3212,7 +3212,8 @@
       "benchmarks/field/strix-halo-rc12-88.json",
       "benchmarks/field/strix-halo-rc13-89.json",
       "benchmarks/field/strix-halo-rc14-90.json",
-      "benchmarks/field/strix-halo-rc15-91.json"
+      "benchmarks/field/strix-halo-rc15-91.json",
+      "benchmarks/field/strix-halo-rc16-92.json"
     ]
   },
   {
@@ -3681,6 +3682,74 @@
       ".github/workflows/rc16-fieldkit.yml",
       "https://github.com/desalvo/stratotensor/actions/runs/52537002670",
       "https://github.com/desalvo/stratotensor/actions/runs/52537002598",
+      "packaging/fieldkit/README.md"
+    ]
+  },
+  {
+    "id": "ST-215",
+    "title": "Measure request-local FLM prefill, buffered direct versus proxy latency and session reuse",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/flm_probe.py",
+      "tools/lemonade_worker.py",
+      "benchmarks/test_draft_pipe.py",
+      "benchmarks/test_fieldkit_rc17.py"
+    ]
+  },
+  {
+    "id": "ST-216",
+    "title": "Handle explicit tasks locally and verify independent FLM labels against CPU with separate fallback accounting",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/test_fieldkit_rc17.py"
+    ]
+  },
+  {
+    "id": "ST-217",
+    "title": "Compare serial and concurrent hybrid preparation with a CPU-only control and exact answer parity",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/test_fieldkit_rc17.py"
+    ]
+  },
+  {
+    "id": "ST-218",
+    "title": "Batch cumulative updates without a head start, favor larger MoE groups and preserve native token verification",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/test_fieldkit_rc17.py"
+    ]
+  },
+  {
+    "id": "ST-219",
+    "title": "Report service-limited FLM visibility, open devices and absent DRM engine counters separately",
+    "status": "done",
+    "evidence": [
+      "tools/activity.py",
+      "tools/lemonade_worker.py",
+      "benchmarks/fieldkit/meter.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/test_fieldkit_rc17.py"
+    ]
+  },
+  {
+    "id": "ST-220",
+    "title": "Verify RC17 on the full virtual matrix, sign Early RPMs, install from public Rocky and audit retained assets",
+    "status": "in_progress",
+    "evidence": [
+      "benchmarks/field/strix-halo-rc16-92.json",
+      "benchmarks/test_fieldkit_rc17.py",
+      "benchmarks/fieldkit/flm_probe.py",
+      "benchmarks/fieldkit/diagnose.py",
+      "dnf/rc17.py",
+      "dnf/test-rc17.py",
+      "dnf/check-rc17.sh",
+      ".github/workflows/rc17-fieldkit.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/52576150863",
       "packaging/fieldkit/README.md"
     ]
   }

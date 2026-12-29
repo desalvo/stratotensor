@@ -1,5 +1,19 @@
 # 0.1.0 roadmap
 
+## ST-215 to ST-220 · RC17 · 29 December 2026
+
+[RC16 field evidence](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc16-92.json) · [EL10 test](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/README.md) · [Guida in italiano](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/LEGGIMI.md)
+
+RC16 preserved target parity but the two accepted MoE tokens required an expensive head start. All eight independent labels were incorrect. Raw concurrent times cannot support a throughput claim. The four context selections were invalid. Device progress did not establish per-client work. Keep ggml HIP as the default.
+
+RC17 checks per-request FLM prefill and compares verified local sessions using one fixed public question. The hybrid trial separates CPU-only, agreement and correction. The GPU starts without a head start and checks grouped revisions. Diagnostics distinguish service visibility from engine time. The previous RC16 receipt covers only RC16. Require new CI and signed Early verification. Keep ST-176 open for physical measurements.
+
+La RC17 misura i tempi interni dichiarati da FLM, confronta il percorso locale diretto con il proxy e verifica le classificazioni durante la generazione GPU. Il kit separa le correzioni CPU dai successi NPU, raggruppa le bozze senza anticipo e indica i limiti dei contatori disponibili. Il ciclo autorizza solo il canale Early firmato. Nessun nuovo tag, versione stabile o intervento sul CT.
+
+```bash
+sudo stratotensor-rc17-bench --diagnose > stratotensor-rc17.json
+```
+
 ## ST-214 · Signed RC16 build 92 · 29 December 2026
 
 [34/34 virtual checks](https://github.com/desalvo/stratotensor/actions/runs/52573619315) · [Studio](https://github.com/desalvo/stratotensor/actions/runs/52560516169) · [EL10 test kit](https://github.com/desalvo/stratotensor/actions/runs/52560516038) · [Qwen CPU](https://github.com/desalvo/stratotensor/actions/runs/52560516136) · [Signing](https://github.com/desalvo/stratotensor/actions/runs/52573731566/job/162672268971) · [Archive](https://github.com/desalvo/stratotensor/actions/runs/52573731566/job/162674572646) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52574564515/job/162677321061) · [Public Rocky install](https://github.com/desalvo/stratotensor/actions/runs/52575515883/job/162678521352) · [Rotation](https://github.com/desalvo/stratotensor/actions/runs/52575515883/job/162679126111)

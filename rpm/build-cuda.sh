@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 # Build the isolated CUDA workers on EL10 without a physical GPU or driver.
 set -euo pipefail
-[[ $1 =~ ^[0-9]+([.]rc16)?$ ]]
+[[ $1 =~ ^[0-9]+([.]rc17)?$ ]]
 cat >/etc/yum.repos.d/strato-cuda.repo <<'REPO'
 [strato-cuda]
 name=CUDA EL10 x86_64
