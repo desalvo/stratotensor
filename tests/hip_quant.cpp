@@ -341,6 +341,8 @@ int main(int argc,char** argv){
                                              strato::precision::dot_lane<14>(b.data(),a,g*4+j);
                         require(std::abs(actual-oracle_dot)<=.00001*(1+magnitude));
                     }
+                    auto other=packed;
+                    other.at(17)^=0x40;
                     std::array<double,128> ref{};
                     for(unsigned i=0;i<input.size();++i){
                         const auto weight=strato::hip_quant::value(type,packed.data()+(i/256)*l.bytes,i%256);
@@ -351,6 +353,16 @@ int main(int argc,char** argv){
                                      type==13?strato::hip_pipeline::partial<13>(packed.data(),input.data(),blocks*256,lane):
                                               strato::hip_pipeline::partial<14>(packed.data(),input.data(),blocks*256,lane);
                         require(v==(ref[lane]+ref[lane+64])+(ref[lane+32]+ref[lane+96]));
+                        const auto test_pair=[&]<unsigned T>(){
+                            const auto pair=strato::hip_pipeline::paired_partial<T>(
+                                packed.data(),other.data(),input.data(),blocks*256,lane);
+                            require(pair.gate==v);
+                            require(pair.up==strato::hip_pipeline::partial<T>(
+                                other.data(),input.data(),blocks*256,lane));
+                        };
+                        if(type==12)test_pair.template operator()<12>();
+                        else if(type==13)test_pair.template operator()<13>();
+                        else test_pair.template operator()<14>();
                         float vals[8];
                         if(type==12)strato::hip_quant::lane8<12>(b.data(),lane,vals);
                         else if(type==13)strato::hip_quant::lane8<13>(b.data(),lane,vals);

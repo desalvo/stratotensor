@@ -4,6 +4,14 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-221 to ST-226 · RC18 · 30 December 2026
+
+[RC17 Early.95 field measurements](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc17-95.json) show 1.60× and 1.36× throughput for three independent jobs. No usable speculative proposals reached either GPU model in the diagnostic. Client attribution remains unresolved. The reports contain aggregate measurements only.
+
+RC18 adds an opt-in exact paired FFN kernel on gfx1151, one ordered queue per resident backend, two structured FLM cases, local CPU message ranking and separate Lemonade host CPU measurements. Keep ggml HIP as the default. Recheck parity, service attribution and sustained latency on hardware under ST-176. Require a fresh virtual receipt and signed public Rocky verification for this revision.
+
+I dati RC17 riguardano richieste indipendenti. La RC18 verifica il kernel a parità di modello e misura il costo della coda sulla GPU. Studio permette di classificare la domanda e selezionare i messaggi sulla CPU. La prova FLM controlla anche la correttezza degli array. I tempi CPU del servizio non dimostrano l’uso della NPU. Il ciclo autorizza solo DNF Early firmato. Nessun nuovo tag, rilascio stabile o intervento sul CT.
+
 ## ST-220 · RC17 package boundaries · 29 December 2026
 
 [Build 94](https://github.com/desalvo/stratotensor/actions/runs/52594976169/job/162745873824) was withheld. The offline Rocky test removes the optional Studio plugin before it installs the standalone kit. Verify the installed plugin and the standalone adapter in separate interpreters before signing. Verify the independent kit again during both DNF transactions. Existing application and benchmark code is unchanged.

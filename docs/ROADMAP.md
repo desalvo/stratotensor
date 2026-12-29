@@ -1,5 +1,13 @@
 # 0.1.0 roadmap
 
+## ST-221 to ST-226 · RC18 · 30 December 2026
+
+[RC17 Early.95 field measurements](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc17-95.json) show 1.60× and 1.36× throughput for three independent jobs. No usable speculative proposals reached either GPU model in the diagnostic. Client attribution remains unresolved. The reports contain aggregate measurements only.
+
+RC18 adds an opt-in exact paired FFN kernel on gfx1151, one ordered queue per resident backend, two structured FLM cases, local CPU message ranking and separate Lemonade host CPU measurements. Keep ggml HIP as the default. Recheck parity, service attribution and sustained latency on hardware under ST-176. Require a fresh virtual receipt and signed public Rocky verification for this revision.
+
+I dati RC17 riguardano richieste indipendenti. La RC18 verifica il kernel a parità di modello e misura il costo della coda sulla GPU. Studio permette di classificare la domanda e selezionare i messaggi sulla CPU. La prova FLM controlla anche la correttezza degli array. I tempi CPU del servizio non dimostrano l’uso della NPU. Il ciclo autorizza solo DNF Early firmato. Nessun nuovo tag, rilascio stabile o intervento sul CT.
+
 ## ST-220 · RC17 Early.95 · 2026-12-29
 
 [Source f0a0eb2](https://github.com/desalvo/stratotensor/commit/f0a0eb281a461adb5d6e74f08698cf245a061768) · [34/34](https://github.com/desalvo/stratotensor/actions/runs/52616138698) · [Studio](https://github.com/desalvo/stratotensor/actions/runs/52595842704) · [Kit](https://github.com/desalvo/stratotensor/actions/runs/52595842602) · [Qwen CPU](https://github.com/desalvo/stratotensor/actions/runs/52595842707) · [Signing](https://github.com/desalvo/stratotensor/actions/runs/52616242670/job/162818904921) · [Archive](https://github.com/desalvo/stratotensor/actions/runs/52616242670/job/162820844375) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52616963420/job/162822997221) · [Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/52617681109/job/162823875702) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/52617681109/job/162824401926)

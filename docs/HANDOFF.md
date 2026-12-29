@@ -1,6 +1,14 @@
 # StratoTensor 0.1.0 — Development handoff
 
-Updated 2026-12-29 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
+Updated 2026-12-30 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
+
+## ST-221 to ST-226 · RC18 · 30 December 2026
+
+[RC17 Early.95 field measurements](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc17-95.json) show 1.60× and 1.36× throughput for three independent jobs. No usable speculative proposals reached either GPU model in the diagnostic. Client attribution remains unresolved. The reports contain aggregate measurements only.
+
+RC18 adds an opt-in exact paired FFN kernel on gfx1151, one ordered queue per resident backend, two structured FLM cases, local CPU message ranking and separate Lemonade host CPU measurements. Keep ggml HIP as the default. Recheck parity, service attribution and sustained latency on hardware under ST-176. Require a fresh virtual receipt and signed public Rocky verification for this revision.
+
+I dati RC17 riguardano richieste indipendenti. La RC18 verifica il kernel a parità di modello e misura il costo della coda sulla GPU. Studio permette di classificare la domanda e selezionare i messaggi sulla CPU. La prova FLM controlla anche la correttezza degli array. I tempi CPU del servizio non dimostrano l’uso della NPU. Il ciclo autorizza solo DNF Early firmato. Nessun nuovo tag, rilascio stabile o intervento sul CT.
 
 ## ST-220 · RC17 Early.95 · 2026-12-29
 

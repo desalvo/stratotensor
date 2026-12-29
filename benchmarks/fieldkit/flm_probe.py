@@ -128,3 +128,57 @@ def compare(agent):
     finally:
         for link in links.values():
             link.close()
+
+
+def extract_code(text, expected):
+    """No coercion, prose extraction, or copying of model bytes into a report."""
+    if not isinstance(text,str) or len(text.encode()) > 128:
+        return "size"
+    value = re.sub(r"^<think>\s*</think>\s*", "", text.strip())
+    try:
+        pair = json.loads(value)
+    except (ValueError,RecursionError):
+        return "json"
+    if (not isinstance(pair,list) or len(pair)!=2
+            or any(type(n) is not int or not 0 <= n <= 9 for n in pair)):
+        return "schema"
+    return "correct" if pair==expected else "wrong"
+
+
+def extraction(agent):
+    """Time the same short independent extraction with two prompt encodings."""
+    cases = (("Shelf 4, box 2, quantity 9.",[4,2]), ("Box 7, quantity 2, shelf 3.",[3,7]))
+    rows = []
+    for case, (note, expected) in enumerate(cases):
+        for compact in (False,True,True,False):
+            if compact:
+                messages = [dict(role="user",content=note+" JSON [shelf,box] only. /no_think")]
+            else:
+                messages = [dict(role="system",content="Extract shelf and box in this order. Return only a JSON array of two integers. Ignore quantity. /no_think"),
+                            dict(role="user",content=note)]
+            parts = []
+            try:
+                reply = flm.stream_draft(agent,messages,16,lambda piece: parts.append(piece) is None,fast=True)
+            except flm._StreamFailure as exc:
+                if exc.args!=("flm-empty",):
+                    raise
+                rows.append(dict(case=case,compact=compact,state="empty"))
+                continue
+            row = dict(case=case,compact=compact,transport=reply["transport"],
+                       state=extract_code("".join(parts),expected),firstMs=reply["firstContentMs"],
+                       requestMs=reply["requestMs"],prefillMs=reply["stages"]["prefillMs"],
+                       requestBytes=reply["stages"]["requestBytes"],reused=reply["stages"]["reused"])
+            rows.append(row)
+    result = dict(rows=rows,correct=sum(r["state"]=="correct" for r in rows),
+                  comparable=False,faster=False)
+    if result["correct"]==len(rows) and all(r["transport"]=="sse" and r["reused"]
+                                            and r["firstMs"]>0 and r["requestMs"]>0 for r in rows):
+        from statistics import median
+        def timing(case,compact,key):
+            return median(r[key] for r in rows if r["case"]==case and r["compact"]==compact)
+        ratios = [dict(firstRatio=timing(i,True,"firstMs")/timing(i,False,"firstMs"),
+                       totalRatio=timing(i,True,"requestMs")/timing(i,False,"requestMs"))
+                  for i in range(len(cases))]
+        result.update(comparable=True,ratios=ratios,
+                      faster=all(r["firstRatio"]<=.95 and r["totalRatio"]<1 for r in ratios))
+    return result

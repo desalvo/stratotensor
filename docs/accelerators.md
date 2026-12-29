@@ -1,5 +1,25 @@
 # Heterogeneous accelerator roadmap (candidate evaluation)
 
+## RC18 · Interpreting the new checks
+
+In Studio select **GPU answer + CPU message selection (local)** for Qwen3 4B or Qwen4 35B with eight threads and the compatible GGML HIP plugin. This option works without a Lemonade request. The CPU classifies the question and ranks at most five earlier user turns by shared words, reading up to 320 characters each. It returns positions only. The GPU answers the full conversation once. The existing NPU options remain separate.
+
+In the complete run, inspect `pairedFFN` under native HIP. The baseline preserves the unfused RC17 path. Two fused controls surround the candidate. The new gfx1151 decoder loads each activation once for matching gate and up blocks, retaining separate double accumulators. The trial requires observed kernel calls, identical token IDs, stable placement and controls, at least 5% faster decode on both prompts, shorter total wall time and at most 5% first-token cost. Production defaults stay unchanged.
+
+For independent jobs, `queue` compares the same two requests per device in serial order and through one FIFO per resident backend. It records three alternating pairs. A recommendation needs identical outputs, client activity, full overlap, at least 5% gain both including and excluding serial gaps and at most 10% extra GPU request time in every pair. A queue win describes batch completion only.
+
+With `--diagnose`, `extraction` compares short and standard requests for two fixed shelf and box records in ABBA order. Check eight strict JSON results and actual first-content time on warm SSE connections. A malformed, incorrect or cold response prevents a latency claim. `serviceCpuUs` counts host CPU microseconds for the Lemonade cgroup. Missing counters stay null. Shared service CPU, device commands and overlapping requests cannot prove the identity of the GPU or NPU client.
+
+## RC18 · Come leggere le nuove prove
+
+In Studio scegliere **GPU answer + CPU message selection (local)** con Qwen3 4B o Qwen4 35B, otto thread e il plugin GGML HIP compatibile. La CPU classifica la domanda e ordina per parole comuni fino a cinque messaggi precedenti dell’utente. Legge al massimo 320 caratteri per messaggio e restituisce solo le posizioni. La GPU genera una risposta sulla conversazione completa. Questa modalità non invia richieste a Lemonade. I profili NPU restano selezionabili separatamente.
+
+Nel test completo, cercare `pairedFFN` nella prova Native HIP. Il riferimento iniziale conserva il percorso RC17 senza fusione. Il candidato è compreso fra due controlli con fusione. Su gfx1151 le proiezioni gate e up compatibili condividono la lettura delle attivazioni con accumulatori separati in doppia precisione. Servono esecuzione osservata, stessi identificativi dei token, posizionamento e controlli stabili, decodifica più veloce di almeno il 5% su entrambe le domande, tempo totale inferiore e aumento massimo del 5% sul primo token. I profili predefiniti restano invariati.
+
+Per i lavori indipendenti, `queue` confronta due richieste per dispositivo in serie e con una coda FIFO per ciascun motore residente. Le tre coppie alternano l’ordine. Per raccomandare lo scheduler occorrono risultati identici, attività dei client, sovrapposizione di tutte le richieste, guadagno minimo del 5% anche togliendo le pause seriali e costo aggiuntivo massimo del 10% sulle richieste GPU in ogni coppia. Il risultato riguarda il completamento del gruppo.
+
+Con `--diagnose`, `extraction` confronta istruzioni brevi e standard per estrarre scaffale e scatola da due esempi fissi in ordine ABBA. Controllare le otto risposte JSON e il tempo al primo contenuto su connessioni SSE riutilizzate. Una risposta errata, malformata o a freddo impedisce di concludere che la latenza sia migliorata. `serviceCpuUs` misura microsecondi di CPU del cgroup Lemonade. I valori assenti rimangono nulli. Il tempo CPU del servizio, i comandi globali e la sovrapposizione delle richieste non identificano il singolo client GPU o NPU.
+
 ## Diagnosi HIP in Proxmox LXC su Strix Halo
 
 La presenza di /dev/kfd indica che il nodo è visibile. Per HIP servono anche accesso in lettura e scrittura e un render node della GPU AMD. Con permessi 0660 il gruppo visualizzato nel CT può avere un nome diverso da quello dello stesso GID sull’host. Verifica prima di cambiare la configurazione.

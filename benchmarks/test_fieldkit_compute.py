@@ -2,6 +2,7 @@
 """Fixture GGUF pins and resident workers, without downloads or accelerator hardware."""
 from contextlib import ExitStack
 from hashlib import sha256
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,8 @@ class Trials(unittest.TestCase):
         plugins = {(k, "hip", "gfx1151"): self.root for k in ("native", "llamacpp")}
         self.plugins = stack.enter_context(patch.object(compute.gpu_plugins, "discover", return_value=plugins))
         self.resident = stack.enter_context(patch.object(compute.service, "ResidentModel", side_effect=self.worker))
+        timer = stack.enter_context(patch.object(compute.cooperation,"time"))
+        timer.perf_counter.side_effect = count()
         self.spill = 0
         self.launches = []
 
@@ -64,6 +67,8 @@ class Trials(unittest.TestCase):
         def generate(op, prompt, n):
             return dict(text="private", tokens=list(range(n)), prompt_token_ids=[10],
                         finish_reason="length", resident=True, cancelled=False, gpu_projections=int(gpu)*64,
+                        gpu_fused=32*int(os.environ.get("STRATO_HIP_FFN","0")),
+                        gpu_paired=32*int(os.environ.get("STRATO_HIP_PAIRED","0")),
                         gpu_cpu_overlap=overlap*32, gpu_cpu_overlap_decode=overlap*31,
                         first_token_seconds=1, decode_seconds=3.1/threads,
                         prefill_and_generate_seconds=1+3.1/threads)
@@ -89,7 +94,8 @@ class Trials(unittest.TestCase):
         with patch.dict(os.environ, STRATO_GPU_MAX_MIB="1600", STRATO_GPU_CPU_K_STRIDE="8"):
             gpu = compute.run("gpu", self.config)
             self.assertEqual(gpu["reason"], "gpu-projections")
-            self.assertEqual(self.launches, [(1, 0, 0, 1200)])
+            self.assertEqual(self.launches, [(1, 0, 0, 1200)]*4)
+            self.assertEqual(gpu["metrics"]["pairedFFN"]["verdict"],"keep-original")
             self.spill = 1
             mixed = compute.run("gpu", self.config)
             self.assertEqual(mixed["status"], "inconclusive")
@@ -124,7 +130,7 @@ class Trials(unittest.TestCase):
             self.assertLessEqual(self.launches[-1][-1], 4096 - 1024 - 1536)
         with patch.object(compute, "scratch_room", return_value=None):
             self.assertEqual(compute.run("gpu", self.config)["reason"], "scratch-space")
-        self.assertEqual(len(self.launches), 1)
+        self.assertEqual(len(self.launches), 4)
 
     def test_invalid_requests_and_unavailable_plugin_do_not_launch(self):
         for changes in (dict(threads=False), dict(budget_mib=0), dict(device=-1), dict(repeats=5),

@@ -1,0 +1,276 @@
+{
+  "build": 95,
+  "commit": "f0a0eb281a461adb5d6e74f08698cf245a061768",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "budgetMiB": 40960,
+  "fullSha256": "e902d0410f4e622f22483e10c4557776335c2e082f91d109a9fdf1a9060efca7",
+  "counts": {
+    "ok": 8,
+    "skipped": 0,
+    "inconclusive": 7,
+    "failed": 0
+  },
+  "diagnostic": {
+    "sourceSha256": "f01b36b3ddbda72682e3c0778aa19da7f6b8dcbb5fced7621cfdc5068e07e452",
+    "commit": "f0a0eb281a461adb5d6e74f08698cf245a061768",
+    "counts": {
+      "ok": 0,
+      "skipped": 0,
+      "failed": 0,
+      "inconclusive": 3
+    },
+    "backend": {
+      "comparable": true,
+      "clientVisibility": {
+        "npu": "device-without-drm-fields"
+      },
+      "sseFirstMs": {
+        "16": 1202.558,
+        "32": 1203.12
+      },
+      "state": "complete",
+      "proxy": {
+        "medianMs": 1196.645,
+        "reused": true,
+        "prefillSamples": 2,
+        "prefillMedianMs": 494.678
+      },
+      "direct": {
+        "medianMs": 1148.207,
+        "reused": true,
+        "prefillSamples": 2,
+        "prefillMedianMs": 495.67
+      }
+    },
+    "models": [
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "status": "inconclusive",
+        "generated": 192,
+        "tokenParity": true,
+        "controlMedianMs": 2657.54,
+        "clientVisibility": {
+          "gpu": "engine-unreported",
+          "npu": "device-without-drm-fields"
+        },
+        "adaptiveBypasses": 2,
+        "adaptiveMedianMs": 2676.409,
+        "contextExact": 0,
+        "drafts": {
+          "incremental": {
+            "medianMs": 2764.063,
+            "changePct": 4.01,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "batch": {
+            "medianMs": 2767.535,
+            "changePct": 4.14,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "prefix": {
+            "medianMs": 2733.711,
+            "changePct": 2.87,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          }
+        },
+        "independent": {
+          "correct": 0,
+          "trials": 4,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "hybrid": {
+          "correct": 8,
+          "trials": 8,
+          "cpuCorrect": 8,
+          "corrections": 4,
+          "cpuPreparationMs": 0.0239,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        }
+      },
+      {
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "status": "inconclusive",
+        "generated": 192,
+        "tokenParity": true,
+        "controlMedianMs": 4656.733,
+        "clientVisibility": {
+          "gpu": "engine-unreported",
+          "npu": "device-without-drm-fields"
+        },
+        "adaptiveBypasses": 2,
+        "adaptiveMedianMs": 4673.16,
+        "contextExact": 0,
+        "drafts": {
+          "incremental": {
+            "medianMs": 4729.96,
+            "changePct": 1.57,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "batch": {
+            "medianMs": 4742.017,
+            "changePct": 1.83,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "prefix": {
+            "medianMs": 4742.682,
+            "changePct": 1.85,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          }
+        },
+        "independent": {
+          "correct": 0,
+          "trials": 4,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "hybrid": {
+          "correct": 8,
+          "trials": 8,
+          "cpuCorrect": 8,
+          "corrections": 4,
+          "cpuPreparationMs": 0.0242,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        }
+      }
+    ]
+  },
+  "independent": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "kind": "gpu-npu",
+      "clientConfirmed": false,
+      "repeats": 3,
+      "gpuTokens": 192,
+      "npuTokens": 64,
+      "serialWallMs": 4514.053,
+      "parallelWallMs": 2851.175,
+      "serialWithoutGapsOverParallel": 1.5827
+    },
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "kind": "cpu-gpu-npu",
+      "clientConfirmed": false,
+      "cpuModel": "SmolLM2-135M-Instruct-Q4_K_M",
+      "repeats": 3,
+      "gpuTokens": 192,
+      "npuTokens": 64,
+      "cpuTokens": 9,
+      "serialWallMs": 4555.6429,
+      "parallelWallMs": 2855.8669,
+      "stagedWallMs": 2903.1359,
+      "serialWithoutGapsOverParallel": 1.5942
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "kind": "gpu-npu",
+      "clientConfirmed": false,
+      "repeats": 3,
+      "gpuTokens": 192,
+      "npuTokens": 64,
+      "serialWallMs": 6491.6692,
+      "parallelWallMs": 4827.7568,
+      "serialWithoutGapsOverParallel": 1.3443
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "kind": "cpu-gpu-npu",
+      "clientConfirmed": false,
+      "cpuModel": "SmolLM2-135M-Instruct-Q4_K_M",
+      "repeats": 3,
+      "gpuTokens": 192,
+      "npuTokens": 64,
+      "cpuTokens": 9,
+      "serialWallMs": 6598.4535,
+      "parallelWallMs": 4841.6119,
+      "stagedWallMs": 4871.7729,
+      "serialWithoutGapsOverParallel": 1.3579
+    }
+  ],
+  "decodeTps": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "backend": "native-avx2",
+      "kind": "cpu",
+      "medians": [
+        7.5715,
+        7.6398
+      ]
+    },
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "backend": "native-hip",
+      "kind": "gpu",
+      "medians": [
+        13.1408,
+        13.1686
+      ]
+    },
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "backend": "native-hip",
+      "kind": "cpu-gpu",
+      "medians": [
+        13.2001,
+        13.2333
+      ]
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "backend": "llama.cpp-cpu",
+      "kind": "cpu",
+      "medians": [
+        21.6541
+      ]
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "backend": "llama.cpp-hip",
+      "kind": "gpu",
+      "medians": [
+        39.9113
+      ]
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "backend": "llama.cpp-hip",
+      "kind": "cpu-gpu",
+      "medians": [
+        38.4529
+      ]
+    }
+  ]
+}

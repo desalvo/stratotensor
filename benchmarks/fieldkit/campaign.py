@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""EL10 RC17. Run locally installed weights in isolated, serially scheduled trials."""
+"""EL10 RC18. Run locally installed weights in isolated, serially scheduled trials."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -99,7 +99,7 @@ def gpu_kernel(config):
     if memory["budgetMiB"] < 16:
         return result("skipped", "gpu-memory")
     env = dict(os.environ, STRATO_GPU_CPU_OVERLAP="1", STRATO_GPU_CPU_THREADS=str(config["threads"]),
-               STRATO_HIP_PRECISION="accurate", STRATO_HIP_PREFILL_FFN="1", STRATO_HIP_FFN="1",
+               STRATO_HIP_PRECISION="accurate", STRATO_HIP_PREFILL_FFN="1", STRATO_HIP_FFN="1", STRATO_HIP_PAIRED="1",
                STRATO_HIP_GRAPHS="1", STRATO_HIP_MAPPED_INPUT="1", STRATO_HIP_MAPPED_OUTPUT="1")
     test = subprocess.run([binary, str(device), "16"], capture_output=True, timeout=240, check=True, env=env)
     identity, *rows = [json.loads(line) for line in test.stdout.splitlines()]
@@ -187,7 +187,7 @@ class Sensors:
 def isolated(kind, config, timeout, sensors):
     # A worker may launch further native processes. Stop its whole group on
     # timeout, interruption or an unexpected exit before removing scratch.
-    with tempfile.TemporaryDirectory(prefix="rc17-") as tmp, tempfile.TemporaryFile() as output:
+    with tempfile.TemporaryDirectory(prefix="rc18-") as tmp, tempfile.TemporaryFile() as output:
         env = dict(PATH="/usr/bin:/bin", LC_ALL="C.UTF-8", TMPDIR=tmp, HOME=tmp,
                    STRATO_GPU_RESERVE_MIB=str(config["reserve_mib"]),
                    STRATO_GPU_MAX_MIB=str(config["budget_mib"]))
@@ -260,7 +260,7 @@ def campaign(args):
     sha = (ROOT / "COMMIT").read_text().strip()
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("missing provenance")
-    config = dict(root=str(ROOT), state=str(args.state), threads=threads, repeats=3,
+    config = dict(root=str(ROOT), state=str(args.state), threads=threads, repeats=3, queue=True,
                   focused=focused, diagnostic=diagnostic, device=0, arch="gfx1151", budget_mib=cap, reserve_mib=reserve, catalog=args.catalog)
     report = dict(schema="stratotensor.fieldkit.v1", commit=sha, selfTest=args.self_test,
                   acceleratorsOnly=focused, diagnostic=diagnostic,

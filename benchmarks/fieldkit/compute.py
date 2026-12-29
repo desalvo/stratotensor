@@ -70,21 +70,60 @@ def dense_cpu(args):
                   observedBenefit=reason == "observed-benefit")
 
 
+def paired_verdict(arms):
+    first, paired, replay = arms
+    if any(a["placement"] != first["placement"] for a in arms):
+        return "placement-changed"
+    if any(a["placement"]["gpu_cpu_matrices"] for a in arms):
+        return "mixed-projections"
+    if any(len(a["samples"]) != len(cooperation.TASKS) for a in arms):
+        return "missing-samples"
+    gains = []
+    for left, current, right in zip(*(a["samples"] for a in arms), strict=True):
+        if not (left["idsSha256"] == current["idsSha256"] == right["idsSha256"]):
+            return "token-mismatch"
+        if (min(left["minFused"],right["minFused"],current["minPaired"]) < 1
+                or left["minPaired"] or right["minPaired"]):
+            return "kernel-unconfirmed"
+        for key in ("medianDecodeTps","medianWallSeconds"):
+            if max(left[key],right[key]) > 1.10*min(left[key],right[key]):
+                return "unstable-controls"
+        gains.append(all(current["medianDecodeTps"] >= 1.05*c["medianDecodeTps"]
+                         and current["medianWallSeconds"] < c["medianWallSeconds"]
+                         and current["medianFirstSeconds"] <= 1.05*c["medianFirstSeconds"]
+                         for c in (left,right)))
+    return "observed-benefit" if all(gains) else "keep-original"
+
+
 def dense_gpu(args, folder):
     model = weights.verified_path(args.state, args.model)
     digest = weights.LARGE[args.model][1][0][1]
-    with cooperation.options(dict(cooperation.setting(1, 0, False), STRATO_HIP_PRECISION="accurate")):
-        with service.ResidentModel(model, digest, args.bin_dir, folder / "decoder", context=512,
-                                   timeout=600, gpu_target=("hip", args.target, args.device),
-                                   gpu_state=args.state) as engine:
+    def measure(fused, paired):
+        settings = dict(cooperation.setting(1,0,False), STRATO_HIP_PRECISION="accurate",
+                        STRATO_HIP_FFN=str(int(fused)), STRATO_HIP_PAIRED=str(int(paired)),
+                        STRATO_HIP_GRAPHS="0", STRATO_HIP_PREFILL_FFN="0")
+        with cooperation.options(settings), service.ResidentModel(
+                model, digest, args.bin_dir, folder / "decoder", context=512,
+                timeout=600, gpu_target=("hip",args.target,args.device), gpu_state=args.state) as engine:
             info = engine.worker.ready_info
-            placement = {k: info[k] for k in (*cooperation.PLACEMENT, "device_budget_bytes")}
-            samples = [cooperation.sample(engine, t, False) for t in cooperation.TASKS]
-    # Even all-GPU projections do not imply that tokenization and attention run on GPU.
-    mixed = bool(placement["gpu_cpu_matrices"])
-    return result("inconclusive" if mixed else "ok", "mixed-projections" if mixed else "gpu-projections",
-                  backend="native-hip", context=512, generated=32, sha256=digest,
-                  attentionThreads=1, mixed=mixed, placement=placement, samples=samples)
+            return dict(paired=paired, placement={k:info[k] for k in (*cooperation.PLACEMENT,"device_budget_bytes")},
+                        samples=[cooperation.sample(engine,t,False) for t in cooperation.TASKS])
+    # Preserve the non-fused RC17 baseline. Compare only like-for-like
+    # fused calls in fresh workers, with identical caps, prompts and IDs.
+    baseline = measure(False,False)
+    mixed = bool(baseline["placement"]["gpu_cpu_matrices"])
+    fields = dict(backend="native-hip",context=512,generated=32,sha256=digest,attentionThreads=1,
+                  mixed=mixed,placement=baseline["placement"],samples=baseline["samples"])
+    if args.target=="gfx1151" and not mixed:
+        arms = [measure(True,flag) for flag in (False,True,False)]
+        verdict = paired_verdict(arms)
+        if any(a["idsSha256"]!=b["idsSha256"] for a,b in
+               zip(baseline["samples"],arms[0]["samples"],strict=True)):
+            verdict = "token-mismatch"
+        fields["pairedFFN"] = dict(arms=arms, verdict=verdict)
+        if verdict not in ("observed-benefit","keep-original"):
+            return result("failed" if verdict=="token-mismatch" else "inconclusive",verdict,**fields)
+    return result("inconclusive" if mixed else "ok","mixed-projections" if mixed else "gpu-projections",**fields)
 
 
 def dense_mixed(args):

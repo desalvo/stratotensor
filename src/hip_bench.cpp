@@ -251,6 +251,9 @@ int main(int argc,char** argv){
             const auto* flag=std::getenv("STRATO_HIP_FFN");
             if(flag&&std::string_view(flag)=="1"&&!disabled("STRATO_HIP_LANE8")&&!disabled("STRATO_GPU_WAVE32"))
                 require(after.fused-before.fused==5);
+            const auto* paired=std::getenv("STRATO_HIP_PAIRED");
+            if(paired&&std::string_view(paired)=="1")
+                require(after.paired-before.paired==after.fused-before.fused);
             unsigned cases=0,positions=0;
             for(unsigned n:{2,3,7,8,9,15,16,8,16,2}){
                 strato::HipPackedMatrix::Columns input(n,std::vector<float>(256));
@@ -278,6 +281,7 @@ int main(int argc,char** argv){
             std::cerr<<"{\"prefill_tests\":"<<cases<<",\"prefill_fused\":"<<checked.prefill_fused
                      <<",\"prefill_positions\":"<<checked.prefill_positions<<"}\n";
             std::cerr<<"{\"ffn_tests\":5,\"fused\":"<<after.fused-before.fused
+                     <<",\"paired\":"<<after.paired-before.paired
                      <<",\"graphs\":"<<after.graph_runs-before.graph_runs<<",\"equal_within_tolerance\":true}\n";
         }
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

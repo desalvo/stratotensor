@@ -479,7 +479,10 @@ def same(a,b):
 
 class CheckedChat:
     """Exclusive Studio profile. No text leaves the worker pair until verified."""
-    def __init__(self, gpu, provider, messages, *, context_only=False, prefetch=False):
+    def __init__(self, gpu, provider, messages, *, context_only=False, prefetch=False, local_context=False):
+        if local_context and (not context_only or prefetch):
+            raise BadRequest("invalid CPU context profile")
+        self.local_context = local_context
         self.prefetch = prefetch
         self.context_only = context_only
         self.gpu, self.provider, self.messages = gpu, provider, messages
@@ -496,7 +499,7 @@ class CheckedChat:
                 skip = None
                 if self.context_only or self.prefetch:
                     import xdna_parallel
-                    if self.context_only and not xdna_parallel.has_history(self.messages):
+                    if self.context_only and (self.local_context or not xdna_parallel.has_history(self.messages)):
                         skip = "local"
                     if self.prefetch:
                         skip = xdna_parallel.admission(self.gpu, n)
@@ -521,7 +524,7 @@ class CheckedChat:
                     try:
                         info, answer, timing = xdna_parallel.run(
                             self.gpu, self.provider, pool, self.messages, n,
-                            cancelled=cancelled, context_only=self.context_only,
+                            cancelled=cancelled, context_only=self.context_only, local_context=self.local_context,
                             overhead_ms=(time.perf_counter()-start)*1000, bypass=skip)
                     except PipeCancelled:
                         if cancelled.is_set():

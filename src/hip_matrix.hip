@@ -383,6 +383,21 @@ __global__ void fused_swiglu(Projection gate,Projection up,const float* x,float*
         if(!(threadIdx.x&31u))hidden[row]=hip_pipeline::activation(g,u);
     }
 }
+__global__ void paired_swiglu(Projection gate,Projection up,const float* x,float* hidden,unsigned cols) {
+    const unsigned lane=threadIdx.x&31u;
+    for(unsigned row=4*blockIdx.x+(threadIdx.x>>5);row<gate.rows;row+=4*gridDim.x){
+        const auto* a=gate.weights+row*gate.row_bytes;
+        const auto* b=up.weights+row*up.row_bytes;
+        auto pair=gate.type==12 ? hip_pipeline::paired_partial<12>(a,b,x,cols,lane)
+                : gate.type==13 ? hip_pipeline::paired_partial<13>(a,b,x,cols,lane)
+                                : hip_pipeline::paired_partial<14>(a,b,x,cols,lane);
+        for(unsigned stride=16;stride;stride/=2){
+            pair.gate+=__shfl_down(pair.gate,stride,32);
+            pair.up+=__shfl_down(pair.up,stride,32);
+        }
+        if(!lane)hidden[row]=hip_pipeline::activation(static_cast<float>(pair.gate),static_cast<float>(pair.up));
+    }
+}
 constexpr unsigned ffn_width=hip_pipeline::tile_width;
 __device__ inline void tile_dot(Projection m,unsigned row,const float* x,unsigned cols,
                                 unsigned count,float (&result)[ffn_width]){
@@ -490,7 +505,7 @@ struct HipProjectionContext::Impl {
     float* intermediate=nullptr;
     hipStream_t stream=nullptr;
     hipEvent_t start_event=nullptr,stop_event=nullptr;
-    bool graphs=false,prefill_ffn=false;
+    bool graphs=false,prefill_ffn=false,paired=false;
     // Invalidate captured addresses on every weight release, before hipFree.
     using Addresses=std::array<std::uintptr_t,4>;
     std::map<Addresses,hipGraphExec_t> captured;
@@ -512,6 +527,7 @@ struct HipProjectionContext::Impl {
         ++counters.intervals;
     }
     void dispatch(Group pair,Group down,unsigned cols,unsigned hidden,unsigned rows,unsigned positions=1) {
+        const bool combine=positions==1 && paired && pair.part[0].type==pair.part[1].type;
         const auto enqueue=[&](){
             if(positions>1){
                 // The result prefix and the hidden suffix never overlap.
@@ -524,8 +540,13 @@ struct HipProjectionContext::Impl {
                                    down,scratch,output,hidden,positions);
                 return;
             }
-            hipLaunchKernelGGL(fused_swiglu,dim3(blocks_for(hidden)),dim3(block_threads),0,stream,
-                               pair.part[0],pair.part[1],input,intermediate,cols);
+            if(combine){
+                hipLaunchKernelGGL(paired_swiglu,dim3(blocks_for(hidden)),dim3(block_threads),0,stream,
+                                   pair.part[0],pair.part[1],input,intermediate,cols);
+            }else{
+                hipLaunchKernelGGL(fused_swiglu,dim3(blocks_for(hidden)),dim3(block_threads),0,stream,
+                                   pair.part[0],pair.part[1],input,intermediate,cols);
+            }
             hipLaunchKernelGGL(pipelined_rows,dim3(blocks_for(rows)),dim3(block_threads),0,stream,
                                down,intermediate,output,rows,hidden);
         };
@@ -558,6 +579,7 @@ struct HipProjectionContext::Impl {
         }else enqueue();
         check(hipGetLastError(),"GPU FFN launch");
         end_profile(stream);
+        if(combine)++counters.paired;
     }
 #endif
 
@@ -631,6 +653,7 @@ struct HipProjectionContext::Impl {
                 workspace+=ib;
                 check(hipStreamCreateWithFlags(&stream,hipStreamNonBlocking),"GPU FFN stream");
                 graphs=enabled("STRATO_HIP_GRAPHS");
+                paired=info.architecture=="gfx1151" && enabled("STRATO_HIP_PAIRED");
                 prefill_ffn=policy.fuse_prefill(enabled("STRATO_HIP_PREFILL_FFN"));
             }
             // Reducing the last FFN tile to a single position must not

@@ -3216,7 +3216,8 @@
       "benchmarks/field/strix-halo-rc16-92.json",
       "benchmarks/rc17_report.py",
       "benchmarks/test_rc17_report.py",
-      "docs/rc-criteria.md"
+      "docs/rc-criteria.md",
+      "benchmarks/field/strix-halo-rc17-95.json"
     ]
   },
   {
@@ -3772,6 +3773,72 @@
       ".github/workflows/rc17-fieldkit.yml",
       "https://github.com/desalvo/stratotensor/actions/runs/52576150863",
       "packaging/fieldkit/README.md"
+    ]
+  },
+  {
+    "id": "ST-221",
+    "title": "Share gate and up activations in the exact gfx1151 FFN and compare two controls with the same model",
+    "status": "done",
+    "evidence": [
+      "include/strato/hip_pipeline.hpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "benchmarks/fieldkit/compute.py",
+      "benchmarks/test_fieldkit_rc18.py"
+    ]
+  },
+  {
+    "id": "ST-222",
+    "title": "Run ordered independent batches on bounded CPU, GPU and NPU queues with serial controls",
+    "status": "done",
+    "evidence": [
+      "tools/heterogeneous.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/test_fieldkit_rc18.py"
+    ]
+  },
+  {
+    "id": "ST-223",
+    "title": "Shorten the FLM label prompt and compare warm structured extraction against fixed answers",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/fieldkit/flm_probe.py",
+      "benchmarks/test_fieldkit_rc18.py"
+    ]
+  },
+  {
+    "id": "ST-224",
+    "title": "Offer CPU-only intent and recent message selection alongside one GGML GPU answer",
+    "status": "done",
+    "evidence": [
+      "tools/studio_models.py",
+      "tools/xdna_draft.py",
+      "apps/web/app.mjs",
+      "tests/studio-browser-smoke.mjs",
+      "benchmarks/test_fieldkit_rc18.py"
+    ]
+  },
+  {
+    "id": "ST-225",
+    "title": "Separate service CPU from per-client and device progress and preserve the RC17 field baseline",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/field/strix-halo-rc17-95.json",
+      "benchmarks/test_fieldkit_rc18.py"
+    ]
+  },
+  {
+    "id": "ST-226",
+    "title": "Verify the RC18 source, signed Early publication, public Rocky transaction and retention",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/rc18.py",
+      "dnf/check-rc18.sh",
+      ".github/workflows/rc18-fieldkit.yml",
+      "benchmarks/test_fieldkit_rc18.py"
     ]
   }
 ]

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC17 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC18 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -13,6 +13,7 @@ from threading import Barrier
 from time import monotonic_ns
 
 import activity
+import heterogeneous
 import benchmark_cases
 import ggml_field as ggml
 import lemonade_worker as flm
@@ -111,10 +112,32 @@ def _diagnostics(metrics, **workers):
                               for name, worker in workers.items() if name != "cpu"}
 
 
+def service_cpu(group=flm.SERVICE):
+    """Read the fixed cgroup's host CPU use, separately from DRM or XDNA time."""
+    try:
+        identity = group.stat()
+        fields = dict(line.split() for line in (group/"cpu.stat").read_text().splitlines())
+        usage = fields["usage_usec"]
+        after = group.stat()
+        if (usage.isdecimal() and len(usage)<=20 and
+                (identity.st_dev,identity.st_ino)==(after.st_dev,after.st_ino)):
+            return identity.st_dev,identity.st_ino,int(usage)
+    except (OSError,ValueError,KeyError):
+        pass
+    return None
+
+
+def service_delta(before, after):
+    if not before or not after or before[:2]!=after[:2] or after[2]<before[2]:
+        return None
+    return after[2]-before[2]
+
+
 def _call(device, worker, name, barrier=None):
     before, initial = _sample(worker, device)
     if barrier is not None:
         barrier.wait(timeout=10)
+    cpu_before = service_cpu() if device=="npu" else None
     start = monotonic_ns()
     if device == "gpu":
         _, row = ggml.direct(worker, "analysis")
@@ -133,11 +156,12 @@ def _call(device, worker, name, barrier=None):
             raise ValueError("empty response")
         signature = (reply["prompt_tokens"], reply["native_generated_tokens"],
                      reply["finish_reason"], sha256(reply["text"].encode()).hexdigest())
+    host_us = service_delta(cpu_before,service_cpu()) if device=="npu" else None
     after, final = _sample(worker, device)
     if not 0 < end - start < 210 * 10**9 or signature[1] < 1:
         raise ValueError("invalid trial")
     state = _counter_state(before, after)
-    return dict(start=start, end=end, signature=signature, decode=decode,
+    return dict(start=start, end=end, signature=signature, decode=decode, serviceCpuUs=host_us,
                 active=state in ("active", "cycles"), counter=state,
                 card=device == "gpu" and xdna_pair._busy_active([initial, final]),
                 commands=flm.command_delta(initial, final) if device == "npu" else None)
@@ -199,6 +223,8 @@ def _trial(workers, repeats, metrics):
                 metrics[mode + "GPUDeviceSamples"] = sum(bool(c.get("card")) for c in calls)
         # Device commands are system-wide. They cannot establish placement
         # for lemond.service when its UID differs from the trial user's.
+        metrics[mode+"ServiceCpuUs"] = [rows["npu"].get("serviceCpuUs") for rows in group]
+        metrics[mode+"DeviceCommands"] = [rows["npu"]["commands"] for rows in group]
         metrics[mode + "NPUDeviceSamples"] = sum(
             bool(d and d["submitted"] > 0 and d["completed"] > 0)
             for d in (rows["npu"]["commands"] for rows in group))
@@ -228,9 +254,58 @@ def _trial(workers, repeats, metrics):
              + max(rows["gpu"]["end"], rows["npu"]["end"])
              - min(rows["gpu"]["start"], rows["npu"]["start"])) / 1e6
             for rows in batches["staged"]) / parallel
+    if metrics.get("queueEnabled") and len(workers)>1:
+        metrics["queue"] = queue_trial(workers,warm,repeats)
+        if not metrics["queue"]["overlap"]:
+            return _result("inconclusive","queue-overlap-unconfirmed",**metrics)
+        observed &= metrics["queue"]["clientsConfirmed"]
     if not observed:
         return _result("inconclusive", "activity-unconfirmed", **metrics)
     return _result("ok", "matched", **metrics)
+
+
+def queue_trial(workers, reference, repeats):
+    """Two pending turns per lane. No barrier between turns or model reload."""
+    samples = []
+    for i in range(repeats):
+        order = list(workers)[::(-1 if i%2 else 1)] * 2
+        trial = {}
+        for serial in ((True,False) if i%2==0 else (False,True)):
+            jobs = [(k,lambda k=k: _call(k,*workers[k])) for k in order]
+            start = monotonic_ns()
+            rows = heterogeneous.execute(jobs,serial=serial)
+            end = monotonic_ns()
+            if any(row["signature"]!=reference[k] for k,row in zip(order,rows,strict=True)):
+                raise ValueError("queue output changed")
+            latency = {k:sum((r["end"]-r["start"])/1e6 for d,r in zip(order,rows,strict=True)
+                             if d==k) for k in workers}
+            # Require overlapping request windows between different backends
+            # during the same instant, even with no start barrier.
+            events = sorted((r[t],weight) for r in rows for t,weight in (("start",1),("end",-1)))
+            active = peak = 0
+            for _,delta in events:
+                active += delta
+                peak = max(active,peak)
+            trial["serial" if serial else "scheduled"] = dict(
+                wallMs=(end-start)/1e6, requestMs=latency, peakRequests=peak,
+                serviceCpuUs=[r.get("serviceCpuUs") for k,r in zip(order,rows,strict=True) if k=="npu"],
+                clientsConfirmed=all(r["active"] for r in rows),
+                gpuBusySamples=sum(bool(r.get("card")) for r in rows),
+                xdnaSamples=sum(bool(r.get("commands") and r["commands"]["completed"]>0
+                                     and r["commands"]["submitted"]>0) for r in rows))
+        a,b = trial["serial"],trial["scheduled"]
+        trial["speedup"] = a["wallMs"]/b["wallMs"]
+        trial["withoutGaps"] = sum(a["requestMs"].values())/b["wallMs"]
+        trial["gpuCost"] = b["requestMs"]["gpu"]/a["requestMs"]["gpu"]
+        samples.append(trial)
+    confirmed = all(t[m]["clientsConfirmed"] for t in samples for m in ("serial","scheduled"))
+    overlap = all(t["scheduled"]["peakRequests"]==len(workers) for t in samples)
+    # Avoid a throughput recommendation at the expense of interactive latency.
+    gain = all(min(t["speedup"],t["withoutGaps"])>=1.05 and t["gpuCost"]<=1.10 for t in samples)
+    return dict(samples=samples,jobsPerBatch=len(order),outputParity=True,
+                medianSpeedup=median(t["speedup"] for t in samples),
+                overlap=overlap,clientsConfirmed=confirmed,
+                recommended=confirmed and overlap and gain)
 
 
 def _cpu_model(state):
@@ -442,6 +517,7 @@ def _hybrid(kind, config, nodes, workers, metrics):
                     return _result("inconclusive", issues[0], **metrics)
                 return _result("ok", "matched", **metrics)
             return _draft(gpu, provider, metrics, focused=config.get("focused", False))
+        metrics["queueEnabled"] = bool(config.get("queue"))
         return _trial(workers, config["repeats"], metrics)
 
 
@@ -487,12 +563,17 @@ def run(kind, config):
                 if name != xdna_draft.HELPER:
                     return _result("skipped", "draft-helper-required", **metrics)
                 import diagnose
+                import flm_probe
                 # This isolated process has one loopback client for all four
                 # probes. Reuse drained SSE connections only until this block ends.
                 provider.keep_draft_http = True
                 try:
                     with diagnose.DeviceWindow() as window:
                         probe = diagnose.latency(provider)
+                    with diagnose.DeviceWindow() as extraction_window:
+                        extraction = flm_probe.extraction(provider)
+                    extraction["deviceWindow"] = extraction_window.report()
+                    result["metrics"]["extraction"] = extraction
                 finally:
                     provider.keep_draft_http = False
                     cached = vars(provider).pop("_draft_http", None)
@@ -502,7 +583,8 @@ def run(kind, config):
                 result["metrics"]["latency"] = probe
                 result["metrics"]["clientVisibility"] = dict(npu=visibility("npu",
                     result["metrics"].get("diagnostics",{}).get("npu",[])))
-                import flm_probe
+                if extraction["correct"] != len(extraction["rows"]) and result["status"]=="ok":
+                    result.update(status="inconclusive",reason="extraction-unconfirmed")
                 result["metrics"]["backend"] = flm_probe.compare(provider)
                 if not probe["comparable"] and result["status"] == "ok":
                     result.update(status="inconclusive", reason="latency-unconfirmed")

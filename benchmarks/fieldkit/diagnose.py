@@ -50,6 +50,7 @@ class DeviceWindow:
         self.previous = None
         self.scope = None
         self.changed = False
+        self.service_us = None
 
     def add(self, card, commands):
         self.ticks += 1
@@ -75,6 +76,8 @@ class DeviceWindow:
             self.add(xdna_pair._busy(), flm.device_commands())
 
     def __enter__(self):
+        import accelerators
+        self.service_start = accelerators.service_cpu()
         if self.snapshot:
             self.before = self.snapshot()
         self.add(xdna_pair._busy(), flm.device_commands())
@@ -85,16 +88,17 @@ class DeviceWindow:
         self.stop.set()
         self.thread.join()
         self.add(xdna_pair._busy(), flm.device_commands())
+        import accelerators
+        self.service_us = accelerators.service_delta(self.service_start,accelerators.service_cpu())
         if self.snapshot:
             # Snapshot outside the timed request. Identities stay in this process.
-            import accelerators
             after = self.snapshot()
             self.client = {key: accelerators._counter_state(self.before[key], after[key])
                            for key in ("gpu", "npu")}
             self.before = None
 
     def report(self):
-        return dict(scope="device-only", intervalMs=100, samples=self.ticks, endpoints=True,
+        return dict(scope="device-only", serviceCpuUs=self.service_us, intervalMs=100, samples=self.ticks, endpoints=True,
                     missingIntervals=max(0,self.ticks-1-self.command_intervals),
                     gpuReadings=self.samples, gpuBusyReadings=self.busy if not self.changed else None,
                     xdnaIntervals=self.command_intervals,
@@ -147,7 +151,10 @@ def evidence(rows, controls):
                   and row["clientCounters"]["npu"] == "active" for row in rows)
     quiet = all(not (w["submitted"] or w["completed"]) for w in controls) if coverage else None
     correlated = all(w["coincidentIntervals"] > 0 for w in windows) if coverage else None
-    return dict(completeDeviceWindows=coverage, controlsQuiet=quiet, coincidentInEveryProbe=correlated,
+    measured_service = all(w.get("serviceCpuUs") is not None for w in windows+controls)
+    separated = (min(w["serviceCpuUs"] for w in windows)>max(w["serviceCpuUs"] for w in controls)
+                 if measured_service and controls and windows else None)
+    return dict(serviceCpuAboveControls=separated, completeDeviceWindows=coverage, controlsQuiet=quiet, coincidentInEveryProbe=correlated,
                 clientActivityConfirmed=clients,
                 gpuBusyObserved=any((w["gpuBusyReadings"] or 0)>0 for w in windows),
                 npuProgressObserved=any((w["completed"] or 0)>0 for w in windows))

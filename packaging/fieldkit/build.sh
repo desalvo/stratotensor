@@ -17,7 +17,7 @@ root=$kit/payload
 workers=$top/workers
 mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS} "$workers" "$kit/licenses"
 mkdir -p "$root"/{bin/x86_64,tools,benchmarks/{qwen,fieldkit},plugins/{ggml-hip,llamacpp-hip,native-hip}}
-install -m755 packaging/fieldkit/stratotensor-rc17-bench "$kit/"
+install -m755 packaging/fieldkit/stratotensor-rc18-bench "$kit/"
 install -m644 packaging/fieldkit/{README,LEGGIMI}.md "$kit/"
 install -m644 LICENSE "$kit/licenses/"
 printf '%s\n' "$2" > "$root/COMMIT"
@@ -62,8 +62,8 @@ for name in ("native-hip", "ggml-hip", "llamacpp-hip"):
 PY
 
 tar -C "$top" -czf "$top/SOURCES/fieldkit.tar.gz" fieldkit
-rpmbuild -bb --define "_topdir $top" --define "sequence $1" packaging/fieldkit/stratotensor-rc17.spec
-pkg=("$top"/RPMS/x86_64/stratotensor-rc17-*.rpm)
+rpmbuild -bb --define "_topdir $top" --define "sequence $1" packaging/fieldkit/stratotensor-rc18.spec
+pkg=("$top"/RPMS/x86_64/stratotensor-rc18-*.rpm)
 [[ ${#pkg[@]} == 1 ]]
 rpm -K "${pkg[0]}"
 install -m644 "${pkg[0]}" "$kit"/{README,LEGGIMI}.md /result/

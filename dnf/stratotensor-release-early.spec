@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 Name: stratotensor-release-early
 Version: 1
-Release: 11.el10
+Release: 12.el10
 Summary: StratoTensor early RPM channel for Rocky Linux 10
 License: EUPL-1.2
 BuildArch: noarch

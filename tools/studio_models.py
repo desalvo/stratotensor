@@ -92,6 +92,7 @@ PAIRED_FLM = "lemonade/qwen3-0.6b-FLM"
 DRAFT_DEVICE = "draft:hip:gfx1151:0"
 PREFETCH_DEVICE = "prefetch:hip:gfx1151:0"
 CONTEXT_DEVICE = "context:hip:gfx1151:0"
+CPU_CONTEXT_DEVICE = "cpucontext:hip:gfx1151:0"
 DEFAULT = "SmolLM2-135M-Instruct-Q4_K_M"
 MODELS = {
     DEFAULT: ("135M", "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"),
@@ -370,6 +371,12 @@ class StudioModels:
                                    devices=[device], inputs=capabilities(kind, name)) for name, device in rows.items())
             except Unavailable:
                 warnings.append(kind + " · unavailable")
+        if cpu_limit() >= 8:
+            for item in native:
+                if (item["id"] in (NATIVE_QWEN, PAIRED_MOE) and item["installed"]
+                        and "ggml:" + label(PAIRED_TARGET) in item.get("ggmlDevices", ())
+                        and gpu_plugins.draft_capable(plugins.get(("ggml", *PAIRED_TARGET[:2])), item["id"] == PAIRED_MOE)):
+                    item["cpuContextDevice"] = CPU_CONTEXT_DEVICE
         if self.draft_enabled() and cpu_limit() >= 8 and any(
                 row["id"] == PAIRED_FLM and row["devices"] == ["lemonade:npu"] for row in native):
             for item in native:
@@ -514,11 +521,12 @@ class StudioModels:
             raise BadRequest("invalid model")
         if name in LOCAL and not BINARY.is_file():
             raise BadRequest("operator-managed models require bundled llama.cpp")
-        context_only = device == CONTEXT_DEVICE
+        local_context = device == CPU_CONTEXT_DEVICE
+        context_only = local_context or device == CONTEXT_DEVICE
         prefetch = device == PREFETCH_DEVICE
         draft = device == DRAFT_DEVICE or context_only or prefetch
         if draft:
-            if benchmark or resident_only or name not in (NATIVE_QWEN, PAIRED_MOE) or threads != 8 or not self.draft_enabled():
+            if benchmark or resident_only or name not in (NATIVE_QWEN, PAIRED_MOE) or threads != 8 or (not local_context and not self.draft_enabled()):
                 raise BadRequest("unsupported draft profile")
             device, sampling = "ggml:" + label(PAIRED_TARGET), "graph"
         if device == "auto" and self.auto and name == DEFAULT and threads == 0:
@@ -592,7 +600,8 @@ class StudioModels:
                 if self.extra.layers != (41 if name == PAIRED_MOE else 37) or self.extra.text_draft is not True:
                     self.close()
                     raise Unavailable("invalid draft placement")
-                return CheckedChat(self.extra,self.providers["lemonade"],messages,
+                return CheckedChat(self.extra,None if local_context else self.providers["lemonade"],messages,
+                                   local_context=local_context,
                                    context_only=context_only, prefetch=prefetch)
             return ProviderModel(self.extra, name, self.extra.backend, messages)
         if not (1 <= threads <= cpu_limit() if device in ("cpu", "native:cpu", "native:digit16") else threads == 0):

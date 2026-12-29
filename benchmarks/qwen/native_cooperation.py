@@ -61,6 +61,8 @@ def sample(engine, task, overlap):
     identity = [rows[0]["prompt_token_ids"], report.pop("tokens")]
     report.update(idsSha256=hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
                   medianWallSeconds=median(elapsed[1:]),
+                  minFused=min(r.get("gpu_fused",0) for r in rows),
+                  minPaired=min(r.get("gpu_paired",0) for r in rows),
                   minGpuProjections=min(r["gpu_projections"] for r in rows),
                   minDecodeOverlaps=min(r["gpu_cpu_overlap_decode"] for r in rows))
     return report

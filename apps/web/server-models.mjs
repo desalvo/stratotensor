@@ -266,8 +266,9 @@ export function serverModels(show,reset,active){
  let token="",admin=false,catalog=null,pending=false,poll=0;
  const chat=$("chat-engine"),bench=$("bench-engine");
  const controls=["chat","bench"];
+ const cpuContext="cpucontext:hip:gfx1151:0";
  const draftDevice="draft:hip:gfx1151:0",contextDevice="context:hip:gfx1151:0",prefetchDevice="prefetch:hip:gfx1151:0";
- const cooperative=device=>device===draftDevice||device===contextDevice||device===prefetchDevice;
+ const cooperative=device=>device===cpuContext||device===draftDevice||device===contextDevice||device===prefetchDevice;
  const threaded=d=>["cpu","native:cpu","native:digit16"].includes(d)||d.startsWith("llama:")||d.startsWith("ggml:");
  const profile=area=>({model:$(area+"-engine").value,device:$(area+"-device").value,threads:cooperative($(area+"-device").value)?8:threaded($(area+"-device").value)?Number($(area+"-threads").value):0});
  const simultaneous=document.createElement("button");
@@ -456,6 +457,7 @@ export function serverModels(show,reset,active){
   if(area==="chat"){
    choices.push(...llamaChoices(model));
    if(["Qwen3-4B-Q4_K_M","Qwen4-35B-A3B-Q4_K_M"].includes(model?.id)&&model.draftDevice===draftDevice)choices.push(draftDevice);
+   if(model?.cpuContextDevice===cpuContext&&choices.includes("ggml:hip:gfx1151:0"))choices.push(cpuContext);
    if(choices.includes(draftDevice)&&model.contextDevice===contextDevice)choices.push(contextDevice);
    if(choices.includes(draftDevice)&&model.prefetchDevice===prefetchDevice)choices.push(prefetchDevice);
   }
@@ -476,7 +478,7 @@ export function serverModels(show,reset,active){
    $("race-result").textContent="";
   }
   if(area==="chat"&&catalog.adaptive&&model?.id===catalog.default)choices.unshift("auto");
-  node.replaceChildren(...choices.map(d=>new Option(d===prefetchDevice?"GPU + NPU · adaptive incremental draft (experimental)":d===contextDevice?"GPU answer + NPU context summary (local, experimental)":d===draftDevice?"GPU + NPU · verify FLM draft (experimental, up to two GPU runs)":d.startsWith("ggml:")?"StratoTensor · ggml "+(model?.architecture==="MoE"?"MoE · ":"")+d.split(":")[1].toUpperCase()+" · "+d.slice(5):d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
+  node.replaceChildren(...choices.map(d=>new Option(d===cpuContext?"GPU answer + CPU message selection (local)":d===prefetchDevice?"GPU + NPU · adaptive incremental draft (experimental)":d===contextDevice?"GPU answer + NPU context summary (local, experimental)":d===draftDevice?"GPU + NPU · verify FLM draft (experimental, up to two GPU runs)":d.startsWith("ggml:")?"StratoTensor · ggml "+(model?.architecture==="MoE"?"MoE · ":"")+d.split(":")[1].toUpperCase()+" · "+d.slice(5):d.startsWith("llama:")?llamaName(d)+" · "+d.slice(6):d==="auto"?"Auto · startup winner":d==="native:digit16"?"StratoTensor CPU · digit16 (+3.02 GiB, experimental)":d==="native:cpu"?"StratoTensor CPU · block (experimental)":d==="cpu"?(model?.runtime?"llama.cpp CPU":"CPU"):model?.provider?d+" (provider reported)":/^(hip|cuda):/.test(d)?"StratoTensor · "+d+" + CPU · experimental":d,d)));
   const suggested=chatPreference(area,model,preferred,choices,catalog.maxThreads);
   if(suggested)$("chat-threads").value=String(suggested.threads);
   node.value=[preferred,suggested?.device,choices.includes("auto")?"auto":model?.runtime?"cpu":catalog.defaultDevice,choices[0]].find(d=>choices.includes(d));
