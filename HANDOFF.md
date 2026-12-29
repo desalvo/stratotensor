@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`87cb86ca9a63b9c24c8b15a230c3ed85732fca87`](https://github.com/desalvo/stratotensor/commit/87cb86ca9a63b9c24c8b15a230c3ed85732fca87).
+Baseline source commit: [`3691305df73107a034cc3eaa13474c066300ee42`](https://github.com/desalvo/stratotensor/commit/3691305df73107a034cc3eaa13474c066300ee42).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,16 @@ Baseline source commit: [`87cb86ca9a63b9c24c8b15a230c3ed85732fca87`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-214 · Signed RC16 build 92 · 29 December 2026
+
+[34/34 virtual checks](https://github.com/desalvo/stratotensor/actions/runs/52573619315) · [Studio](https://github.com/desalvo/stratotensor/actions/runs/52560516169) · [EL10 test kit](https://github.com/desalvo/stratotensor/actions/runs/52560516038) · [Qwen CPU](https://github.com/desalvo/stratotensor/actions/runs/52560516136) · [Signing](https://github.com/desalvo/stratotensor/actions/runs/52573731566/job/162672268971) · [Archive](https://github.com/desalvo/stratotensor/actions/runs/52573731566/job/162674572646) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52574564515/job/162677321061) · [Public Rocky install](https://github.com/desalvo/stratotensor/actions/runs/52575515883/job/162678521352) · [Rotation](https://github.com/desalvo/stratotensor/actions/runs/52575515883/job/162679126111)
+
+The installed Studio and kit source is `3691305df73107a034cc3eaa13474c066300ee42`. The current checkpoint records evidence only. Both ARM64 macOS checks and Portable Studio passed after runner retries. The signed Rocky transaction replaced the RC15 test kit, exercised rollback and preserved the database. Public Rocky verified build 92, repository configuration 1-10, the diagnostic, six HIP/CUDA payloads, Lemonade and SearXNG. Altered metadata and package content were rejected. The deployed repomd.xml SHA-256 is `47a3392714132aa4c869655e1cb857c451a82f8c2f9daa9e8fb3dd0d498d06d1`.
+
+The compressed build contains 11 RPMs in 252,063,774 bytes. The transfer reused 1,995,487,372 bytes. The public Pages artifact reached 2,284,467,392 bytes and triggered the 1 GB warning. Monitor hosting capacity. Post-verification rotation removed 21 obsolete assets and one transfer (589,950,732 bytes). All 108 protected asset IDs, digests and sizes matched on readback. The ten retained builds are 81–84 and 87–92. No new tag, stable publication or CT operation.
+
+La RC16 è disponibile su DNF Early. Aggiornare prima stratotensor-release-early alla versione 1-10 e poi Studio, i plugin e il kit stratotensor-rc16. Il collaudo ha verificato la sostituzione del vecchio kit. Restano da misurare latenza, utilità della bozza, pertinenza e rendimento delle richieste concorrenti sul dispositivo reale con `sudo stratotensor-rc16-bench --diagnose > stratotensor-rc16.json`. Mantenere ggml HIP come riferimento. ST-176 rimane aperta. Non sono stati modificati il CT o la configurazione dei servizi.
 
 ## ST-209 to ST-214 · RC16 · 29 December 2026
 
