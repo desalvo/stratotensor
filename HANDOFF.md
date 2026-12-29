@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`78086a7146bb1afd61f28c97b272c9145a7f586e`](https://github.com/desalvo/stratotensor/commit/78086a7146bb1afd61f28c97b272c9145a7f586e).
+Baseline source commit: [`2ddb1bfc9b2cfa8ceed620ea8cb489bde0267d25`](https://github.com/desalvo/stratotensor/commit/2ddb1bfc9b2cfa8ceed620ea8cb489bde0267d25).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,16 @@ Baseline source commit: [`78086a7146bb1afd61f28c97b272c9145a7f586e`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-207 and ST-208 · Signed RC15 build 91 · 29 December 2026
+
+[Verified archive](https://github.com/desalvo/stratotensor/actions/runs/52528333273) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52530510377) · [Public Rocky installation](https://github.com/desalvo/stratotensor/actions/runs/52531621540/job/162526268253) · [Storage checks](https://github.com/desalvo/stratotensor/actions/workflows/dnf-live.yml)
+
+ST-207 passed. The source of Studio and the installed RC15 kit is `78086a7146bb1afd61f28c97b272c9145a7f586e`. Distribution recovery at `2ddb1bf` verified 124 files across ten builds, both signatures, exact metadata, all six GPU payloads, the NPU dependency, embedded search, the diagnostic and rejection of changed content. The public repomd.xml digest is `7ea3f2f996e6e1a683dbaf1ef47fddaf4369e31a3ca04832ccb850b3044a3a12`. The 2.20 GB Pages deployment succeeded with a 1 GB size warning. Clients still require individual signed RPMs. ST-176 needs independent device evidence. No tag, stable publication or CT change.
+
+ST-208 reuses compressed objects with matching size and digest. After the public job, recheck the published signatures and file list before rotating old Early storage. Keep ten builds, bootstrap inputs, test outputs and receipts. Check the retention job and its JSON inventory for the observed result. A simulated second pass selected zero files.
+
+La RC15 è disponibile su Early. Il collaudo Rocky ha verificato la build 91 di Studio e del kit, i plugin e le firme. La prima pulizia usa un elenco di identificativi verificati. Le successive preservano dieci build, i pacchetti di avvio e i risultati dei collaudi. I trasferimenti temporanei già archiviati vengono eliminati solo dopo la verifica pubblica. Il sito ha superato la soglia di dimensione segnalata da Pages. Mantenere il controllo sull'hosting e sulle misure fisiche, senza modifiche al CT.
 
 ## ST-207 · RC15 build 91 distribution recovery · 29 December 2026
 

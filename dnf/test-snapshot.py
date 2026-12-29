@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -117,6 +116,23 @@ class Snapshot(unittest.TestCase):
         (self.repo/self.obj.name).write_bytes(b'mismatch')
         self.attempt(False)
         self.assertEqual((self.repo/self.obj.name).read_bytes(),b'mismatch')
+
+    def test_incremental_transfer(self):
+        self.attempt()
+        assets = [dict(name=p.name, size=p.stat().st_size, state='uploaded',
+                       digest='sha256:' + snap.sha(p)) for p in self.repo.iterdir()]
+        snap.reduce_transfer(self.index, assets)
+        self.assertEqual(list(self.index.parent.iterdir()), [self.index])
+        self.attempt()
+        (self.repo / self.obj.name).write_bytes(b'changed')
+        self.attempt(False)
+
+    def test_no_reuse_without_release_digests(self):
+        assets = [dict(name=self.obj.name, size=self.obj.stat().st_size, state='uploaded')]
+        for digest in (None, 'sha256:' + '0'*64):
+            assets[0]['digest'] = digest
+            snap.reduce_transfer(self.index, assets)
+            self.assertTrue(self.obj.is_file())
 
     def test_bad_index(self):
         with self.assertRaises(ValueError):

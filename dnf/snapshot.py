@@ -130,6 +130,23 @@ def download(names, folder):
     subprocess.run(['gh', 'release', 'download', TAG, *patterns, '-D', str(folder)], check=True)
 
 
+def reduce_transfer(index, assets):
+    """Leave only new objects in the disposable Actions transfer directory."""
+    data = read_index(index, sha(index))
+    stored = {a['name']: a for a in assets if a['state'] == 'uploaded'}
+    saved = 0
+    for name in data['objects']:
+        item = stored.get(name)
+        path = index.parent / name
+        if not item:
+            continue
+        size = path.stat().st_size
+        if item.get('digest') == 'sha256:' + OBJECT.fullmatch(name)[2] and item['size'] == size:
+            path.unlink()
+            saved += size
+    print(f'Reused {saved} compressed bytes from Early. Archive verification will recheck each object.')
+
+
 def publish(index, digest):
     data = read_index(index, digest)
     release = json.loads(subprocess.check_output(
@@ -159,6 +176,12 @@ if __name__ == '__main__':
     index = Path(path)
     if command == 'pack':
         pack(Path('site') / ROOT, index)
+        if args == ['--reuse']:
+            release = json.loads(subprocess.check_output(
+                ['gh', 'api', 'repos/desalvo/stratotensor/releases/tags/' + TAG]))
+            require(release['prerelease'] and not release['draft'] and release['tag_name'] == TAG,
+                    'wrong release target')
+            reduce_transfer(index, release['assets'])
         with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
             print(f'filename={index.name}\ndigest={sha(index)}', file=out)
     elif command == 'publish':

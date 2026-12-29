@@ -3556,8 +3556,13 @@
   {
     "id": "ST-207",
     "title": "Verify the signed RC15 build, installed command, archive, Pages and public Early transaction",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52528333273",
+      "https://github.com/desalvo/stratotensor/actions/runs/52530510377",
+      "https://github.com/desalvo/stratotensor/actions/runs/52531621540",
+      "https://github.com/desalvo/stratotensor/actions/runs/52528333141",
+      "https://github.com/desalvo/stratotensor/actions/runs/52528333207",
       "https://github.com/desalvo/stratotensor/actions/runs/52494809888",
       "https://github.com/desalvo/stratotensor/actions/runs/52488223856",
       "https://github.com/desalvo/stratotensor/actions/runs/52488223799",
@@ -3576,6 +3581,20 @@
       "dnf/test-rc15.py",
       "packaging/fieldkit/README.md",
       ".github/workflows/rc15-fieldkit.yml"
+    ]
+  },
+  {
+    "id": "ST-208",
+    "title": "Implement and test incremental DNF transfers and automated retirement after public verification",
+    "status": "done",
+    "evidence": [
+      ".github/scripts/early_retention.py",
+      ".github/workflows/dnf-live.yml",
+      ".handoff/rc15-retirement.json",
+      "tests/test_early_retention.py",
+      "dnf/snapshot.py",
+      "dnf/test-snapshot.py",
+      ".github/workflows/early-dnf.yml"
     ]
   }
 ]

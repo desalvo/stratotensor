@@ -15,7 +15,6 @@ jobs:
   public:
     if: >-
       github.repository == 'desalvo/stratotensor' &&
-      !contains(github.event.head_commit.message, '[recover-rc15]') &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_run'))
     runs-on: ubuntu-24.04
@@ -26,14 +25,14 @@ jobs:
           persist-credentials: false
       - name: Install using the public channel with pinned bootstrap and key
         env:
-          RECOVER_RC15: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[recover-rc15]') }}
+          PIN_BUILD_91: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[prune-early]') }}
           REQUIRE_RC15: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[rc15-dnf]') }}
         run: |
-          if [[ $RECOVER_RC15 == true ]]; then
+          if [[ $PIN_BUILD_91 == true ]]; then
             export REQUIRE_RC15=true
             export GITHUB_SHA=78086a7146bb1afd61f28c97b272c9145a7f586e
           fi
-          docker run --rm -i -e RECOVER_RC15 -e GITHUB_SHA -e REQUIRE_RC15 -v "$PWD/dnf/check-rc15.sh:/check-rc15.sh:ro" quay.io/rockylinux/rockylinux:10 bash -seu <<'SH'
+          docker run --rm -i -e PIN_BUILD_91 -e GITHUB_SHA -e REQUIRE_RC15 -v "$PWD/dnf/check-rc15.sh:/check-rc15.sh:ro" quay.io/rockylinux/rockylinux:10 bash -seu <<'SH'
           base=https://desalvo.github.io/stratotensor/early-release
           curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/RPM-GPG-KEY-stratotensor-early"
           curl -fsS --retry 4 --retry-all-errors --retry-delay 5 -O "$base/stratotensor-release-early.rpm"
@@ -113,7 +112,7 @@ jobs:
           version=${server#stratotensor-studio-server-}
           [[ "$version" =~ ^[0-9.]+-0[.]early[.][0-9]+([.]rc1[12345])?[.]el10[.]x86_64$ ]]
           echo "Public server after refresh $server"
-          if [[ $RECOVER_RC15 == true ]]; then
+          if [[ $PIN_BUILD_91 == true ]]; then
             test "$version" = "0.1.0-0.early.91.rc15.el10.x86_64"
           fi
           if [[ $REQUIRE_RC15 == true ]]; then
@@ -151,3 +150,35 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: python3 .handoff/validate.py
+
+  retention:
+    needs: [public, handoff]
+    if: >-
+      github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && contains(github.event.head_commit.message, '[prune-early]')) ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'workflow_run' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    concurrency: stratotensor-sign-el10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -IB tests/test_early_retention.py
+      - name: Verify the public signed inventory and retire superseded Early files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INITIAL_RETIREMENT: ${{ github.event_name == 'push' }}
+          PUBLIC_JOB: ${{ needs.public.result }}
+        run: python3 -IB .github/scripts/early_retention.py --apply
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && hashFiles('early-retention.json') != ''
+        with:
+          name: early-retention-${{ github.run_id }}-${{ github.run_attempt }}
+          path: early-retention.json
+          retention-days: 10
