@@ -109,6 +109,18 @@ def draft_bridge(binary, model):
                                       draft=lambda:next(pending),policy="opportunistic")
                 assert row["text"]==answer and target.timings["draftAfter"]==after
                 assert (target.timings["ggmlAccepted"]>0)==bool(after)
+            assert ready["draftAlignment"] is True
+            target.draft_alignment = target.draft_v2 = target.draft_diagnostics = True
+            # The source starts elsewhere. Only the unique last three target
+            # IDs at poll 9 authorize a speculative block. Include a bad guess.
+            for suffix, accepted in (("\nAZ",2), ("XAZ",0)):
+                def shifted(pos):
+                    return "B" + answer[6:9] + suffix if pos==9 else None
+                row = target.complete(target.name,target.backend,messages,budget,
+                                      draft=shifted,policy="aligned")
+                assert row["text"]==answer and target.timings["alignedAt"]==9
+                assert target.timings["sourceAfter"]==4 and target.timings["anchorWidth"]==3
+                assert target.timings["ggmlAccepted"]==accepted and target.timings["ggmlProposed"]==2
             import threading
             stop = threading.Event()
             inspections = []

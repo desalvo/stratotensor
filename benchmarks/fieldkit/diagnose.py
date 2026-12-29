@@ -40,7 +40,9 @@ def latency(agent):
 
 class DeviceWindow:
     """Fixed-rate sampling inside one call, independent of client DRM records."""
-    def __init__(self):
+    def __init__(self, snapshot=None):
+        self.snapshot = snapshot
+        self.client = None
         self.stop = Event()
         self.thread = Thread(target=self._sample, daemon=True)
         self.samples = self.busy = self.command_intervals = self.both = self.ticks = 0
@@ -73,15 +75,27 @@ class DeviceWindow:
             self.add(xdna_pair._busy(), flm.device_commands())
 
     def __enter__(self):
+        if self.snapshot:
+            self.before = self.snapshot()
+        self.add(xdna_pair._busy(), flm.device_commands())
         self.thread.start()
         return self
 
     def __exit__(self, *args):
         self.stop.set()
         self.thread.join()
+        self.add(xdna_pair._busy(), flm.device_commands())
+        if self.snapshot:
+            # Snapshot outside the timed request. Identities stay in this process.
+            import accelerators
+            after = self.snapshot()
+            self.client = {key: accelerators._counter_state(self.before[key], after[key])
+                           for key in ("gpu", "npu")}
+            self.before = None
 
     def report(self):
-        return dict(scope="device-only", intervalMs=100, samples=self.ticks,
+        return dict(scope="device-only", intervalMs=100, samples=self.ticks, endpoints=True,
+                    missingIntervals=max(0,self.ticks-1-self.command_intervals),
                     gpuReadings=self.samples, gpuBusyReadings=self.busy if not self.changed else None,
                     xdnaIntervals=self.command_intervals,
                     submitted=self.submitted if self.command_intervals else None,
@@ -120,15 +134,35 @@ def conversation(gpu, provider, pool):
     return turns, 192
 
 
-def compare(gpu, provider):
+def evidence(rows, controls):
+    # A quiet control makes correlated activity more informative but never
+    # substitutes for a DRM client counter. Missing samples are not zeroes.
+    windows = [row["deviceWindow"] for row in rows]
+    def measured(w):
+        return (w["submitted"] is not None and w["completed"] is not None
+                and w["coincidentIntervals"] is not None and not w["missingIntervals"]
+                and w["gpuReadings"] == w["samples"])
+    coverage = all(measured(w) for w in windows + controls)
+    clients = all(row["clientCounters"] and row["clientCounters"]["gpu"] in ("active","cycles")
+                  and row["clientCounters"]["npu"] == "active" for row in rows)
+    quiet = all(not (w["submitted"] or w["completed"]) for w in controls) if coverage else None
+    correlated = all(w["coincidentIntervals"] > 0 for w in windows) if coverage else None
+    return dict(completeDeviceWindows=coverage, controlsQuiet=quiet, coincidentInEveryProbe=correlated,
+                clientActivityConfirmed=clients,
+                gpuBusyObserved=any((w["gpuBusyReadings"] or 0)>0 for w in windows),
+                npuProgressObserved=any((w["completed"] or 0)>0 for w in windows))
+
+
+def compare(gpu, provider, snapshot=None):
     rows = []
     with ThreadPoolExecutor(max_workers=1) as pool:
         messages, budget = conversation(gpu, provider, pool)
-        control_windows = []
+        control_windows, control_clients = [], []
         def control():
-            with DeviceWindow() as window:
+            with DeviceWindow(snapshot) as window:
                 result = xdna_draft.turn(gpu, provider, pool, messages, budget, "gpu")
             control_windows.append(window.report())
+            control_clients.append(window.client)
             return result
         # Warm the verified private session on a neutral request. No user
         # input, model load, administrative command or saved conversation.
@@ -139,7 +173,7 @@ def compare(gpu, provider):
         warmup = dict(ms=(perf_counter()-start)*1000, state=warm[-1]["state"] if warm else "late")
         baseline, expected, reference = control()
         for context_only in (False, True, True, False):
-            with DeviceWindow() as window:
+            with DeviceWindow(snapshot) as window:
                 record, answer, stats = xdna_parallel.run(
                     gpu, provider, pool, messages, budget, context_only=context_only, diagnostic=True,
                     reference=(baseline, expected, reference))
@@ -147,13 +181,30 @@ def compare(gpu, provider):
                 return None
             row = dict(mode="context" if context_only else "incremental",
                        proposed=record["proposed"], accepted=record["accepted"],
-                       gpuMs=record["gpuMs"], deviceWindow=window.report(), **stats)
+                       gpuMs=record["gpuMs"], deviceWindow=window.report(), clientCounters=window.client, **stats)
             if context_only:
                 row["relevance"] = score(record)
             rows.append(row)
         last, text, ids = control()
-    if reference != ids or text != expected or not xdna_draft.same(baseline, last):
-        return None
+        if reference != ids or text != expected or not xdna_draft.same(baseline, last):
+            return None
+        # Exercise live admission after the fixed comparison. Seed with
+        # measured costs only, never pass control output into the helper.
+        generated = baseline["decisions"]-int(baseline["stop"]=="eos")
+        if not generated:
+            return None
+        gpu.parallel_cost = dict(remaining=0, baseline=min(baseline["callMs"], last["callMs"])/generated,
+                                 until=perf_counter()+120)
+        xdna_parallel.observe(gpu, record, stats["totalMs"], None, stats["firstMs"])
+        adaptive = []
+        for _ in range(2):
+            with DeviceWindow(snapshot) as window:
+                current, reply, timings = xdna_parallel.run(
+                    gpu, provider, pool, messages, budget, reference=(baseline, expected, reference))
+            if current["status"] != "matched" or reply != expected:
+                return None
+            adaptive.append(dict(proposed=current["proposed"], accepted=current["accepted"],
+                                 deviceWindow=window.report(), clientCounters=window.client, **timings))
     prepared = [r for r in rows if r["mode"] == "incremental"]
     summaries = [r for r in rows if r["mode"] == "context"]
     controls = [baseline["callMs"], last["callMs"]]
@@ -161,7 +212,14 @@ def compare(gpu, provider):
     elapsed = median(r["totalMs"] for r in prepared)
     useful = all(xdna_parallel.worthwhile(r["accepted"], r["totalMs"], min(controls))
                  for r in prepared)
-    return dict(controlMs=controls, controlWindows=control_windows, rows=rows, warmup=warmup, userTurns=4,
+    adaptive_ms = median(row["totalMs"] for row in adaptive)
+    return dict(controlMs=controls, controlWindows=control_windows, controlClients=control_clients,
+                rows=rows, warmup=warmup, userTurns=4, activityEvidence=evidence(rows,control_windows),
+                adaptive=dict(rows=adaptive, medianMs=adaptive_ms, ratio=adaptive_ms/median(controls),
+                              bypasses=sum(not r["helperRequested"] for r in adaptive)),
+                performance=dict(fasterWithAcceptance=useful, changePct=100*(elapsed/median(controls)-1),
+                                 acceptanceRate=accepted/sum(r["proposed"] for r in prepared)
+                                 if any(r["proposed"] for r in prepared) else None),
                 outputSha256=baseline["output"], generated=baseline["decisions"]-int(baseline["stop"]=="eos"),
                 tokenParity=True, proposed=sum(r["proposed"] for r in prepared),
                 accepted=accepted, recommendation="incremental" if useful else "gpu",

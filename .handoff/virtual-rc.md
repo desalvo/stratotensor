@@ -4,6 +4,20 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-202 to ST-207 · RC15 · 29 December 2026
+
+[RC14 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52407423173) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52407676376) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52410082585) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc14-90.json)
+
+RC14 build 90 on 15330af4816d13ec5ffc08609d6d6e7dd03653e8 passed the 34 checks and public installation. On Strix Halo all eight assisted outputs matched. The GPU received no proposals and all four context selections were invalid. Device counters recorded 4,528 completed XDNA commands during assisted calls and none during controls. Three trials lacked client attribution.
+
+RC15 checks the current GPU prefix or one unique suffix of 3–12 tokens before verification. It stops stale work, reuses numeric latency estimates, classifies intent locally and asks FLM for earlier indices only. The diagnostic reports fixed rejection codes, two adaptive turns and separate device, client and performance evidence. ST-176 remains open. Require the current 34-job receipt, installed kit, Qwen comparison, signed Early archive and public verification. No tag, stable release or CT operations.
+
+La RC14 ha mantenuto la parità delle risposte senza proposte utili. La RC15 verifica gli agganci alla generazione in corso, interrompe il lavoro scaduto, riusa i tempi recenti e convalida solo gli indici precedenti. Il kit distingue scarti, pertinenza, scelta adattiva e contatori del dispositivo e del processo. Misurare l’effetto reale su Strix Halo prima di raccomandare il profilo sperimentale.
+
+```bash
+sudo stratotensor-rc15-bench --diagnose > stratotensor-rc15.json
+```
+
 ## ST-196 to ST-201 · RC14 · 28 December 2026
 
 [RC13 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52371895718) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52371996400) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52373652371) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc13-89.json)

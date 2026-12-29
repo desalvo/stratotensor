@@ -17,6 +17,7 @@ extern "C" bool strato_vector_dispatched();
 #include <cstdlib>
 #include <cstring>
 #include "../include/strato/ggml_protocol.hpp"
+#include "../include/strato/ggml_alignment.hpp"
 #include <iostream>
 #include <memory>
 #include <new>
@@ -324,16 +325,17 @@ int run(int argc, char** argv) {
     while (std::cin >> budget >> len) {
         if (budget < 1 || budget > 1024 || len < 1 || len > 16640) return 8;
         std::string scope;
-        bool request_draft = false, opportunistic = false, snapshot = false, streaming = false, realign = false;
+        bool request_draft = false, opportunistic = false, snapshot = false, streaming = false, realign = false, aligned = false;
         size_t snapshot_cap = 64u*1024*1024; // Legacy S frame.
         if (std::cin.peek() == ' ') {
             std::cin.get();
             const int kind = std::cin.peek();
-            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || ((kind == 'S' || kind == 'B' || kind == 'R') && replay))) {
+            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || kind == 'J' || ((kind == 'S' || kind == 'B' || kind == 'R') && replay))) {
                 std::cin.get();
                 request_draft = true;
                 realign = kind == 'R';
-                streaming = kind == 'T' || realign;
+                aligned = kind == 'J';
+                streaming = kind == 'T' || realign || aligned;
                 opportunistic = kind == 'A' || streaming;
                 snapshot = kind == 'S' || kind == 'B';
                 if (kind == 'B') {
@@ -407,7 +409,10 @@ int run(int argc, char** argv) {
         const auto prompt_return = Clock::now();
         // D and S deliberately wait for the full proposal. A asks only
         // for ready text, after the target has already made progress.
-        std::vector<llama_token> draft;
+        std::vector<llama_token> draft, source;
+        strato::DraftAlignment alignment;
+        int misses = 0;
+        size_t source_size = 0;
         double draft_wait = 0, replay_time = 0;
         int replay_tokens = 0;
         int arrival = 0;
@@ -439,12 +444,14 @@ int run(int argc, char** argv) {
             }
             std::string proposed(bytes, '\0');
             if (!std::cin.read(proposed.data(), bytes)) return false;
-            draft.resize(context_size);
+            auto & incoming = aligned ? source : draft;
+            incoming.resize(context_size);
             // Model-specific tokens and special control markers are never
             // imported from the helper. Only the target vocabulary is used.
-            const int count = llama_tokenize(vocab, proposed.data(), bytes, draft.data(), context_size, false, false);
+            const int count = llama_tokenize(vocab, proposed.data(), bytes, incoming.data(), context_size, false, false);
             if (count < 1 || count > context_size) return false;
-            draft.resize(std::min(count, budget));
+            incoming.resize(std::min(count, budget));
+            if (aligned) source_size = std::max(source_size, source.size());
             draft_size = std::max(draft_size,draft.size());
             if (!arrival) arrival = after;
             draft_wait += std::chrono::duration<double>(Clock::now()-before).count();
@@ -601,42 +608,54 @@ int run(int argc, char** argv) {
                 if (at >= 256) halt("limit");
                 else {
                     if (!receive(at)) return 21;
-                    next_poll = at + (draft.empty() && at >= 15 ? 6 : 2);
-                    // Ignore the unsettled final token while the helper is behind.
-                    const size_t stable = draft.empty() ? 0 : std::min(out.size(),draft.size()-1);
-                    const size_t common = stable ? size_t(std::mismatch(
-                        out.begin(),out.begin()+stable,draft.begin()).first-out.begin()) : 0;
-                    if (stable && first_comparison) {
-                        first_comparison = false;
-                        first_at = at;
-                        compared = stable;
-                        common_prefix = common;
+                    next_poll = at + ((aligned ? !arrival : draft.empty()) && at >= 15 ? 6 : 2);
+                    if (aligned) {
+                        if (alignment.apply(out, source, draft, budget)) {
+                            draft_size = std::max(draft_size,draft.size());
+                        } else if (alignment.at) {
+                            halt("behind");
+                        } else if (arrival) {
+                            // Stop after at most 12 polls without a usable anchor.
+                            draft_size = std::max(draft_size, source_size);
+                            if (++misses >= 12) halt("prefix");
+                        } else if (remaining <= 8) halt("late");
+                    } else {
+                        // Ignore the unsettled final token while the helper is behind.
+                        const size_t stable = draft.empty() ? 0 : std::min(out.size(),draft.size()-1);
+                        const size_t common = stable ? size_t(std::mismatch(
+                            out.begin(),out.begin()+stable,draft.begin()).first-out.begin()) : 0;
+                        if (stable && first_comparison) {
+                            first_comparison = false;
+                            first_at = at;
+                            compared = stable;
+                            common_prefix = common;
+                        }
+                        // Agreement on a short initial chunk can precede a later divergence.
+                        if (common < stable) {
+                            // One fresh continuation from the live target only. Never reuse
+                            // a rejected suffix or consult the other benchmark pass.
+                            const int bytes = realign && !rebased_at && !planner.proposed && remaining >= 32
+                                ? llama_detokenize(vocab,out.data(),at,text.data(),2048,true,false) : 0;
+                            if (bytes > 0 && bytes <= 2048) {
+                                constexpr char digits[] = "0123456789abcdef";
+                                std::cout << R"({"at":)" << at << R"(,"rebase":")";
+                                for (int j=0; j<bytes; ++j) {
+                                    const auto v = static_cast<unsigned char>(text[j]);
+                                    std::cout << digits[v >> 4] << digits[v & 15];
+                                }
+                                std::cout << "\"}" << std::endl;
+                                rebased_at = at;
+                                rebase_compared = stable;
+                                rebase_common = common;
+                                draft.clear();
+                                lag_checks = 0;
+                            } else halt("prefix");
+                        }
+                        else if (draft.empty() && at >= 127) halt("late");
+                        else if (!draft.empty() && at > int(draft.size())+8) {
+                            if (++lag_checks >= 4) halt("behind");
+                        } else lag_checks = 0;
                     }
-                    // Agreement on a short initial chunk can precede a later divergence.
-                    if (common < stable) {
-                        // One fresh continuation from the live target only. Never reuse
-                        // a rejected suffix or consult the other benchmark pass.
-                        const int bytes = realign && !rebased_at && !planner.proposed && remaining >= 32
-                            ? llama_detokenize(vocab,out.data(),at,text.data(),2048,true,false) : 0;
-                        if (bytes > 0 && bytes <= 2048) {
-                            constexpr char digits[] = "0123456789abcdef";
-                            std::cout << R"({"at":)" << at << R"(,"rebase":")";
-                            for (int j=0; j<bytes; ++j) {
-                                const auto v = static_cast<unsigned char>(text[j]);
-                                std::cout << digits[v >> 4] << digits[v & 15];
-                            }
-                            std::cout << "\"}" << std::endl;
-                            rebased_at = at;
-                            rebase_compared = stable;
-                            rebase_common = common;
-                            draft.clear();
-                            lag_checks = 0;
-                        } else halt("prefix");
-                    }
-                    else if (draft.empty() && at >= 127) halt("late");
-                    else if (!draft.empty() && at > int(draft.size())+8) {
-                        if (++lag_checks >= 4) halt("behind");
-                    } else lag_checks = 0;
                 }
             }
             if (request_draft && !streaming && first_comparison && !draft.empty()) {
@@ -722,6 +741,11 @@ int run(int argc, char** argv) {
             std::cout << R"(,"firstCompared":)" << compared << R"(,"firstCommon":)" << common_prefix
                       << R"(,"rebasedAt":)" << rebased_at;
             if (opportunistic) std::cout << R"(,"draftAfter":)" << arrival;
+            if (aligned) {
+                std::cout << R"(,"alignedAt":)" << alignment.at << R"(,"sourceAfter":)" << alignment.after
+                          << R"(,"anchorWidth":)" << alignment.width << R"(,"sourceTokens":)" << source_size
+                          << R"(,"missedAnchors":)" << misses;
+            }
             if (streaming) {
                 std::cout << R"(,"firstAt":)" << first_at << R"(,"rebaseCompared":)" << rebase_compared
                           << R"(,"rebaseCommon":)" << rebase_common;

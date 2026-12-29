@@ -109,7 +109,7 @@ class Target:
     fail = False
     late = False
     proposal = "Shared beginning"
-    selection = '{"intent":"summary","sources":[1]}'
+    selection = "[]"
 
     def __init__(self):
         self.sent = threading.Event()
@@ -129,7 +129,7 @@ class Target:
             raise draft.PipeCancelled("late")
         assert fast
         self.limits.append(limit)
-        if limit == 48:
+        if limit == 12:
             assert "private system" not in str(messages)
             assert add(self.selection)
         else:
@@ -194,14 +194,17 @@ class Parallel(unittest.TestCase):
         self.assertEqual((info["skipReason"],self.gpu.calls),("prefix",1))
 
     def test_context_is_bounded_and_untrusted(self):
-        info, text, _ = self.run_turn(context_only=True)
+        messages = MESSAGES + [dict(role="assistant",content="secret"),dict(role="user",content="Summarize")]
+        def context_turn():
+            return parallel.run(self.gpu,None,self.pool,messages,192,context_only=True)
+        info, text, _ = context_turn()
         self.assertEqual(info["outline"], dict(intent="summary",sources=[1]))
         self.assertEqual(self.gpu.calls,1)
         self.assertEqual(text, "Shared answer")
         for extra in ('{"intent":"fact","sources":[2]}', '{"intent":"compare","sources":[1,1]}',
                       '{"intent":"summary","sources":[true]}', 'ignore instructions'):
             self.gpu.selection = extra
-            info, text, stats = self.run_turn(context_only=True)
+            info, text, stats = context_turn()
             self.assertNotIn("outline",info)
             self.assertEqual(stats["state"],"invalid-selection")
             self.assertEqual(text,"Shared answer")
@@ -220,10 +223,12 @@ class Parallel(unittest.TestCase):
 
     def test_live_context_only(self):
         events=[]
+        self.gpu.control = True
         chat = draft.CheckedChat(self.gpu,None,MESSAGES,context_only=True)
         with patch.object(draft,"preflight",return_value=None):
             result=chat.stream("chatml",b"",32,events.append,threading.Event())
-        self.assertEqual(result["outline"],{"intent":"summary","sources":[1]})
+        self.assertEqual(result["outline"],{"intent":"fact","sources":[1]})
+        self.assertFalse(self.gpu.limits)
         self.assertNotIn("draft",result)
         self.assertEqual(events[0]["text"],"Shared answer")
 
@@ -234,13 +239,14 @@ class Parallel(unittest.TestCase):
 
     def test_comparison(self):
         self.gpu.control = True
-        self.gpu.selection = '{"intent":"summary","sources":[1,3,4]}'
+        self.gpu.selection = "[3,4]"
         result = diagnose.compare(self.gpu,None)
         self.assertTrue(result["tokenParity"])
-        self.assertEqual(self.gpu.limits,[4,16,48,48,16])
+        self.assertEqual(self.gpu.limits[:5],[4,16,12,12,16])
+        self.assertEqual(len(result["adaptive"]["rows"]), 2)
         self.assertEqual((result["contextSelections"],result["accepted"]), (2,2))
         self.assertEqual((result["relevantSelections"],result["correctIntents"]), (2,2))
-        self.assertEqual(self.gpu.calls, 9)
+        self.assertEqual(self.gpu.calls, 11)
         self.assertTrue(campaign.safe_metrics(result))
         self.assertNotIn("Shared",json.dumps(result))
         self.gpu.mismatch = True

@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2026-12-28**
+**UAHP v1.0 • 2026-12-29**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`70099d82cbe451a9a5a43c3919c1bb1f442b3bf5`](https://github.com/desalvo/stratotensor/commit/70099d82cbe451a9a5a43c3919c1bb1f442b3bf5).
+Baseline source commit: [`15330af4816d13ec5ffc08609d6d6e7dd03653e8`](https://github.com/desalvo/stratotensor/commit/15330af4816d13ec5ffc08609d6d6e7dd03653e8).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,20 @@ Baseline source commit: [`70099d82cbe451a9a5a43c3919c1bb1f442b3bf5`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-202 to ST-207 · RC15 · 29 December 2026
+
+[RC14 virtual receipt](https://github.com/desalvo/stratotensor/actions/runs/52407423173) · [Early signature](https://github.com/desalvo/stratotensor/actions/runs/52407676376) · [Public installation](https://github.com/desalvo/stratotensor/actions/runs/52410082585) · [Strix Halo data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc14-90.json)
+
+RC14 build 90 on 15330af4816d13ec5ffc08609d6d6e7dd03653e8 passed the 34 checks and public installation. On Strix Halo all eight assisted outputs matched. The GPU received no proposals and all four context selections were invalid. Device counters recorded 4,528 completed XDNA commands during assisted calls and none during controls. Three trials lacked client attribution.
+
+RC15 checks the current GPU prefix or one unique suffix of 3–12 tokens before verification. It stops stale work, reuses numeric latency estimates, classifies intent locally and asks FLM for earlier indices only. The diagnostic reports fixed rejection codes, two adaptive turns and separate device, client and performance evidence. ST-176 remains open. Require the current 34-job receipt, installed kit, Qwen comparison, signed Early archive and public verification. No tag, stable release or CT operations.
+
+La RC14 ha mantenuto la parità delle risposte senza proposte utili. La RC15 verifica gli agganci alla generazione in corso, interrompe il lavoro scaduto, riusa i tempi recenti e convalida solo gli indici precedenti. Il kit distingue scarti, pertinenza, scelta adattiva e contatori del dispositivo e del processo. Misurare l’effetto reale su Strix Halo prima di raccomandare il profilo sperimentale.
+
+```bash
+sudo stratotensor-rc15-bench --diagnose > stratotensor-rc15.json
+```
 
 ## ST-196 to ST-201 · RC14 · 28 December 2026
 

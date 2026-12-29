@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: EUPL-1.2
-name: RC14 installable benchmark kit
+name: RC15 installable benchmark kit
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/rc14-fieldkit.yml'
+      - '.github/workflows/rc15-fieldkit.yml'
       - 'packaging/fieldkit/**'
       - 'benchmarks/fieldkit/**'
       - 'benchmarks/test_fieldkit*.py'
@@ -37,15 +37,15 @@ jobs:
           ref: ce8635e3eeda898d63529232e5c8da116b92b875
           path: out/llama.cpp
           persist-credentials: false
-      - name: Match the Studio sequence on an authorized RC14 push
+      - name: Match the Studio sequence on an authorized RC15 push
         env:
           GH_TOKEN: ${{ github.token }}
-          RC14: ${{ contains(github.event.head_commit.message, '[rc14-dnf]') }}
+          RC15: ${{ contains(github.event.head_commit.message, '[rc15-dnf]') }}
         run: |
           set -euo pipefail
           sequence=$GITHUB_RUN_NUMBER
-          if [[ $RC14 == true ]]; then
-            sequence=$(python3 -IB dnf/rc14.py sequence)
+          if [[ $RC15 == true ]]; then
+            sequence=$(python3 -IB dnf/rc15.py sequence)
           fi
           [[ $sequence =~ ^[1-9][0-9]*$ ]]
           echo "KIT_SEQUENCE=$sequence" >> "$GITHUB_ENV"
@@ -69,7 +69,7 @@ jobs:
           test "$(find . -name '*.rpm' | wc -l)" = 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rc14-fieldkit-el10-x86_64-${{ github.sha }}
+          name: rc15-fieldkit-el10-x86_64-${{ github.sha }}
           path: result/
           if-no-files-found: error
           retention-days: 14

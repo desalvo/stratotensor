@@ -1,0 +1,118 @@
+{
+  "commit": "15330af4816d13ec5ffc08609d6d6e7dd03653e8",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "budgetMiB": 40960,
+  "counts": {
+    "ok": 0,
+    "skipped": 0,
+    "inconclusive": 3,
+    "failed": 0
+  },
+  "serviceMeter": "connected",
+  "build": 90,
+  "sourceSha256": "d1ca65c4c06a0073c86b7abf8e8049ec16cdbbcc009d6918d675abe8679bb53c",
+  "seconds": 98.661,
+  "flmFirstMs": {
+    "first16Ms": 1204.209,
+    "first32Ms": 1250.733
+  },
+  "results": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "layers": 37,
+      "generated": 192,
+      "tokenParity": true,
+      "controlMs": 2666.318,
+      "incrementalMs": 2725.237,
+      "contextMs": 2735.701,
+      "proposed": 0,
+      "accepted": 0,
+      "validSelections": 0,
+      "contextUserTurns": 4,
+      "diagnostics": {
+        "gpu": [
+          "amd-gpu",
+          "drm-present"
+        ],
+        "npu": [
+          "no-visible-drm",
+          "service-user"
+        ]
+      },
+      "issues": [
+        "activity-unconfirmed",
+        "no-proposal",
+        "incomplete-context",
+        "context-relevance"
+      ],
+      "states": [
+        "prefix",
+        "invalid-selection",
+        "invalid-selection",
+        "late"
+      ],
+      "deviceOnly": {
+        "submitted": 2264,
+        "completed": 2264,
+        "xdnaIntervals": 100,
+        "coincidentIntervals": 84
+      },
+      "controlDeviceOnly": {
+        "submitted": 0,
+        "completed": 0,
+        "xdnaIntervals": 50,
+        "coincidentIntervals": 0
+      },
+      "recommendation": "gpu"
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "layers": 41,
+      "generated": 192,
+      "tokenParity": true,
+      "controlMs": 4714.173,
+      "incrementalMs": 4753.038,
+      "contextMs": 4776.923,
+      "proposed": 0,
+      "accepted": 0,
+      "validSelections": 0,
+      "contextUserTurns": 4,
+      "diagnostics": {
+        "gpu": [
+          "amd-gpu",
+          "drm-present"
+        ],
+        "npu": [
+          "no-visible-drm",
+          "service-user"
+        ]
+      },
+      "issues": [
+        "activity-unconfirmed",
+        "no-proposal",
+        "incomplete-context",
+        "context-relevance"
+      ],
+      "states": [
+        "prefix",
+        "invalid-selection",
+        "invalid-selection",
+        "prefix"
+      ],
+      "deviceOnly": {
+        "submitted": 2264,
+        "completed": 2264,
+        "xdnaIntervals": 181,
+        "coincidentIntervals": 67
+      },
+      "controlDeviceOnly": {
+        "submitted": 0,
+        "completed": 0,
+        "xdnaIntervals": 90,
+        "coincidentIntervals": 0
+      },
+      "recommendation": "gpu"
+    }
+  ]
+}

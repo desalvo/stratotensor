@@ -74,6 +74,20 @@ def prefix_receipt(row, arrived, last, size, checked, common, anchor):
     return dict(firstAt=first,rebaseCompared=width,rebaseCommon=kept)
 
 
+def alignment_receipt(row, arrived, budget, anchors):
+    names = ("alignedAt","sourceAfter","anchorWidth","sourceTokens","missedAnchors")
+    at, after, width, tokens, misses = (row[k] for k in names)
+    if (any(type(row[k]) is not int or row[k]<0 for k in names)
+            or bool(tokens)!=bool(arrived) or tokens>budget or misses>12
+            or not arrived and misses or bool(at)!=bool(anchors)
+            or not at and (after or width)
+            or at and (at!=anchors[0][0] or not arrived<=at or not 1<=width<=min(at,after)
+                       or not (at==after==width or 3<=width<=12)
+                       or any(after+start-at+span>=tokens for start,span,_ in anchors))):
+        raise ValueError("invalid alignment evidence")
+    return {key:row[key] for key in names}
+
+
 class Direct(AcceleratorPipe):
     def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None,
                  diagnostics=None, text_draft=False):
@@ -158,6 +172,7 @@ class Direct(AcceleratorPipe):
             self.draft_policy = "stream"
             self.draft_diagnostics = reply.get("draftDiagnostics")==1
             self.draft_v2 = self.draft_diagnostics and reply.get("draftRevision")==2
+            self.draft_alignment = self.draft_v2 and reply.get("draftAlignment") is True
             if text_draft and self.draft_protocol != 3:
                 raise HipBenchmarkError("startup")
             if reply.get("textDraft",False) is not text_draft:
@@ -234,11 +249,12 @@ class Direct(AcceleratorPipe):
         if self.audit is not None and key:
             raise BadRequest("audit cannot reuse KV")
         self.audit_ids=None
-        if (policy not in ("sync","opportunistic","snapshot","stream","realign")
+        if (policy not in ("sync","opportunistic","snapshot","stream","realign","aligned")
+                or policy=="aligned" and not getattr(self,"draft_alignment",False)
                 or policy in ("snapshot","realign") and not self.moe
                 or policy=="realign" and not getattr(self,"draft_diagnostics",False)):
             raise BadRequest("invalid draft policy")
-        streaming = policy in ("stream","realign")
+        streaming = policy in ("stream","realign","aligned")
         rebased = 0
         v2 = getattr(self,"draft_v2",False) is True
         snapshot_limit = 64*device_memory.MIB
@@ -250,7 +266,7 @@ class Direct(AcceleratorPipe):
         if draft is not None:
             if not self.text_draft or scope or self.audit is None:
                 raise BadRequest("text draft requires an isolated audit process")
-            key = {"sync":" D","opportunistic":" A","snapshot":" S","stream":" T","realign":" R"}[policy]
+            key = {"sync":" D","opportunistic":" A","snapshot":" S","stream":" T","realign":" R","aligned":" J"}[policy]
             if policy=="snapshot" and v2:
                 snapshot_limit=snapshot_budget()
                 key=f" B {snapshot_limit}"
@@ -414,6 +430,8 @@ class Direct(AcceleratorPipe):
                     raise ValueError("invalid token comparison")
                 if streaming and v2:
                     split.update(prefix_receipt(response,arrived,last,size,checked,common,anchor))
+                if policy == "aligned":
+                    split.update(alignment_receipt(response,arrived,budget,anchors))
                 split.update(firstCompared=checked,firstCommon=common,rebasedAt=anchor)
             if draft is not None and self.moe:
                 replay, elapsed = response["replayTokens"], response["replaySeconds"]

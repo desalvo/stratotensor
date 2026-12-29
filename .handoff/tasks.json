@@ -3210,7 +3210,8 @@
       "docs/large-models.md",
       "benchmarks/field/strix-halo-rc11-87.json",
       "benchmarks/field/strix-halo-rc12-88.json",
-      "benchmarks/field/strix-halo-rc13-89.json"
+      "benchmarks/field/strix-halo-rc13-89.json",
+      "benchmarks/field/strix-halo-rc14-90.json"
     ]
   },
   {
@@ -3486,14 +3487,83 @@
   {
     "id": "ST-201",
     "title": "Verify the signed RC14 upgrade, installed command, archive, Pages and public Early transaction",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/rc14.py",
       "dnf/check-rc14.sh",
       "dnf/retention.py",
       "dnf/test-rc14.py",
       "packaging/fieldkit/README.md",
-      ".github/workflows/rc14-fieldkit.yml"
+      ".github/workflows/rc14-fieldkit.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/52407423173",
+      "https://github.com/desalvo/stratotensor/actions/runs/52407676376",
+      "https://github.com/desalvo/stratotensor/actions/runs/52409523432",
+      "https://github.com/desalvo/stratotensor/actions/runs/52410082585"
+    ]
+  },
+  {
+    "id": "ST-202",
+    "title": "Check unique target suffixes and lock alignment before dense and MoE speculation",
+    "status": "done",
+    "evidence": [
+      "include/strato/ggml_alignment.hpp",
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "tests/ggml_protocol.cpp",
+      "tests/ggml_direct.py",
+      "rpm/check_qwen4.py"
+    ]
+  },
+  {
+    "id": "ST-203",
+    "title": "Classify the current question locally and constrain FLM to earlier user indices",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "tools/xdna_draft.py",
+      "benchmarks/test_fieldkit_rc13.py"
+    ]
+  },
+  {
+    "id": "ST-204",
+    "title": "Report allowlisted rejection codes without exposing model output",
+    "status": "done",
+    "evidence": [
+      "apps/web/app.mjs",
+      "apps/shared/inference-stream.mjs",
+      "apps/web/inference-session.test.mjs"
+    ]
+  },
+  {
+    "id": "ST-205",
+    "title": "Reuse resident arrival estimates and request an acknowledged stop for stale drafts",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/test_fieldkit_rc15.py"
+    ]
+  },
+  {
+    "id": "ST-206",
+    "title": "Measure live admission after fixed trials and separate LXC device, client and performance evidence",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/test_fieldkit_rc15.py"
+    ]
+  },
+  {
+    "id": "ST-207",
+    "title": "Verify the signed RC15 build, installed command, archive, Pages and public Early transaction",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/rc15.py",
+      "dnf/check-rc15.sh",
+      "dnf/retention.py",
+      "dnf/test-rc15.py",
+      "packaging/fieldkit/README.md",
+      ".github/workflows/rc15-fieldkit.yml"
     ]
   }
 ]

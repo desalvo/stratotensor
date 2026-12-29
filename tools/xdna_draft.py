@@ -396,7 +396,7 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                 return _PrefixStop(1000*(time.perf_counter()-start))
         result = gpu.complete(gpu.name, gpu.backend, messages, budget,
                               draft=available if future else incremental,
-                              **({"policy":"stream"} if incremental is not None else
+                              **({"policy":"aligned" if getattr(gpu,"draft_alignment",False) else "stream"} if incremental is not None else
                                  {"policy":policy} if future and policy!="sync" else {}))
         target_done = time.perf_counter()
     finally:
@@ -425,6 +425,10 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                 not 0 <= kept <= min(offered, result["native_generated_tokens"]) or
                 offered > budget-2):
             raise ValueError("invalid verified draft counts")
+        for key in ("alignedAt","sourceAfter","anchorWidth","sourceTokens","missedAnchors",
+                    "lastPoll","draftAfter","halted","firstCommon","firstCompared"):
+            if key in info:
+                metrics[key] = info[key]
         metrics.update(proposed=offered, accepted=kept, polls=info["draftPolls"],
                        verifyMs=info.get("specTimeMs",0), replayMs=info.get("replayMs",0))
     if failure is not None:
@@ -491,6 +495,8 @@ class CheckedChat:
                 skip = None
                 if self.context_only or self.prefetch:
                     import xdna_parallel
+                    if self.context_only and not xdna_parallel.has_history(self.messages):
+                        skip = "local"
                     if self.prefetch:
                         skip = xdna_parallel.admission(self.gpu, n)
                     if not skip:
@@ -535,7 +541,8 @@ class CheckedChat:
                       finish_reason="cancelled" if stop else info["finish"],
                       seconds=time.perf_counter()-start)
         if not stop and self.context_only:
-            result["outline"] = info.get("outline", dict(intent="unavailable", sources=[]))
+            result["outline"] = info.get("outline", dict(intent="unavailable", sources=[],
+                                                         issue=info.get("selectionIssue","empty")))
         elif not stop:
             result["draft"] = {k:info[k] for k in ("accepted","proposed","gpuMs","draftMs","expired","bypassed")}
             if info["bypassed"] and info.get("skipReason") in ("short","late","cooldown","prefix","empty"):

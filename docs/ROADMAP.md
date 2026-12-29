@@ -1,5 +1,13 @@
 # 0.1.0 roadmap
 
+## RC15 · Draft alignment and adaptive evidence
+
+[RC14 field report](../benchmarks/field/strix-halo-rc14-90.json) · [Diagnostic](../packaging/fieldkit/README.md) · [Istruzioni](../packaging/fieldkit/LEGGIMI.md)
+
+Retain the RC14 parity and two-probe performance criteria. Require an unambiguous live anchor before shifted verification. Report context validation, relevance and the local intent separately. Verify two adaptive turns and distinguish device correlation from per-request client counters. A skipped helper cannot demonstrate acceleration. The signed Early build requires the full virtual receipt and matching package tests.
+
+Verificare il riallineamento con la risposta GPU in corso, gli scarti del contesto, due turni adattivi e i contatori di processo per richiesta. Conservare i criteri di parità e prestazioni della RC14. Un turno di sola GPU non dimostra un vantaggio della NPU. La qualifica fisica resta aperta.
+
 ## RC14 · Incremental verification and context relevance
 
 [RC13 field report](../benchmarks/field/strix-halo-rc13-89.json) · [Diagnostic](../packaging/fieldkit/README.md) · [Istruzioni](../packaging/fieldkit/LEGGIMI.md)

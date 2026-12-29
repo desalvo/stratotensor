@@ -110,5 +110,9 @@ test("local outline accepts only bounded intent and indices from completed turns
  assert.deepEqual((await receive({...valid,text:"private"})).outline,valid);
  for(const sources of [[1,1],[1,2,3,4],["1"],[],[0],[7]])assert.equal((await receive({...valid,sources})).outline,undefined);
  assert.equal((await receive({...valid,intent:"private"})).outline,undefined);
+ const rejected={intent:"unavailable",sources:[],issue:"duplicate"};
+ assert.deepEqual((await receive({...rejected,text:"private"})).outline,rejected);
+ assert.equal((await receive({...rejected,issue:"private"})).outline,undefined);
+ assert.equal((await receive(rejected,"cancelled")).outline,undefined);
  assert.equal((await receive(valid,"cancelled")).outline,undefined);
 });

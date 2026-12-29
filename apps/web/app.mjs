@@ -191,7 +191,7 @@ $("native-send").addEventListener("click",async()=>{
  let body,rag;try{rag=ragPrompt(prompt+(storage.context()?"\n\n[StratoTensor attachment]\n"+storage.context():""),ragHits.filter((_,i)=>ragSelection.has(i)));body=sourceRequest(nativeHistory,rag,1);}catch(err){$("native-status").textContent=err.message;return;}
  const selected=engines.selected();
  const outline=selected?.device==="context:hip:gfx1151:0";
- if(outline&&!confirm("Run a local context summary alongside the GPU answer? Lemonade on XDNA receives up to 320 characters from each of the six latest user turns, which may contain excerpts. Only selected items from this chat will appear in the summary."))return;
+ if(outline&&!confirm("Select earlier messages alongside the GPU answer? With history, local Lemonade on XDNA receives up to 320 characters from each of the six latest user turns, which may contain excerpts. Studio adds the current question and classifies it locally."))return;
  const draft=["draft:hip:gfx1151:0","prefetch:hip:gfx1151:0"].includes(selected?.device);
  if(selected?.device==="prefetch:hip:gfx1151:0"&&!confirm("Use one GPU generation with optional local FLM proposals? The NPU may receive this conversation, including context, memory and excerpts. The GPU checks proposed tokens and runs alone during cooldown."))return;
  if(selected?.device==="draft:hip:gfx1151:0"&&!confirm("Verify one answer with "+selected.model+" on the GPU and qwen3-0.6b-FLM on the local Lemonade NPU? Both receive this conversation, including context, memory and excerpts. The GPU may verify a second pass, which takes longer. If FLM is skipped or stopped after a prefix check, you receive the GPU answer."))return;
@@ -349,6 +349,7 @@ $("native-send").addEventListener("click",async()=>{
    if(c&&c.sources.length&&c.sources.every(i=>i<=prompts.length)){
     const card=el("details");
     card.append(el("summary","Local NPU context · "+c.intent+" · selected messages"));
+    card.append(el("small",prompts.length>1?"Studio includes the current question. The NPU selects earlier messages.":"Current question only. No NPU selection needed."));
     for(const i of c.sources){
      const excerpt=prompts[i-1].content;
      card.append(el("p",excerpt.length>180?excerpt.slice(0,180)+"…":excerpt));
@@ -369,7 +370,12 @@ $("native-send").addEventListener("click",async()=>{
      card.append(rating);
     }
     answerRow.append(card);
-   }else answerRow.append(el("small","GPU answer · no validated NPU context selection"));
+   }else{
+    const reason={empty:"empty reply",size:"reply too long",json:"invalid JSON",container:"expected a list",
+     count:"too many items",type:"expected integers",current:"current turn repeated",range:"unknown message",
+     duplicate:"repeated message",late:"late reply"}[c?.issue];
+    answerRow.append(el("small","GPU answer · no validated NPU context selection"+(reason?" · "+reason:"")));
+   }
   }
   if(terminal.draft){
    const {accepted,proposed,gpuMs,draftMs}=terminal.draft;

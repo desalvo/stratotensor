@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC14 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC15 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -377,7 +377,9 @@ def _hybrid(kind, config, nodes, workers, metrics):
                 import diagnose
                 start_gpu, card0 = _sample(gpu, "gpu")
                 start_npu, initial = _sample(provider, "npu")
-                result = diagnose.compare(gpu, provider)
+                def snapshot():
+                    return dict(gpu=_sample(gpu, "gpu")[0], npu=_sample(provider, "npu")[0])
+                result = diagnose.compare(gpu, provider, snapshot)
                 if result is None:
                     return _result("failed", "different-output", **metrics)
                 end_npu, final = _sample(provider, "npu")
@@ -386,13 +388,20 @@ def _hybrid(kind, config, nodes, workers, metrics):
                 _diagnostics(metrics, gpu=gpu, npu=provider)
                 metrics.update(result, gpuCounter=_counter_state(start_gpu, end_gpu),
                                npuCounter=_counter_state(start_npu, end_npu),
-                               gpuDeviceActive=xdna_pair._busy_active([card0, card1]),
-                               npuDeviceActive=bool(commands and commands["submitted"] and commands["completed"]))
+                               gpuEndpointsBusy=xdna_pair._busy_active([card0, card1]),
+                               gpuDeviceActive=result["activityEvidence"]["gpuBusyObserved"],
+                               npuDeviceActive=result["activityEvidence"]["npuProgressObserved"],
+                               npuEndpointProgress=bool(commands and commands["submitted"] and commands["completed"]))
                 issues = []
-                if metrics["gpuCounter"] not in ("active", "cycles") or metrics["npuCounter"] != "active":
+                if (metrics["gpuCounter"] not in ("active", "cycles") or metrics["npuCounter"] != "active"
+                        or not result["activityEvidence"]["clientActivityConfirmed"]):
                     issues.append("activity-unconfirmed")
                 if not result["accepted"]:
                     issues.append("no-acceptance" if result["proposed"] else "no-proposal")
+                elif not result["performance"]["fasterWithAcceptance"]:
+                    issues.append("no-speedup")
+                if not all(row["alignmentEnabled"] for row in result["rows"] if row["mode"]=="incremental"):
+                    issues.append("alignment-unavailable")
                 if result["contextSelections"] != 2:
                     issues.append("incomplete-context")
                 if result["relevantSelections"] != 2 or result["correctIntents"] != 2:

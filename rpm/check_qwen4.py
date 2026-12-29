@@ -131,6 +131,17 @@ def bridge(worker, model, env):
                 assert reason=="prefix" or target.timings["draftAfter"]>=17 and target.timings["ggmlAccepted"]>0
         assert run(lambda pos:text[:min(pos+4,24)] if pos else None,"stream")["text"]==text
         assert target.audit_ids==ids and len(target.timings["streamWindows"])>=2
+        assert ready["draftAlignment"] is True
+        target.draft_alignment=True
+        for bad in (False, True):
+            def shifted(pos):
+                if pos!=9:
+                    return None
+                return ("Z" if text[5]!="Z" else "Y") + text[6:9] + (late_error if bad else text)[9:12]
+            assert run(shifted,"aligned")["text"]==text and target.audit_ids==ids
+            assert target.timings["alignedAt"]==9 and target.timings["sourceAfter"]==4
+            assert target.timings["ggmlProposed"]==2 and target.timings["ggmlAccepted"]==(0 if bad else 2)
+            assert target.timings["replayTokens"]==(len(ids[0])+9 if bad else 0)
         print("Verified streamed proposals, delayed admission and exact hybrid recovery",flush=True)
         # Force both memory bounds on this tiny synthetic CPU model. The real
         # service uses the minimum of live host and cgroup headroom.

@@ -58,6 +58,9 @@ export async function readInferenceStream(chunks,{requestId,maxTokens,onEvent=()
     if(aggregate&&!x.draft&&["compare","summary","fact"].includes(c?.intent)&&
        Array.isArray(c.sources)&&int(c.sources.length,1,3)&&new Set(c.sources).size===c.sources.length&&
        c.sources.every(i=>int(i,1,6)))terminal.outline={intent:c.intent,sources:[...c.sources]};
+    if(aggregate&&!x.draft&&c?.intent==="unavailable"&&Array.isArray(c.sources)&&!c.sources.length&&
+       ["empty","size","json","container","count","type","current","range","duplicate","late"].includes(c.issue))
+     terminal.outline={intent:"unavailable",sources:[],issue:c.issue};
     const d=x.draft;
     if(aggregate&&d?.incremental===true&&d.prefetch===true&&d.draftMs===0&&
        Number.isFinite(d.gpuMs)&&d.gpuMs>0&&d.gpuMs<660000&&

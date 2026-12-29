@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
-Name: stratotensor-rc14
+Name: stratotensor-rc15
 Version: 0.1.0
-Release: 0.rc14.%{sequence}%{?dist}
-Summary: Standalone StratoTensor RC14 benchmark kit
+Release: 0.rc15.%{sequence}%{?dist}
+Summary: Standalone StratoTensor RC15 benchmark kit
 License: EUPL-1.2 AND MIT AND BSD-2-Clause AND Apache-2.0
 Provides: bundled(llama.cpp) = 13414
 URL: https://github.com/desalvo/stratotensor
