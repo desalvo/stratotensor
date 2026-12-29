@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`5e71346e20267dd3a966567766147d64aa66728f`](https://github.com/desalvo/stratotensor/commit/5e71346e20267dd3a966567766147d64aa66728f).
+Baseline source commit: [`c5361cd8dfe5ff7b50133a83e11112b9699827d6`](https://github.com/desalvo/stratotensor/commit/c5361cd8dfe5ff7b50133a83e11112b9699827d6).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,12 @@ Baseline source commit: [`5e71346e20267dd3a966567766147d64aa66728f`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-220 · RC17 verification · 29 December 2026
+
+[Build 93](https://github.com/desalvo/stratotensor/actions/runs/52581959828/job/162700894888) stopped on the synthetic malformed URL test. The next revision tests an invalid authority without a password. It also checks two distinct loopback connections and reuse on both paths. All release and credential gates remain in force.
+
+La build 93 è esclusa. La nuova verifica usa un indirizzo di prova privo di password e due connessioni HTTP reali su loopback. Attendere la CI sul nuovo commit prima della firma. Restano esclusi tag, versione stabile e modifiche al CT.
 
 ## ST-215 to ST-220 · RC17 · 29 December 2026
 

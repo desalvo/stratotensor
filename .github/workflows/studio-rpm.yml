@@ -182,6 +182,8 @@ jobs:
         run: |
           set -euo pipefail
           bash rpm/test-host.sh -march=x86-64-v3
+      - name: Verify the two local FLM routes and hybrid guards on this revision
+        run: python3 -B -m unittest discover -s benchmarks -p 'test_fieldkit_rc17.py'
       - name: Require ordered Bootstrap, macOS, virtual receipt and installed kit on this push
         env:
           GH_TOKEN: ${{ github.token }}

@@ -97,7 +97,7 @@ class Backend(unittest.TestCase):
     def test_only_service_loopback(self):
         with patch.object(flm_probe,"listener",return_value=True) as check:
             for url in ("http://127.0.0.1:13305","http://127.0.0.1:65536","http://remote:18500",
-                        "http://127.0.0.1:1234/x","http://localhost:9000@host","http://localhost:80"):
+                        "http://127.0.0.1:1234/x","http://guest@127.0.0.1:18500","http://localhost:80"):
                 self.row.update(backend_url=url)
                 self.assertIsNone(flm_probe.direct_port(flm_probe.endpoint(self.agent)))
             check.assert_not_called()
@@ -123,6 +123,48 @@ class Backend(unittest.TestCase):
         self.assertEqual(flm._prefill_ms(dict(usage=dict(prefill_duration_ttft=.35))),350)
         for bad in (-1,True,float("inf"),201,"10",None):
             self.assertIsNone(flm._prefill_ms(dict(usage=dict(prefill_duration_ttft=bad))))
+
+    def test_buffered_keepalive_on_loopback(self):
+        import http.client
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        calls=[]
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version="HTTP/1.1"
+            def log_message(self,*args):
+                pass
+            def do_POST(self):
+                body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                calls.append((body["model"],self.client_address[1]))
+                row=dict(model="qwen3:0.6b",choices=[dict(message=dict(content="4"),finish_reason="stop")],
+                         usage=dict(prefill_duration_ttft=0.25,prompt_tokens=22,prompt_tokens_details=dict(cached_tokens=17)))
+                data=json.dumps(row).encode()
+                self.send_response(200)
+                self.send_header("Content-Type","application/json")
+                self.send_header("Content-Length",str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+        with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
+            thread=Thread(target=server.serve_forever,args=(.02,),daemon=True)
+            thread.start()
+            try:
+                original=http.client.HTTPConnection
+                def factory(host,port,**kw):
+                    self.assertEqual(host,"127.0.0.1")
+                    self.assertIn(port,(13305,18500))
+                    return original(host,server.server_port,**kw)
+                with patch.object(flm_probe,"listener",return_value=True), patch.object(
+                        http.client,"HTTPConnection",side_effect=factory):
+                    result=flm_probe.compare(self.agent)
+                self.assertTrue(result["comparable"])
+                self.assertEqual([r["reused"] for r in result["rows"]],[False,False,True,True])
+                self.assertEqual(calls[0],calls[3])
+                self.assertEqual(calls[1],calls[2])
+                self.assertNotEqual(calls[0][1],calls[1][1])
+                self.assertTrue(all(r["cachedTokens"]==17 and r["prefillMs"]==250 for r in result["rows"]))
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_sessions_and_privacy(self):
         with patch.object(flm_probe,"listener",return_value=True), patch.object(

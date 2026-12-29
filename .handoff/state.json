@@ -2,17 +2,19 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "5e71346e20267dd3a966567766147d64aa66728f",
+  "baseline_source_commit": "c5361cd8dfe5ff7b50133a83e11112b9699827d6",
   "status": "active",
   "updated_at": "2026-12-29",
   "last_agent": "ChatGPT",
-  "summary": "ST-215 through ST-220. RC17 measures FLM prefill and session reuse, checks hybrid classification, benchmarks independent preparations, coalesces draft updates without waiting and reports process visibility. ST-176 remains open.",
+  "summary": "ST-220. Replace the synthetic credential-like negative fixture with a username-only invalid authority and verify actual HTTP keep-alive on both test routes. No scanner exemptions.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "5e71346 bootstrap passed. Local RC17 tests passed for the field kit (77), FLM pipe (33), XDNA (82), activity (1), DNF (26). Full CI, Early signing, public installation and rotation pending on this revision.",
+  "ci_status": "Bootstrap rejected the original synthetic URL in c5361cd. Build 93 excluded. Local candidate passed 78 kit tests, six scanner unit tests and the fixed-credential rules across all changed paths. Require fresh full CI on one SHA.",
   "evidence": [
-    "benchmarks/field/strix-halo-rc16-92.json",
     "benchmarks/test_fieldkit_rc17.py",
+    ".github/workflows/studio-rpm.yml",
+    "https://github.com/desalvo/stratotensor/actions/runs/52581959828/job/162700894888",
+    "benchmarks/field/strix-halo-rc16-92.json",
     "benchmarks/fieldkit/flm_probe.py",
     "benchmarks/fieldkit/diagnose.py",
     "dnf/rc17.py",
@@ -122,7 +124,6 @@
     "rpm/build.sh",
     "https://github.com/desalvo/stratotensor/actions/runs/52265705381/job/161641049286",
     "rpm/test-host.sh",
-    ".github/workflows/studio-rpm.yml",
     ".github/workflows/qwen-comparison.yml",
     "https://github.com/desalvo/stratotensor/actions/runs/52219823927",
     "https://github.com/desalvo/stratotensor/actions/runs/52214319687",
@@ -702,6 +703,9 @@
   "rc17_test_channel": {
     "authorized_scope": "RC17 signed Early DNF only, no new tag, stable release or CT operations",
     "status": "pending CI",
-    "field_test": "sudo stratotensor-rc17-bench --diagnose > stratotensor-rc17.json"
+    "field_test": "sudo stratotensor-rc17-bench --diagnose > stratotensor-rc17.json",
+    "excluded_builds": [
+      93
+    ]
   }
 }

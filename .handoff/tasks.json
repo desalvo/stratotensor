@@ -3741,8 +3741,10 @@
     "title": "Verify RC17 on the full virtual matrix, sign Early RPMs, install from public Rocky and audit retained assets",
     "status": "in_progress",
     "evidence": [
-      "benchmarks/field/strix-halo-rc16-92.json",
       "benchmarks/test_fieldkit_rc17.py",
+      ".github/workflows/studio-rpm.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/52581959828/job/162700894888",
+      "benchmarks/field/strix-halo-rc16-92.json",
       "benchmarks/fieldkit/flm_probe.py",
       "benchmarks/fieldkit/diagnose.py",
       "dnf/rc17.py",
