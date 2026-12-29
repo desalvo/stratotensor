@@ -49,6 +49,19 @@ guest=(runuser -u nobody -- env -i HOME="$work/home" PATH=/usr/bin:/bin LANG=C.U
 "${guest[@]}" python3 -IB - "$root" <<'PY'
 from pathlib import Path
 import sys
+kit = Path(sys.argv[1])
+sys.path[:0] = [str(kit / "tools"), str(kit / "benchmarks/fieldkit")]
+import flm_probe
+import lemonade_worker
+assert Path(lemonade_worker.__file__) == kit / "tools/lemonade_worker.py"
+assert flm_probe.flm is lemonade_worker
+assert lemonade_worker._prefill_ms({"usage":{"prefill_duration_ttft":0.25}}) == 250
+assert (kit / "plugins/npu-lemonade/worker.py").read_bytes() == Path(lemonade_worker.__file__).read_bytes()
+print("Verified self-contained RC17 FLM adapter and prefill units")
+PY
+"${guest[@]}" python3 -IB - "$root" <<'PY'
+from pathlib import Path
+import sys
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "tools"))
 import gpu_plugins

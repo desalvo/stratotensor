@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## ST-220 · RC17 package boundaries · 29 December 2026
+
+[Build 94](https://github.com/desalvo/stratotensor/actions/runs/52594976169/job/162745873824) was withheld. The offline Rocky test removes the optional Studio plugin before it installs the standalone kit. Verify the installed plugin and the standalone adapter in separate interpreters before signing. Verify the independent kit again during both DNF transactions. Existing application and benchmark code is unchanged.
+
+La build 94 ha superato i 34 controlli virtuali. La prova DNF ha bloccato la pubblicazione perché cercava il modulo del kit nel percorso di Studio. Le verifiche ora riproducono entrambi gli ambienti separatamente. La nuova revisione richiede una CI completa e una nuova firma.
+
 ## ST-220 · RC17 verification · 29 December 2026
 
 [Build 93](https://github.com/desalvo/stratotensor/actions/runs/52581959828/job/162700894888) stopped on the synthetic malformed URL test. The next revision tests an invalid authority without a password. It also checks two distinct loopback connections and reuse on both paths. All release and credential gates remain in force.

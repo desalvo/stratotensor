@@ -44,6 +44,16 @@ grep -Fxq 'LimitMEMLOCK=4G' /usr/lib/systemd/system/lemond.service
 grep -Fq 'worker.py --save-npu' "$resume"
 grep -Fq 'worker.py --restore-npu' "$resume"
 runuser -u lemonade -- /usr/bin/python3 -IB "$root/plugins/npu-lemonade/worker.py" --restore-npu | grep -F 'nothing-saved'
+runuser -u stratostudio -- python3 -IB - "$root" <<'PY'
+import runpy, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "tools"))
+assert not (root / "tools/lemonade_worker.py").exists()
+worker = runpy.run_path(str(root / "plugins/npu-lemonade/worker.py"))
+assert worker["_prefill_ms"]({"usage":{"prefill_duration_ttft":0.25}}) == 250
+print("Verified Studio FLM plugin outside the server tools directory")
+PY
 # Check cancellation and reuse against the installed plugin and Studio pipe.
 runuser -u stratostudio -- python3 -IB /src/benchmarks/test_draft_pipe.py "$root/tools"
 runuser -u stratostudio -- python3 -IB /src/benchmarks/test_xdna_early81.py "$root/tools"

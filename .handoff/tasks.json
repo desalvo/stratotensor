@@ -3741,6 +3741,11 @@
     "title": "Verify RC17 on the full virtual matrix, sign Early RPMs, install from public Rocky and audit retained assets",
     "status": "in_progress",
     "evidence": [
+      "dnf/check-rc17.sh",
+      "packaging/fieldkit/verify.sh",
+      "rpm/build.sh",
+      "https://github.com/desalvo/stratotensor/actions/runs/52594976169/job/162745873824",
+      "https://github.com/desalvo/stratotensor/actions/runs/52592973375",
       "benchmarks/test_fieldkit_rc17.py",
       ".github/workflows/studio-rpm.yml",
       "https://github.com/desalvo/stratotensor/actions/runs/52581959828/job/162700894888",
@@ -3749,7 +3754,6 @@
       "benchmarks/fieldkit/diagnose.py",
       "dnf/rc17.py",
       "dnf/test-rc17.py",
-      "dnf/check-rc17.sh",
       ".github/workflows/rc17-fieldkit.yml",
       "https://github.com/desalvo/stratotensor/actions/runs/52576150863",
       "packaging/fieldkit/README.md"

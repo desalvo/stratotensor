@@ -21,6 +21,21 @@ test "$status" = 2
 status=0
 stratotensor-rc17-bench --diagnose > /tmp/rc17-diagnose.json || status=$?
 test "$status" = 2
+# The offline transaction removes the optional Studio plugin before
+# installing the standalone kit. Exercise each RPM in a fresh interpreter.
+python3 -IB - /usr/libexec/stratotensor-rc17 <<'PY'
+from pathlib import Path
+import sys
+kit = Path(sys.argv[1])
+sys.path[:0] = [str(kit / "tools"), str(kit / "benchmarks/fieldkit")]
+import flm_probe
+import lemonade_worker
+assert Path(lemonade_worker.__file__) == kit / "tools/lemonade_worker.py"
+assert flm_probe.flm is lemonade_worker
+assert lemonade_worker._prefill_ms({"usage":{"prefill_duration_ttft":0.25}}) == 250
+assert (kit / "plugins/npu-lemonade/worker.py").read_bytes() == Path(lemonade_worker.__file__).read_bytes()
+print("Verified self-contained RC17 FLM adapter and prefill units")
+PY
 python3 -IB - "$source_sha" <<'PY'
 import json
 from pathlib import Path
@@ -36,8 +51,6 @@ assert xdna_parallel.previous_sources("3 other", 4)[0] is None
 assert callable(xdna_parallel.prepare_next)
 assert xdna_parallel.prepare_hybrid(None, None, "Compare two disks")[2]["route"] == "cpu"
 assert xdna_parallel.previous_sources("3, 4", 4) == ([1,3,4], None)
-import lemonade_worker
-assert lemonade_worker._prefill_ms({"usage":{"prefill_duration_ttft":0.25}}) == 250
 assert xdna_parallel.previous_sources("[3,4]", 4) == ([1,3,4], None)
 assert xdna_parallel.previous_sources("[true]", 4) == (None, "type")
 print("Verified RC17 installed short diagnostic and Studio helper")

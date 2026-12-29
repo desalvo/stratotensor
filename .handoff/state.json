@@ -2,15 +2,20 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "c5361cd8dfe5ff7b50133a83e11112b9699827d6",
+  "baseline_source_commit": "6165335262fd8be50f37866e1aa96868b7767324",
   "status": "active",
   "updated_at": "2026-12-29",
   "last_agent": "ChatGPT",
-  "summary": "ST-220. Replace the synthetic credential-like negative fixture with a username-only invalid authority and verify actual HTTP keep-alive on both test routes. No scanner exemptions.",
+  "summary": "ST-220. Isolate the Studio plugin and standalone FLM adapter probes. Check both package layouts before signing. Keep the offline plugin removal and signed rollback exercises.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "Bootstrap rejected the original synthetic URL in c5361cd. Build 93 excluded. Local candidate passed 78 kit tests, six scanner unit tests and the fixed-credential rules across all changed paths. Require fresh full CI on one SHA.",
+  "ci_status": "6165335 qualified 34/34 and signed locally on Rocky CI but the pre-publication test looked for the removed optional adapter in Studio tools. No archive or deployment for 94. Local layout checks passed. Require full qualification, signing and public proof on the correction.",
   "evidence": [
+    "dnf/check-rc17.sh",
+    "packaging/fieldkit/verify.sh",
+    "rpm/build.sh",
+    "https://github.com/desalvo/stratotensor/actions/runs/52594976169/job/162745873824",
+    "https://github.com/desalvo/stratotensor/actions/runs/52592973375",
     "benchmarks/test_fieldkit_rc17.py",
     ".github/workflows/studio-rpm.yml",
     "https://github.com/desalvo/stratotensor/actions/runs/52581959828/job/162700894888",
@@ -19,7 +24,6 @@
     "benchmarks/fieldkit/diagnose.py",
     "dnf/rc17.py",
     "dnf/test-rc17.py",
-    "dnf/check-rc17.sh",
     ".github/workflows/rc17-fieldkit.yml",
     "https://github.com/desalvo/stratotensor/actions/runs/52576150863",
     "https://github.com/desalvo/stratotensor/actions/runs/52573619315",
@@ -121,7 +125,6 @@
     "https://github.com/desalvo/stratotensor/actions/runs/52270304777/job/161660900280",
     "https://github.com/desalvo/stratotensor/actions/runs/52270304797",
     "https://github.com/desalvo/stratotensor/actions/runs/52270304756",
-    "rpm/build.sh",
     "https://github.com/desalvo/stratotensor/actions/runs/52265705381/job/161641049286",
     "rpm/test-host.sh",
     ".github/workflows/qwen-comparison.yml",
@@ -131,7 +134,6 @@
     "dnf/test.sh",
     "https://github.com/desalvo/stratotensor/actions/runs/52142461816",
     "packaging/fieldkit/build.sh",
-    "packaging/fieldkit/verify.sh",
     "benchmarks/fieldkit/compute.py",
     "benchmarks/test_fieldkit_campaign.py",
     "benchmarks/test_fieldkit_compute.py",
@@ -705,7 +707,8 @@
     "status": "pending CI",
     "field_test": "sudo stratotensor-rc17-bench --diagnose > stratotensor-rc17.json",
     "excluded_builds": [
-      93
+      93,
+      94
     ]
   }
 }
