@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## ST-207 · RC15 build 91 distribution recovery · 29 December 2026
+
+[Virtual CI](https://github.com/desalvo/stratotensor/actions/runs/52494809888) passed 34/34 at `78086a7146bb1afd61f28c97b272c9145a7f586e`. [Signing and Rocky transactions](https://github.com/desalvo/stratotensor/actions/runs/52499331745/job/162416902286) passed before the [archive upload](https://github.com/desalvo/stratotensor/actions/runs/52499331745/job/162419248223) exceeded the per-file limit. Recover the original signed payload by SHA-256. Store each build once as a reproducible gzip archive and publish the index only after downloading and checking each object. Restore and verify every file before publishing Pages. Keep ST-207 open until Rocky installs the public kit and Studio from that exact source. ST-176 still needs device measurements.
+
+Il controllo virtuale e le prove RPM della build 91 sono riusciti. Per recuperare la distribuzione verificare il contenuto firmato originale, i dieci archivi compressi delle build e i metadati. Conservare il bootstrap e la possibilità di ripristino. Verificare su Rocky Linux la pubblicazione Early e l'identità di Studio e del kit senza intervenire sul CT.
+
 ## RC15 · Draft alignment and adaptive evidence
 
 [RC14 field report](../benchmarks/field/strix-halo-rc14-90.json) · [Diagnostic](../packaging/fieldkit/README.md) · [Istruzioni](../packaging/fieldkit/LEGGIMI.md)

@@ -7,10 +7,18 @@ dest=site/early-release/dnf
 # Restore only previously signed packages. Verify them against the configured key before indexing.
 # An API error is not an empty repository. Ignore incomplete release uploads.
 assets=$(gh release view "$tag" --json assets --jq '.assets[] | select(.state=="uploaded" and .size>0) | .name')
-previous=$(printf '%s\n' "$assets" | sed -nE '/^dnf-el10-[0-9]+-[0-9]+\.tar\.gz$/p' | sort -V | tail -1)
+previous=$(printf '%s\n' "$assets" | sed -nE '/^dnf-el10-[0-9]+-[0-9]+\.(tar\.gz|json)$/p' | sort -V | tail -1)
 if [[ -n "$previous" ]]; then
   gh release download "$tag" -p "$previous" -D restored
-  python3 - "restored/$previous" <<'PY'
+  if [[ "$previous" == *.json ]]; then
+    id=${previous#dnf-el10-}
+    id=${id%%-*}
+    digest=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.conclusion=="success" and (.name | startswith("Archive SHA256 "))) | .name' | cut -d' ' -f3)
+    [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+    python3 -IB "$(dirname "$0")/snapshot.py" restore "restored/$previous" "$digest" verified-feed
+    cp verified-feed/early-release/dnf/*.rpm "$dest/"
+  else
+    python3 - "restored/$previous" <<'PY'
 import re,sys,tarfile
 from pathlib import Path
 with tarfile.open(sys.argv[1]) as archive:
@@ -18,6 +26,7 @@ with tarfile.open(sys.argv[1]) as archive:
         if member.isfile() and re.fullmatch(r'early-release/dnf/stratotensor-[a-z0-9._-]+\.rpm',member.name):
             Path('site',member.name).write_bytes(archive.extractfile(member).read())
 PY
+  fi
   test -s "$dest/stratotensor-release-early-1-1.el10.noarch.rpm"
 fi
 if [[ ${RESTORE_ONLY:-} == 1 ]]; then

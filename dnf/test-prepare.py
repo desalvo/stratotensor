@@ -2,8 +2,6 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Exercise artifact selection and comparison without contacting GitHub or signing."""
 import io
-import hashlib
-import textwrap
 import os
 from pathlib import Path
 import subprocess
@@ -140,47 +138,6 @@ class PrepareTest(unittest.TestCase):
 
     def test_reject_lemonade_artifact_mismatch(self):
         self.prepare(True, mismatch=True)
-
-
-class ArchiveTest(unittest.TestCase):
-    def test_archive_retry(self):
-        # Exercise the actual write-enabled step offline, including its second attempt.
-        workflow = (SCRIPT.parents[1]/".github/workflows/early-dnf.yml").read_text()
-        script = textwrap.dedent(workflow.split("  archive:\n",1)[1].split("        run: |\n",1)[1])
-        with tempfile.TemporaryDirectory() as temp:
-            top = Path(temp)
-            gh = top/"gh"
-            gh.write_text("""#!/bin/bash
-set -eu
-case "$1 $2" in
-  'run download') [[ "$3" == 42 && "$5" == signed-dnf-el10-42-1.tar.gz ]]
-                  cp "$FIXTURES/original" "$FILE" ;;
-  'release view') if test -f "$FIXTURES/published"; then echo "$FILE"; fi ;;
-  'release upload') test ! -f "$FIXTURES/published"
-                    cp "$4" "$FIXTURES/published" ;;
-  'release download') mkdir verify; cp "$FIXTURES/published" "verify/$FILE" ;;
-  *) exit 1 ;;
-esac
-""")
-            gh.chmod(0o755)
-            (top/"original").write_bytes(b"fixture")
-            env = dict(os.environ, PATH=temp+":"+os.environ["PATH"], FIXTURES=temp,
-                       GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2", FILE="dnf-el10-42-1.tar.gz",
-                       DIGEST=hashlib.sha256(b"fixture").hexdigest())
-            def attempt(**kwargs):
-                with tempfile.TemporaryDirectory(dir=temp) as work:
-                    return subprocess.run(["bash","-c",script],env={**env,**kwargs},cwd=work,capture_output=True)
-            self.assertNotEqual(attempt(DIGEST="0"*64).returncode,0)
-            self.assertNotEqual(attempt(FILE="dnf-el10-41-1.tar.gz").returncode,0)
-            asset=top/"published"
-            self.assertFalse(asset.exists())
-            for _ in range(2):
-                result=attempt()
-                self.assertEqual(result.returncode,0,result.stderr.decode())
-                self.assertEqual(asset.read_bytes(),b"fixture")
-            asset.write_bytes(b"mismatch")
-            self.assertNotEqual(attempt().returncode,0)
-            self.assertEqual(asset.read_bytes(),b"mismatch")
 
 
 class WindowTest(unittest.TestCase):

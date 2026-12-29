@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`15330af4816d13ec5ffc08609d6d6e7dd03653e8`](https://github.com/desalvo/stratotensor/commit/15330af4816d13ec5ffc08609d6d6e7dd03653e8).
+Baseline source commit: [`78086a7146bb1afd61f28c97b272c9145a7f586e`](https://github.com/desalvo/stratotensor/commit/78086a7146bb1afd61f28c97b272c9145a7f586e).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,12 @@ Baseline source commit: [`15330af4816d13ec5ffc08609d6d6e7dd03653e8`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-207 · RC15 build 91 distribution recovery · 29 December 2026
+
+[Virtual CI](https://github.com/desalvo/stratotensor/actions/runs/52494809888) passed 34/34 at `78086a7146bb1afd61f28c97b272c9145a7f586e`. [Signing and Rocky transactions](https://github.com/desalvo/stratotensor/actions/runs/52499331745/job/162416902286) passed before the [archive upload](https://github.com/desalvo/stratotensor/actions/runs/52499331745/job/162419248223) exceeded the per-file limit. Recover the original signed payload by SHA-256. Store each build once as a reproducible gzip archive and publish the index only after downloading and checking each object. Restore and verify every file before publishing Pages. Keep ST-207 open until Rocky installs the public kit and Studio from that exact source. ST-176 still needs device measurements.
+
+Il controllo virtuale e le prove RPM della build 91 sono riusciti. Per recuperare la distribuzione verificare il contenuto firmato originale, i dieci archivi compressi delle build e i metadati. Conservare il bootstrap e la possibilità di ripristino. Verificare su Rocky Linux la pubblicazione Early e l'identità di Studio e del kit senza intervenire sul CT.
 
 ## ST-202 to ST-207 · RC15 · 29 December 2026
 

@@ -13,7 +13,13 @@ fi
 [[ "$id" =~ ^[0-9]+$ ]]
 digest=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.conclusion=="success" and (.name | startswith("Archive SHA256 "))) | .name' | cut -d' ' -f3)
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-gh release download server-packages-early -p "dnf-el10-$id-*.tar.gz" -D feed
+gh release download server-packages-early -p "dnf-el10-$id-*" -D feed
+if compgen -G "feed/dnf-el10-$id-*.json" >/dev/null; then
+  snapshot=$(ls -1v feed/dnf-el10-"$id"-*.json | tail -1)
+  python3 -IB dnf/snapshot.py restore "$snapshot" "$digest" assembled
+  mv assembled/early-release feed/
+  cd feed
+else
 cd feed
 snapshot=$(ls -1v dnf-el10-*.tar.gz | tail -1)
 echo "$digest  $snapshot" | sha256sum -c -
@@ -25,6 +31,7 @@ with tarfile.open(sys.argv[1]) as archive:
             raise ValueError('Unexpected archive member')
         archive.extract(m,filter='data')
 PY
+fi
 cd early-release
 export GNUPGHOME="$(mktemp -d)"
 trap 'gpgconf --kill all || :; rm -rf "$GNUPGHOME"' EXIT
