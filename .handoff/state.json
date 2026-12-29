@@ -2,15 +2,19 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "2ddb1bfc9b2cfa8ceed620ea8cb489bde0267d25",
+  "baseline_source_commit": "3bb2478e995a6f60d118a664c0734a63f5d0a95e",
   "status": "active",
   "updated_at": "2026-12-29",
   "last_agent": "ChatGPT",
-  "summary": "ST-207 verified. Signed RC15 build 91 installs from Early. ST-208 implements incremental archive transfer and post-verification retirement of obsolete Early assets and transient DNF copies.",
+  "summary": "ST-208. Public Rocky verification and Early storage rotation completed. Record remaining protected artifacts and clarify the SHA-256 pin for the signer file.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "78086a7 passed 34/34, Studio, installed kit, Qwen CPU and signed Rocky tests. 2ddb1bf passed Bootstrap, macOS, Early archive, Pages and public installation of build 91. 33 offline tests passed for the retention change. Check the subsequent public and retention jobs for actual deletions.",
+  "ci_status": "3bb2478 passed public installation, archive checks, retention and macOS. Bootstrap reported the public signer file checksum as a generic API key. The constant now describes the file digest explicitly. Require a clean Bootstrap scan and regular CI on this checkpoint.",
   "evidence": [
+    "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162531669430",
+    "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162528594325",
+    "https://github.com/desalvo/stratotensor/actions/runs/52532297383",
+    "https://github.com/desalvo/stratotensor/actions/runs/52532297413/job/162528595622",
     ".github/scripts/early_retention.py",
     ".github/workflows/dnf-live.yml",
     ".handoff/rc15-retirement.json",
@@ -624,6 +628,11 @@
     "public_installation": "https://github.com/desalvo/stratotensor/actions/runs/52531621540",
     "archive": "https://github.com/desalvo/stratotensor/actions/runs/52528333273",
     "pages": "https://github.com/desalvo/stratotensor/actions/runs/52530510377",
-    "repomd_sha256": "7ea3f2f996e6e1a683dbaf1ef47fddaf4369e31a3ca04832ccb850b3044a3a12"
+    "repomd_sha256": "7ea3f2f996e6e1a683dbaf1ef47fddaf4369e31a3ca04832ccb850b3044a3a12",
+    "retention_verification": "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162531669430",
+    "release_assets_preserved": 126,
+    "release_assets_retired": 673,
+    "temporary_transfers_retired": 76,
+    "removed_bytes": 172220771878
   }
 }

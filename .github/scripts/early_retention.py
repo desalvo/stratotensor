@@ -17,7 +17,7 @@ from snapshot import require
 REPO = "desalvo/stratotensor"
 RELEASE_ID = 488359019
 CHANNEL = "https://desalvo.github.io/stratotensor/early-release"
-KEY_SHA = "f25e32fd50213b2b5f10f8d96534982d1f7c5209212fde2345f116fbcaf9fd46"
+SIGNER_FILE_SHA256 = "f25e32fd50213b2b5f10f8d96534982d1f7c5209212fde2345f116fbcaf9fd46"
 SEEDS = {2, 3, 34}  # dnf/prepare.sh historical cold start
 LEGACY = re.compile(r"dnf-el10-([1-9][0-9]*)-([1-9][0-9]*)\.tar\.gz")
 RPM = re.compile(
@@ -69,7 +69,7 @@ def verify_public(data, work):
     # The published release files and both signatures must still match this exact index.
     files = data["files"]
     key = "RPM-GPG-KEY-stratotensor-early"
-    require(files[key] == KEY_SHA, "unexpected Early key")
+    require(files[key] == SIGNER_FILE_SHA256, "unexpected Early key")
     for item in [key, "SHA256SUMS", "SHA256SUMS.asc", "dnf/repodata/repomd.xml", "dnf/repodata/repomd.xml.asc"]:
         path = work / item
         path.parent.mkdir(parents=True, exist_ok=True)

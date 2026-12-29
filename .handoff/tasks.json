@@ -3558,6 +3558,10 @@
     "title": "Verify the signed RC15 build, installed command, archive, Pages and public Early transaction",
     "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162531669430",
+      "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162528594325",
+      "https://github.com/desalvo/stratotensor/actions/runs/52532297383",
+      "https://github.com/desalvo/stratotensor/actions/runs/52532297413/job/162528595622",
       "https://github.com/desalvo/stratotensor/actions/runs/52528333273",
       "https://github.com/desalvo/stratotensor/actions/runs/52530510377",
       "https://github.com/desalvo/stratotensor/actions/runs/52531621540",
@@ -3588,6 +3592,8 @@
     "title": "Implement and test incremental DNF transfers and automated retirement after public verification",
     "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162531669430",
+      "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162528594325",
       ".github/scripts/early_retention.py",
       ".github/workflows/dnf-live.yml",
       ".handoff/rc15-retirement.json",

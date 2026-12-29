@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`2ddb1bfc9b2cfa8ceed620ea8cb489bde0267d25`](https://github.com/desalvo/stratotensor/commit/2ddb1bfc9b2cfa8ceed620ea8cb489bde0267d25).
+Baseline source commit: [`3bb2478e995a6f60d118a664c0734a63f5d0a95e`](https://github.com/desalvo/stratotensor/commit/3bb2478e995a6f60d118a664c0734a63f5d0a95e).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,16 @@ Baseline source commit: [`2ddb1bfc9b2cfa8ceed620ea8cb489bde0267d25`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-208 · Verified Early storage rotation · 29 December 2026
+
+[Public verification](https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162528594325) · [Cleanup and audit](https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162531669430)
+
+Public Rocky installation of build 91 passed a second time. Verified the removal of 73 superseded snapshots and 600 outdated RPM or checksum files (77,326,377,816 bytes), plus 76 temporary DNF transfers (94,894,394,062 bytes). This is the sum of removed file sizes across two stores. All 126 protected prerelease assets retained their IDs and digests, including compressed builds 80–84 and 87–91. Keep the ten-build rollback window and seeds 2, 3 and 34. The temporary Pages upload serves all signed packages and has a separate lifecycle.
+
+The credential scan at 3bb2478 identified the public RPM signing file digest in the storage helper. The constant now states that it pins the signer's file. Verify against the public installer and signer. The digest, scanner and signature checks are unchanged.
+
+La pulizia è terminata dopo il collaudo pubblico. Eliminati 749 file per 172,22 GB complessivi, con 126 file protetti conservati sulla prerelease. Verificare sempre gli esiti di installazione, le firme e l'inventario corrente prima di ogni rotazione. Il contatore riguarda le dimensioni logiche dei file eliminati. Il CT e le prove hardware restano invariati.
 
 ## ST-207 and ST-208 · Signed RC15 build 91 · 29 December 2026
 

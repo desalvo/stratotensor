@@ -2,6 +2,16 @@
 
 Updated 2026-12-29 · [desalvo/stratotensor](https://github.com/desalvo/stratotensor) · main · EUPL-1.2. Development snapshot. See [current status](../HANDOFF.md) for the latest implementation estimate and [acceptance criteria](rc-criteria.md) for release blockers. Dated entries below preserve their original estimates.
 
+## ST-208 · Verified Early storage rotation · 29 December 2026
+
+[Public verification](https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162528594325) · [Cleanup and audit](https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162531669430)
+
+Public Rocky installation of build 91 passed a second time. Verified the removal of 73 superseded snapshots and 600 outdated RPM or checksum files (77,326,377,816 bytes), plus 76 temporary DNF transfers (94,894,394,062 bytes). This is the sum of removed file sizes across two stores. All 126 protected prerelease assets retained their IDs and digests, including compressed builds 80–84 and 87–91. Keep the ten-build rollback window and seeds 2, 3 and 34. The temporary Pages upload serves all signed packages and has a separate lifecycle.
+
+The credential scan at 3bb2478 identified the public RPM signing file digest in the storage helper. The constant now states that it pins the signer's file. Verify against the public installer and signer. The digest, scanner and signature checks are unchanged.
+
+La pulizia è terminata dopo il collaudo pubblico. Eliminati 749 file per 172,22 GB complessivi, con 126 file protetti conservati sulla prerelease. Verificare sempre gli esiti di installazione, le firme e l'inventario corrente prima di ogni rotazione. Il contatore riguarda le dimensioni logiche dei file eliminati. Il CT e le prove hardware restano invariati.
+
 ## ST-207 and ST-208 · Signed RC15 build 91 · 29 December 2026
 
 [Verified archive](https://github.com/desalvo/stratotensor/actions/runs/52528333273) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52530510377) · [Public Rocky installation](https://github.com/desalvo/stratotensor/actions/runs/52531621540/job/162526268253) · [Storage checks](https://github.com/desalvo/stratotensor/actions/workflows/dnf-live.yml)
