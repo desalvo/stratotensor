@@ -15,6 +15,7 @@ inline void ggml_ready(std::ostream & stream, bool prefix, int experts, int acti
            << R"(,"draftProtocol":)" << (draft ? 3 : 0)
            << R"(,"draftDiagnostics":)" << (draft ? 1 : 0)
            << R"(,"draftRevision":)" << (draft ? 2 : 0)
+           << R"(,"draftSeed":)" << (draft ? "true" : "false")
            << R"(,"draftAlignment":)" << (draft ? "true" : "false")
            << R"(,"draftReplay":)" << (replay ? "true" : "false")
            << R"(,"expertCount":)" << experts << R"(,"activeExperts":)" << active

@@ -259,7 +259,16 @@ def checked_stream_receipt(record,budget,chunks,stopped):
     if type(record) is not dict:
         raise Unavailable("invalid stream receipt")
     tokens=record.get("helperTokens")
-    if (set(record)!={"transport","firstContentMs","chunks","requestMs","placementMs","stopped","helperTokens"}
+    if "stages" in record:
+        stages = record["stages"]
+        durations = ("prepareMs","sendMs","headersMs","contentMs","tailMs")
+        if (type(stages) is not dict or set(stages) != {*durations,"prefillMs","reused","requestBytes"}
+                or type(stages["reused"]) is not bool
+                or type(stages["requestBytes"]) is not int or not 1 <= stages["requestBytes"] <= 262144
+                or any(type(stages[k]) not in (int,float) or not 0 <= stages[k] <= 200000
+                       for k in (*durations,"prefillMs") if k!="prefillMs" or stages[k] is not None)):
+            raise Unavailable("invalid stream timeline")
+    if (set(record)-{"stages"}!={"transport","firstContentMs","chunks","requestMs","placementMs","stopped","helperTokens"}
             or record["transport"] not in ("sse","json","fallback")
             or not chunks or type(record["chunks"]) is not int or record["chunks"]!=chunks
             or record["stopped"] is not stopped
@@ -268,6 +277,11 @@ def checked_stream_receipt(record,budget,chunks,stopped):
                    for k in ("firstContentMs","requestMs","placementMs"))
             or record["firstContentMs"]>record["requestMs"]):
         raise Unavailable("invalid stream receipt")
+    if "stages" in record:
+        before = sum(stages[k] for k in durations[:-1])
+        if (abs(before-record["firstContentMs"]) > .01
+                or abs(before+stages["tailMs"]-record["requestMs"]) > .01):
+            raise Unavailable("inconsistent stream timeline")
     return record
 
 

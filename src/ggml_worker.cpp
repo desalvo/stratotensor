@@ -325,16 +325,17 @@ int run(int argc, char** argv) {
     while (std::cin >> budget >> len) {
         if (budget < 1 || budget > 1024 || len < 1 || len > 16640) return 8;
         std::string scope;
-        bool request_draft = false, opportunistic = false, snapshot = false, streaming = false, realign = false, aligned = false;
+        bool request_draft = false, opportunistic = false, snapshot = false, streaming = false, realign = false, aligned = false, seed = false;
         size_t snapshot_cap = 64u*1024*1024; // Legacy S frame.
         if (std::cin.peek() == ' ') {
             std::cin.get();
             const int kind = std::cin.peek();
-            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || kind == 'J' || ((kind == 'S' || kind == 'B' || kind == 'R') && replay))) {
+            if (external && (kind == 'D' || kind == 'A' || kind == 'T' || kind == 'J' || kind == 'K' || ((kind == 'S' || kind == 'B' || kind == 'R') && replay))) {
                 std::cin.get();
                 request_draft = true;
                 realign = kind == 'R';
-                aligned = kind == 'J';
+                seed = kind == 'K';
+                aligned = kind == 'J' || seed;
                 streaming = kind == 'T' || realign || aligned;
                 opportunistic = kind == 'A' || streaming;
                 snapshot = kind == 'S' || kind == 'B';
@@ -434,7 +435,21 @@ int run(int argc, char** argv) {
         };
         auto receive = [&](int after) -> bool {
             const auto before = Clock::now();
-            if (after) std::cout << R"({"poll":)" << after << "}" << std::endl;
+            // K is opt-in. Export exactly one short prefix from this generation
+            // on the private audit pipe. No cached or reference output is read.
+            if (seed && after >= 5 && after <= 15 && budget-after >= 32) {
+                const int bytes = llama_detokenize(vocab,out.data(),after,text.data(),2048,true,false);
+                if (bytes > 0 && bytes <= 2048) {
+                    constexpr char hex[] = "0123456789abcdef";
+                    std::cout << R"({"poll":)" << after << R"(,"seed":")";
+                    for (int j=0; j<bytes; ++j) {
+                        auto v = static_cast<unsigned char>(text[j]);
+                        std::cout << hex[v >> 4] << hex[v & 15];
+                    }
+                    std::cout << char(34) << "}" << std::endl;
+                    seed = false;
+                } else std::cout << R"({"poll":)" << after << "}" << std::endl;
+            } else if (after) std::cout << R"({"poll":)" << after << "}" << std::endl;
             else std::cout << R"({"draft":true})" << std::endl;
             int bytes = 0;
             if (!(std::cin >> bytes) || bytes < 0 || bytes > 4096 || std::cin.get() != '\n') return false;

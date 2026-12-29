@@ -3211,7 +3211,8 @@
       "benchmarks/field/strix-halo-rc11-87.json",
       "benchmarks/field/strix-halo-rc12-88.json",
       "benchmarks/field/strix-halo-rc13-89.json",
-      "benchmarks/field/strix-halo-rc14-90.json"
+      "benchmarks/field/strix-halo-rc14-90.json",
+      "benchmarks/field/strix-halo-rc15-91.json"
     ]
   },
   {
@@ -3601,6 +3602,73 @@
       "dnf/snapshot.py",
       "dnf/test-snapshot.py",
       ".github/workflows/early-dnf.yml"
+    ]
+  },
+  {
+    "id": "ST-209",
+    "title": "Profile FLM preparation, HTTP milestones and provider prefill, reuse verified sockets and compact frames",
+    "status": "done",
+    "evidence": [
+      "tools/lemonade_worker.py",
+      "tools/npu_plugins.py",
+      "benchmarks/test_draft_pipe.py"
+    ]
+  },
+  {
+    "id": "ST-210",
+    "title": "Measure charged head starts and proposals conditioned on one current GPU prefix",
+    "status": "done",
+    "evidence": [
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "tools/xdna_draft.py",
+      "benchmarks/test_fieldkit_rc16.py"
+    ]
+  },
+  {
+    "id": "ST-211",
+    "title": "Constrain previous context to distinct digits and record bounded rejection categories",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/test_fieldkit_rc16.py"
+    ]
+  },
+  {
+    "id": "ST-212",
+    "title": "Prepare a second independent request with CPU framing and local FLM classification during GPU generation",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/test_fieldkit_rc16.py"
+    ]
+  },
+  {
+    "id": "ST-213",
+    "title": "Separate device scope, process counters, matched generation and serial versus concurrent throughput",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/fieldkit/diagnose.py",
+      "benchmarks/test_fieldkit_rc16.py"
+    ]
+  },
+  {
+    "id": "ST-214",
+    "title": "Verify the RC16 virtual receipt, signed Early transaction, public Rocky installation and retention",
+    "status": "in_progress",
+    "evidence": [
+      "benchmarks/field/strix-halo-rc15-91.json",
+      "benchmarks/test_fieldkit_rc16.py",
+      "benchmarks/fieldkit/diagnose.py",
+      "dnf/rc16.py",
+      "dnf/test-rc16.py",
+      "dnf/check-rc16.sh",
+      ".github/workflows/rc16-fieldkit.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/52537002670",
+      "https://github.com/desalvo/stratotensor/actions/runs/52537002598",
+      "packaging/fieldkit/README.md"
     ]
   }
 ]

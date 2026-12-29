@@ -290,6 +290,19 @@ runpy.run_path({str(WORKER)!r},run_name='__main__')
         self.assertEqual(self.server.calls,["/v1/health","/v1/chat/completions","/v1/health"])
         self.assertNotIn("pronto",json.dumps(r))
 
+    def test_local_timeline(self):
+        self.server.stream=self.chunks()
+        self.server.stream[1]["timings"]={"prompt_ms":2.5,"untrusted":"private"}
+        r=self.pipe.stream(MESSAGES,16,lambda t:True,fast=True)
+        s=r["stages"]
+        self.assertEqual(s["prefillMs"],2.5)
+        self.assertNotIn("private",json.dumps(r))
+        self.assertAlmostEqual(sum(s[k] for k in ("prepareMs","sendMs","headersMs","contentMs")),
+                               r["firstContentMs"])
+        self.assertAlmostEqual(s["tailMs"]+r["firstContentMs"],r["requestMs"])
+        self.server.stream[1]["timings"]={"prompt_ms":True}
+        self.assertIsNone(self.pipe.stream(MESSAGES,16,lambda t:True)["stages"]["prefillMs"])
+
     def test_early_close_and_reuse(self):
         self.server.stream=self.chunks()
         r=self.pipe.stream(MESSAGES,192,lambda t:False)

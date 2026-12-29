@@ -396,7 +396,8 @@ def turn(gpu, provider, pool, messages, budget, mode, *, control_ms=None,
                 return _PrefixStop(1000*(time.perf_counter()-start))
         result = gpu.complete(gpu.name, gpu.backend, messages, budget,
                               draft=available if future else incremental,
-                              **({"policy":"aligned" if getattr(gpu,"draft_alignment",False) else "stream"} if incremental is not None else
+                              **({"policy":"seeded" if getattr(incremental,"conditioned",False) is True else
+                                           "aligned" if getattr(gpu,"draft_alignment",False) else "stream"} if incremental is not None else
                                  {"policy":policy} if future and policy!="sync" else {}))
         target_done = time.perf_counter()
     finally:

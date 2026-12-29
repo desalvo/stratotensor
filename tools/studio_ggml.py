@@ -173,6 +173,7 @@ class Direct(AcceleratorPipe):
             self.draft_diagnostics = reply.get("draftDiagnostics")==1
             self.draft_v2 = self.draft_diagnostics and reply.get("draftRevision")==2
             self.draft_alignment = self.draft_v2 and reply.get("draftAlignment") is True
+            self.draft_seed = self.draft_alignment and reply.get("draftSeed") is True
             if text_draft and self.draft_protocol != 3:
                 raise HipBenchmarkError("startup")
             if reply.get("textDraft",False) is not text_draft:
@@ -249,12 +250,14 @@ class Direct(AcceleratorPipe):
         if self.audit is not None and key:
             raise BadRequest("audit cannot reuse KV")
         self.audit_ids=None
-        if (policy not in ("sync","opportunistic","snapshot","stream","realign","aligned")
+        if (policy not in ("sync","opportunistic","snapshot","stream","realign","aligned","seeded")
+                or policy=="seeded" and not getattr(self,"draft_seed",False)
                 or policy=="aligned" and not getattr(self,"draft_alignment",False)
                 or policy in ("snapshot","realign") and not self.moe
                 or policy=="realign" and not getattr(self,"draft_diagnostics",False)):
             raise BadRequest("invalid draft policy")
-        streaming = policy in ("stream","realign","aligned")
+        streaming = policy in ("stream","realign","aligned","seeded")
+        seeded = False
         rebased = 0
         v2 = getattr(self,"draft_v2",False) is True
         snapshot_limit = 64*device_memory.MIB
@@ -266,7 +269,7 @@ class Direct(AcceleratorPipe):
         if draft is not None:
             if not self.text_draft or scope or self.audit is None:
                 raise BadRequest("text draft requires an isolated audit process")
-            key = {"sync":" D","opportunistic":" A","snapshot":" S","stream":" T","realign":" R","aligned":" J"}[policy]
+            key = {"sync":" D","opportunistic":" A","snapshot":" S","stream":" T","realign":" R","aligned":" J","seeded":" K"}[policy]
             if policy=="snapshot" and v2:
                 snapshot_limit=snapshot_budget()
                 key=f" B {snapshot_limit}"
@@ -305,11 +308,21 @@ class Direct(AcceleratorPipe):
                             break
                         pos = response["poll"]
                         expected = last+2 if last else first_poll
+                        if ("seed" in response and policy == "seeded" and not seeded and not arrived
+                                and type(pos) is int and 5 <= pos <= min(15,budget-32)
+                                and isinstance(response["seed"],str)
+                                and re.fullmatch(r"(?:[a-f0-9]{2}){1,2048}",response["seed"])):
+                            prefix = bytes.fromhex(response.pop("seed"))
+                        else:
+                            prefix = None
                         if (len(response)!=1 or type(pos) is not int or pos>=budget-1
                                 or (streaming and (pos>=256 or not last and pos!=first_poll
                                     or last and not expected<=pos<=last+8))
                                 or (not streaming and (arrived or pos!=expected or pos>=16))):
                             raise ValueError("invalid poll")
+                        if prefix is not None:
+                            draft.seed(pos,prefix)
+                            seeded = True
                         last = pos
                         polls += 1
                     elif response != {"draft":True} or response["draft"] is not True:
@@ -430,7 +443,7 @@ class Direct(AcceleratorPipe):
                     raise ValueError("invalid token comparison")
                 if streaming and v2:
                     split.update(prefix_receipt(response,arrived,last,size,checked,common,anchor))
-                if policy == "aligned":
+                if policy in ("aligned","seeded"):
                     split.update(alignment_receipt(response,arrived,budget,anchors))
                 split.update(firstCompared=checked,firstCommon=common,rebasedAt=anchor)
             if draft is not None and self.moe:

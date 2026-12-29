@@ -1,0 +1,134 @@
+{
+  "commit": "78086a7146bb1afd61f28c97b272c9145a7f586e",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "budgetMiB": 40960,
+  "counts": {
+    "ok": 0,
+    "skipped": 0,
+    "inconclusive": 3,
+    "failed": 0
+  },
+  "serviceMeter": "connected",
+  "build": 91,
+  "sourceSha256": "6a14f52c4e22bc4e55658b353798661a0b15b84ecfc3f08ca9b1b773d21fb606",
+  "seconds": 123.026,
+  "flmFirstMs": {
+    "first16Ms": 1187.363,
+    "first32Ms": 1236.782
+  },
+  "results": [
+    {
+      "model": "Qwen3-4B-Q4_K_M",
+      "layers": 37,
+      "generated": 192,
+      "tokenParity": true,
+      "controlMs": 2657.132,
+      "incrementalMs": 2753.827,
+      "contextMs": 2711.773,
+      "proposed": 0,
+      "accepted": 0,
+      "validSelections": 0,
+      "contextUserTurns": 4,
+      "selectionIssues": [
+        "json",
+        "json"
+      ],
+      "draftAfter": [
+        123,
+        159
+      ],
+      "missedAnchors": [
+        12,
+        12
+      ],
+      "adaptiveMs": 2670.555,
+      "bypasses": 2,
+      "diagnostics": {
+        "gpu": [
+          "amd-gpu",
+          "drm-present"
+        ],
+        "npu": [
+          "no-visible-drm",
+          "service-user"
+        ]
+      },
+      "issues": [
+        "activity-unconfirmed",
+        "no-proposal",
+        "incomplete-context",
+        "context-relevance"
+      ],
+      "deviceOnly": {
+        "submitted": 2294,
+        "completed": 2294,
+        "xdnaIntervals": 109,
+        "coincidentIntervals": 82
+      },
+      "controlDeviceOnly": {
+        "submitted": 0,
+        "completed": 0,
+        "xdnaIntervals": 53,
+        "coincidentIntervals": 0
+      },
+      "recommendation": "gpu"
+    },
+    {
+      "model": "Qwen4-35B-A3B-Q4_K_M",
+      "layers": 41,
+      "generated": 192,
+      "tokenParity": true,
+      "controlMs": 4649.795,
+      "incrementalMs": 4742.287,
+      "contextMs": 4701.359,
+      "proposed": 0,
+      "accepted": 0,
+      "validSelections": 0,
+      "contextUserTurns": 4,
+      "selectionIssues": [
+        "json",
+        "json"
+      ],
+      "draftAfter": [
+        63,
+        63
+      ],
+      "missedAnchors": [
+        12,
+        12
+      ],
+      "adaptiveMs": 4660.945,
+      "bypasses": 2,
+      "diagnostics": {
+        "gpu": [
+          "amd-gpu",
+          "drm-present"
+        ],
+        "npu": [
+          "no-visible-drm",
+          "service-user"
+        ]
+      },
+      "issues": [
+        "activity-unconfirmed",
+        "no-proposal",
+        "incomplete-context",
+        "context-relevance"
+      ],
+      "deviceOnly": {
+        "submitted": 2372,
+        "completed": 2372,
+        "xdnaIntervals": 187,
+        "coincidentIntervals": 71
+      },
+      "controlDeviceOnly": {
+        "submitted": 0,
+        "completed": 0,
+        "xdnaIntervals": 92,
+        "coincidentIntervals": 0
+      },
+      "recommendation": "gpu"
+    }
+  ]
+}

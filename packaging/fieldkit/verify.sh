@@ -8,7 +8,7 @@ sha256sum --strict -c SHA256SUMS
 packages=(/result/*.rpm)
 [[ ${#packages[@]} == 1 ]]
 pkg=${packages[0]}
-name=stratotensor-rc15
+name=stratotensor-rc16
 root=/usr/libexec/$name
 launcher=/usr/bin/$name-bench
 work=$(mktemp -d)

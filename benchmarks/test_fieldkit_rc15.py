@@ -109,7 +109,21 @@ class Synchronized(unittest.TestCase):
         gpu.control, gpu.proposal, gpu.selection = True, "other", "[4,3]"
         def snapshot():
             return dict(gpu={12345678:0},npu={})
-        data = diagnose.compare(gpu,None,snapshot)
+        # Context mocks have no GPU polls. Synchronize their synthetic reply
+        # rather than depending on the OS scheduling it within a 15 ms nap.
+        real_run = parallel.run
+        complete = gpu.complete
+        def run(*a, **kw):
+            if kw.get("context_only"):
+                gpu.sent.clear()
+                def wait_selection(*args, **kwargs):
+                    self.assertTrue(gpu.sent.wait(2))
+                    return complete(*args, **kwargs)
+                with patch.object(gpu, "complete", side_effect=wait_selection):
+                    return real_run(*a, **kw)
+            return real_run(*a, **kw)
+        with patch.object(parallel, "run", side_effect=run):
+            data = diagnose.compare(gpu,None,snapshot)
         self.assertEqual(data["adaptive"]["bypasses"],2)
         self.assertEqual([r["state"] for r in data["adaptive"]["rows"]], ["cooldown"]*2)
         self.assertEqual(gpu.limits,[4,16,12,12,16])

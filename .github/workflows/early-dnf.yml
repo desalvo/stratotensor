@@ -17,7 +17,7 @@ jobs:
   sign:
     if: >-
       github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' &&
-      !contains(github.event.head_commit.message, '[rc15-dnf]') &&
+      !contains(github.event.head_commit.message, '[rc16-dnf]') &&
       !contains(github.event.head_commit.message, '[archive-only]') &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' &&
@@ -53,18 +53,18 @@ jobs:
       - name: Verify artifact selection and reject mismatched Lemonade payloads
         run: |
           python3 -B dnf/test-prepare.py
-          python3 -IB dnf/test-rc15.py
+          python3 -IB dnf/test-rc16.py
           python3 -IB dnf/test-snapshot.py
       - name: Fetch verified Studio inputs
         env:
           GH_TOKEN: ${{ github.token }}
-          RC15: ${{ contains(github.event.workflow_run.head_commit.message, '[rc15-dnf]') }}
+          RC16: ${{ contains(github.event.workflow_run.head_commit.message, '[rc16-dnf]') }}
           SOURCE_RUN: ${{ github.event.workflow_run.id }}
           BUILD: ${{ github.event.workflow_run.run_number }}
         run: |
           set -euo pipefail
-          if [[ $RC15 == true ]]; then
-            python3 -IB dnf/rc15.py stage
+          if [[ $RC16 == true ]]; then
+            python3 -IB dnf/rc16.py stage
           else
             bash dnf/prepare.sh
           fi
@@ -77,7 +77,7 @@ jobs:
       - name: Verify repository in Rocky Linux 10
         run: |
           set -euo pipefail
-          docker run --rm -e GITHUB_SHA -v "$PWD/dnf/check-rc15.sh:/check-rc15.sh:ro" \
+          docker run --rm -e GITHUB_SHA -v "$PWD/dnf/check-rc16.sh:/check-rc16.sh:ro" \
             -v "$PWD/site/early-release:/feed:ro" -v "$PWD/dnf/test.sh:/test.sh:ro" \
             -v "$PWD/packaging/lemonade/test.sh:/lemonade-test.sh:ro" \
             quay.io/rockylinux/rockylinux:10 bash /test.sh

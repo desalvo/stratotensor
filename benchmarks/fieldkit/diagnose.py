@@ -28,7 +28,7 @@ def latency(agent):
         else:
             commands = flm.command_delta(before, flm.device_commands())
             rows.append(dict(limit=limit, state="complete", firstMs=receipt["firstContentMs"],
-                             deviceCommands=commands,
+                             deviceCommands=commands, stages=receipt.get("stages"),
                              requestMs=receipt["requestMs"], placementMs=receipt["placementMs"],
                              transport=receipt["transport"]))
     result = dict(rows=rows, comparable=False)
@@ -153,6 +153,70 @@ def evidence(rows, controls):
                 npuProgressObserved=any((w["completed"] or 0)>0 for w in windows))
 
 
+def schedules(gpu, provider, pool, messages, budget, reference, controls, snapshot):
+    rows = []
+    for schedule in ("advance", "prefix", "prefix", "advance"):
+        with DeviceWindow(snapshot) as window:
+            record, answer, stats = xdna_parallel.run(
+                gpu, provider, pool, messages, budget, reference=reference,
+                diagnostic=True, schedule=schedule)
+        if record["status"] != "matched" or answer != reference[1]:
+            return None
+        rows.append(dict(proposed=record["proposed"], accepted=record["accepted"],
+                         deviceWindow=window.report(), clientCounters=window.client, **stats))
+    result = dict(rows=rows, tokenParity=True)
+    for schedule in ("advance", "prefix"):
+        trials = [r for r in rows if r["schedule"] == schedule]
+        result[schedule] = dict(
+            medianMs=median(r["totalMs"] for r in trials),
+            accepted=sum(r["accepted"] for r in trials),
+            proposed=sum(r["proposed"] for r in trials),
+            fasterWithAcceptance=all(xdna_parallel.worthwhile(
+                r["accepted"],r["totalMs"],min(controls)) for r in trials))
+    return result
+
+
+def throughput(rows):
+    # The unit is a matched pair (one generation plus one preparation).
+    # No generated-token rate or accelerator attribution is inferred here.
+    valid = len(rows)==4 and all(r["correct"] and r["totalMs"]>0 for r in rows)
+    serial = [r["totalMs"] for r in rows if not r["concurrent"]]
+    concurrent = [r["totalMs"] for r in rows if r["concurrent"]]
+    valid = valid and len(serial)==len(concurrent)==2
+    measured = valid and all(r["overlapMs"]>0 for r in rows if r["concurrent"])
+    return dict(rows=rows, valid=valid, overlapObserved=measured,
+                serialPairsPerSecond=1000/median(serial) if valid else None,
+                concurrentPairsPerSecond=1000/median(concurrent) if valid else None,
+                speedup=median(serial)/median(concurrent) if measured else None,
+                faster=measured and max(concurrent)<.98*min(serial))
+
+
+def independent(gpu, provider, pool, messages, budget, reference, snapshot):
+    tasks = (("Compare the advantages of rail and bus travel.", "compare"),
+             ("Summarize this note: the library opens at nine and closes at five.", "summary"))
+    rows = []
+    # ABBA, fresh CPU framing and FLM classification on each pass. No speculative
+    # access to a user's next message, queue or previous model output.
+    for concurrent, index in ((False,0),(True,0),(True,1),(False,1)):
+        question, expected = tasks[index]
+        with DeviceWindow(snapshot) as window:
+            begin = perf_counter()
+            future = pool.submit(xdna_parallel.prepare_next, gpu, provider, question) if concurrent else None
+            left = perf_counter()
+            row, answer, tokens = xdna_draft.turn(gpu, provider, pool, messages, budget, "gpu")
+            right = perf_counter()
+            pair = future.result() if concurrent else xdna_parallel.prepare_next(gpu,provider,question)
+            prepared, intent, timing, start, end = pair
+            total = 1000*(perf_counter()-begin)
+        if not (tokens == reference[2] and answer == reference[1] and xdna_draft.same(reference[0], row)):
+            return None
+        rows.append(dict(case=index, concurrent=concurrent, totalMs=total, gpuMs=row["callMs"],
+                         outputSha256=row["output"], correct=bool(prepared) and intent == expected,
+                         overlapMs=1000*max(0,min(right,end)-max(left,start)), preparation=timing,
+                         clientCounters=window.client, deviceWindow=window.report()))
+    return throughput(rows)
+
+
 def compare(gpu, provider, snapshot=None):
     rows = []
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -205,6 +269,16 @@ def compare(gpu, provider, snapshot=None):
                 return None
             adaptive.append(dict(proposed=current["proposed"], accepted=current["accepted"],
                                  deviceWindow=window.report(), clientCounters=window.client, **timings))
+        experiments = {}
+        if getattr(gpu, "draft_seed", False) is True:
+            ref = (baseline, expected, reference)
+            experiments["schedules"] = schedules(gpu, provider, pool, messages, budget, ref,
+                                                   [baseline["callMs"],last["callMs"]], snapshot)
+            if experiments["schedules"] is None:
+                return None
+            experiments["independent"] = independent(gpu, provider, pool, messages, budget, ref, snapshot)
+            if experiments["independent"] is None:
+                return None
     prepared = [r for r in rows if r["mode"] == "incremental"]
     summaries = [r for r in rows if r["mode"] == "context"]
     controls = [baseline["callMs"], last["callMs"]]
@@ -213,7 +287,7 @@ def compare(gpu, provider, snapshot=None):
     useful = all(xdna_parallel.worthwhile(r["accepted"], r["totalMs"], min(controls))
                  for r in prepared)
     adaptive_ms = median(row["totalMs"] for row in adaptive)
-    return dict(controlMs=controls, controlWindows=control_windows, controlClients=control_clients,
+    return dict(**experiments, controlMs=controls, controlWindows=control_windows, controlClients=control_clients,
                 rows=rows, warmup=warmup, userTurns=4, activityEvidence=evidence(rows,control_windows),
                 adaptive=dict(rows=adaptive, medianMs=adaptive_ms, ratio=adaptive_ms/median(controls),
                               bypasses=sum(not r["helperRequested"] for r in adaptive)),

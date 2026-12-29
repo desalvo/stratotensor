@@ -558,6 +558,16 @@ def _draft_link(agent, binding, now):
     return agent.connection(180)
 
 
+def _prefill_ms(frame):
+    # Only a duration explicitly reported by this completion is admissible.
+    # A server-wide stats endpoint cannot identify a concurrent request.
+    detail = frame.get("timings")
+    value = detail.get("prompt_ms") if isinstance(detail, dict) else None
+    if type(value) in (int, float) and 0 <= value <= 200000:
+        return value
+    return None
+
+
 def stream_draft(agent, messages, budget, deliver, *, fast=False):
     """Restricted FLM chat. Only nonempty content deltas reach the private verifier."""
     import http.client
@@ -571,7 +581,7 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
     if binding[0]!="lemonade:npu":
         raise Unavailable("NPU placement missing")
     begin=time.monotonic()
-    first=None
+    first=prefill=None
     chunks=total=0
     tokens=None
     stopped=False
@@ -594,14 +604,19 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
     # providers ignore template options. Measure the actual output separately.
     if fast:
         body["chat_template_kwargs"] = {"enable_thinking":False}
+    payload=json.dumps(body,ensure_ascii=False,separators=(",",":")).encode()
+    prepared=time.monotonic()
     link=_draft_link(agent,binding,begin)
+    reused=link.sock is not None
     reusable=False
     response=None
     transport="sse"
     try:
-        link.request("POST",agent.path+"/chat/completions",json.dumps(body).encode(),
+        link.request("POST",agent.path+"/chat/completions",payload,
                      {"Content-Type":"application/json","Accept":"text/event-stream, application/json"})
+        sent=time.monotonic()
         response=link.getresponse()
+        headers=time.monotonic()
         kind=response.getheader("Content-Type","").partition(";")[0].strip().lower()
         if response.status in (400,415,422,501):
             # One non-streaming retry only on explicit request rejection, never
@@ -623,6 +638,7 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
                 raise ValueError("invalid buffered reply")
             tokens=record["usage"]["completion_tokens"]
             transport="json"
+            prefill=_prefill_ms(record)
             push(record["choices"][0]["message"]["content"])
         elif kind=="text/event-stream":
             finished=False
@@ -645,6 +661,9 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
                 record=json.loads(data.decode(),object_pairs_hook=unique_object)
                 if "error" in record or record.get("model") not in binding[1]:
                     raise ValueError("unexpected stream model")
+                reported=_prefill_ms(record)
+                if reported is not None:
+                    prefill=reported
                 if record.get("usage") is not None:
                     value=record["usage"].get("completion_tokens")
                     if value is not None:
@@ -714,6 +733,10 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
             agent._draft_http=(link,time.monotonic(),binding)
     return dict(transport=transport,firstContentMs=1000*first,chunks=chunks,
                 requestMs=1000*(end-begin),placementMs=1000*((begin-start)+(time.monotonic()-end)),
+                stages=dict(prepareMs=1000*(prepared-begin), sendMs=1000*(sent-prepared),
+                            headersMs=1000*(headers-sent), contentMs=1000*max(0, first-(headers-begin)),
+                            tailMs=1000*max(0, (end-begin)-first), prefillMs=prefill,
+                            reused=reused, requestBytes=len(payload)),
                 stopped=stopped,helperTokens=tokens)
 
 

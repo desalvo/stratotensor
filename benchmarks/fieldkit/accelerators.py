@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC15 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC16 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -408,6 +408,10 @@ def _hybrid(kind, config, nodes, workers, metrics):
                     issues.append("context-relevance")
                 if any(not row["overlapMs"] for row in result["rows"]):
                     issues.append("overlap-unconfirmed")
+                if "schedules" not in result:
+                    issues.append("schedules-unavailable")
+                if not result.get("independent", {}).get("valid"):
+                    issues.append("classification-unconfirmed")
                 metrics["issues"] = issues
                 if issues:
                     return _result("inconclusive", issues[0], **metrics)
@@ -458,8 +462,17 @@ def run(kind, config):
                 if name != xdna_draft.HELPER:
                     return _result("skipped", "draft-helper-required", **metrics)
                 import diagnose
-                with diagnose.DeviceWindow() as window:
-                    probe = diagnose.latency(provider)
+                # This isolated process has one loopback client for all four
+                # probes. Reuse drained SSE connections only until this block ends.
+                provider.keep_draft_http = True
+                try:
+                    with diagnose.DeviceWindow() as window:
+                        probe = diagnose.latency(provider)
+                finally:
+                    provider.keep_draft_http = False
+                    cached = vars(provider).pop("_draft_http", None)
+                    if cached:
+                        cached[0].close()
                 probe["deviceWindow"] = window.report()
                 result["metrics"]["latency"] = probe
                 if not probe["comparable"] and result["status"] == "ok":
