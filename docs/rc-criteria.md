@@ -2,6 +2,46 @@
 
 No RC tag is permitted until the required functionality and evidence exist. RC2 through RC17 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
 
+## ST-220 · RC17 Early.95 · 2026-12-29
+
+[Source f0a0eb2](https://github.com/desalvo/stratotensor/commit/f0a0eb281a461adb5d6e74f08698cf245a061768) · [34/34](https://github.com/desalvo/stratotensor/actions/runs/52616138698) · [Studio](https://github.com/desalvo/stratotensor/actions/runs/52595842704) · [Kit](https://github.com/desalvo/stratotensor/actions/runs/52595842602) · [Qwen CPU](https://github.com/desalvo/stratotensor/actions/runs/52595842707) · [Signing](https://github.com/desalvo/stratotensor/actions/runs/52616242670/job/162818904921) · [Archive](https://github.com/desalvo/stratotensor/actions/runs/52616242670/job/162820844375) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52616963420/job/162822997221) · [Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/52617681109/job/162823875702) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/52617681109/job/162824401926)
+
+Rocky 10 installed Studio and the matching kit from signed Early. The offline upgrade and rollback preserved the database. The independent kit loaded its FLM adapter after removal of the optional Studio plugin. The public check verified six GPU packages and the NPU plugin. Pages deployed successfully with a size warning (2,368,076,927 bytes). Rotation retained ten builds including 92 and 95. Builds 93 and 94 were withheld.
+
+La RC17 è disponibile sul canale Early firmato per EL10 x86_64. Studio e plugin usano `0.early.95.rc17`, il kit usa `0.rc17.95`. Aggiornare prima la configurazione del repository alla versione 1-11. Il kit sostituisce le versioni precedenti. Pages ha completato la pubblicazione segnalando il superamento di 1 GB. Il server Lemonade ha la propria numerazione. Nessun intervento sul CT, nuovo tag o rilascio stabile.
+
+[Install and test](https://github.com/desalvo/stratotensor/blob/f0a0eb281a461adb5d6e74f08698cf245a061768/packaging/fieldkit/README.md) · [Guida in italiano](https://github.com/desalvo/stratotensor/blob/f0a0eb281a461adb5d6e74f08698cf245a061768/packaging/fieldkit/LEGGIMI.md) · [Offline analysis / Analisi offline](https://github.com/desalvo/stratotensor/blob/main/docs/rc-criteria.md#offline-report-review--verifica-offline-del-rapporto)
+
+ST-176 remains open. Keep ggml HIP as the reference until same-model trials confirm parity, useful work and a sustained gain on Strix Halo. The reader runs separately from the signed kit and cannot certify a hardware result.
+
+Per ST-176 conservare il JSON completo, anche con codice 2. Verificare su Strix Halo parità, contributo del singolo processo e vantaggio ripetibile prima di cambiare il profilo predefinito ggml HIP.
+
+```bash
+sudo stratotensor-rc17-bench --diagnose > stratotensor-rc17.json
+```
+
+### Offline report review / Verifica offline del rapporto
+
+Run this from a checkout containing the report reader. Use an ordinary account on the analysis machine. The reader needs only Python 3.10+ and the local JSON file. It does not contact the server or change routing. The RPM and reader have separate revisions.
+
+Dalla copia dei sorgenti che contiene il lettore, eseguire il comando sul computer di analisi con un utente ordinario. Sono sufficienti Python 3.10 o successivo e il file JSON locale. Il lettore opera offline, lascia inalterato il server e ha una revisione distinta dal pacchetto misurato.
+
+```bash
+python3 -IB benchmarks/rc17_report.py stratotensor-rc17.json > rc17-summary.json
+```
+
+The reader expects the RC17 build 95 diagnostic from `f0a0eb281a461adb5d6e74f08698cf245a061768`. It accepts complete results and partial reports with exit code 2. A successful read says only that the data passed the consistency checks. Verify the source independently. Match `sourceSha256` to the input file before sharing the summary. Keep the original file for review. The reader emits only selected measurements and known categories.
+
+Il lettore accetta la diagnostica della RC17 build 95 completa oppure parziale con codice 2. Il codice 0 del lettore conferma soltanto la coerenza dei dati esaminati. Verificare separatamente la provenienza e confrontare `sourceSha256` con il file di ingresso. Conservare il rapporto originale. Il riepilogo include solo misure selezionate e categorie note.
+
+| Field / Campo | Interpretation | Interpretazione |
+| --- | --- | --- |
+| `backend` | Compare direct and proxy totals only with matching replies. SSE first content is a separate measurement. Missing prefill stays null. | Confrontare i tempi dei due percorsi solo a parità di risposta. Il primo contenuto SSE è una misura distinta. Il prefill assente rimane nullo. |
+| `drafts.*.changePct` | A negative value means lower median time. Each run must accept tokens and beat the fastest control by over 2% for `fasterWithAcceptance`. | Un valore negativo indica una mediana più bassa. Ogni prova deve accettare token e migliorare di oltre il 2% il controllo più veloce per ottenere `fasterWithAcceptance`. |
+| `hybrid.corrections` | CPU corrections prevent credit for NPU classification. The first four CPU-only rows are excluded from the FLM speed comparison. | Una correzione CPU impedisce di attribuire il risultato alla NPU. Il confronto dei tempi FLM esclude le prime quattro prove sulla sola CPU. |
+| `pairSpeedup` | Ratio of serial to concurrent median time for a pair of jobs. A missing overlap or incorrect classification gives null. | Rapporto tra i tempi mediani seriali e concorrenti per una coppia di attività. Senza sovrapposizione o con una classificazione errata il valore è nullo. |
+| `clientActivityConfirmed` | Read this separately for each strategy. Faster work alone cannot identify the device that contributed. | Verificare il dato per ciascuna strategia. La sola riduzione dei tempi non identifica il dispositivo che ha contribuito. |
+
 ## ST-215 to ST-220 · RC17 · 29 December 2026
 
 [RC16 field evidence](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc16-92.json) · [EL10 test](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/README.md) · [Guida in italiano](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/LEGGIMI.md)

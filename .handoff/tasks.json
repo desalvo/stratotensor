@@ -3213,7 +3213,10 @@
       "benchmarks/field/strix-halo-rc13-89.json",
       "benchmarks/field/strix-halo-rc14-90.json",
       "benchmarks/field/strix-halo-rc15-91.json",
-      "benchmarks/field/strix-halo-rc16-92.json"
+      "benchmarks/field/strix-halo-rc16-92.json",
+      "benchmarks/rc17_report.py",
+      "benchmarks/test_rc17_report.py",
+      "docs/rc-criteria.md"
     ]
   },
   {
@@ -3739,8 +3742,20 @@
   {
     "id": "ST-220",
     "title": "Verify RC17 on the full virtual matrix, sign Early RPMs, install from public Rocky and audit retained assets",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52616138698",
+      "https://github.com/desalvo/stratotensor/actions/runs/52595842704",
+      "https://github.com/desalvo/stratotensor/actions/runs/52595842602",
+      "https://github.com/desalvo/stratotensor/actions/runs/52595842707",
+      "https://github.com/desalvo/stratotensor/actions/runs/52616242670/job/162818904921",
+      "https://github.com/desalvo/stratotensor/actions/runs/52616242670/job/162820844375",
+      "https://github.com/desalvo/stratotensor/actions/runs/52616963420/job/162822997221",
+      "https://github.com/desalvo/stratotensor/actions/runs/52617681109/job/162823875702",
+      "https://github.com/desalvo/stratotensor/actions/runs/52617681109/job/162824401926",
+      "benchmarks/rc17_report.py",
+      "benchmarks/test_rc17_report.py",
+      "docs/rc-criteria.md",
       "dnf/check-rc17.sh",
       "packaging/fieldkit/verify.sh",
       "rpm/build.sh",
