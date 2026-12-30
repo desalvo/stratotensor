@@ -3868,7 +3868,7 @@
   {
     "id": "ST-228",
     "title": "Limit Early to three complete builds, verify the re-signed index and Rocky rollback, then retire obsolete copies",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/retention.py",
       "dnf/test-rc18.py",
@@ -3876,7 +3876,15 @@
       ".github/scripts/early_retention.py",
       ".github/scripts/attach-dnf.sh",
       "tests/test_early_retention.py",
-      "docs/distribution.md"
+      "docs/distribution.md",
+      "https://github.com/desalvo/stratotensor/actions/runs/52820115528",
+      "https://github.com/desalvo/stratotensor/actions/runs/52820115548",
+      "https://github.com/desalvo/stratotensor/actions/runs/52820115490",
+      "https://github.com/desalvo/stratotensor/actions/runs/52820115558/job/163503422085",
+      "https://github.com/desalvo/stratotensor/actions/runs/52820115558/job/163546907702",
+      "https://github.com/desalvo/stratotensor/actions/runs/52833111597/job/163554958250",
+      "https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163556120938",
+      "https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163558526597"
     ]
   }
 ]

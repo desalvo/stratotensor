@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`4695d4220c5fb3a2891919af6252413491c049e5`](https://github.com/desalvo/stratotensor/commit/4695d4220c5fb3a2891919af6252413491c049e5).
+Baseline source commit: [`09081fd2fb465deff79dccfe523fae5ac81c73c4`](https://github.com/desalvo/stratotensor/commit/09081fd2fb465deff79dccfe523fae5ac81c73c4).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -24,9 +24,11 @@ The historical implementation estimate was 98/100. One point above 97 for five l
 
 Both reports match build 96. The full run returned eight passes and seven inconclusive results. All three diagnostics were inconclusive. Native paired HIP improved Qwen3 decode by at least 9.74% over the faster fused control per prompt with identical token IDs. Queues improved batch throughput by 1.35–1.59×. FLM scored 0/8 on structured extraction. Keep ggml HIP as the default pending sustained trials and per-client counters under ST-176.
 
-The previous Pages deployment used 2,451,767,415 bytes. Keep builds 92, 95 and 96 and all twelve repository configuration RPMs. Verify the re-signed metadata, the public install on Rocky 10 and the final inventory before marking ST-228 complete. No new application build, tag, stable publication or CT change.
+**ST-228 verified** · [Maintenance 09081fd](https://github.com/desalvo/stratotensor/commit/09081fd2fb465deff79dccfe523fae5ac81c73c4) · [CI](https://github.com/desalvo/stratotensor/actions/runs/52820115528) · [macOS](https://github.com/desalvo/stratotensor/actions/runs/52820115548) · [Comparison](https://github.com/desalvo/stratotensor/actions/runs/52820115490) · [Signing](https://github.com/desalvo/stratotensor/actions/runs/52820115558/job/163503422085) · [Archive](https://github.com/desalvo/stratotensor/actions/runs/52820115558/job/163546907702) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52833111597/job/163554958250) · [Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163556120938) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163558526597)
 
-Le due prove confermano il vantaggio del kernel HIP abbinato sulle due domande Qwen3. I tempi delle code riguardano richieste indipendenti. I contatori non confermano il lavoro della NPU per processo. Early passa a tre build complete con ripristino fino alla RC16 e limite di 1 GB per il sito. La firma dei metadati e la verifica pubblica precedono la rimozione dei file superati.
+Pages fell from 2,451,767,415 to 792,736,952 bytes. The signed index lists 45 RPMs across builds 92, 95 and 96 including twelve configuration packages. All package digests match the previous inventory. Rocky 10 verified upgrade, rollback, database preservation and installation from the public feed. Retirement removed 49 obsolete release files. The Early release now holds 25 files totaling 921,829,090 bytes. No new application build, tag, stable publication or CT change.
+
+Le due prove confermano il vantaggio del kernel HIP abbinato sulle due domande Qwen3. I tempi delle code riguardano richieste indipendenti. I contatori non confermano il lavoro della NPU per processo. Early passa a tre build complete con ripristino fino alla RC16 e limite di 1 GB per il sito. L’installazione pubblica su Rocky 10 e le firme sono state verificate. Dopo la pulizia restano 45 RPM, per 758.449.760 byte. Le 12 versioni del pacchetto di configurazione sono comprese nel conteggio. Le misure della pubblicazione iniziale riportate sotto sono storiche.
 
 ## ST-226 · RC18 Early.96 · 2026-12-30
 
