@@ -3217,7 +3217,9 @@
       "benchmarks/rc17_report.py",
       "benchmarks/test_rc17_report.py",
       "docs/rc-criteria.md",
-      "benchmarks/field/strix-halo-rc17-95.json"
+      "benchmarks/field/strix-halo-rc17-95.json",
+      "benchmarks/rc18_report.py",
+      "benchmarks/test_rc18_report.py"
     ]
   },
   {
@@ -3833,8 +3835,20 @@
   {
     "id": "ST-226",
     "title": "Verify the RC18 source, signed Early publication, public Rocky transaction and retention",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/52647335136",
+      "https://github.com/desalvo/stratotensor/actions/runs/52639519308",
+      "https://github.com/desalvo/stratotensor/actions/runs/52639519130",
+      "https://github.com/desalvo/stratotensor/actions/runs/52639519261",
+      "https://github.com/desalvo/stratotensor/actions/runs/52648534012/job/162927769898",
+      "https://github.com/desalvo/stratotensor/actions/runs/52648534012/job/162929550720",
+      "https://github.com/desalvo/stratotensor/actions/runs/52649527163/job/162932724737",
+      "https://github.com/desalvo/stratotensor/actions/runs/52650252811/job/162933511014",
+      "https://github.com/desalvo/stratotensor/actions/runs/52650252811/job/162933890891",
+      "benchmarks/rc18_report.py",
+      "benchmarks/test_rc18_report.py",
+      "docs/rc-criteria.md",
       "dnf/rc18.py",
       "dnf/check-rc18.sh",
       ".github/workflows/rc18-fieldkit.yml",

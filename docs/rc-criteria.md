@@ -2,11 +2,50 @@
 
 No RC tag is permitted until the required functionality and evidence exist. RC2 through RC18 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
 
+## ST-226 · RC18 Early.96 · 2026-12-30
+
+[Source 5164383](https://github.com/desalvo/stratotensor/commit/5164383a82416324675c21794bfcc6514ca8afdc) · [34/34](https://github.com/desalvo/stratotensor/actions/runs/52647335136) · [Studio](https://github.com/desalvo/stratotensor/actions/runs/52639519308) · [Kit](https://github.com/desalvo/stratotensor/actions/runs/52639519130) · [Qwen CPU](https://github.com/desalvo/stratotensor/actions/runs/52639519261) · [Signing](https://github.com/desalvo/stratotensor/actions/runs/52648534012/job/162927769898) · [Archive](https://github.com/desalvo/stratotensor/actions/runs/52648534012/job/162929550720) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52649527163/job/162932724737) · [Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/52650252811/job/162933511014) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/52650252811/job/162933890891)
+
+Rocky 10 installed Studio and the matching kit from signed Early. It rejected modified metadata and a modified RPM. The public check verified six GPU packages and the NPU plugin. Offline upgrade and rollback preserved the database. Rotation retained ten builds including 95 and 96. Pages deployed with a size warning (2,451,767,415 bytes). Review distribution capacity before the next build.
+
+La RC18 è disponibile sul canale Early firmato per EL10 x86_64. Aggiornare prima la configurazione del repository alla versione 1-12. Studio e plugin usano `0.early.96.rc18`, il kit usa `0.rc18.96`. Il server Lemonade ha la propria numerazione. La pubblicazione è riuscita con un avviso di Pages per il superamento di 1 GB. Nessun intervento sul CT, nuovo tag o rilascio stabile.
+
+[Install and test](https://github.com/desalvo/stratotensor/blob/5164383a82416324675c21794bfcc6514ca8afdc/packaging/fieldkit/README.md) · [Guida in italiano](https://github.com/desalvo/stratotensor/blob/5164383a82416324675c21794bfcc6514ca8afdc/packaging/fieldkit/LEGGIMI.md) · [Offline analysis / Analisi offline](https://github.com/desalvo/stratotensor/blob/main/docs/rc-criteria.md#rc18-offline-review--verifica-offline-rc18)
+
+Keep ggml HIP as the reference until ST-176 confirms parity, device activity and repeatable gains on Strix Halo. The offline reader is separate from the signed RPM.
+
+Per ST-176 conservare entrambi i JSON, anche con codice 2. Verificare su Strix Halo parità, attività per processo e vantaggio ripetibile prima di cambiare il profilo predefinito ggml HIP.
+
+```bash
+sudo stratotensor-rc18-bench --diagnose > stratotensor-rc18.json
+sudo stratotensor-rc18-bench > stratotensor-rc18-full.json
+```
+
+### RC18 offline review / Verifica offline RC18
+
+Use the repository checkout containing both report readers. The signed kit generates the input files. The offline tool expects build 96 from commit `5164383a82416324675c21794bfcc6514ca8afdc`. Exit code 2 from the kit indicates a partial result. Keep both originals and compare the file digests with `sourceSha256`. The reader checks consistency, with no access to the CT or to the models.
+
+Eseguire questi comandi dalla radice del repository con entrambi i lettori presenti. Il kit firmato genera i file di ingresso. Conservare gli originali anche se il benchmark termina con codice 2. Il lettore verifica la coerenza delle misure. Verificare separatamente l’origine dei file e confrontare le impronte con `sourceSha256`.
+
+```bash
+sha256sum stratotensor-rc18.json stratotensor-rc18-full.json
+python3 -IB benchmarks/rc18_report.py stratotensor-rc18.json
+python3 -IB benchmarks/rc18_report.py stratotensor-rc18-full.json
+```
+
+| Field / Campo | What to check | Come leggerlo |
+| --- | --- | --- |
+| `extraction` | Require all eight correct responses over reused SSE connections before comparing first content and total latency. | Confrontare le latenze soltanto con otto risposte corrette e connessioni SSE riutilizzate. |
+| `service` | Read client activity separately from CPU time charged to Lemonade. Missing CPU windows stay unknown. | Il consumo CPU di Lemonade da solo non prova l’uso della NPU. Una finestra mancante lascia il confronto indeterminato. |
+| `cpuExact` | Count exact context selections on the diagnostic inputs. | Conta le selezioni esatte del contesto sugli esempi di prova. |
+| `queue` | Require equal output, client activity and overlap. Each trial must gain at least 5% even excluding serial gaps, with at most 10% extra GPU request time. | Controllare le tre ripetizioni. Il dato riguarda richieste indipendenti. Il guadagno minimo è il 5% anche senza intervalli e il tempo GPU può crescere al massimo del 10%. |
+| `pairedFFN` | Compare native 4B with both fused controls, identical token IDs and kernel counters. An inconclusive run leaves the benefit unknown. | Confrontare il kernel nativo 4B con entrambi i controlli, a parità di token. Il risultato non basta per sostituire ggml HIP. |
+
 ## ST-221 to ST-226 · RC18 · 30 December 2026
 
 [RC17 Early.95 field measurements](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc17-95.json) show 1.60× and 1.36× throughput for three independent jobs. No usable speculative proposals reached either GPU model in the diagnostic. Client attribution remains unresolved. The reports contain aggregate measurements only.
 
-RC18 adds an opt-in exact paired FFN kernel on gfx1151, one ordered queue per resident backend, two structured FLM cases, local CPU message ranking and separate Lemonade host CPU measurements. Keep ggml HIP as the default. Recheck parity, service attribution and sustained latency on hardware under ST-176. Require a fresh virtual receipt and signed public Rocky verification for this revision.
+RC18 adds an opt-in exact paired FFN kernel on gfx1151, one ordered queue per resident backend, two structured FLM cases, local CPU message ranking and separate Lemonade host CPU measurements. Keep ggml HIP as the default. Recheck parity, service attribution and sustained latency on hardware under ST-176. The receipt and signed public install above apply to build 96.
 
 I dati RC17 riguardano richieste indipendenti. La RC18 verifica il kernel a parità di modello e misura il costo della coda sulla GPU. Studio permette di classificare la domanda e selezionare i messaggi sulla CPU. La prova FLM controlla anche la correttezza degli array. I tempi CPU del servizio non dimostrano l’uso della NPU. Il ciclo autorizza solo DNF Early firmato. Nessun nuovo tag, rilascio stabile o intervento sul CT.
 
