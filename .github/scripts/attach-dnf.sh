@@ -44,3 +44,11 @@ sha256sum -c SHA256SUMS
 gpg --batch --verify dnf/repodata/repomd.xml.asc dnf/repodata/repomd.xml
 cd ..
 mv early-release ../pages/
+# Include manuals, metadata, bootstrap and tar headers in the Pages budget.
+# Check before handing anything to the Pages uploader.
+bytes=$(tar --format=posix --dereference --hard-dereference -C ../pages -cf - . | wc -c)
+echo "Complete Pages archive (bytes): $bytes"
+if (( bytes > 1000000000 )); then
+  echo "::error::Pages exceeds 1 GB. Review the Early rollback window before publishing."
+  exit 1
+fi

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / '.github/scripts'))
 import early_retention as r
+import rc18
 
 
 def asset(name, i, **opts):
@@ -17,19 +18,21 @@ def asset(name, i, **opts):
 class Retention(unittest.TestCase):
     def setUp(self):
         self.name = 'dnf-el10-200-1.json'
-        self.live = [f'dnf-build-{i}-' + '1'*64 + '.tar.gz' for i in range(80,90)]
+        self.live = [f'dnf-build-{i}-' + '1'*64 + '.tar.gz' for i in (80, 85, 89)]
         self.live.append('dnf-meta-' + '1'*64 + '.tar.gz')
         self.data = dict(objects=self.live, files={
-            f'dnf/stratotensor-studio-server-0.1.0-0.early.{i}.el10.x86_64.rpm':'1'*64
-            for i in range(80,90)})
-        self.data['files']['dnf/stratotensor-release-early-1-1.el10.noarch.rpm'] = '2'*64
+            'dnf/' + name.replace("rc18", candidate): '1'*64
+            for build, candidate in ((80, "rc16"), (85, "rc17"), (89, "rc18"))
+            for name in set.union(*rc18.contents(build))})
+        for i in range(1, 13):
+            self.data['files'][f'dnf/stratotensor-release-early-1-{i}.el10.noarch.rpm'] = '2'*64
         self.assets = {n:asset(n,i) for i,n in enumerate(self.live,1)}
         self.assets[self.name] = asset(self.name,20,created_at='2026-12-29')
 
     def check(self, *extra):
         data = {**self.assets, **{x['name']:x for x in extra}}
         builds, stale = r.plan(data, self.name, self.data)
-        self.assertEqual(builds, list(range(80,90)))
+        self.assertEqual(builds, [80, 85, 89])
         return {x['id'] for x in stale}
 
     def test_release(self):
@@ -49,6 +52,17 @@ class Retention(unittest.TestCase):
                                     asset('dnf-el10-112-2.tar.gz',52,created_at='2027-01-01'),
                                     asset('dnf-el10-113-2.tar.gz',53,digest=None)))
         self.data['files'].pop(next(iter(self.data['files'])))
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_every_rollback_payload_and_configuration_is_required(self):
+        for name in list(self.data['files']):
+            with self.subTest(name=name):
+                digest = self.data['files'].pop(name)
+                with self.assertRaises(ValueError):
+                    self.check()
+                self.data['files'][name] = digest
+        self.live.pop(0)
         with self.assertRaises(ValueError):
             self.check()
 

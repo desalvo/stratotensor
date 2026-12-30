@@ -3219,7 +3219,8 @@
       "docs/rc-criteria.md",
       "benchmarks/field/strix-halo-rc17-95.json",
       "benchmarks/rc18_report.py",
-      "benchmarks/test_rc18_report.py"
+      "benchmarks/test_rc18_report.py",
+      "benchmarks/field/strix-halo-rc18-96.json"
     ]
   },
   {
@@ -3853,6 +3854,29 @@
       "dnf/check-rc18.sh",
       ".github/workflows/rc18-fieldkit.yml",
       "benchmarks/test_fieldkit_rc18.py"
+    ]
+  },
+  {
+    "id": "ST-227",
+    "title": "Review the two Strix Halo RC18 measurements and archive aggregate results",
+    "status": "done",
+    "evidence": [
+      "benchmarks/field/strix-halo-rc18-96.json",
+      "benchmarks/rc18_report.py"
+    ]
+  },
+  {
+    "id": "ST-228",
+    "title": "Limit Early to three complete builds, verify the re-signed index and Rocky rollback, then retire obsolete copies",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/retention.py",
+      "dnf/test-rc18.py",
+      "dnf/test-snapshot.py",
+      ".github/scripts/early_retention.py",
+      ".github/scripts/attach-dnf.sh",
+      "tests/test_early_retention.py",
+      "docs/distribution.md"
     ]
   }
 ]

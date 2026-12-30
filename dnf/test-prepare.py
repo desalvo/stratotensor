@@ -89,6 +89,9 @@ class PrepareTest(unittest.TestCase):
                 (fixtures / "published" / name).write_bytes(b"changed" if mismatch and name == (SEARCH if search else LEMONADE) else payload)
             env = dict(os.environ, PATH=str(bin_dir) + ":" + os.environ["PATH"],
                        FIXTURES=str(fixtures), SOURCE_RUN="777", BUILD="35")
+            # Never inherit an actual Actions event inside the offline fixture.
+            env.pop("GITHUB_EVENT_PATH", None)
+            env.pop("RESTORE_ONLY", None)
             if candidate is not None:
                 env.update(GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY="desalvo/stratotensor",
                            CANDIDATE=str(candidate), ORIGIN=origin, SOURCE_RUN="", BUILD="")
@@ -111,6 +114,20 @@ class PrepareTest(unittest.TestCase):
                 self.assertFalse(any((work / "incoming").iterdir()))
                 return
             self.assertEqual({p.name for p in (work / "incoming").glob("*.rpm")}, {n for n, _ in names})
+
+    def test_feed_only_rejects_legacy_archives_and_recovery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            top = Path(temp)
+            (top / "gh").write_text(GH)
+            (top / "gh").chmod(0o755)
+            event = top / "event.json"
+            event.write_text('{"head_commit":{"message":"Maintenance [feed-only]"}}')
+            env = dict(os.environ, PATH=temp + ":" + os.environ["PATH"], FIXTURES=temp,
+                       SOURCE_RUN="", BUILD="", GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(event))
+            result = subprocess.run(["bash", str(SCRIPT)], cwd=top, env=env, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((top / "restored").exists())
+            self.assertFalse(any((top / "incoming").iterdir()))
 
     def test_recover_newer_studio_build(self):
         self.prepare(True, candidate=35)
@@ -159,12 +176,12 @@ class WindowTest(unittest.TestCase):
                 for package in ("studio-server-0.1.0-0","plugin-ggml-hip-0.1.0-0","lemonade-server-2026.51.5-1"):
                     (self.early/f"stratotensor-{package}.early.{n}.el10.{arch}.rpm").touch()
             (self.stable/f"stratotensor-studio-server-1.{n}.0-1.el10.x86_64.rpm").touch()
-        expected = [(n,) for n in builds[-10:]]
+        expected = [(n,) for n in builds[-3:]]
         self.assertEqual(retain(self.early,"early-release"),expected)
         self.assertEqual(len(list(self.stable.glob("*.rpm"))),len(builds))
         self.assertEqual(retain(self.early,"early-release"),expected)
         self.assertEqual(bootstrap.read_bytes(),b"immutable")
-        self.assertEqual(len(list(self.early.glob("*.rpm"))),61)
+        self.assertEqual(len(list(self.early.glob("*.rpm"))),19)
         self.assertEqual(retain(self.stable,"stable"),[((1,n,0),1) for n in builds[-10:]])
         self.assertEqual(len(list(self.stable.glob("*.rpm"))),10)
 

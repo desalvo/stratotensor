@@ -9,7 +9,11 @@ server=$(rpm -q stratotensor-studio-server)
 sequence=${BASH_REMATCH[1]}
 test "$(rpm -q stratotensor-rc18)" = "stratotensor-rc18-0.1.0-0.rc18.$sequence.el10.x86_64"
 source_sha=$(cat /usr/libexec/stratotensor-studio/COMMIT)
-[[ $source_sha =~ ^[0-9a-f]{40}$ && $source_sha == "${GITHUB_SHA:-$source_sha}" ]]
+# Reindexing Early.96 leaves both signed payloads on their original source.
+# Pin that build even for the public check where GITHUB_SHA is unset.
+expected=${GITHUB_SHA:-$source_sha}
+if [[ $sequence == 96 ]]; then expected=5164383a82416324675c21794bfcc6514ca8afdc; fi
+[[ $source_sha =~ ^[0-9a-f]{40}$ && $source_sha == "$expected" ]]
 test "$source_sha" = "$(cat /usr/libexec/stratotensor-rc18/COMMIT)"
 stratotensor-rc18-bench --self-test > /tmp/rc18-smoke.json
 status=0

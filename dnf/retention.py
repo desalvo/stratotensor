@@ -4,7 +4,8 @@ import argparse
 from pathlib import Path
 import re
 
-KEEP = 10
+EARLY_KEEP = 3
+STABLE_KEEP = 10
 CHANNELS = ("early-release", "stable")
 PACKAGE = re.compile(
     r"stratotensor-(?P<name>[a-z][a-z0-9-]*)-(?P<version>[0-9]+(?:\.[0-9]+)*)-"
@@ -59,9 +60,10 @@ def retain(directory, channel):
         raise ValueError("RC kit and Studio must share the same candidate and build")
     if len(formats) != 1 or groups.keys() != anchors:
         raise ValueError("missing server/core or mixed DNF release conventions")
-    retained = sorted(anchors)[-KEEP:]
+    limit = EARLY_KEEP if channel == "early-release" else STABLE_KEEP
+    retained = sorted(anchors)[-limit:]
     # Validate the entire input before changing any staged file.
-    for key in sorted(anchors)[:-KEEP]:
+    for key in sorted(anchors)[:-limit]:
         for path in groups[key]:
             path.unlink()
     print(f"{channel} DNF retained {len(retained)} of {len(groups)} releases: {retained}")

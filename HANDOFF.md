@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`5164383a82416324675c21794bfcc6514ca8afdc`](https://github.com/desalvo/stratotensor/commit/5164383a82416324675c21794bfcc6514ca8afdc).
+Baseline source commit: [`4695d4220c5fb3a2891919af6252413491c049e5`](https://github.com/desalvo/stratotensor/commit/4695d4220c5fb3a2891919af6252413491c049e5).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,16 @@ Baseline source commit: [`5164383a82416324675c21794bfcc6514ca8afdc`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-227 and ST-228 · RC18 field results and Early retention · 30 December 2026
+
+[RC18 measurements](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc18-96.json) · [Distribution](https://github.com/desalvo/stratotensor/blob/main/docs/distribution.md#dnf-release-retention)
+
+Both reports match build 96. The full run returned eight passes and seven inconclusive results. All three diagnostics were inconclusive. Native paired HIP improved Qwen3 decode by at least 9.74% over the faster fused control per prompt with identical token IDs. Queues improved batch throughput by 1.35–1.59×. FLM scored 0/8 on structured extraction. Keep ggml HIP as the default pending sustained trials and per-client counters under ST-176.
+
+The previous Pages deployment used 2,451,767,415 bytes. Keep builds 92, 95 and 96 and all twelve repository configuration RPMs. Verify the re-signed metadata, the public install on Rocky 10 and the final inventory before marking ST-228 complete. No new application build, tag, stable publication or CT change.
+
+Le due prove confermano il vantaggio del kernel HIP abbinato sulle due domande Qwen3. I tempi delle code riguardano richieste indipendenti. I contatori non confermano il lavoro della NPU per processo. Early passa a tre build complete con ripristino fino alla RC16 e limite di 1 GB per il sito. La firma dei metadati e la verifica pubblica precedono la rimozione dei file superati.
 
 ## ST-226 · RC18 Early.96 · 2026-12-30
 

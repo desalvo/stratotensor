@@ -45,8 +45,8 @@ class Candidate(unittest.TestCase):
             (self.dest / f"stratotensor-studio-server-0.1.0-0.early.{n}.el10.x86_64.rpm").touch()
         for name in self.files:
             (self.dest / name).touch()
-        self.assertEqual(retain(self.dest, "early-release"), [(i,) for i in range(76, 86)])
-        self.assertEqual(len(list(self.dest.glob("*.rpm"))), 20)
+        self.assertEqual(retain(self.dest, "early-release"), [(i,) for i in range(83, 86)])
+        self.assertEqual(len(list(self.dest.glob("*.rpm"))), 13)
         for n in range(86, 96):
             (self.dest / f"stratotensor-studio-server-0.1.0-0.early.{n}.el10.x86_64.rpm").touch()
         retain(self.dest, "early-release")
@@ -76,7 +76,23 @@ class Candidate(unittest.TestCase):
         for i in (11, 12, 13, 14, 15, 16, 17, 18):
             for name in set.union(*rc18.contents(76+i)):
                 (self.dest / name.replace("rc18", "rc"+str(i))).touch()
-        self.assertEqual(retain(self.dest,"early-release"), [(87,), (88,), (89,), (90,), (91,), (92,), (93,), (94,)])
+        self.assertEqual(retain(self.dest,"early-release"), [(92,), (93,), (94,)])
+
+    def test_signed_window_preserves_full_builds_and_all_config_revisions(self):
+        revisions = {f"stratotensor-release-early-1-{i}.el10.noarch.rpm" for i in range(1, 13)}
+        expected = set(revisions)
+        for name in revisions:
+            (self.dest / name).write_bytes(name.encode())
+        for build, candidate in [(91, 15), (92, 16), (95, 17), (96, 18)]:
+            for rpm in set.union(*rc18.contents(build)):
+                name = rpm.replace("rc18", f"rc{candidate}")
+                (self.dest / name).write_bytes(name.encode())
+                if build != 91:
+                    expected.add(name)
+        for _ in range(2):
+            self.assertEqual(retain(self.dest, "early-release"), [(92,), (95,), (96,)])
+            self.assertEqual({p.name: p.read_bytes() for p in self.dest.iterdir()},
+                             {name: name.encode() for name in expected})
 
     def test_no_rc_in_stable(self):
         root = self.dest.parents[1] / "stable/dnf"

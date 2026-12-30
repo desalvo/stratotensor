@@ -13,6 +13,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dnf"))
 import snapshot
 from snapshot import require
+from retention import EARLY_KEEP
 
 REPO = "desalvo/stratotensor"
 RELEASE_ID = 488359019
@@ -87,12 +88,37 @@ def verify_public(data, work):
     require(sorted(signed) == sorted(expected), "unverified file inventory")
 
 
+def check_payload(files, build):
+    """Require the full RC set, including the matching kit, before deleting any asset."""
+    prefix = "dnf/stratotensor-"
+    suffix = ".el10.x86_64.rpm"
+    server = f"{prefix}studio-server-0.1.0-0.early.{build}."
+    servers = [n for n in files if n.startswith(server)]
+    require(len(servers) == 1, "missing or duplicate Studio")
+    candidate = servers[0].removeprefix(server).removesuffix(suffix)
+    require(re.fullmatch(r"rc[1-9][0-9]*", candidate), "expected an Early RC")
+    version = f"{build}.{candidate}{suffix}"
+    required = {f"{prefix}plugin-{plugin}-0.1.0-0.early.{version}" for plugin in (
+        "native-hip", "native-cuda", "llamacpp-hip", "llamacpp-cuda",
+        "ggml-hip", "ggml-cuda", "npu-lemonade", "searxng")}
+    required.update({server + candidate + suffix, f"{prefix}{candidate}-0.1.0-0.{candidate}.{build}{suffix}"})
+    require(required <= files.keys() and any(
+        n.startswith(prefix + "lemonade-server-") and n.endswith(".early." + version)
+        for n in files), f"incomplete Early build {build}")
+
+
 def plan(assets, name, data):
     run = int(snapshot.INDEX.fullmatch(name)[1])
     live = {name, *data["objects"]}
     builds = {int(snapshot.group(n)[6:]) for n in data["files"] if n.startswith("dnf/stratotensor-studio-server-")}
-    require(len(builds) == 10 and "dnf/stratotensor-release-early-1-1.el10.noarch.rpm" in data["files"],
-            "incomplete rollback or bootstrap window")
+    # Never retire older builds against a truncated or mismatched index.
+    objects = {int(m[1][6:]) for obj in data["objects"]
+               if (m := snapshot.OBJECT.fullmatch(obj)) and m[1] != "meta"}
+    require(len(builds) == EARLY_KEEP and objects == builds and
+            all(f"dnf/stratotensor-release-early-1-{i}.el10.noarch.rpm" in data["files"]
+                for i in range(1, 13)), "incomplete rollback or bootstrap window")
+    for build in builds:
+        check_payload(data["files"], build)
     cutoff = assets[name]["created_at"]
     stale = []
     for n, asset in assets.items():

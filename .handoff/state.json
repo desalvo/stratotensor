@@ -2,15 +2,24 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "5164383a82416324675c21794bfcc6514ca8afdc",
+  "baseline_source_commit": "4695d4220c5fb3a2891919af6252413491c049e5",
   "status": "active",
   "updated_at": "2026-12-30",
   "last_agent": "ChatGPT",
-  "summary": "ST-226. Verified RC18 Early build 96 from the public signed channel on Rocky 10. Added offline review of diagnostic and full measurements. Keep ggml HIP as the default pending Strix Halo tests under ST-176.",
+  "summary": "ST-227 and ST-228. Review both RC18 field reports. Keep ggml HIP as the default. Reduce signed Early to the three latest complete builds, preserve bootstrap and reject Pages above 1 GB. Public verification and rotation pending.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "Build 96 at 5164383 passed 34/34 virtual checks, Qwen CPU comparison, Studio, standalone kit, Early signing, signed upgrade and rollback, public verification and rotation. The separate offline reader passed eleven local tests within 285 benchmark tests. Its CI is separate from build 96.",
+  "ci_status": "Local checks passed for 37 DNF and retention tests, 285 benchmark tests and both handbook editions. Simulated 120 to 45 RPMs using the previous signed index. Await the maintenance push, Rocky install, exact public index and release inventory.",
   "evidence": [
+    "benchmarks/field/strix-halo-rc18-96.json",
+    "benchmarks/rc18_report.py",
+    "dnf/retention.py",
+    "dnf/test-rc18.py",
+    "dnf/test-snapshot.py",
+    ".github/scripts/early_retention.py",
+    ".github/scripts/attach-dnf.sh",
+    "tests/test_early_retention.py",
+    "docs/distribution.md",
     "https://github.com/desalvo/stratotensor/actions/runs/52647335136",
     "https://github.com/desalvo/stratotensor/actions/runs/52639519308",
     "https://github.com/desalvo/stratotensor/actions/runs/52639519130",
@@ -20,7 +29,6 @@
     "https://github.com/desalvo/stratotensor/actions/runs/52649527163/job/162932724737",
     "https://github.com/desalvo/stratotensor/actions/runs/52650252811/job/162933511014",
     "https://github.com/desalvo/stratotensor/actions/runs/52650252811/job/162933890891",
-    "benchmarks/rc18_report.py",
     "benchmarks/test_rc18_report.py",
     "docs/rc-criteria.md",
     "benchmarks/field/strix-halo-rc17-95.json",
@@ -78,12 +86,9 @@
     "https://github.com/desalvo/stratotensor/actions/runs/52532297433/job/162528594325",
     "https://github.com/desalvo/stratotensor/actions/runs/52532297383",
     "https://github.com/desalvo/stratotensor/actions/runs/52532297413/job/162528595622",
-    ".github/scripts/early_retention.py",
     ".github/workflows/dnf-live.yml",
     ".handoff/rc15-retirement.json",
-    "tests/test_early_retention.py",
     "dnf/snapshot.py",
-    "dnf/test-snapshot.py",
     ".github/workflows/early-dnf.yml",
     "https://github.com/desalvo/stratotensor/actions/runs/52528333273",
     "https://github.com/desalvo/stratotensor/actions/runs/52530510377",
@@ -97,7 +102,6 @@
     "https://github.com/desalvo/stratotensor/actions/runs/52499331745",
     "dnf/test-prepare.py",
     "dnf/prepare.sh",
-    ".github/scripts/attach-dnf.sh",
     "https://github.com/desalvo/stratotensor/actions/runs/52407423173",
     "https://github.com/desalvo/stratotensor/actions/runs/52407676376",
     "https://github.com/desalvo/stratotensor/actions/runs/52409523432",
@@ -119,7 +123,6 @@
     "benchmarks/fieldkit/accelerators.py",
     "dnf/rc15.py",
     "dnf/check-rc15.sh",
-    "dnf/retention.py",
     "dnf/test-rc15.py",
     ".github/workflows/rc15-fieldkit.yml",
     "https://github.com/desalvo/stratotensor/actions/runs/52371895718",
@@ -618,7 +621,8 @@
     "docs/large-models.md",
     "docs/gpu-stability.md",
     "docs/xdna-stability.md",
-    "docs/rag.md"
+    "docs/rag.md",
+    "docs/distribution.md"
   ],
   "library_backup_filename": "StratoTensor-HANDOFF-GitHub.md",
   "virtual_rc": {
@@ -805,6 +809,19 @@
     "release_assets_retired": 21,
     "temporary_transfers_retired": 1,
     "removed_bytes": 590382863,
-    "physical_qualification": "pending ST-176"
+    "physical_qualification": "ST-176 partial. Paired native HIP benefit on two prompts. No per-client activity confirmation or sustained qualification.",
+    "field_evidence": "benchmarks/field/strix-halo-rc18-96.json"
+  },
+  "early_maintenance": {
+    "status": "pending verification",
+    "source_build": 96,
+    "target_builds": [
+      92,
+      95,
+      96
+    ],
+    "pages_max_bytes": 1000000000,
+    "previous_index": "dnf-el10-52648534012-1.json",
+    "previous_pages_bytes": 2451767415
   }
 }

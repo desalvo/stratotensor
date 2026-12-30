@@ -116,7 +116,7 @@ dnf -qy --disablerepo='*' --enablerepo=stratotensor-early makecache
 name=stratotensor-studio-server
 # Upgrade and roll back across the actual window, including gaps in CI numbers.
 mapfile -t versions < <(printf '%s\n' /feed/dnf/stratotensor-studio-server-*.rpm | sort -V)
-(( ${#versions[@]} >= 2 && ${#versions[@]} <= 10 ))
+(( ${#versions[@]} >= 2 && ${#versions[@]} <= 3 ))
 oldest=$(basename "${versions[0]}" .rpm)
 latest=$(basename "${versions[-1]}" .rpm)
 echo "DNF window: ${#versions[@]} releases from $oldest through $latest"

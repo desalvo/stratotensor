@@ -2,15 +2,19 @@
 
 ## Integrated Rocky Linux 10 Studio Server
 
-[Early RPM assets](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) are published with SHA-256 after install and application checks. See [Studio Server installation](../rpm/README.md). Standalone Studio release assets remain unsigned build inputs. The [signed DNF channel](../rpm/README.md) serves individually signed copies, a signed configuration RPM and signed metadata. The Early DNF workflow consumes verified main Studio builds and keeps the ten most recent published builds. GitHub Pages deploys the latest successful snapshot alongside both language editions. The legacy component preview below uses a different service and package layout.
+[Early RPM assets](https://github.com/desalvo/stratotensor/releases/tag/server-packages-early) are published with SHA-256 after install and application checks. See [Studio Server installation](../rpm/README.md). Standalone Studio release assets remain unsigned build inputs. The [signed DNF channel](../rpm/README.md) serves individually signed copies, a signed configuration RPM and signed metadata. The Early DNF workflow consumes verified main Studio builds and keeps the three most recent published builds. GitHub Pages deploys the latest successful snapshot alongside both language editions. The legacy component preview below uses a different service and package layout.
 
 ## DNF release retention
 
-Each DNF channel keeps its latest ten published releases independently. A build counts once across architectures, server, plugins and Lemonade. Missing CI numbers consume no slots. The channel configuration RPMs and signing keys remain available for upgrades. Before indexing and signing, the staging process drops older copies and rejects mixed channels or packages without their corresponding server or core. Installation, upgrade and rollback tests use the oldest and newest retained builds. The policy leaves GitHub release assets, signed archive history, APT and installed systems unchanged.
+Early keeps the latest three published builds. Stable staging keeps ten. Each build counts once across architectures, Studio, plugins, Lemonade and the matching kit. Gaps in CI numbers use no slots. Keep every configuration RPM and the pinned bootstrap. The reader can still restore older snapshots with up to ten builds. A DNF push marked `[feed-only]` restores the verified JSON archive without collecting any new Studio artifacts.
+
+Rotate the staging copy before indexing. Verify the signed upgrade and rollback between the oldest and newest builds on Rocky 10. The full Pages archive including manuals must fit in 1,000,000,000 bytes. After public installation, recheck both signatures, the exact index, all three complete builds and the configuration packages before retiring superseded archives, obsolete RPM inputs and temporary signing transfers. Preserve the seed inputs for 2, 3 and 34, test evidence and the active objects.
+
+Early conserva le ultime tre build pubblicate. La preparazione di Stable mantiene il limite di dieci. Ogni build comprende Studio, plugin, Lemonade e kit corrispondente. I numeri mancanti non occupano posti. Restano disponibili il bootstrap e tutti gli RPM di configurazione. Con `[feed-only]` la procedura rilegge l’archivio verificato senza recuperare nuove build.
+
+La rotazione precede la firma dei metadati. Rocky 10 verifica aggiornamento e ripristino tra gli estremi disponibili. Il controllo di 1 GB include i manuali. Prima di rimuovere i file superati si verificano l’installazione pubblica, le firme, le tre build complete e i pacchetti di configurazione. Restano protetti i file iniziali per le build 2, 3 e 34 e le prove dei test. APT e le installazioni esistenti restano invariati.
 
 The optional third directory argument to `packaging/repositories/stage.sh` supplies reviewed stable RPMs for staging only. Use a common `.stable.N` sequence when components have independent upstream versions, or matching numeric version and release across all components. Without stable inputs the channel remains empty. No stable deployment is enabled.
-
-Ciascun canale DNF conserva le ultime dieci release pubblicate. Server, architetture, plugin e Lemonade della stessa build occupano un solo posto. Gli RPM di configurazione e le chiavi restano disponibili. Il controllo di aggiornamento e ripristino usa gli estremi delle versioni conservate. La rotazione agisce solo sulle copie in preparazione prima della firma dei metadati. Gli archivi storici GitHub, APT e le installazioni esistenti restano invariati. Il terzo argomento facoltativo di `packaging/repositories/stage.sh` prepara i pacchetti stable già verificati senza pubblicarli.
 
 ## Recovering an interrupted Early publication
 

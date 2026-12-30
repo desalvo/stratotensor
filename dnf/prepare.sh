@@ -8,6 +8,15 @@ dest=site/early-release/dnf
 # An API error is not an empty repository. Ignore incomplete release uploads.
 assets=$(gh release view "$tag" --json assets --jq '.assets[] | select(.state=="uploaded" and .size>0) | .name')
 previous=$(printf '%s\n' "$assets" | sed -nE '/^dnf-el10-[0-9]+-[0-9]+\.(tar\.gz|json)$/p' | sort -V | tail -1)
+# A feed-only push may rotate the verified snapshot, never recover an
+# unrelated newer Studio build or bootstrap from unsigned release assets.
+if [[ ${GITHUB_EVENT_NAME:-} == push && -n ${GITHUB_EVENT_PATH:-} ]]; then
+  message=$(jq -er '.head_commit.message' "$GITHUB_EVENT_PATH")
+  if [[ "$message" == *'[feed-only]'* ]]; then
+    [[ "$previous" == *.json && -z "${SOURCE_RUN:-}" && -z "${BUILD:-}" ]]
+    RESTORE_ONLY=1
+  fi
+fi
 if [[ -n "$previous" ]]; then
   gh release download "$tag" -p "$previous" -D restored
   if [[ "$previous" == *.json ]]; then

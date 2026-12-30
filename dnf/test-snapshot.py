@@ -117,6 +117,19 @@ class Snapshot(unittest.TestCase):
         self.attempt(False)
         self.assertEqual((self.repo/self.obj.name).read_bytes(),b'mismatch')
 
+    def test_feed_only_push_restores_signed_packages_without_studio_lookup(self):
+        self.attempt()
+        event = self.top / 'event.json'
+        event.write_text(json.dumps({'head_commit': {'message': 'Shrink repository [feed-only]'}}))
+        work = self.top / 'maintenance'
+        work.mkdir()
+        env = dict(self.env, GITHUB_EVENT_NAME='push', GITHUB_EVENT_PATH=str(event),
+                   SOURCE_RUN='', BUILD='', RESTORE_ONLY='')
+        subprocess.run(['bash', str(HERE / 'prepare.sh')], cwd=work, check=True, env=env)
+        self.assertFalse(any((work / 'incoming').iterdir()))
+        rpms = {p.name: p.read_bytes() for p in (self.root / 'dnf').glob('*.rpm')}
+        self.assertEqual({p.name: p.read_bytes() for p in (work / 'site/early-release/dnf').iterdir()}, rpms)
+
     def test_incremental_transfer(self):
         self.attempt()
         assets = [dict(name=p.name, size=p.stat().st_size, state='uploaded',
