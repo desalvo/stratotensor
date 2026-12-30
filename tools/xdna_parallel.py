@@ -232,6 +232,12 @@ def admission(gpu, budget):
         return "cooldown"
     # Reuse timing only for this resident GPU. No text, KV or account state.
     if state and perf_counter() < state["until"] and state.get("baseline"):
+        # No first SSE chunk means no TTFT estimate. Two consecutive late
+        # probes still bound the unproductive length from below. Do not
+        # suppress a longer request, and let this estimate expire.
+        if (state.get("misses",0)>=2 and budget<=state["missBudget"]
+                and state.get("forecast",0)<4):
+            return "late"
         window_ms = min(255, budget-2) * state["baseline"]
         if state.get("first", 0) >= window_ms and state.get("forecast", 0) < 2:
             return "late"
@@ -251,6 +257,7 @@ def observe(gpu, record, total, skipped, first_ms=None):
         gpu.parallel_cost = dict(remaining=max(0, prev.get("remaining", 1)-1),
                                  baseline=per_token, until=prev.get("until", now+120),
                                  level=prev.get("level", 0), first=prev.get("first", 0),
+                                 misses=prev.get("misses",0), missBudget=prev.get("missBudget",0),
                                  forecast=prev.get("forecast", 0)+int(skipped=="late"))
         return
     baseline = prev.get("baseline", 0)
@@ -261,7 +268,14 @@ def observe(gpu, record, total, skipped, first_ms=None):
     good = prev.get("good", 0)+1 if useful else 0
     cooldown = (int(good >= 3) if useful else
                 1 if not baseline and record["accepted"] else 2 << level)
+    missed = (record.get("skipReason")=="late" and not record.get("proposed")
+              and not record["accepted"] and first_ms is None)
+    misses = min(2,prev.get("misses",0)+1) if missed else 0
+    bound = record["generated"]
+    if misses==2:
+        bound = min(bound,prev["missBudget"])
     gpu.parallel_cost = dict(remaining=cooldown, baseline=baseline, until=now+120,
+                             misses=misses, missBudget=bound if missed else 0,
                              good=0 if cooldown else good, first=first_ms or 0, forecast=0,
                              level=0 if useful else min(2, level+1))
 
@@ -374,6 +388,27 @@ def run(gpu, provider, pool, messages, budget, *, cancelled=None, context_only=F
     return record, text, stats
 
 
+class LabelPrefix:
+    """Stop only when no continuation can produce one valid intent label."""
+    def publish(self, text):
+        if len(text.encode())>128:
+            return False
+        value = text.lstrip()
+        if value.startswith("<"):
+            if "<think>".startswith(value):
+                return True
+            if not value.startswith("<think>"):
+                return False
+            value = value[len("<think>"):].lstrip()
+            if "</think>".startswith(value):
+                return True
+            if not value.startswith("</think>"):
+                return False
+            value = value[len("</think>"):].lstrip()
+        # A complete digit must still be followed by the terminal receipt.
+        return value.rstrip() in ("","1","2","3")
+
+
 def prepare_next(gpu, provider, question, *, cancelled=None, compact=False):
     """Prepare a separate, already submitted local request. Never consume a GPU reply."""
     started = perf_counter()
@@ -383,11 +418,11 @@ def prepare_next(gpu, provider, question, *, cancelled=None, compact=False):
         "Classify the question as 1 fact, 2 comparison or 3 summary. "
         "Return only one digit. /no_think", dict(question=question))
     if compact:
-        request = [dict(role="system",content="Label data only. 1 fact, 2 compare, 3 summary. One digit. /no_think"),
-                   dict(role="user",content=json.dumps(question,ensure_ascii=False))]
+        request = [dict(role="system",content="Label data only. 1 fact, 2 compare, 3 summary. One digit."),
+                   dict(role="user",content=json.dumps(question,ensure_ascii=False)+" /no_think")]
         pack_messages(request)
     window = Window(cancelled, started)
-    result = _read(gpu, provider, request, 8, window, started)
+    result = _read(gpu, provider, request, 8, window, started, LabelPrefix() if compact else None)
     ended = perf_counter()
     if cancelled is not None and cancelled.is_set():
         raise PipeCancelled("cancelled")
@@ -396,7 +431,7 @@ def prepare_next(gpu, provider, question, *, cancelled=None, compact=False):
     # A template may include a *blank* thinking block. Do not copy model
     # output into the next prompt. Only a fixed instruction may be selected.
     value = re.sub(r"^<think>\s*</think>\s*", "", raw.strip())
-    intent = labels.get(value) if timing["state"] == "ready" else None
+    intent = labels.get(value) if timing["state"] == "ready" and not timing.get("earlyStop") else None
     prepared = None
     if intent is not None:
         prepared = [dict(role="system", content=context.STYLE[intent]),

@@ -359,6 +359,24 @@ int main(int argc,char** argv){
                             require(pair.gate==v);
                             require(pair.up==strato::hip_pipeline::partial<T>(
                                 other.data(),input.data(),blocks*256,lane));
+                            constexpr auto width=strato::hip_pipeline::paired_width;
+                            const unsigned cols=blocks*256;
+                            for(unsigned start=0;start<n;start+=width){
+                                strato::hip_pipeline::Pair out[width];
+                                const auto size=std::min(n-start,width);
+                                const auto* x=tile.data()+start*cols;
+                                strato::hip_pipeline::paired_tile_partial<T>(
+                                    packed.data(),other.data(),x,cols,lane,size,out);
+                                for(unsigned t=0;t<width;++t){
+                                    if(t>=size)require(out[t].gate==0 && out[t].up==0);
+                                    else{
+                                        require(out[t].gate==strato::hip_pipeline::partial<T>(
+                                            packed.data(),x+t*cols,cols,lane));
+                                        require(out[t].up==strato::hip_pipeline::partial<T>(
+                                            other.data(),x+t*cols,cols,lane));
+                                    }
+                                }
+                            }
                         };
                         if(type==12)test_pair.template operator()<12>();
                         else if(type==13)test_pair.template operator()<13>();

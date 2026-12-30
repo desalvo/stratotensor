@@ -95,18 +95,48 @@ def paired_verdict(arms):
     return "observed-benefit" if all(gains) else "keep-original"
 
 
+def prefill_verdict(arms, baseline):
+    # Decode stays paired in all three workers. Only the prompt kernel changes.
+    if len(arms)!=3 or any(len(a["samples"])!=len(cooperation.TASKS) for a in [baseline,*arms]):
+        return "missing-samples"
+    rows = list(zip(*(a["samples"] for a in [baseline,*arms]),strict=True))
+    if any(len({s["idsSha256"] for s in group}) != 1 for group in rows):
+        return "token-mismatch"
+    if any(a["placement"]!=arms[0]["placement"] for a in arms):
+        return "placement-changed"
+    if arms[0]["placement"]["gpu_cpu_matrices"]:
+        return "mixed-projections"
+    if any(not a["paired"] or a["pairedPrefill"] is not (i==1) for i,a in enumerate(arms)):
+        return "kernel-unconfirmed"
+    gains = []
+    for _,left,current,right in rows:
+        if (min(current["minPairedPrefill"],current["minPrefillFused"])<1
+                or left["maxPairedPrefill"] or right["maxPairedPrefill"]
+                or any(min(s["minPaired"],s["minPrefillFused"])<1 for s in (left,current,right))):
+            return "kernel-unconfirmed"
+        for key in ("medianDecodeTps","medianWallSeconds","medianFirstSeconds"):
+            if max(left[key],right[key])>1.10*min(left[key],right[key]):
+                return "unstable-controls"
+        gains.append(all(current["medianFirstSeconds"]<=.95*c["medianFirstSeconds"]
+                         and current["medianWallSeconds"]<c["medianWallSeconds"]
+                         and current["medianDecodeTps"]>=.95*c["medianDecodeTps"]
+                         for c in (left,right)))
+    return "observed-benefit" if all(gains) else "keep-original"
+
+
 def dense_gpu(args, folder):
     model = weights.verified_path(args.state, args.model)
     digest = weights.LARGE[args.model][1][0][1]
-    def measure(fused, paired):
+    def measure(fused, paired, prefill=False, tile=False):
         settings = dict(cooperation.setting(1,0,False), STRATO_HIP_PRECISION="accurate",
                         STRATO_HIP_FFN=str(int(fused)), STRATO_HIP_PAIRED=str(int(paired)),
-                        STRATO_HIP_GRAPHS="0", STRATO_HIP_PREFILL_FFN="0")
+                        STRATO_HIP_GRAPHS="0", STRATO_HIP_PREFILL_FFN=str(int(prefill)),
+                        STRATO_HIP_PAIRED_PREFILL=str(int(tile)))
         with cooperation.options(settings), service.ResidentModel(
                 model, digest, args.bin_dir, folder / "decoder", context=512,
                 timeout=600, gpu_target=("hip",args.target,args.device), gpu_state=args.state) as engine:
             info = engine.worker.ready_info
-            return dict(paired=paired, placement={k:info[k] for k in (*cooperation.PLACEMENT,"device_budget_bytes")},
+            return dict(paired=paired, pairedPrefill=tile, placement={k:info[k] for k in (*cooperation.PLACEMENT,"device_budget_bytes")},
                         samples=[cooperation.sample(engine,t,False) for t in cooperation.TASKS])
     # Preserve the non-fused RC17 baseline. Compare only like-for-like
     # fused calls in fresh workers, with identical caps, prompts and IDs.
@@ -121,8 +151,16 @@ def dense_gpu(args, folder):
                zip(baseline["samples"],arms[0]["samples"],strict=True)):
             verdict = "token-mismatch"
         fields["pairedFFN"] = dict(arms=arms, verdict=verdict)
-        if verdict not in ("observed-benefit","keep-original"):
-            return result("failed" if verdict=="token-mismatch" else "inconclusive",verdict,**fields)
+        if verdict=="token-mismatch":
+            return result("failed",verdict,**fields)
+        tiles = [measure(True,True,True,flag) for flag in (False,True,False)]
+        prefill = prefill_verdict(tiles,baseline)
+        fields["pairedPrefill"] = dict(arms=tiles,verdict=prefill)
+        if prefill=="token-mismatch":
+            return result("failed",prefill,**fields)
+        for reason in (verdict,prefill):
+            if reason not in ("observed-benefit","keep-original"):
+                return result("inconclusive",reason,**fields)
     return result("inconclusive" if mixed else "ok","mixed-projections" if mixed else "gpu-projections",**fields)
 
 

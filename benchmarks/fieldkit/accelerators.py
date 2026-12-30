@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC18 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC19 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -574,6 +574,10 @@ def run(kind, config):
                         extraction = flm_probe.extraction(provider)
                     extraction["deviceWindow"] = extraction_window.report()
                     result["metrics"]["extraction"] = extraction
+                    with diagnose.DeviceWindow() as digits_window:
+                        digits = flm_probe.extraction(provider,digits=True)
+                    digits["deviceWindow"] = digits_window.report()
+                    result["metrics"]["digitExtraction"] = digits
                 finally:
                     provider.keep_draft_http = False
                     cached = vars(provider).pop("_draft_http", None)
@@ -583,7 +587,8 @@ def run(kind, config):
                 result["metrics"]["latency"] = probe
                 result["metrics"]["clientVisibility"] = dict(npu=visibility("npu",
                     result["metrics"].get("diagnostics",{}).get("npu",[])))
-                if extraction["correct"] != len(extraction["rows"]) and result["status"]=="ok":
+                if (any(x["correct"] != len(x["rows"]) for x in (extraction,digits))
+                        and result["status"]=="ok"):
                     result.update(status="inconclusive",reason="extraction-unconfirmed")
                 result["metrics"]["backend"] = flm_probe.compare(provider)
                 if not probe["comparable"] and result["status"] == "ok":

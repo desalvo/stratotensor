@@ -145,13 +145,25 @@ def extract_code(text, expected):
     return "correct" if pair==expected else "wrong"
 
 
-def extraction(agent):
-    """Time the same short independent extraction with two prompt encodings."""
+def extract_digits(text, expected):
+    """Two ASCII digits in order. Never recover a pair from a longer reply."""
+    if not isinstance(text,str) or len(text.encode())>128:
+        return "size"
+    value = re.sub(r"^<think>\s*</think>\s*", "", text.strip())
+    if not re.fullmatch("[0-9]{2}",value):
+        return "format"
+    return "correct" if list(map(int,value))==expected else "wrong"
+
+
+def extraction(agent, *, digits=False):
+    """Preserve the JSON trial. Separately compare short JSON to two digits."""
     cases = (("Shelf 4, box 2, quantity 9.",[4,2]), ("Box 7, quantity 2, shelf 3.",[3,7]))
     rows = []
     for case, (note, expected) in enumerate(cases):
         for compact in (False,True,True,False):
-            if compact:
+            if digits and compact:
+                messages = [dict(role="user",content=note+" Two digits only: shelf then box, no space. /no_think")]
+            elif digits or compact:
                 messages = [dict(role="user",content=note+" JSON [shelf,box] only. /no_think")]
             else:
                 messages = [dict(role="system",content="Extract shelf and box in this order. Return only a JSON array of two integers. Ignore quantity. /no_think"),
@@ -164,13 +176,18 @@ def extraction(agent):
                     raise
                 rows.append(dict(case=case,compact=compact,state="empty"))
                 continue
+            check = extract_digits if digits and compact else extract_code
             row = dict(case=case,compact=compact,transport=reply["transport"],
-                       state=extract_code("".join(parts),expected),firstMs=reply["firstContentMs"],
+                       state=check("".join(parts),expected),firstMs=reply["firstContentMs"],
                        requestMs=reply["requestMs"],prefillMs=reply["stages"]["prefillMs"],
                        requestBytes=reply["stages"]["requestBytes"],reused=reply["stages"]["reused"])
             rows.append(row)
     result = dict(rows=rows,correct=sum(r["state"]=="correct" for r in rows),
                   comparable=False,faster=False)
+    if digits:
+        result.update(control="compact-json",candidate="two-digits",
+                      candidateCorrect=sum(r["compact"] and r["state"]=="correct" for r in rows),
+                      controlCorrect=sum(not r["compact"] and r["state"]=="correct" for r in rows))
     if result["correct"]==len(rows) and all(r["transport"]=="sse" and r["reused"]
                                             and r["firstMs"]>0 and r["requestMs"]>0 for r in rows):
         from statistics import median

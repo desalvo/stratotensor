@@ -277,8 +277,13 @@ int main(int argc,char** argv){
             const bool active=after.fused>before.fused&&(prefill&&std::string_view(prefill)=="1");
             require(checked.prefill_fused-after.prefill_fused==(active?cases:0));
             require(checked.prefill_positions-after.prefill_positions==(active?positions:0));
+            const auto* tile=std::getenv("STRATO_HIP_PAIRED_PREFILL");
+            const bool paired_tile=active && paired && std::string_view(paired)=="1"
+                                   && tile && std::string_view(tile)=="1";
+            require(checked.paired_prefill-after.paired_prefill==(paired_tile?cases:0));
             require(checked.syncs-after.syncs==cases*(active?3u:4u));
             std::cerr<<"{\"prefill_tests\":"<<cases<<",\"prefill_fused\":"<<checked.prefill_fused
+                     <<",\"paired_prefill\":"<<checked.paired_prefill
                      <<",\"prefill_positions\":"<<checked.prefill_positions<<"}\n";
             std::cerr<<"{\"ffn_tests\":5,\"fused\":"<<after.fused-before.fused
                      <<",\"paired\":"<<after.paired-before.paired

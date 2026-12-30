@@ -3220,7 +3220,8 @@
       "benchmarks/field/strix-halo-rc17-95.json",
       "benchmarks/rc18_report.py",
       "benchmarks/test_rc18_report.py",
-      "benchmarks/field/strix-halo-rc18-96.json"
+      "benchmarks/field/strix-halo-rc18-96.json",
+      "benchmarks/test_fieldkit_rc19.py"
     ]
   },
   {
@@ -3885,6 +3886,54 @@
       "https://github.com/desalvo/stratotensor/actions/runs/52833111597/job/163554958250",
       "https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163556120938",
       "https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163558526597"
+    ]
+  },
+  {
+    "id": "ST-229",
+    "title": "Pair matching gate and up K projections over gfx1151 prompt tiles and verify tails on the host",
+    "status": "done",
+    "evidence": [
+      "include/strato/hip_pipeline.hpp",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "src/hip_bench.cpp",
+      "benchmarks/test_fieldkit_rc19.py"
+    ]
+  },
+  {
+    "id": "ST-230",
+    "title": "Measure paired prefill separately from decode with stable controls and matched IDs",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/compute.py",
+      "benchmarks/qwen/native_cooperation.py",
+      "benchmarks/test_fieldkit_compute.py",
+      "benchmarks/test_fieldkit_rc19.py"
+    ]
+  },
+  {
+    "id": "ST-231",
+    "title": "Bound repeated late FLM requests and invalid labels, retain JSON and compare exact digit extraction",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/fieldkit/flm_probe.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "docs/accelerators.md",
+      "benchmarks/test_fieldkit_rc19.py"
+    ]
+  },
+  {
+    "id": "ST-232",
+    "title": "Qualify RC19, sign Early only, verify the public Rocky installation and three-build retention",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/rc19.py",
+      "dnf/check-rc19.sh",
+      "dnf/test-rc19.py",
+      ".github/workflows/rc19-fieldkit.yml",
+      "packaging/fieldkit/LEGGIMI.md",
+      "benchmarks/test_fieldkit_rc19.py"
     ]
   }
 ]

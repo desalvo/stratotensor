@@ -1,5 +1,17 @@
 # Heterogeneous accelerator roadmap (candidate evaluation)
 
+## RC19 · Prompt processing and NPU work
+
+On gfx1151, `pairedPrefill` compares three fresh workers with paired decode and fused prompt processing. Only the middle worker sets `STRATO_HIP_PAIRED_PREFILL=1`. Its wave shares each input across matching gate and up weights over at most four positions. The down projection keeps eight positions per tile. Check the kernel counters, token IDs against the unfused baseline, unchanged placement and control drift within 10%. Both prompts must reach the first token at least 5% sooner than both controls, reduce wall time and keep decode throughput within 5% of each control or better. The default stays GGML HIP.
+
+With `--diagnose`, read `digitExtraction` separately from the eight JSON trials. Each of two cases compares compact JSON with two ASCII digits in shelf and box order, using ABBA order and the same 16-token limit. The speed comparison needs eight correct replies on reused SSE connections. An invalid control prevents a speed claim even if all four two-digit replies pass. Compact intent classification can stop invalid output early. A valid digit still needs a complete receipt. After two GPU turns finish before any FLM content arrives, the adaptive profile may skip up to four additional helper requests within the shorter observed length. The history expires after 120 seconds. Diagnostic probes remain independent.
+
+## RC19 · Lettura del prompt e lavoro della NPU
+
+Su gfx1151, `pairedPrefill` confronta tre processi avviati da zero con decodifica accoppiata e fusione durante la lettura del prompt. Solo quello centrale usa `STRATO_HIP_PAIRED_PREFILL=1`. Ogni gruppo di 32 thread condivide le attivazioni delle proiezioni gate e up compatibili su un massimo di quattro posizioni. La proiezione finale mantiene blocchi da otto posizioni. Verificare i contatori del kernel, gli identificativi dei token rispetto alla prova senza fusione, il posizionamento costante e lo scarto massimo del 10% fra i controlli. Su entrambe le domande il primo token deve arrivare almeno il 5% prima di ciascun controllo, il tempo totale deve diminuire e la velocità di decodifica può calare al massimo del 5%. GGML HIP resta il profilo predefinito.
+
+Con `--diagnose`, leggere `digitExtraction` separatamente dalle otto prove JSON. Per ciascuno dei due esempi si confrontano JSON compatto e due cifre ASCII nell’ordine scaffale e scatola, in sequenza ABBA e con lo stesso limite di 16 token. Per il confronto dei tempi servono otto risposte esatte su connessioni SSE riutilizzate. Anche se tutte e quattro le coppie di cifre sono corrette, un controllo errato impedisce di dichiarare un vantaggio. La classificazione compatta può fermare una risposta già invalida. Una cifra valida richiede comunque la conferma finale. Dopo due turni GPU conclusi prima di ricevere contenuto da FLM, il profilo adattivo può evitare fino ad altre quattro chiamate entro la lunghezza minore osservata. La stima scade dopo 120 secondi. Le prove diagnostiche restano indipendenti.
+
 ## RC18 · Interpreting the new checks
 
 In Studio select **GPU answer + CPU message selection (local)** for Qwen3 4B or Qwen4 35B with eight threads and the compatible GGML HIP plugin. This option works without a Lemonade request. The CPU classifies the question and ranks at most five earlier user turns by shared words, reading up to 320 characters each. It returns positions only. The GPU answers the full conversation once. The existing NPU options remain separate.

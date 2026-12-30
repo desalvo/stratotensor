@@ -8,7 +8,7 @@ sha256sum --strict -c SHA256SUMS
 packages=(/result/*.rpm)
 [[ ${#packages[@]} == 1 ]]
 pkg=${packages[0]}
-name=stratotensor-rc18
+name=stratotensor-rc19
 root=/usr/libexec/$name
 launcher=/usr/bin/$name-bench
 work=$(mktemp -d)
@@ -57,7 +57,7 @@ assert Path(lemonade_worker.__file__) == kit / "tools/lemonade_worker.py"
 assert flm_probe.flm is lemonade_worker
 assert lemonade_worker._prefill_ms({"usage":{"prefill_duration_ttft":0.25}}) == 250
 assert (kit / "plugins/npu-lemonade/worker.py").read_bytes() == Path(lemonade_worker.__file__).read_bytes()
-print("Verified self-contained RC18 FLM adapter and prefill units")
+print("Verified self-contained RC19 FLM adapter and prefill units")
 PY
 "${guest[@]}" python3 -IB - "$root" <<'PY'
 from pathlib import Path

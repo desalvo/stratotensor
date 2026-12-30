@@ -1,23 +1,29 @@
-# StratoTensor 0.1.0 RC18 · Collaudo su Rocky Linux 10 x86_64
+# StratoTensor 0.1.0 RC19 · Collaudo su Rocky Linux 10 x86_64
 
-## RC18 firmata sul canale Early
+## RC19 firmata sul canale Early
 
-Su Rocky 10 x86_64 fare prima un backup di Studio. Per la prima installazione verificare [RPM di configurazione e chiave](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). Con stratotensor-early già attivo, aggiornare la configurazione in una transazione separata. La versione 1-12 aggiunge il kit all’elenco dei pacchetti ammessi. Se il file .repo è stato personalizzato, esaminare il file .rpmnew e integrare la nuova voce mantenendo tutti i controlli di firma.
+Su Rocky 10 x86_64 fare prima un backup di Studio. Per la prima installazione verificare [RPM di configurazione e chiave](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). Con stratotensor-early già attivo, aggiornare la configurazione in una transazione separata. La versione 1-13 aggiunge il kit all’elenco dei pacchetti ammessi. Se il file .repo è stato personalizzato, esaminare il file .rpmnew e integrare la nuova voce mantenendo tutti i controlli di firma.
 
-Per Strix Halo con il repository ROCm 7.2 configurato usare i comandi seguenti nell’ambiente di prova. DNF aggiorna i componenti presenti e aggiunge quelli mancanti. Per la sola CPU bastano stratotensor-studio-server e stratotensor-rc18. Su NVIDIA sono disponibili i tre plugin Studio equivalenti con suffisso -cuda e dipendenze CUDA 13.1. La campagna RC18 misura CPU, HIP e XDNA locale. CUDA resta fuori dal benchmark.
+Per Strix Halo con il repository ROCm 7.2 configurato usare i comandi seguenti nell’ambiente di prova. DNF aggiorna i componenti presenti e aggiunge quelli mancanti. Per la sola CPU bastano stratotensor-studio-server e stratotensor-rc19. Su NVIDIA sono disponibili i tre plugin Studio equivalenti con suffisso -cuda e dipendenze CUDA 13.1. La campagna RC19 misura CPU, HIP e XDNA locale. CUDA resta fuori dal benchmark.
 
 ```bash
 sudo dnf --refresh --best upgrade stratotensor-release-early
-sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc18 \
+sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc19 \
   stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip \
   stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade
-rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc18
-cmp /usr/libexec/stratotensor-{studio,rc18}/COMMIT
+rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc19
+cmp /usr/libexec/stratotensor-{studio,rc19}/COMMIT
 ```
 
-Verificare 0.early.N.rc18 per Studio e i plugin e 0.rc18.N per il kit. I due file COMMIT devono coincidere con la revisione pubblicata. Pianificare il riavvio dei servizi dopo l’aggiornamento e controllare il modello FLM attivo prima della misura.
+Verificare 0.early.N.rc19 per Studio e i plugin e 0.rc19.N per il kit. I due file COMMIT devono coincidere con la revisione pubblicata. Pianificare il riavvio dei servizi dopo l’aggiornamento e controllare il modello FLM attivo prima della misura.
 
-## RC18 · Come leggere le nuove prove
+## RC19 · Lettura del prompt e lavoro della NPU
+
+Su gfx1151, `pairedPrefill` confronta tre processi avviati da zero con decodifica accoppiata e fusione durante la lettura del prompt. Solo quello centrale usa `STRATO_HIP_PAIRED_PREFILL=1`. Ogni gruppo di 32 thread condivide le attivazioni delle proiezioni gate e up compatibili su un massimo di quattro posizioni. La proiezione finale mantiene blocchi da otto posizioni. Verificare i contatori del kernel, gli identificativi dei token rispetto alla prova senza fusione, il posizionamento costante e lo scarto massimo del 10% fra i controlli. Su entrambe le domande il primo token deve arrivare almeno il 5% prima di ciascun controllo, il tempo totale deve diminuire e la velocità di decodifica può calare al massimo del 5%. GGML HIP resta il profilo predefinito.
+
+Con `--diagnose`, leggere `digitExtraction` separatamente dalle otto prove JSON. Per ciascuno dei due esempi si confrontano JSON compatto e due cifre ASCII nell’ordine scaffale e scatola, in sequenza ABBA e con lo stesso limite di 16 token. Per il confronto dei tempi servono otto risposte esatte su connessioni SSE riutilizzate. Anche se tutte e quattro le coppie di cifre sono corrette, un controllo errato impedisce di dichiarare un vantaggio. La classificazione compatta può fermare una risposta già invalida. Una cifra valida richiede comunque la conferma finale. Dopo due turni GPU conclusi prima di ricevere contenuto da FLM, il profilo adattivo può evitare fino ad altre quattro chiamate entro la lunghezza minore osservata. La stima scade dopo 120 secondi. Le prove diagnostiche restano indipendenti.
+
+## RC19 · Controlli di riferimento
 
 In Studio scegliere **GPU answer + CPU message selection (local)** con Qwen3 4B o Qwen4 35B, otto thread e il plugin GGML HIP compatibile. La CPU classifica la domanda e ordina per parole comuni fino a cinque messaggi precedenti dell’utente. Legge al massimo 320 caratteri per messaggio e restituisce solo le posizioni. La GPU genera una risposta sulla conversazione completa. Questa modalità non invia richieste a Lemonade. I profili NPU restano selezionabili separatamente.
 
@@ -27,19 +33,19 @@ Per i lavori indipendenti, `queue` confronta due richieste per dispositivo in se
 
 Con `--diagnose`, `extraction` confronta istruzioni brevi e standard per estrarre scaffale e scatola da due esempi fissi in ordine ABBA. Controllare le otto risposte JSON e il tempo al primo contenuto su connessioni SSE riutilizzate. Una risposta errata, malformata o a freddo impedisce di concludere che la latenza sia migliorata. `serviceCpuUs` misura microsecondi di CPU del cgroup Lemonade. I valori assenti rimangono nulli. Il tempo CPU del servizio, i comandi globali e la sovrapposizione delle richieste non identificano il singolo client GPU o NPU.
 
-## RC18 · Una generazione e una conversazione di quattro turni
+## RC19 · Una generazione e una conversazione di quattro turni
 
-Lasciare solo qwen3-0.6b-FLM caricato localmente su XDNA2. Con Qwen3 4B e Qwen4 35B Q4_K_M installati e otto thread CPU disponibili, eseguire le tre prove brevi. Il kit RC18 sostituisce i kit di prova RC11–RC17 precedenti.
+Lasciare solo qwen3-0.6b-FLM caricato localmente su XDNA2. Con Qwen3 4B e Qwen4 35B Q4_K_M installati e otto thread CPU disponibili, eseguire le tre prove brevi. Il kit RC19 sostituisce i kit di prova RC11–RC18 precedenti.
 
 ```bash
-sudo stratotensor-rc18-bench --diagnose > stratotensor-rc18.json
+sudo stratotensor-rc19-bench --diagnose > stratotensor-rc19.json
 ```
 
 La prima prova confronta il tempo al primo contenuto SSE con limiti di 32, 16, 16 e 32 token. Ogni modello GPU genera tre risposte reali e riceve la stessa quarta domanda in due controlli GPU, due prove incrementali e due prove di contesto. Altri due turni provano la politica adattiva usando solo tempi e accettazioni. La GPU genera una volta per prova. I controlli non forniscono testo alla bozza. Verificare identità dei token, risposta e arresto. Confrontare totalMs con controlMs. Per raccomandare la modalità incrementale entrambe le prove fisse devono accettare token e impiegare oltre il 2% in meno del controllo più veloce, inclusi verifica e ripristino MoE. Leggere a parte adaptive.rows, bypasses e ratio. Un turno di sola GPU non dimostra un contributo della NPU.
 
 In stages si leggono preparazione, invio, attesa degli header, attesa del primo contenuto dopo gli header e completamento. Sono intervalli del client. prefillMs può sovrapporsi a questi intervalli. Resta nullo se il servizio non fornisce la durata numerica della singola richiesta. Controllare anche il trasporto e il riuso della connessione.
 
-Nella RC16 il modello MoE ha accettato un token per prova con anticipo, ma ha impiegato il 24,7% in più rispetto alla sola GPU. La RC18 avvia subito la GPU. Batch raggruppa quattro aggiornamenti FLM per il modello MoE e due per quello denso. Sono frammenti di testo. La GPU ripete la tokenizzazione e verifica ciascun token proposto. Prefix usa un breve prefisso della risposta in corso. Le due prove seguono l’ordine ABBA.
+Nella RC16 il modello MoE ha accettato un token per prova con anticipo, ma ha impiegato il 24,7% in più rispetto alla sola GPU. La RC19 avvia subito la GPU. Batch raggruppa quattro aggiornamenti FLM per il modello MoE e due per quello denso. Sono frammenti di testo. La GPU ripete la tokenizzazione e verifica ciascun token proposto. Prefix usa un breve prefisso della risposta in corso. Le due prove seguono l’ordine ABBA.
 
 Il test del backend usa un messaggio sintetico fisso. Verifica modello NPU, identità del servizio locale e socket su loopback. Se i controlli riescono, esegue una richiesta tramite proxy, due richieste dirette a FLM e una finale tramite proxy. Altrimenti segnala il percorso indisponibile o misura il solo proxy. Controllare parità, riuso effettivo della connessione e token già in cache. Il prefill deriva da usage.prefill_duration_ttft in secondi convertiti in millisecondi o da timings.prompt_ms. Rimane nullo in assenza di misure. Non sommarlo alla durata complessiva.
 
@@ -53,10 +59,10 @@ Leggere activityEvidence e clientCounters insieme a deviceWindow. Il kit campion
 
 ## Ripetere le sette prove sugli acceleratori
 
-Dopo l’aggiornamento DNF controllare i due file COMMIT, pianificare il riavvio dei servizi e verificare che qwen3-0.6b-FLM sia l’unico modello residente su XDNA2. Servono almeno otto thread disponibili. Usare il comando della RC18.
+Dopo l’aggiornamento DNF controllare i due file COMMIT, pianificare il riavvio dei servizi e verificare che qwen3-0.6b-FLM sia l’unico modello residente su XDNA2. Servono almeno otto thread disponibili. Usare il comando della RC19.
 
 ```bash
-sudo stratotensor-rc18-bench --accelerators-only > stratotensor-rc18.json
+sudo stratotensor-rc19-bench --accelerators-only > stratotensor-rc19-accelerators.json
 ```
 
 Con Qwen3 4B e Qwen4 35B Q4_K_M installati si eseguono sette prove. Si evitano le lunghe misure separate su CPU, HIP e CPU+GPU. La prova a tre include ancora una richiesta breve sulla CPU. Per limitare il confronto a un modello aggiungere `--model Qwen4-35B-A3B-Q4_K_M`. Per l’intera campagna omettere `--accelerators-only`.
@@ -75,7 +81,7 @@ Estrarre l’archivio in una directory vuota. Da quella directory, in un ambient
 
 ```bash
 sha256sum --strict -c SHA256SUMS
-sudo dnf install ./stratotensor-rc18-*.x86_64.rpm
+sudo dnf install ./stratotensor-rc19-*.x86_64.rpm
 ```
 
 Per misurare gli acceleratori su Strix Halo utilizzare un ambiente libero da altre richieste, con ROCm 7.2.4, accesso a KFD e al nodo render AMD, XDNA2 e Lemonade locale su 127.0.0.1 porta 13305. Lasciare un solo modello FLM già caricato sulla NPU. La prova della singola risposta assistita richiede qwen3-0.6b-FLM e otto thread disponibili. Il comando usa solo l’inferenza locale e i pesi presenti, senza scaricarli, caricare modelli in Lemonade o riavviare servizi.
@@ -83,7 +89,7 @@ Per misurare gli acceleratori su Strix Halo utilizzare un ambiente libero da alt
 ## Un solo comando
 
 ```bash
-sudo stratotensor-rc18-bench > stratotensor-rc18.json
+sudo stratotensor-rc19-bench > stratotensor-rc19-full.json
 ```
 
 La shell apre il file nella directory corrente. Usare un nome libero per conservare i risultati precedenti. L’avanzamento va al terminale. Da root il comando passa all’utente stratostudio, oppure a nobody se Studio è assente. I processi di prova lavorano senza privilegi e usano directory temporanee private. L’account deve poter leggere i pesi e accedere ai dispositivi.
@@ -106,4 +112,4 @@ Le prove native dense coprono Qwen3 4B, 8B, 14B e 32B Q4_K_M. Gli altri GGUF usa
 
 Il JSON stratotensor.fieldkit.v1 contiene il commit, i limiti e la lista results. Ogni prova riporta kind, model, status, reason, metrics, seconds e hostPeaks. I codici di uscita sono 0 per prove riuscite, 2 per risultati parziali con skipped o inconclusive, 1 per errori e 130 per interruzione durante una prova. Conservare il JSON anche con codice 2. Il kit non applica automaticamente eventuali ottimizzazioni.
 
-I due JSON nell’archivio sono controlli di CI su CPU. Per rimuovere solo il kit usare `sudo dnf --noautoremove remove stratotensor-rc18`.
+I due JSON nell’archivio sono controlli di CI su CPU. Per rimuovere solo il kit usare `sudo dnf --noautoremove remove stratotensor-rc19`.

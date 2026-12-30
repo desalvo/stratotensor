@@ -51,7 +51,7 @@ release_package() {
   mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
   # Preserve older allowlists for clients installing the pinned bootstrap.
   sed "$2" dnf/stratotensor-early.repo > "$top/SOURCES/stratotensor-early.repo"
-  sed "s/^Release: 12.el10$/Release: $revision.el10/" dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
+  sed "s/^Release: 13.el10$/Release: $revision.el10/" dnf/stratotensor-release-early.spec > "$top/SPECS/release.spec"
   cp "$base/$key" LICENSE "$top/SOURCES/"
   rpmbuild -bb --define "_topdir $top" "$top/SPECS/release.spec"
   cp "$top/RPMS/noarch/$rpm" incoming/
@@ -68,8 +68,9 @@ if present stratotensor-rc13; then release_package 7 's/,stratotensor-rc14,.*$//
 if present stratotensor-rc14; then release_package 8 's/,stratotensor-rc15,.*$//'; fi
 if present stratotensor-rc15; then release_package 9 's/,stratotensor-rc16,.*$//'; fi
 if present stratotensor-rc16; then release_package 10 's/,stratotensor-rc17,.*$//'; fi
-if present stratotensor-rc17; then release_package 11 's/,stratotensor-rc18$//'; fi
-if present stratotensor-rc18; then release_package 12 ''; fi
+if present stratotensor-rc17; then release_package 11 's/,stratotensor-rc18,.*$//'; fi
+if present stratotensor-rc18; then release_package 12 's/,stratotensor-rc19$//'; fi
+if present stratotensor-rc19; then release_package 13 ''; fi
 for f in incoming/*.rpm; do
   [[ "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$f")" == "${f##*/}" ]]
   rpmsign --define "_gpg_name $fingerprint" --define "__gpg $GNUPGHOME/signer" \

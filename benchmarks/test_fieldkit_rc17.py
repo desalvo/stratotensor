@@ -39,8 +39,8 @@ class Hybrid(unittest.TestCase):
         gpu = SeedTarget()
         for digit,source in (("2","agreed"),("1","fallback"),("secret 2","fallback")):
             def stream(messages,limit,add,**kwargs):
-                add(digit)
-                return dict(transport="sse",firstContentMs=1,stopped=False)
+                stopped = not add(digit)
+                return dict(transport="sse",firstContentMs=1,stopped=stopped)
             gpu.stream = stream
             prepared,label,info,_,_ = parallel.prepare_hybrid(gpu,None,"How do apples and pears differ?")
             self.assertEqual((label,info["route"]),("compare",source))

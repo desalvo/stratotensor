@@ -63,6 +63,9 @@ def sample(engine, task, overlap):
                   medianWallSeconds=median(elapsed[1:]),
                   minFused=min(r.get("gpu_fused",0) for r in rows),
                   minPaired=min(r.get("gpu_paired",0) for r in rows),
+                  minPrefillFused=min(r.get("gpu_prefill_fused",0) for r in rows),
+                  minPairedPrefill=min(r.get("gpu_paired_prefill",0) for r in rows),
+                  maxPairedPrefill=max(r.get("gpu_paired_prefill",0) for r in rows),
                   minGpuProjections=min(r["gpu_projections"] for r in rows),
                   minDecodeOverlaps=min(r["gpu_cpu_overlap_decode"] for r in rows))
     return report

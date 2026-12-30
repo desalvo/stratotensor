@@ -69,6 +69,8 @@ class Trials(unittest.TestCase):
                         finish_reason="length", resident=True, cancelled=False, gpu_projections=int(gpu)*64,
                         gpu_fused=32*int(os.environ.get("STRATO_HIP_FFN","0")),
                         gpu_paired=32*int(os.environ.get("STRATO_HIP_PAIRED","0")),
+                        gpu_prefill_fused=2*int(os.environ.get("STRATO_HIP_PREFILL_FFN","0")),
+                        gpu_paired_prefill=2*int(os.environ.get("STRATO_HIP_PAIRED_PREFILL","0")),
                         gpu_cpu_overlap=overlap*32, gpu_cpu_overlap_decode=overlap*31,
                         first_token_seconds=1, decode_seconds=3.1/threads,
                         prefill_and_generate_seconds=1+3.1/threads)
@@ -94,7 +96,8 @@ class Trials(unittest.TestCase):
         with patch.dict(os.environ, STRATO_GPU_MAX_MIB="1600", STRATO_GPU_CPU_K_STRIDE="8"):
             gpu = compute.run("gpu", self.config)
             self.assertEqual(gpu["reason"], "gpu-projections")
-            self.assertEqual(self.launches, [(1, 0, 0, 1200)]*4)
+            self.assertEqual(self.launches, [(1, 0, 0, 1200)]*7)
+            self.assertEqual(gpu["metrics"]["pairedPrefill"]["verdict"],"keep-original")
             self.assertEqual(gpu["metrics"]["pairedFFN"]["verdict"],"keep-original")
             self.spill = 1
             mixed = compute.run("gpu", self.config)
@@ -130,7 +133,7 @@ class Trials(unittest.TestCase):
             self.assertLessEqual(self.launches[-1][-1], 4096 - 1024 - 1536)
         with patch.object(compute, "scratch_room", return_value=None):
             self.assertEqual(compute.run("gpu", self.config)["reason"], "scratch-space")
-        self.assertEqual(len(self.launches), 4)
+        self.assertEqual(len(self.launches), 7)
 
     def test_invalid_requests_and_unavailable_plugin_do_not_launch(self):
         for changes in (dict(threads=False), dict(budget_mib=0), dict(device=-1), dict(repeats=5),

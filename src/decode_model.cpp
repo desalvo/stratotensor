@@ -198,6 +198,7 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                              <<",\"gpu_checks\":"<<(backend.gpu->counters().checks-backend.counters.checks)
                              <<",\"gpu_rejected\":"<<(backend.gpu->counters().rejected-backend.counters.rejected)
                              <<",\"gpu_paired\":"<<(backend.gpu->counters().paired-backend.counters.paired)
+                             <<",\"gpu_paired_prefill\":"<<(backend.gpu->counters().paired_prefill-backend.counters.paired_prefill)
                              <<",\"gpu_fused\":"<<(backend.gpu->counters().fused-backend.counters.fused)
                              <<",\"gpu_prefill_fused\":"<<(backend.gpu->counters().prefill_fused-backend.counters.prefill_fused)
                              <<",\"gpu_prefill_positions\":"<<(backend.gpu->counters().prefill_positions-backend.counters.prefill_positions)

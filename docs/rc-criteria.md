@@ -1,6 +1,16 @@
 # First release candidate acceptance
 
-No RC tag is permitted until the required functionality and evidence exist. RC2 through RC18 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
+No RC tag is permitted until the required functionality and evidence exist. RC2 through RC19 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
+
+## ST-229 to ST-232 · 0.1.0 RC19 · 30 December 2026
+
+[RC18 field data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc18-96.json) · [Evaluation](https://github.com/desalvo/stratotensor/blob/main/docs/accelerators.md) · [Rocky 10](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/LEGGIMI.md)
+
+RC19 extends paired native HIP projection to four prompt positions, measures first-token latency with decode held constant, stops invalid compact labels and limits repeated late FLM probes. A separate exact two-digit trial keeps the JSON controls. The RC18 decode result does not establish a prompt speedup. Keep GGML HIP as the default. ST-176 still needs sustained trials and client-level accelerator counters.
+
+La RC19 confronta il tempo al primo token con due controlli e misura separatamente le risposte NPU a due cifre. Le prove locali verificano il calcolo e la gestione delle risposte. Per misurare i tempi reali servono i due rapporti del kit RC19. L’autorizzazione riguarda il solo canale Early firmato, con configurazione 1-13 e tre build complete. Nessun nuovo tag, rilascio stabile o intervento sul CT.
+
+**Verification pending** · Require the exact 34-job receipt, installed kit, Qwen comparison, Studio RPMs, signed metadata, Rocky migration from RC18, public install and retention checks on this candidate before reporting publication.
 
 ## ST-227 and ST-228 · RC18 field results and Early retention · 30 December 2026
 

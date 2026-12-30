@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 env:
-  BUILD_SEQUENCE: ${{ format('{0}{1}', github.run_number, contains(github.event.head_commit.message, '[rc18-dnf]') && '.rc18' || '') }}
+  BUILD_SEQUENCE: ${{ format('{0}{1}', github.run_number, contains(github.event.head_commit.message, '[rc19-dnf]') && '.rc19' || '') }}
 jobs:
   search:
     runs-on: ubuntu-24.04
@@ -167,8 +167,8 @@ jobs:
           name: studio-cuda-el10-x86_64
           path: result/
           if-no-files-found: error
-  rc18-checks:
-    if: github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[rc18-dnf]')
+  rc19-checks:
+    if: github.repository == 'desalvo/stratotensor' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[rc19-dnf]')
     runs-on: ubuntu-24.04
     timeout-minutes: 145
     permissions:
@@ -182,14 +182,14 @@ jobs:
         run: |
           set -euo pipefail
           bash rpm/test-host.sh -march=x86-64-v3
-      - name: Verify the two local FLM routes and hybrid guards on this revision
-        run: python3 -B -m unittest discover -s benchmarks -p 'test_fieldkit_rc18.py'
+      - name: Verify HIP control comparisons and bounded FLM work on this revision
+        run: python3 -B -m unittest discover -s benchmarks -p 'test_fieldkit_rc1[89].py'
       - name: Require ordered Bootstrap, macOS, virtual receipt and installed kit on this push
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -IB dnf/rc18.py qualify
+        run: python3 -IB dnf/rc19.py qualify
   publish-early:
-    if: "!contains(github.event.head_commit.message, '[rc18-dnf]') && github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'"
+    if: "!contains(github.event.head_commit.message, '[rc19-dnf]') && github.ref == 'refs/heads/main' && github.repository == 'desalvo/stratotensor'"
     needs: [el10, cuda]
     runs-on: ubuntu-24.04
     timeout-minutes: 12

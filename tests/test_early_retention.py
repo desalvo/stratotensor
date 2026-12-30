@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / '.github/scripts'))
 import early_retention as r
-import rc18
+import rc19
 
 
 def asset(name, i, **opts):
@@ -21,10 +21,10 @@ class Retention(unittest.TestCase):
         self.live = [f'dnf-build-{i}-' + '1'*64 + '.tar.gz' for i in (80, 85, 89)]
         self.live.append('dnf-meta-' + '1'*64 + '.tar.gz')
         self.data = dict(objects=self.live, files={
-            'dnf/' + name.replace("rc18", candidate): '1'*64
-            for build, candidate in ((80, "rc16"), (85, "rc17"), (89, "rc18"))
-            for name in set.union(*rc18.contents(build))})
-        for i in range(1, 13):
+            'dnf/' + name.replace("rc19", candidate): '1'*64
+            for build, candidate in ((80, "rc17"), (85, "rc18"), (89, "rc19"))
+            for name in set.union(*rc19.contents(build))})
+        for i in range(1, 14):
             self.data['files'][f'dnf/stratotensor-release-early-1-{i}.el10.noarch.rpm'] = '2'*64
         self.assets = {n:asset(n,i) for i,n in enumerate(self.live,1)}
         self.assets[self.name] = asset(self.name,20,created_at='2026-12-29')

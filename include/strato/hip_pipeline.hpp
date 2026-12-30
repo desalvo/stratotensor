@@ -45,11 +45,16 @@ STRATO_PIPE_FN double partial(const std::uint8_t* src,const float* x,unsigned co
 // from each row, load each lane's activation once and preserve both FP64
 // reduction trees. The caller checks row types and 256-column alignment.
 struct Pair { double gate,up; };
-template<unsigned Type>
-STRATO_PIPE_FN Pair paired_partial(const std::uint8_t* gate,const std::uint8_t* up,
-                                   const float* x,unsigned cols,unsigned lane) {
+// Four positions keep the same number of FP64 accumulators as one
+// eight-position tile_dot. Width one preserves the decode specialization.
+constexpr unsigned paired_width=4;
+template<unsigned Type,unsigned Width>
+STRATO_PIPE_FN void paired_tile_partial(const std::uint8_t* gate,const std::uint8_t* up,
+                                        const float* x,unsigned cols,unsigned lane,
+                                        unsigned count,Pair (&out)[Width]) {
+    static_assert(Width==1 || Width==paired_width);
     constexpr unsigned bytes=hip_quant::k_bytes<Type>();
-    double g[4]{},u[4]{};
+    double g[4][Width]{},u[4][Width]{};
     for(unsigned base=0;base<cols;base+=256,gate+=bytes,up+=bytes){
         float a[8],b[8];
         hip_quant::lane8<Type>(gate,lane,a);
@@ -58,12 +63,25 @@ STRATO_PIPE_FN Pair paired_partial(const std::uint8_t* gate,const std::uint8_t* 
 #pragma unroll
 #endif
         for(unsigned i=0;i<8;++i){
-            const double v=x[base+32*i+lane];
-            g[i%4]=::fma(double(a[i]),v,g[i%4]);
-            u[i%4]=::fma(double(b[i]),v,u[i%4]);
+#ifdef __HIPCC__
+#pragma unroll
+#endif
+            for(unsigned t=0;t<Width;++t)if(t<count){
+                const double v=x[t*cols+base+32*i+lane];
+                g[i%4][t]=::fma(double(a[i]),v,g[i%4][t]);
+                u[i%4][t]=::fma(double(b[i]),v,u[i%4][t]);
+            }
         }
     }
-    return {(g[0]+g[2])+(g[1]+g[3]),(u[0]+u[2])+(u[1]+u[3])};
+    for(unsigned t=0;t<Width;++t)
+        out[t]={(g[0][t]+g[2][t])+(g[1][t]+g[3][t]),(u[0][t]+u[2][t])+(u[1][t]+u[3][t])};
+}
+template<unsigned Type>
+STRATO_PIPE_FN Pair paired_partial(const std::uint8_t* gate,const std::uint8_t* up,
+                                   const float* x,unsigned cols,unsigned lane) {
+    Pair out[1];
+    paired_tile_partial<Type>(gate,up,x,cols,lane,1,out);
+    return out[0];
 }
 // One wave per FFN row. Reuse an unpacked K block for up to eight
 // prompt positions. Four accumulators retain the 128-lane reduction tree.

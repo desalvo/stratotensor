@@ -3,7 +3,7 @@
 # Run in a disposable Rocky Linux 10 build container, after trial/build.py.
 set -euo pipefail
 cd /src
-[[ $1 =~ ^[0-9]+([.]rc18)?$ ]]
+[[ $1 =~ ^[0-9]+([.]rc19)?$ ]]
 dnf -qy install rpm-build python3 nodejs systemd systemd-rpm-macros shadow-utils util-linux-core gcc-c++ make cmake tar gzip
 cat /etc/rocky-release
 g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/ggml_protocol.cpp -o /tmp/strato-ggml-protocol
