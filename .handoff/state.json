@@ -2,15 +2,28 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "62479b35293ff3c7792a295a0bfeed7f0148fa6b",
+  "baseline_source_commit": "e3fac6882a2ccb2aff0706bf91b558354e4957c7",
   "status": "active",
-  "updated_at": "2026-12-30",
+  "updated_at": "2026-12-31",
   "last_agent": "ChatGPT",
-  "summary": "ST-229 to ST-231 implemented. RC19 adds paired HIP prefill, bounded FLM work and exact two-digit trials. ST-232 pending signed Early checks. ST-176 remains open.",
+  "summary": "RC19 Early.97 signed and verified on public Rocky 10. Three complete builds below the 1 GB Pages limit. Offline report checks are pinned to e3fac68. ST-176 remains open for measured gains on physical hardware, sustained load and per-client attribution.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "Local host HIP parity and EL10 host flags, KV tests, 290 benchmark tests, 136 Node tests and offline DNF checks passed. Candidate CI, Rocky and public channel checks pending.",
+  "ci_status": "e3fac68 passed push and dispatched CI, 34/34 virtual checks, Qwen comparison, Studio, installed benchmark kit, signed upgrade and rollback, Pages and public Rocky verification. All 46 repository RPM digests match signed metadata. 294 local benchmark tests passed with the offline reader.",
   "evidence": [
+    "https://github.com/desalvo/stratotensor/actions/runs/52849546220",
+    "https://github.com/desalvo/stratotensor/actions/runs/52849546200",
+    "https://github.com/desalvo/stratotensor/actions/runs/52849546460",
+    "https://github.com/desalvo/stratotensor/actions/runs/52849546199",
+    "https://github.com/desalvo/stratotensor/actions/runs/52849546326",
+    "https://github.com/desalvo/stratotensor/actions/runs/52859617473",
+    "https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163637816789",
+    "https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163639106894",
+    "https://github.com/desalvo/stratotensor/actions/runs/52860245907/job/163640505107",
+    "https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163640895392",
+    "https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163641315542",
+    "benchmarks/rc19_report.py",
+    "benchmarks/test_rc19_report.py",
     "include/strato/hip_pipeline.hpp",
     "src/hip_matrix.hip",
     "tests/hip_quant.cpp",
@@ -646,9 +659,9 @@
     "verify": "python3 -IB tools/rc_checks.py \"$(git rev-parse HEAD)\" --virtual-rc",
     "applies_to": "exact verified main commit only",
     "publication_authorized": false,
-    "previous_verified_sha": "5164383a82416324675c21794bfcc6514ca8afdc",
+    "previous_verified_sha": "e3fac6882a2ccb2aff0706bf91b558354e4957c7",
     "previous_verified_jobs": 34,
-    "previous_receipt": "https://github.com/desalvo/stratotensor/actions/runs/52647335136"
+    "previous_receipt": "https://github.com/desalvo/stratotensor/actions/runs/52859617473"
   },
   "rc11_test_channel": {
     "authorized_scope": "RC11 Early DNF only, no new tag, stable release or CT operations",
@@ -825,7 +838,7 @@
     "removed_bytes": 590382863,
     "physical_qualification": "ST-176 partial. Paired native HIP benefit on two prompts. No per-client activity confirmation or sustained qualification.",
     "field_evidence": "benchmarks/field/strix-halo-rc18-96.json",
-    "original_publication": "The inventory and signed index in this section describe the initial publication. See early_maintenance for the current feed."
+    "original_publication": "Historical inventory. The signed RC18 maintenance snapshot is recorded in early_maintenance. See rc19_test_channel for its successor."
   },
   "early_maintenance": {
     "status": "verified",
@@ -859,15 +872,44 @@
       "Pages": "https://github.com/desalvo/stratotensor/actions/runs/52833111597/job/163554958250",
       "Rocky 10": "https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163556120938",
       "Retention": "https://github.com/desalvo/stratotensor/actions/runs/52835625124/job/163558526597"
-    }
+    },
+    "superseded_by": "rc19_test_channel"
   },
   "rc19_test_channel": {
     "authorized_scope": "RC19 signed Early only. No new tag, stable release or CT operations.",
-    "status": "pending verification",
+    "status": "verified",
     "field_test": "sudo stratotensor-rc19-bench --diagnose > stratotensor-rc19.json",
     "full_test": "sudo stratotensor-rc19-bench > stratotensor-rc19-full.json",
     "configuration": "1-13",
     "public_url": "https://desalvo.github.io/stratotensor/early-release/",
-    "physical_qualification": "ST-176 open. Need matched RC19 field runs, per-client activity and sustained qualification."
+    "physical_qualification": "ST-176 open. Need matched RC19 field runs, per-client activity and sustained qualification.",
+    "commit": "e3fac6882a2ccb2aff0706bf91b558354e4957c7",
+    "build": 97,
+    "receipt": "https://github.com/desalvo/stratotensor/actions/runs/52859617473",
+    "studio": "https://github.com/desalvo/stratotensor/actions/runs/52849546326",
+    "kit": "https://github.com/desalvo/stratotensor/actions/runs/52849546199",
+    "cpu": "https://github.com/desalvo/stratotensor/actions/runs/52849546460",
+    "signing": "https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163637816789",
+    "archive": "https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163639106894",
+    "pages": "https://github.com/desalvo/stratotensor/actions/runs/52860245907/job/163640505107",
+    "public_installation": "https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163640895392",
+    "repomd_sha256": "f071429ddaec031020882a5e8070ce8b4649ceea87b1ee0b4a5ce6644d780bf7",
+    "signed_index_sha256": "72042ca6aec6bc6b52138e9f0c50190ed65f138d263fab686d91510b98a2325f",
+    "pages_artifact_bytes": 792841359,
+    "pages_archive_bytes": 805898240,
+    "retention_verification": "https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163641315542",
+    "retained_builds": [
+      95,
+      96,
+      97
+    ],
+    "rpm_count": 46,
+    "rpm_bytes": 758550641,
+    "release_assets_preserved": 25,
+    "release_assets_retired": 3,
+    "release_bytes_remaining": 921925781,
+    "release_bytes_retired": 252376231,
+    "temporary_transfers_retired": 1,
+    "offline_reader": "benchmarks/rc19_report.py"
   }
 }

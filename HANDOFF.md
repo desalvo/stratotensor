@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2026-12-30**
+**UAHP v1.0 • 2026-12-31**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`62479b35293ff3c7792a295a0bfeed7f0148fa6b`](https://github.com/desalvo/stratotensor/commit/62479b35293ff3c7792a295a0bfeed7f0148fa6b).
+Baseline source commit: [`e3fac6882a2ccb2aff0706bf91b558354e4957c7`](https://github.com/desalvo/stratotensor/commit/e3fac6882a2ccb2aff0706bf91b558354e4957c7).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -18,7 +18,7 @@ The historical implementation estimate was 98/100. One point above 97 for five l
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
 
-## ST-229 to ST-232 · 0.1.0 RC19 · 30 December 2026
+## ST-229 to ST-233 · 0.1.0 RC19 · 30–31 December 2026
 
 [RC18 field data](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc18-96.json) · [Evaluation](https://github.com/desalvo/stratotensor/blob/main/docs/accelerators.md) · [Rocky 10](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/LEGGIMI.md)
 
@@ -26,7 +26,11 @@ RC19 extends paired native HIP projection to four prompt positions, measures fir
 
 La RC19 confronta il tempo al primo token con due controlli e misura separatamente le risposte NPU a due cifre. Le prove locali verificano il calcolo e la gestione delle risposte. Per misurare i tempi reali servono i due rapporti del kit RC19. L’autorizzazione riguarda il solo canale Early firmato, con configurazione 1-13 e tre build complete. Nessun nuovo tag, rilascio stabile o intervento sul CT.
 
-**Verification pending** · Require the exact 34-job receipt, installed kit, Qwen comparison, Studio RPMs, signed metadata, Rocky migration from RC18, public install and retention checks on this candidate before reporting publication.
+**Verified 31 December 2026** · [Early.97 source](https://github.com/desalvo/stratotensor/commit/e3fac6882a2ccb2aff0706bf91b558354e4957c7) · [CI](https://github.com/desalvo/stratotensor/actions/runs/52849546220) · [macOS](https://github.com/desalvo/stratotensor/actions/runs/52849546200) · [Comparison](https://github.com/desalvo/stratotensor/actions/runs/52849546460) · [Kit](https://github.com/desalvo/stratotensor/actions/runs/52849546199) · [Studio](https://github.com/desalvo/stratotensor/actions/runs/52849546326) · [Receipt](https://github.com/desalvo/stratotensor/actions/runs/52859617473) · [Signing](https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163637816789) · [Archive](https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163639106894) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52860245907/job/163640505107) · [Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163640895392) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163641315542)
+
+All 34 virtual checks passed on the packaged commit. The Early signing run verified the upgrade from RC18, rollback and database preservation. The public Rocky 10 check installed Studio and the matching kit. The signed repository holds 46 RPMs for builds 95, 96 and 97 including all 13 configuration revisions. The Pages archive used 805,898,240 bytes before compression. Superseded files were retired after the public check.
+
+La RC19 Early.97 è disponibile sul [canale firmato](https://desalvo.github.io/stratotensor/early-release/). Usare la configurazione 1-13. Il lettore offline verifica il commit del kit e le misure aggregate. Eseguire `python3 -IB benchmarks/rc19_report.py stratotensor-rc19.json` e ripetere sul file `stratotensor-rc19-full.json`. Le misure fisiche restano aperte. Il lettore e questo resoconto non modificano i pacchetti distribuiti.
 
 ## ST-227 and ST-228 · RC18 field results and Early retention · 30 December 2026
 

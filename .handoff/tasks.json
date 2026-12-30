@@ -3221,7 +3221,9 @@
       "benchmarks/rc18_report.py",
       "benchmarks/test_rc18_report.py",
       "benchmarks/field/strix-halo-rc18-96.json",
-      "benchmarks/test_fieldkit_rc19.py"
+      "benchmarks/test_fieldkit_rc19.py",
+      "benchmarks/rc19_report.py",
+      "benchmarks/test_rc19_report.py"
     ]
   },
   {
@@ -3926,14 +3928,35 @@
   {
     "id": "ST-232",
     "title": "Qualify RC19, sign Early only, verify the public Rocky installation and three-build retention",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/rc19.py",
       "dnf/check-rc19.sh",
       "dnf/test-rc19.py",
       ".github/workflows/rc19-fieldkit.yml",
       "packaging/fieldkit/LEGGIMI.md",
-      "benchmarks/test_fieldkit_rc19.py"
+      "benchmarks/test_fieldkit_rc19.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/52849546220",
+      "https://github.com/desalvo/stratotensor/actions/runs/52849546200",
+      "https://github.com/desalvo/stratotensor/actions/runs/52849546460",
+      "https://github.com/desalvo/stratotensor/actions/runs/52849546199",
+      "https://github.com/desalvo/stratotensor/actions/runs/52849546326",
+      "https://github.com/desalvo/stratotensor/actions/runs/52859617473",
+      "https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163637816789",
+      "https://github.com/desalvo/stratotensor/actions/runs/52859710253/job/163639106894",
+      "https://github.com/desalvo/stratotensor/actions/runs/52860245907/job/163640505107",
+      "https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163640895392",
+      "https://github.com/desalvo/stratotensor/actions/runs/52860616118/job/163641315542"
+    ]
+  },
+  {
+    "id": "ST-233",
+    "title": "Verify RC19 field reports offline against the exact published source, with separate prefill and two-digit controls",
+    "status": "done",
+    "evidence": [
+      "benchmarks/rc19_report.py",
+      "benchmarks/test_rc19_report.py",
+      "benchmarks/rc18_report.py"
     ]
   }
 ]

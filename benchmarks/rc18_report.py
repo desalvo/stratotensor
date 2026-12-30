@@ -27,12 +27,13 @@ def matches(actual, expected):
     check(math.isclose(positive(actual),positive(expected),rel_tol=1e-8))
 
 
-def extraction(e):
+def extraction(e, *, digits=False):
     rows = e["rows"]
     check(len(rows)==8)
     for i,r in enumerate(rows):
         check(type(r["case"]) is int and r["case"]==i//4 and r["compact"] is (i%4 in (1,2)))
-        check(r["state"] in ("size","json","schema","correct","wrong","empty"))
+        invalid = ("format",) if digits and r["compact"] else ("json","schema")
+        check(r["state"] in ("size","correct","wrong","empty",*invalid))
         if r["state"]!="empty":
             check(type(r["reused"]) is bool and r["transport"] in ("sse","json","fallback"))
             check(milliseconds(r["firstMs"],zero=True)<=milliseconds(r["requestMs"]))
@@ -134,9 +135,13 @@ def service(m):
 
 
 def summarize(raw):
+    return _summarize(raw,SOURCE)[1]
+
+
+def _summarize(raw,source):
     check(len(raw)<=prior.MAX_BYTES)
     doc=json.loads(raw,object_pairs_hook=prior.unique,parse_constant=prior.invalid_number)
-    check(doc["schema"]=="stratotensor.fieldkit.v1" and doc["commit"]==SOURCE and doc["selfTest"] is False)
+    check(doc["schema"]=="stratotensor.fieldkit.v1" and doc["commit"]==source and doc["selfTest"] is False)
     check(type(doc["diagnostic"]) is bool and type(doc["acceleratorsOnly"]) is bool)
     rows=doc["results"]
     check(1<=len(rows)<=512 and all(r["kind"] in KINDS and r["status"] in prior.STATUSES
@@ -168,7 +173,7 @@ def summarize(raw):
         if not focus:
             selected=[r["model"] for r in rest if r["kind"]=="cpu" and r["model"] in prior.MODELS]
             check([r["model"] for r in rest if r["kind"]=="gpu-npu"]==(selected or [None]))
-    out=dict(commit=SOURCE,sourceSha256=hashlib.sha256(raw).hexdigest(),counts=counts,diagnostic=diagnostic,models=[])
+    out=dict(commit=source,sourceSha256=hashlib.sha256(raw).hexdigest(),counts=counts,diagnostic=diagnostic,models=[])
     for r in rows:
         kind,m,name=r["kind"],r["metrics"],r["model"]
         if kind in KINDS[6:]:
@@ -202,7 +207,7 @@ def summarize(raw):
         else:
             continue
         out["models"].append(item)
-    return out
+    return doc,out
 
 
 if __name__=="__main__":
