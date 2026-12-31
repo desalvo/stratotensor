@@ -2,15 +2,20 @@
   "schema_version": "1.0",
   "repository": "desalvo/stratotensor",
   "work_branch": "main",
-  "baseline_source_commit": "e3fac6882a2ccb2aff0706bf91b558354e4957c7",
+  "baseline_source_commit": "4d5135369c44f94e1d64202ee7dd475fadbcf265",
   "status": "active",
   "updated_at": "2026-12-31",
   "last_agent": "ChatGPT",
-  "summary": "RC19 Early.97 signed and verified on public Rocky 10. Three complete builds below the 1 GB Pages limit. Offline report checks are pinned to e3fac68. ST-176 remains open for measured gains on physical hardware, sustained load and per-client attribution.",
+  "summary": "RC20 adds five experiments, bounded draft admission and a separate sustained field campaign. RC19 data retained as aggregates. Signed Early pending, no changes to CT, stable or tags.",
   "progress_percent": 98,
   "progress_basis": "Historical engineering estimate only. The virtual RC matrix uses a separate 34-job denominator on one commit. No result from another SHA is inherited. Physical and production qualification moves to stable.",
-  "ci_status": "e3fac68 passed push and dispatched CI, 34/34 virtual checks, Qwen comparison, Studio, installed benchmark kit, signed upgrade and rollback, Pages and public Rocky verification. All 46 repository RPM digests match signed metadata. 294 local benchmark tests passed with the offline reader.",
+  "ci_status": "Local host quantization and KV, 302 benchmark tests, 136 Node tests and DNF checks passed. Three provider tests require Unix socket bind denied locally. Exact candidate CI, Rocky and signatures pending.",
   "evidence": [
+    "benchmarks/field/strix-halo-rc19-97.json",
+    "benchmarks/fieldkit/sustained.py",
+    "benchmarks/test_fieldkit_rc20.py",
+    "benchmarks/fieldkit/tiles.py",
+    "dnf/rc20.py",
     "https://github.com/desalvo/stratotensor/actions/runs/52849546220",
     "https://github.com/desalvo/stratotensor/actions/runs/52849546200",
     "https://github.com/desalvo/stratotensor/actions/runs/52849546460",
@@ -911,5 +916,15 @@
     "release_bytes_retired": 252376231,
     "temporary_transfers_retired": 1,
     "offline_reader": "benchmarks/rc19_report.py"
+  },
+  "rc20_test_channel": {
+    "authorized_scope": "RC20 signed Early only. No new tag, stable release or CT operations.",
+    "status": "pending",
+    "field_test": "sudo stratotensor-rc20-bench --diagnose > stratotensor-rc20.json",
+    "full_test": "sudo stratotensor-rc20-bench > stratotensor-rc20-full.json",
+    "sustained_test": "sudo stratotensor-rc20-bench --sustained > stratotensor-rc20-sustained.json",
+    "configuration": "1-14",
+    "public_url": "https://desalvo.github.io/stratotensor/early-release/",
+    "physical_qualification": "ST-176 open. Require physical RC20 results, per-client attribution and sustained qualification."
   }
 }

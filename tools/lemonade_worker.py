@@ -579,7 +579,27 @@ def _prefill_ms(frame):
     return None
 
 
-def stream_draft(agent, messages, budget, deliver, *, fast=False):
+def _trace_frame(trace, frame):
+    # All fields are optional. Never reconstruct internal clocks from a
+    # network round trip or poll a global last-completion endpoint.
+    usage = frame.get("usage")
+    if isinstance(usage, dict):
+        n = usage.get("prompt_tokens")
+        details = usage.get("prompt_tokens_details")
+        cached = details.get("cached_tokens") if isinstance(details, dict) else None
+        if type(n) is int and 0 < n <= 1048576:
+            trace["promptTokens"] = n
+            trace["cachedTokens"] = cached if type(cached) is int and 0 <= cached <= n else None
+    timings = frame.get("timings")
+    if isinstance(timings, dict):
+        for key, source in (("serviceIngressMs","service_ingress_ms"), ("prefillEndMs","prefill_end_ms"),
+                            ("internalFirstMs","first_token_ms")):
+            value = timings.get(source)
+            if type(value) in (float,int) and 0 <= value <= 200000:
+                trace[key] = value
+
+
+def stream_draft(agent, messages, budget, deliver, *, fast=False, trace=None):
     """Restricted FLM chat. Only nonempty content deltas reach the private verifier."""
     import http.client
     import time
@@ -593,6 +613,9 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
         raise Unavailable("NPU placement missing")
     begin=time.monotonic()
     first=prefill=None
+    if trace is not None:
+        trace.update(firstEventMs=None, firstUsefulMs=None, promptTokens=None, cachedTokens=None,
+                     serviceIngressMs=None, prefillEndMs=None, internalFirstMs=None, reasoningObserved=False)
     chunks=total=0
     tokens=None
     stopped=False
@@ -608,6 +631,8 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
             raise ValueError("stream too large")
         if first is None:
             first=time.monotonic()-begin
+        if trace is not None and piece.strip() and trace["firstUsefulMs"] is None:
+            trace["firstUsefulMs"]=1000*(time.monotonic()-begin)
         stopped=not deliver(piece)
 
     body=dict(model=model,messages=messages,max_tokens=budget,temperature=0,stream=True)
@@ -651,6 +676,8 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
             tokens=record["usage"]["completion_tokens"]
             transport="json"
             prefill=_prefill_ms(record)
+            if trace is not None:
+                _trace_frame(trace,record)
             push(record["choices"][0]["message"]["content"])
         elif kind=="text/event-stream":
             finished=False
@@ -670,9 +697,14 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
                     if not finished:
                         raise ValueError("missing finish")
                     break
+                arrival=time.monotonic() if trace is not None else None
                 record=json.loads(data.decode(),object_pairs_hook=unique_object)
                 if "error" in record or record.get("model") not in binding[1]:
                     raise ValueError("unexpected stream model")
+                if trace is not None:
+                    if trace["firstEventMs"] is None:
+                        trace["firstEventMs"]=1000*(arrival-begin)
+                    _trace_frame(trace,record)
                 reported=_prefill_ms(record)
                 if reported is not None:
                     prefill=reported
@@ -692,6 +724,8 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False):
                 delta=choice.get("delta",{})
                 if not isinstance(delta,dict) or delta.get("tool_calls") or delta.get("function_call"):
                     raise ValueError("invalid delta")
+                if trace is not None and (delta.get("reasoning_content") or delta.get("reasoning")):
+                    trace["reasoningObserved"]=True
                 reason=choice.get("finish_reason")
                 if reason not in (None,"length","stop"):
                     raise ValueError("invalid finish")

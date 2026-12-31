@@ -13,14 +13,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from decoder_bridge import fixture
 
 
-def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False, audit=False, tile=512, vector=False, append=False):
+def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False, audit=False, tile=512, vector=False, append=False, field=False):
     data = b"".join(f"{budget} {len(prompt)}{(' ' + scope) if scope else ''}\n".encode() + prompt
                     for prompt, scope in frames)
     proc = subprocess.run([binary, device, model, "2"], input=data, capture_output=True,
-                          env=dict(os.environ, STRATO_GGML_CHECK_CONTINUE=str(int(append)),
+                          env=dict(os.environ, STRATO_GGML_FIELD_TIMING=str(int(field)), STRATO_GGML_CHECK_CONTINUE=str(int(append)),
                                    STRATO_GGML_AUDIT=str(int(audit)), STRATO_GGML_TILE=str(tile),
                                    STRATO_GGML_VECTOR=str(int(vector)), STRATO_GGML_WARMUP=str(int(warm)), STRATO_GGML_KV=kv, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
     ready, *results = map(json.loads, proc.stdout.splitlines())
+    if field:
+        assert results[::2] == [{"firstToken":True}]*len(frames)
+        results = results[1::2]
     assert ready["prefix"] is (not append) and len(results) == len(frames)
     assert ready["continuation"] is append
     assert ready["kv"] == kv and (ready["warmup"]>0)==warm
@@ -28,7 +31,7 @@ def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default"
         if "error" in r:
             continue
         assert ready["audit"] is audit and ready["tile"] == tile
-        assert ("inputIds" in r) == ("outputIds" in r) == audit
+        assert ("inputIds" in r) == ("outputIds" in r) == (audit or field)
         assert 0 <= r["specPasses"] <= r["passes"]
         assert 0 <= r["prefillCall"] <= r["first"] <= r["seconds"]
         assert 0 <= r["draftTime"] <= r["plainTime"]+r["specTime"]+1.e-8
@@ -170,6 +173,9 @@ def main():
                (b"A"*4089,b),(b"A"*600,b)]
         replies = run(binary,"--cpu-check",model,"verify",seq,append=True)
         assert [r.get("reused") for r in replies] == [0,512,0,0,0,0,0,0,None,0]
+        timed = run(binary,"--cpu-check",model,"verify",seq[:4],append=True,field=True)
+        assert [r["reused"] for r in timed] == [0,512,0,0]
+        assert all(r["outputIds"]==timed[0]["outputIds"] and len(r["inputIds"])==r["prompt"] for r in timed)
         assert replies[8]["error"]=="context" and replies[1]["prefillBlocks"]==1
         assert all(r["hex"]=="41"*8 for r in replies if "error" not in r)
         checks = [run(binary, "--cpu-check", model, "verify", [(b"A"*1016,"")],

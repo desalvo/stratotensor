@@ -1,31 +1,45 @@
-# StratoTensor 0.1.0 RC19 · Rocky Linux 10 x86_64 benchmark kit
+# StratoTensor 0.1.0 RC20 · Rocky Linux 10 x86_64 benchmark kit
 
 [Italiano](LEGGIMI.md)
 
-## Signed RC19 on the Early channel
+## Signed RC20 on the Early channel
 
-On Rocky 10 x86_64, back up Studio first. For a first installation verify the [bootstrap RPM and key](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). With stratotensor-early enabled, upgrade its configuration separately. Version 1-13 adds the benchmark package to the allowlist. If the repository file was customized, review the .rpmnew file and merge that entry while preserving all signature checks.
+On Rocky 10 x86_64, back up Studio first. For a first installation verify the [bootstrap RPM and key](../../rpm/README.md#dnf-firmato--signed-dnf--rocky-linux-10-x86_64). With stratotensor-early enabled, upgrade its configuration separately. Version 1-14 adds the benchmark package to the allowlist. If the repository file was customized, review the .rpmnew file and merge that entry while preserving all signature checks.
 
-For Strix Halo with the ROCm 7.2 package repository configured, run the following in the test environment. DNF updates installed components and adds missing ones. The CPU-only pair is stratotensor-studio-server and stratotensor-rc19. CUDA hosts can use the three matching -cuda Studio plugins with the CUDA 13.1 repositories. The RC19 campaign measures CPU, HIP and local XDNA. It does not benchmark CUDA.
+For Strix Halo with the ROCm 7.2 package repository configured, run the following in the test environment. DNF updates installed components and adds missing ones. The CPU-only pair is stratotensor-studio-server and stratotensor-rc20. CUDA hosts can use the three matching -cuda Studio plugins with the CUDA 13.1 repositories. The RC20 campaign measures CPU, HIP and local XDNA. It does not benchmark CUDA.
 
 ```bash
 sudo dnf --refresh --best upgrade stratotensor-release-early
-sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc19 \
+sudo dnf --refresh --best install stratotensor-studio-server stratotensor-rc20 \
   stratotensor-plugin-native-hip stratotensor-plugin-llamacpp-hip \
   stratotensor-plugin-ggml-hip stratotensor-plugin-npu-lemonade
-rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc19
-cmp /usr/libexec/stratotensor-{studio,rc19}/COMMIT
+rpm -q stratotensor-release-early stratotensor-studio-server stratotensor-rc20
+cmp /usr/libexec/stratotensor-{studio,rc20}/COMMIT
 ```
 
-Check for 0.early.N.rc19 on Studio and its plugins and 0.rc19.N on the kit. Both COMMIT files must match the published revision. Plan a service restart after upgrades. Check the active FLM model before measuring.
+Check for 0.early.N.rc20 on Studio and its plugins and 0.rc20.N on the kit. Both COMMIT files must match the published revision. Plan a service restart after upgrades. Check the active FLM model before measuring.
 
-## RC19 · Prompt processing and NPU work
+## RC20 · Sustained tests on Strix Halo
+
+Run each campaign separately with Studio idle and the same weights, power limits and cooling. The new mode uses eight CPU threads, 20 measured samples per arm and a 7,200 second deadline per trial. Leave only qwen3-0.6b-FLM loaded on the NPU. No model is downloaded or loaded into Lemonade by this command.
+
+~~~bash
+sudo stratotensor-rc20-bench --sustained > stratotensor-rc20-sustained.json
+~~~
+
+- GGML HIP compares full computation with scoped reuse at about 256, 1,024 and 3,072 history tokens, using a 192-token reply budget. Inspect actual counts, input and decision hashes, available host memory and model allocation. An edit forces recomputation. Qwen4 requires the same scope and the entire evaluated sequence, including the previous reply.
+- Native HIP compares paired decode from RC18 with prompt widths 2, 4 and 8, with graphs off and on. Two passes reverse the order. The kit reports kernel metadata, maximum blocks per CU, local bytes per thread, logical reads and partial tiles. Physical memory traffic, register spills and achieved occupancy require a hardware profiler.
+- FLM compares split messages with a compact /no_think request. Document classes and label assignments change independently. A constant digit can only score half. A response must pass both syntax and meaning. The server may omit its template and internal timestamps. Missing observations stay null. Reported prefill duration is separate from the first SSE event, content and nonblank content. Only a drained connection counts as a reuse candidate.
+- CPU keeps intent selection. The GPU answers the public chat while FLM classifies a separate document. Compare chat alone, serial execution, parallel launch and release on the first actual GPU token. A device window, service CPU and DRM counters cover different scopes. A service-wide counter cannot identify a single request under other traffic.
+- Look for an improvement of at least 5% in both halves, equal outputs and at most 5% higher p95 chat latency. A missing client signal or incorrect labels prevent recommending overlap. The results never change Studio settings. Exit 2 means partial results, including unavailable counters. Exit 1 requires investigation.
+
+## RC20 · Prompt processing and NPU work
 
 On gfx1151, `pairedPrefill` compares three fresh workers with paired decode and fused prompt processing. Only the middle worker sets `STRATO_HIP_PAIRED_PREFILL=1`. Its wave shares each input across matching gate and up weights over at most four positions. The down projection keeps eight positions per tile. Check the kernel counters, token IDs against the unfused baseline, unchanged placement and control drift within 10%. Both prompts must reach the first token at least 5% sooner than both controls, reduce wall time and keep decode throughput within 5% of each control or better. The default stays GGML HIP.
 
 With `--diagnose`, read `digitExtraction` separately from the eight JSON trials. Each of two cases compares compact JSON with two ASCII digits in shelf and box order, using ABBA order and the same 16-token limit. The speed comparison needs eight correct replies on reused SSE connections. An invalid control prevents a speed claim even if all four two-digit replies pass. Compact intent classification can stop invalid output early. A valid digit still needs a complete receipt. After two GPU turns finish before any FLM content arrives, the adaptive profile may skip up to four additional helper requests within the shorter observed length. The history expires after 120 seconds. Diagnostic probes remain independent.
 
-## RC19 · Existing controls
+## RC20 · Existing controls
 
 In Studio select **GPU answer + CPU message selection (local)** for Qwen3 4B or Qwen4 35B with eight threads and the compatible GGML HIP plugin. This option works without a Lemonade request. The CPU classifies the question and ranks at most five earlier user turns by shared words, reading up to 320 characters each. It returns positions only. The GPU answers the full conversation once. The existing NPU options remain separate.
 
@@ -35,19 +49,19 @@ For independent jobs, `queue` compares the same two requests per device in seria
 
 With `--diagnose`, `extraction` compares short and standard requests for two fixed shelf and box records in ABBA order. Check eight strict JSON results and actual first-content time on warm SSE connections. A malformed, incorrect or cold response prevents a latency claim. `serviceCpuUs` counts host CPU microseconds for the Lemonade cgroup. Missing counters stay null. Shared service CPU, device commands and overlapping requests cannot prove the identity of the GPU or NPU client.
 
-## RC19 · One target generation and a four-turn conversation
+## RC20 · One target generation and a four-turn conversation
 
-Keep only qwen3-0.6b-FLM loaded locally on XDNA2. With Qwen3 4B and Qwen4 35B Q4_K_M installed and eight CPU threads available, run three short diagnostic trials. Installing the RC19 kit replaces the earlier RC11–RC18 test kits.
+Keep only qwen3-0.6b-FLM loaded locally on XDNA2. With Qwen3 4B and Qwen4 35B Q4_K_M installed and eight CPU threads available, run three short diagnostic trials. Installing the RC20 kit replaces the earlier RC11–RC18 test kits.
 
 ```bash
-sudo stratotensor-rc19-bench --diagnose > stratotensor-rc19.json
+sudo stratotensor-rc20-bench --diagnose > stratotensor-rc20.json
 ```
 
 The first trial compares time to first SSE content with 32, 16, 16 and 32 tokens. Each GPU model builds three real replies and gets the same fourth question in two GPU controls, two incremental probes and two context probes. Two further turns exercise the adaptive policy using only timing and acceptance history. The GPU generates once per trial. The controls supply no draft content. Require identical token IDs, output and stop reason. Compare totalMs with controlMs. The recommendation requires acceptance and over 2% savings against the faster control on both fixed probes, including verification and MoE repair. Inspect adaptive.rows, bypasses and ratio separately. A GPU-only bypass earns no NPU credit.
 
 Read stages for preparation, request send, response headers, first content after headers and tail. These are client intervals. prefillMs is separate and may overlap them. It stays null unless the provider supplies a numeric duration for that completion. Keep transport and connection reuse with each observation.
 
-The RC16 field run accepted one token per early MoE probe and took 24.7% longer than the GPU controls. RC19 starts the GPU immediately. Batch groups four cumulative FLM updates for the MoE model and two for the dense model. These are stream fragments. The GPU retokenizes the text and verifies each proposed token. Prefix uses one short fragment of the current answer. Both trials use ABBA order.
+The RC16 field run accepted one token per early MoE probe and took 24.7% longer than the GPU controls. RC20 starts the GPU immediately. Batch groups four cumulative FLM updates for the MoE model and two for the dense model. These are stream fragments. The GPU retokenizes the text and verifies each proposed token. Prefix uses one short fragment of the current answer. Both trials use ABBA order.
 
 The backend probe uses a fixed synthetic message. It checks the ready NPU binding, local service identity and loopback listener. When verified it compares a buffered proxy request, two direct FLM requests and a final proxy request. Otherwise it reports an unavailable route or measures the proxy alone. Check parity, actual socket reuse and cached prompt tokens. Prefill comes from usage.prefill_duration_ttft in seconds converted to milliseconds, or timings.prompt_ms. Missing values stay null. Never add prefill to elapsed time.
 
@@ -61,10 +75,10 @@ Read activityEvidence and clientCounters alongside deviceWindow. Global GPU busy
 
 ## Repeat the seven accelerator trials
 
-After the DNF upgrade, check the two COMMIT files, schedule a service restart and confirm that qwen3-0.6b-FLM is the only resident XDNA2 model. Use at least eight available CPU threads. Select the RC19 command explicitly.
+After the DNF upgrade, check the two COMMIT files, schedule a service restart and confirm that qwen3-0.6b-FLM is the only resident XDNA2 model. Use at least eight available CPU threads. Select the RC20 command explicitly.
 
 ```bash
-sudo stratotensor-rc19-bench --accelerators-only > stratotensor-rc19-accelerators.json
+sudo stratotensor-rc20-bench --accelerators-only > stratotensor-rc20-accelerators.json
 ```
 
 With Qwen3 4B and Qwen4 35B Q4_K_M installed this runs seven trials. It omits the long standalone CPU, HIP and mixed CPU/GPU sweeps. The three-way trial still needs a short CPU request. For one model add `--model Qwen4-35B-A3B-Q4_K_M`. Omit `--accelerators-only` for the whole campaign.
@@ -79,13 +93,13 @@ This unsigned test RPM can coexist with Studio. It contains a command and privat
 
 ```bash
 sha256sum --strict -c SHA256SUMS
-sudo dnf install ./stratotensor-rc19-*.x86_64.rpm
+sudo dnf install ./stratotensor-rc20-*.x86_64.rpm
 ```
 
 ## Run the campaign
 
 ```bash
-sudo stratotensor-rc19-bench > stratotensor-rc19-full.json
+sudo stratotensor-rc20-bench > stratotensor-rc20-full.json
 ```
 
 The calling shell opens the output. Choose a fresh name to keep previous results. Progress goes to stderr. The launcher drops root to stratostudio or to nobody when that account is absent. Workers use private temporary directories. The account needs read access to model weights and permission to use accelerators.
@@ -110,4 +124,4 @@ Native dense trials cover Qwen3 4B, 8B, 14B and 32B Q4_K_M. Other GGUF sets use 
 
 The stratotensor.fieldkit.v1 JSON includes commit, limits and results. Each row has kind, model, status, reason, metrics, seconds and hostPeaks. Exit codes are 0 for successful trials, 2 for partial results including skipped or inconclusive trials, 1 for failure and 130 for interruption during a trial. Keep partial reports. The kit never applies a tuning decision automatically.
 
-The two bundled JSON files are hosted CPU checks. Remove only the kit with `sudo dnf --noautoremove remove stratotensor-rc19`.
+The two bundled JSON files are hosted CPU checks. Remove only the kit with `sudo dnf --noautoremove remove stratotensor-rc20`.

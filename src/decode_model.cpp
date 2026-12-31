@@ -198,6 +198,14 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                              <<",\"gpu_checks\":"<<(backend.gpu->counters().checks-backend.counters.checks)
                              <<",\"gpu_rejected\":"<<(backend.gpu->counters().rejected-backend.counters.rejected)
                              <<",\"gpu_paired\":"<<(backend.gpu->counters().paired-backend.counters.paired)
+                             <<",\"gpu_tile_width\":"<<backend.gpu->counters().tile_width
+                             <<",\"gpu_tile_registers\":"<<backend.gpu->counters().tile_registers
+                             <<",\"gpu_tile_blocks_per_cu\":"<<backend.gpu->counters().tile_blocks_per_cu
+                             <<",\"gpu_tile_local_bytes\":"<<backend.gpu->counters().tile_local_bytes
+                             <<",\"gpu_tile_tails\":"<<(backend.gpu->counters().tile_tails-backend.counters.tile_tails)
+                             <<",\"gpu_tile_weight_bytes\":"<<(backend.gpu->counters().tile_weight_bytes-backend.counters.tile_weight_bytes)
+                             <<",\"gpu_tile_input_values\":"<<(backend.gpu->counters().tile_input_values-backend.counters.tile_input_values)
+                             <<",\"gpu_tile_graphs\":"<<(backend.gpu->counters().tile_graphs-backend.counters.tile_graphs)
                              <<",\"gpu_paired_prefill\":"<<(backend.gpu->counters().paired_prefill-backend.counters.paired_prefill)
                              <<",\"gpu_fused\":"<<(backend.gpu->counters().fused-backend.counters.fused)
                              <<",\"gpu_prefill_fused\":"<<(backend.gpu->counters().prefill_fused-backend.counters.prefill_fused)

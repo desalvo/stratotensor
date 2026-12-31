@@ -52,7 +52,7 @@ template<unsigned Type,unsigned Width>
 STRATO_PIPE_FN void paired_tile_partial(const std::uint8_t* gate,const std::uint8_t* up,
                                         const float* x,unsigned cols,unsigned lane,
                                         unsigned count,Pair (&out)[Width]) {
-    static_assert(Width==1 || Width==paired_width);
+    static_assert(Width==1 || Width==2 || Width==paired_width || Width==8);
     constexpr unsigned bytes=hip_quant::k_bytes<Type>();
     double g[4][Width]{},u[4][Width]{};
     for(unsigned base=0;base<cols;base+=256,gate+=bytes,up+=bytes){

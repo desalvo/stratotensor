@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Read-only XDNA2 and independent inference jobs for the RC19 trial kit."""
+"""Read-only XDNA2 and independent inference jobs for the RC20 trial kit."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -393,6 +393,10 @@ def _hybrid(kind, config, nodes, workers, metrics):
     if not folder or (moe and not ggml.gpu_plugins.qwen4_capable(folder)):
         return _result("skipped", "ggml-plugin-unavailable")
     threads = min(8, config["threads"], reference_service.cpu_limit())
+    sustained = config.get("sustained",False)
+    followup = kind=="gpu-followup"
+    if sustained and (threads != 8 or not followup and workers["npu"][1] != xdna_draft.HELPER):
+        return _result("skipped","sustained-profile-unavailable")
     draft = kind == "gpu-npu-draft"
     if draft:
         if threads != 8:
@@ -450,22 +454,36 @@ def _hybrid(kind, config, nodes, workers, metrics):
             threads = 1  # Reserve a host thread for the HIP worker.
         # Apply the tighter trial cap before Direct's live UMA and reserve
         # checks. No system configuration, service state or policy edits.
-        key = "STRATO_GPU_MAX_MIB"
-        old = os.environ.get(key)
-        try:
-            os.environ[key] = str(cap)
+        from native_cooperation import options
+        settings = dict(STRATO_GPU_MAX_MIB=str(cap))
+        if followup:
+            settings.update(STRATO_GGML_PREFIX="1",STRATO_GGML_MOE_CONTINUE="1")
+        with options(settings):
             gpu = stack.enter_context(closing(ggml.Direct(
                 state, name, threads, target=ggml.TARGET, binary=folder / "strato-ggml",
-                digest=None, payload=payload, sampling="graph", audit=(512, False), text_draft=draft)))
-        finally:
-            if old is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = old
+                digest=None, payload=payload, sampling=None if followup else "graph",
+                audit=None if followup else (512, False), text_draft=draft, field_timing=sustained)))
         if gpu.layers != (41 if moe else 37) or not 0 < gpu.buffer_mib <= cap:
             return _result("failed", "gpu-placement")
         workers["gpu"] = gpu, name
         metrics.update(gpuLayers=gpu.layers, gpuHostThreads=threads, gpuCapMiB=cap)
+        if sustained:
+            import sustained as trials
+            if followup:
+                if not gpu.prefix_capable:
+                    return _result("skipped","prefix-unavailable",**metrics)
+                report = trials.followups(gpu)
+                complete = all(c["edited"] or c["scoped"]["hits"]==trials.SAMPLES for c in report["cases"])
+                issue = "prefix-miss"
+            else:
+                report = trials.schedules(gpu,workers["npu"][0])
+                _diagnostics(metrics,gpu=gpu,npu=workers["npu"][0])
+                complete = report["quality"] and report["clientActivity"]
+                issue = "activity-unconfirmed" if report["quality"] else "classification-unconfirmed"
+            metrics.update(report)
+            if not report["parity"]:
+                return _result("failed","token-mismatch",**metrics)
+            return _result("ok" if complete else "inconclusive","matched" if complete else issue,**metrics)
         if draft:
             if isinstance(getattr(workers["npu"][0], "_service_meter", None), ServiceMeter):
                 provider._service_meter = workers["npu"][0]._service_meter
@@ -526,7 +544,8 @@ def run(kind, config):
     try:
         if os.geteuid() == 0:
             return _result("skipped", "unprivileged-user-required")
-        if (kind not in ("npu", "gpu-npu", "cpu-gpu-npu", "gpu-npu-draft")
+        if (kind not in ("npu", "gpu-npu", "cpu-gpu-npu", "gpu-npu-draft", "gpu-followup")
+                or (kind=="gpu-followup" and not config.get("sustained"))
                 or type(config["repeats"]) is not int or config["repeats"] != 3
                 or not Path(config["root"]).is_absolute() or not Path(config["state"]).is_absolute()
                 or type(config["threads"]) is not int or config["threads"] < 1
@@ -534,6 +553,8 @@ def run(kind, config):
                 or not 1 <= config["budget_mib"] <= ggml.device_memory.MAX_MIB):
             return _result("failed", "invalid-config")
         nodes = activity.nodes()
+        if kind=="gpu-followup":
+            return _hybrid(kind,config,nodes,{}, {})
         if not any(n["node"].startswith("accel") and n["present"] for n in nodes):
             return _result("skipped", "npu-node-unavailable")
         provider = flm.Lemonade("lemonade", "http://127.0.0.1:13305/v1")
@@ -557,6 +578,20 @@ def run(kind, config):
                 metrics["npuCounterSource"] = "unavailable"
             else:
                 metrics["npuCounterSource"] = "service-uid"
+        if kind=="npu" and config.get("sustained"):
+            import sustained
+            if name!=xdna_draft.HELPER:
+                return _result("skipped","draft-helper-required",**metrics)
+            before,initial = _sample(provider,"npu")
+            report = sustained.templates(provider)
+            after,final = _sample(provider,"npu")
+            _diagnostics(metrics,npu=provider)
+            active = _counter_state(before,after)
+            metrics.update(templates=report,npuClient=active,deviceCommands=flm.command_delta(initial,final))
+            valid = report["verified"] and all(a["correct"]==sustained.SAMPLES for a in report["arms"].values())
+            if not valid or active!="active":
+                return _result("inconclusive","activity-unconfirmed" if valid else "classification-unconfirmed",**metrics)
+            return _result("ok","matched",**metrics)
         if kind == "npu":
             result = _trial(workers, config["repeats"], metrics)
             if config.get("diagnostic") and result["status"] != "failed":

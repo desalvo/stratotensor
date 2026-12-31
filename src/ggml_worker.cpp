@@ -220,6 +220,8 @@ int run(int argc, char** argv) {
     const auto * size_opt = std::getenv("STRATO_GGML_TILE");
     const int tile = size_opt && std::strcmp(size_opt,"1024")==0 ? 1024 : 512;
     const bool audit = flag("STRATO_GGML_AUDIT");
+    // Only the isolated public-case harness requests first-token receipts and IDs.
+    const bool field = flag("STRATO_GGML_FIELD_TIMING");
     const bool vector = flag("STRATO_GGML_VECTOR");
     cp.n_batch = cp.n_ubatch = tile;
     if (audit || (qwen4 && flag("STRATO_GGML_F16_FLASH"))) {
@@ -282,6 +284,7 @@ int run(int argc, char** argv) {
         q8 = compact;
         return bool(batch);
     };
+    if (field && (external || !graph || lookahead || q8 || adaptive || vector || tile!=512)) return 6;
     if (audit && (!graph || lookahead || q8 || adaptive)) return 6;
     if (!vocab || !configure(q8)) return 6;
     int pos = 0;
@@ -318,6 +321,7 @@ int run(int argc, char** argv) {
     std::vector<llama_token> ids(context_size), out;
     std::vector<char> text(65536);
     std::vector<llama_token> cached;
+    cached.reserve(context_size);
     std::string owner;
     int previous_prompt = 0, stable_prompt = 0;
     Clock::time_point last{};
@@ -392,8 +396,10 @@ int run(int argc, char** argv) {
             if (reused < stable_prompt || !llama_memory_seq_rm(memory, 0, reused, -1)) reused = 0;
         }
         if (!reused) llama_memory_clear(memory, true);
-        std::fill(cached.begin(), cached.end(), 0);
-        cached.clear();
+        // Preserve only the verified portion. Erase every displaced ID even
+        // on a scope change or invalid request. Refill only the new suffix.
+        std::fill(cached.begin()+reused, cached.end(), 0);
+        cached.resize(reused);
         owner.clear();
         previous_prompt = 0;
         if (n <= 0 || n + budget > context_size) {
@@ -526,7 +532,10 @@ int run(int argc, char** argv) {
             eos = llama_vocab_is_eog(vocab, token);
             if (eos) end_id = token;
             if (!eos) {
-                if (out.empty()) first = std::chrono::duration<double>(Clock::now() - start).count();
+                if (out.empty()) {
+                    first = std::chrono::duration<double>(Clock::now() - start).count();
+                    if (field) std::cout << R"({"firstToken":true})" << std::endl;
+                }
                 out.push_back(token);
                 if (lookahead) {
                     history.push_back(token);
@@ -737,7 +746,7 @@ int run(int argc, char** argv) {
                     if (common > 1) stable_prompt = common - 1;
                 }
             }
-            cached.assign(ids.begin(), ids.begin() + n);
+            cached.insert(cached.end(), ids.begin()+reused, ids.begin()+n);
             // The final token of a length-limited reply has not been decoded.
             cached.insert(cached.end(), out.begin(), out.begin() + (pos - n));
         }
@@ -779,7 +788,7 @@ int run(int argc, char** argv) {
                 std::cout << R"(,"replayTokens":)" << replay_tokens << R"(,"replaySeconds":)" << replay_time;
             }
         }
-        if (audit) {
+        if (audit || field) {
             std::string evidence = ",\"inputIds\":[";
             for (int i=0;i<n;++i) {
                 if (i) evidence += ',';

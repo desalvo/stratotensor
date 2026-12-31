@@ -238,13 +238,18 @@ def admission(gpu, budget):
         if (state.get("misses",0)>=2 and budget<=state["missBudget"]
                 and state.get("forecast",0)<4):
             return "late"
+        # No anchor can be checked when arrival is already beyond the
+        # observed helper span. Bound the prediction to two bypasses.
+        if (state.get("outrun") and state.get("forecast",0)<2
+                and min(48,budget)<=state["outrun"]):
+            return "late"
         window_ms = min(255, budget-2) * state["baseline"]
         if state.get("first", 0) >= window_ms and state.get("forecast", 0) < 2:
             return "late"
     return None
 
 
-def observe(gpu, record, total, skipped, first_ms=None):
+def observe(gpu, record, total, skipped, first_ms=None, *, timing=None):
     """Resident, bounded, numeric history. No account or conversation keys."""
     now = perf_counter()
     prev = vars(gpu).get("parallel_cost", {})
@@ -258,7 +263,7 @@ def observe(gpu, record, total, skipped, first_ms=None):
                                  baseline=per_token, until=prev.get("until", now+120),
                                  level=prev.get("level", 0), first=prev.get("first", 0),
                                  misses=prev.get("misses",0), missBudget=prev.get("missBudget",0),
-                                 forecast=prev.get("forecast", 0)+int(skipped=="late"))
+                                 outrun=prev.get("outrun",0), forecast=prev.get("forecast", 0)+int(skipped=="late"))
         return
     baseline = prev.get("baseline", 0)
     # After an initial probe always sample a GPU-only turn. Repeat the
@@ -274,7 +279,12 @@ def observe(gpu, record, total, skipped, first_ms=None):
     bound = record["generated"]
     if misses==2:
         bound = min(bound,prev["missBudget"])
-    gpu.parallel_cost = dict(remaining=cooldown, baseline=baseline, until=now+120,
+    timing = timing or {}
+    outrun = 0
+    if (timing.get("alignmentEnabled") and not record.get("proposed") and not record["accepted"]
+            and timing.get("draftAfter",0) >= timing.get("limit",49) and 3<=timing.get("limit",0)<=48):
+        outrun = timing["limit"]
+    gpu.parallel_cost = dict(remaining=cooldown, baseline=baseline, until=now+120, outrun=outrun,
                              misses=misses, missBudget=bound if missed else 0,
                              good=0 if cooldown else good, first=first_ms or 0, forecast=0,
                              level=0 if useful else min(2, level+1))
@@ -384,7 +394,7 @@ def run(gpu, provider, pool, messages, budget, *, cancelled=None, context_only=F
             record["skipReason"] = stats["state"]
     stats["totalMs"] = 1000*(perf_counter()-start) + overhead_ms
     if not diagnostic and not context_only:
-        observe(gpu, record, stats["totalMs"], skip, stats["firstMs"])
+        observe(gpu, record, stats["totalMs"], skip, stats["firstMs"], timing=stats)
     return record, text, stats
 
 

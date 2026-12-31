@@ -73,7 +73,7 @@ fi
 # an archive timeout. Never reintroduce a superseded build or trust a tag alone.
 if [[ -n "$previous" && -z "${SOURCE_RUN:-}" && "${GITHUB_EVENT_NAME:-}" == push ]]; then
   newest=$(find "$dest" -name 'stratotensor-studio-server-*.rpm' -printf '%f\n' |
-    sed -nE 's/^.*\.early\.([0-9]+)(\.rc1[123456789])?\.el10\.x86_64\.rpm$/\1/p' | sort -n | tail -1)
+    sed -nE 's/^.*\.early\.([0-9]+)(\.(rc1[1-9]|rc20))?\.el10\.x86_64\.rpm$/\1/p' | sort -n | tail -1)
   [[ "$newest" =~ ^[0-9]+$ ]]
   run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/studio-rpm.yml/runs?branch=main&event=push&status=success&per_page=1" |
     jq -er --arg repo "$GITHUB_REPOSITORY" '.workflow_runs[0] |

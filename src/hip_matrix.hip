@@ -398,7 +398,7 @@ __global__ void paired_swiglu(Projection gate,Projection up,const float* x,float
         if(!lane)hidden[row]=hip_pipeline::activation(static_cast<float>(pair.gate),static_cast<float>(pair.up));
     }
 }
-constexpr unsigned paired_width=hip_pipeline::paired_width;
+template<unsigned paired_width>
 __global__ void paired_tiled_swiglu(Projection gate,Projection up,const float* x,float* hidden,
                                     unsigned cols,unsigned positions){
     const unsigned row=4*blockIdx.x+(threadIdx.x>>5);
@@ -532,6 +532,25 @@ struct HipProjectionContext::Impl {
     hipStream_t stream=nullptr;
     hipEvent_t start_event=nullptr,stop_event=nullptr;
     bool graphs=false,prefill_ffn=false,paired=false,paired_prefill=false;
+    unsigned tile_width=hip_pipeline::paired_width;
+    template<unsigned Width> void tile_info() {
+        // Query outside capture. A missing runtime estimate must not affect dispatch.
+        hipFuncAttributes attributes{};
+        const auto kernel=reinterpret_cast<const void*>(paired_tiled_swiglu<Width>);
+        if(hipFuncGetAttributes(&attributes,kernel)==hipSuccess){
+            counters.tile_registers=attributes.numRegs;
+            counters.tile_local_bytes=attributes.localSizeBytes;
+        }else (void)hipGetLastError();
+        int resident=0;
+        if(hipOccupancyMaxActiveBlocksPerMultiprocessor(&resident,kernel,block_threads,0)==hipSuccess)
+            counters.tile_blocks_per_cu=resident;
+        else (void)hipGetLastError();
+    }
+    template<unsigned Width> void launch_tile(Group pair,float* scratch,unsigned hidden,unsigned cols,unsigned positions){
+        const unsigned groups=(positions+Width-1)/Width;
+        hipLaunchKernelGGL(HIP_KERNEL_NAME(paired_tiled_swiglu<Width>),dim3((hidden+3)/4,groups),
+                           dim3(block_threads),0,stream,pair.part[0],pair.part[1],input,scratch,cols,positions);
+    }
     // Invalidate captured addresses on every weight release, before hipFree.
     using Addresses=std::array<std::uintptr_t,4>;
     std::map<Addresses,hipGraphExec_t> captured;
@@ -562,9 +581,10 @@ struct HipProjectionContext::Impl {
                 float* scratch=output+std::size_t(positions)*rows;
                 const auto tiles=(positions+ffn_width-1)/ffn_width;
                 if(combine_tile){
-                    const auto groups=(positions+paired_width-1)/paired_width;
-                    hipLaunchKernelGGL(paired_tiled_swiglu,dim3((hidden+3)/4,groups),dim3(block_threads),0,stream,
-                                       pair.part[0],pair.part[1],input,scratch,cols,positions);
+                    // Width is immutable for this worker and its graph cache.
+                    if(tile_width==2)launch_tile<2>(pair,scratch,hidden,cols,positions);
+                    else if(tile_width==8)launch_tile<8>(pair,scratch,hidden,cols,positions);
+                    else launch_tile<4>(pair,scratch,hidden,cols,positions);
                 }else{
                     hipLaunchKernelGGL(tiled_swiglu,dim3((hidden+3)/4,tiles),dim3(block_threads),0,stream,
                                        pair.part[0],pair.part[1],input,scratch,cols,positions);
@@ -613,7 +633,14 @@ struct HipProjectionContext::Impl {
         check(hipGetLastError(),"GPU FFN launch");
         end_profile(stream);
         if(combine)++counters.paired;
-        if(combine_tile)++counters.paired_prefill;
+        if(combine_tile){
+            ++counters.paired_prefill;
+            counters.tile_tails+=positions%tile_width!=0;
+            counters.tile_graphs+=executable!=nullptr;
+            const auto groups=(positions+tile_width-1)/tile_width;
+            counters.tile_weight_bytes+=(pair.part[0].row_bytes+pair.part[1].row_bytes)*hidden*groups;
+            counters.tile_input_values+=std::uint64_t(hidden)*cols*positions;
+        }
     }
 #endif
 
@@ -690,6 +717,15 @@ struct HipProjectionContext::Impl {
                 paired=info.architecture=="gfx1151" && enabled("STRATO_HIP_PAIRED");
                 prefill_ffn=policy.fuse_prefill(enabled("STRATO_HIP_PREFILL_FFN"));
                 paired_prefill=paired && prefill_ffn && enabled("STRATO_HIP_PAIRED_PREFILL");
+                if(paired_prefill){
+                    const char* requested_width=std::getenv("STRATO_HIP_PAIRED_WIDTH");
+                    if(requested_width && std::strcmp(requested_width,"2")==0)tile_width=2;
+                    if(requested_width && std::strcmp(requested_width,"8")==0)tile_width=8;
+                    counters.tile_width=tile_width;
+                    if(tile_width==2)tile_info<2>();
+                    else if(tile_width==8)tile_info<8>();
+                    else tile_info<4>();
+                }
             }
             // Reducing the last FFN tile to a single position must not
             // switch precision, alter calibration or bypass a fused activation.

@@ -3223,7 +3223,9 @@
       "benchmarks/field/strix-halo-rc18-96.json",
       "benchmarks/test_fieldkit_rc19.py",
       "benchmarks/rc19_report.py",
-      "benchmarks/test_rc19_report.py"
+      "benchmarks/test_rc19_report.py",
+      "benchmarks/field/strix-halo-rc19-97.json",
+      "benchmarks/fieldkit/sustained.py"
     ]
   },
   {
@@ -3957,6 +3959,74 @@
       "benchmarks/rc19_report.py",
       "benchmarks/test_rc19_report.py",
       "benchmarks/rc18_report.py"
+    ]
+  },
+  {
+    "id": "ST-234",
+    "title": "Measure scoped GGML reuse against full prefill including edited histories and exact recurrent append",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/sustained.py",
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "tests/ggml_direct.py",
+      "benchmarks/test_fieldkit_rc20.py"
+    ]
+  },
+  {
+    "id": "ST-235",
+    "title": "Compare accurate paired HIP widths and graph replay with RC18 by prompt length",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/tiles.py",
+      "src/hip_matrix.hip",
+      "tests/hip_quant.cpp",
+      "benchmarks/test_fieldkit_rc20.py"
+    ]
+  },
+  {
+    "id": "ST-236",
+    "title": "Separate FLM SSE arrival, template, cache, labels and internal evidence",
+    "status": "done",
+    "evidence": [
+      "tools/lemonade_worker.py",
+      "benchmarks/fieldkit/sustained.py",
+      "benchmarks/test_fieldkit_rc20.py"
+    ]
+  },
+  {
+    "id": "ST-237",
+    "title": "Gate independent work on first GPU token and bypass late aligned drafts with bounded reprobes",
+    "status": "done",
+    "evidence": [
+      "tools/heterogeneous.py",
+      "tools/xdna_parallel.py",
+      "benchmarks/fieldkit/sustained.py",
+      "benchmarks/test_fieldkit_rc20.py"
+    ]
+  },
+  {
+    "id": "ST-238",
+    "title": "Evaluate medians and p95 under sustained load with device, service and client evidence",
+    "status": "done",
+    "evidence": [
+      "benchmarks/field/strix-halo-rc19-97.json",
+      "benchmarks/fieldkit/sustained.py",
+      "benchmarks/fieldkit/campaign.py",
+      "benchmarks/test_fieldkit_rc20.py"
+    ]
+  },
+  {
+    "id": "ST-239",
+    "title": "Qualify RC20, sign Early only and verify public Rocky upgrade, rollback and three-build retention",
+    "status": "in_progress",
+    "evidence": [
+      "dnf/rc20.py",
+      "dnf/check-rc20.sh",
+      "dnf/test-rc20.py",
+      ".github/workflows/rc20-fieldkit.yml",
+      "packaging/fieldkit/LEGGIMI.md",
+      "benchmarks/test_fieldkit_rc20.py"
     ]
   }
 ]

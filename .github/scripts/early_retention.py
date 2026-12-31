@@ -116,7 +116,7 @@ def plan(assets, name, data):
                if (m := snapshot.OBJECT.fullmatch(obj)) and m[1] != "meta"}
     require(len(builds) == EARLY_KEEP and objects == builds and
             all(f"dnf/stratotensor-release-early-1-{i}.el10.noarch.rpm" in data["files"]
-                for i in range(1, 14)), "incomplete rollback or bootstrap window")
+                for i in range(1, 15)), "incomplete rollback or bootstrap window")
     for build in builds:
         check_payload(data["files"], build)
     cutoff = assets[name]["created_at"]

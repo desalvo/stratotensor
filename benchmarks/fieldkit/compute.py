@@ -127,6 +127,10 @@ def prefill_verdict(arms, baseline):
 def dense_gpu(args, folder):
     model = weights.verified_path(args.state, args.model)
     digest = weights.LARGE[args.model][1][0][1]
+    if getattr(args,"sustained",False) and args.target=="gfx1151":
+        import tiles
+        return tiles.compare(args,folder,model,digest)
+
     def measure(fused, paired, prefill=False, tile=False):
         settings = dict(cooperation.setting(1,0,False), STRATO_HIP_PRECISION="accurate",
                         STRATO_HIP_FFN=str(int(fused)), STRATO_HIP_PAIRED=str(int(paired)),

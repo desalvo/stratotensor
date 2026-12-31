@@ -6,7 +6,7 @@ import socket
 import subprocess
 import sys
 
-KIT = "/usr/libexec/stratotensor-rc19/benchmarks/fieldkit/"
+KIT = "/usr/libexec/stratotensor-rc20/benchmarks/fieldkit/"
 PYTHON = "/usr/bin/python3"
 
 

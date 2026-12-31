@@ -71,6 +71,12 @@ if [[ -f /feed/dnf/stratotensor-release-early-1-13.el10.noarch.rpm ]]; then
     test "$(rpm -q stratotensor-release-early)" = stratotensor-release-early-1-12.el10.noarch
     rpm -V stratotensor-release-early
 fi
+if [[ -f /feed/dnf/stratotensor-release-early-1-14.el10.noarch.rpm ]]; then
+    dnf -qy --disablerepo='*' --enablerepo=stratotensor-early \
+      --setopt=stratotensor-early.baseurl=file:///feed/dnf/ upgrade stratotensor-release-early-1-13.el10.noarch
+    test "$(rpm -q stratotensor-release-early)" = stratotensor-release-early-1-13.el10.noarch
+    rpm -V stratotensor-release-early
+fi
 dnf -qy --disablerepo='*' --enablerepo=stratotensor-early \
   --setopt=stratotensor-early.baseurl=file:///feed/dnf/ upgrade stratotensor-release-early
 expected_release=stratotensor-release-early-1-2.el10.noarch
@@ -118,6 +124,10 @@ if [[ -f /feed/dnf/stratotensor-release-early-1-13.el10.noarch.rpm ]]; then
     expected_release=stratotensor-release-early-1-13.el10.noarch
     grep -Eq '^includepkgs=.*stratotensor-rc19(,|$)' "$repo"
 fi
+if [[ -f /feed/dnf/stratotensor-release-early-1-14.el10.noarch.rpm ]]; then
+    expected_release=stratotensor-release-early-1-14.el10.noarch
+    grep -Eq '^includepkgs=.*stratotensor-rc20(,|$)' "$repo"
+fi
 test "$(rpm -q stratotensor-release-early)" = "$expected_release"
 rpm -V stratotensor-release-early
 grep -Fq stratotensor-plugin-ggml-hip "$repo"
@@ -143,7 +153,7 @@ if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
     if compgen -G "/feed/dnf/stratotensor-plugin-ggml-hip-*.rpm" >/dev/null; then
         plugins+=(ggml-hip ggml-cuda)
     fi
-    if [[ "$expected_release" =~ ^stratotensor-release-early-1-([456789]|10|11|12|13)[.]el10[.]noarch$ ]]; then
+    if [[ "$expected_release" =~ ^stratotensor-release-early-1-([456789]|10|11|12|13|14)[.]el10[.]noarch$ ]]; then
         plugins+=(searxng)
     fi
     for plugin in "${plugins[@]}"; do
@@ -155,7 +165,7 @@ if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
     if rpm -q stratotensor-lemonade-server; then exit 1; fi
     dnf -qy install stratotensor-plugin-npu-lemonade
     rpm -V stratotensor-plugin-npu-lemonade
-    if [[ "$expected_release" =~ ^stratotensor-release-early-1-([3456789]|10|11|12|13)[.]el10[.]noarch$ ]]; then
+    if [[ "$expected_release" =~ ^stratotensor-release-early-1-([3456789]|10|11|12|13|14)[.]el10[.]noarch$ ]]; then
         rpm -V stratotensor-lemonade-server
         grep -Fx 'Environment=STRATO_LEMONADE_BASE=http://127.0.0.1:13305/v1' \
           /usr/lib/systemd/system/stratotensor-studio.service.d/50-lemonade.conf
@@ -163,7 +173,7 @@ if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
         bash /lemonade-test.sh
     fi
     dnf -qy --noautoremove remove stratotensor-plugin-npu-lemonade
-    if [[ "$expected_release" =~ ^stratotensor-release-early-1-([456789]|10|11|12|13)[.]el10[.]noarch$ ]]; then
+    if [[ "$expected_release" =~ ^stratotensor-release-early-1-([456789]|10|11|12|13|14)[.]el10[.]noarch$ ]]; then
         dnf -qy install stratotensor-plugin-searxng
         rpm -V stratotensor-plugin-searxng
         runuser -u stratostudio -- python3 -IB -c 'import sys; sys.path.insert(0,"/usr/libexec/stratotensor-studio/tools"); import internal_search; assert internal_search.status()["ready"]'
@@ -172,16 +182,16 @@ if compgen -G "/feed/dnf/stratotensor-plugin-native-hip-*.rpm" >/dev/null; then
     fi
     rpm -V "$name"
 fi
-if [[ "$latest" == *.rc19.el10.x86_64 ]]; then
-    if compgen -G "/feed/dnf/stratotensor-rc18-*.rpm" >/dev/null; then
-        dnf -qy --setopt=obsoletes=0 install stratotensor-rc18
-        test -x /usr/bin/stratotensor-rc18-bench
+if [[ "$latest" == *.rc20.el10.x86_64 ]]; then
+    if compgen -G "/feed/dnf/stratotensor-rc19-*.rpm" >/dev/null; then
+        dnf -qy --setopt=obsoletes=0 install stratotensor-rc19
+        test -x /usr/bin/stratotensor-rc19-bench
     fi
-    dnf -qy --best install stratotensor-rc19
-    test ! -e /usr/bin/stratotensor-rc18-bench
-    bash /check-rc19.sh
-    dnf -qy --noautoremove remove stratotensor-rc19
+    dnf -qy --best install stratotensor-rc20
     test ! -e /usr/bin/stratotensor-rc19-bench
+    bash /check-rc20.sh
+    dnf -qy --noautoremove remove stratotensor-rc20
+    test ! -e /usr/bin/stratotensor-rc20-bench
     rpm -V "$name"
 fi
 dnf -qy downgrade "$oldest"

@@ -1,0 +1,272 @@
+{
+  "build": 97,
+  "commit": "e3fac6882a2ccb2aff0706bf91b558354e4957c7",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "repeats": 3,
+  "budgetMiB": 40960,
+  "diagnostic": {
+    "commit": "e3fac6882a2ccb2aff0706bf91b558354e4957c7",
+    "sourceSha256": "3fbc618f185ceeb79a3e5e27a553b4ca695f0118bf6ad334490dddcbfe1cbf33",
+    "counts": {
+      "ok": 0,
+      "skipped": 0,
+      "failed": 0,
+      "inconclusive": 3
+    },
+    "diagnostic": true,
+    "models": [
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "gpu-npu-draft",
+        "status": "inconclusive",
+        "generated": 192,
+        "tokenParity": true,
+        "controlMedianMs": 2665.065,
+        "clientVisibility": {
+          "gpu": "engine-unreported",
+          "npu": "device-without-drm-fields"
+        },
+        "adaptiveBypasses": 2,
+        "adaptiveMedianMs": 2664.397,
+        "contextExact": 0,
+        "drafts": {
+          "incremental": {
+            "medianMs": 2761.705,
+            "changePct": 3.63,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "batch": {
+            "medianMs": 2767.882,
+            "changePct": 3.86,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "prefix": {
+            "medianMs": 2740.173,
+            "changePct": 2.82,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          }
+        },
+        "independent": {
+          "correct": 0,
+          "trials": 4,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "hybrid": {
+          "correct": 8,
+          "trials": 8,
+          "cpuCorrect": 8,
+          "corrections": 4,
+          "cpuPreparationMs": 0.0231,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "service": {
+          "validWindows": 6,
+          "serviceCpuAboveControls": true,
+          "clientActivityConfirmed": false
+        },
+        "cpuExact": 2
+      },
+      {
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "kind": "gpu-npu-draft",
+        "status": "inconclusive",
+        "generated": 192,
+        "tokenParity": true,
+        "controlMedianMs": 4705.501,
+        "clientVisibility": {
+          "gpu": "engine-unreported",
+          "npu": "device-without-drm-fields"
+        },
+        "adaptiveBypasses": 2,
+        "adaptiveMedianMs": 4714.79,
+        "contextExact": 0,
+        "drafts": {
+          "incremental": {
+            "medianMs": 4805.955,
+            "changePct": 2.13,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "batch": {
+            "medianMs": 4808.744,
+            "changePct": 2.19,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "prefix": {
+            "medianMs": 4794.665,
+            "changePct": 1.89,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          }
+        },
+        "independent": {
+          "correct": 0,
+          "trials": 4,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "hybrid": {
+          "correct": 8,
+          "trials": 8,
+          "cpuCorrect": 8,
+          "corrections": 4,
+          "cpuPreparationMs": 0.024,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "service": {
+          "validWindows": 6,
+          "serviceCpuAboveControls": true,
+          "clientActivityConfirmed": false
+        },
+        "cpuExact": 2
+      }
+    ],
+    "backend": {
+      "comparable": true,
+      "clientVisibility": {
+        "npu": "device-without-drm-fields"
+      },
+      "sseFirstMs": {
+        "16": 1202.138,
+        "32": 1244.182
+      },
+      "state": "complete",
+      "proxy": {
+        "medianMs": 1196.944,
+        "reused": true,
+        "prefillSamples": 2,
+        "prefillMedianMs": 498.564
+      },
+      "direct": {
+        "medianMs": 1150.216,
+        "reused": true,
+        "prefillSamples": 2,
+        "prefillMedianMs": 496.165
+      }
+    },
+    "extraction": {
+      "correct": 0,
+      "trials": 8,
+      "comparable": false,
+      "compactFaster": false
+    },
+    "digitExtraction": {
+      "correct": 0,
+      "trials": 8,
+      "comparable": false,
+      "candidateCorrect": 0,
+      "controlCorrect": 0,
+      "digitsFaster": false
+    }
+  },
+  "full": {
+    "commit": "e3fac6882a2ccb2aff0706bf91b558354e4957c7",
+    "sourceSha256": "1c2e688b435caac20599e15db23624ed62ac196563f55bca747a69e9fd271297",
+    "counts": {
+      "ok": 8,
+      "skipped": 0,
+      "failed": 0,
+      "inconclusive": 7
+    },
+    "diagnostic": false,
+    "models": [
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "gpu",
+        "status": "ok",
+        "pairedFFN": {
+          "observedBenefit": true,
+          "minimumDecodeGainPct": 9.51
+        },
+        "pairedPrefill": {
+          "observedBenefit": true,
+          "minimumFirstTokenReductionPct": 15.2
+        }
+      },
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 4,
+          "medianSpeedup": 1.5828,
+          "maxGpuCostPct": 5.53,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      },
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "cpu-gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 6,
+          "medianSpeedup": 1.582,
+          "maxGpuCostPct": 5.59,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      },
+      {
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "kind": "gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 4,
+          "medianSpeedup": 1.3512,
+          "maxGpuCostPct": 2.45,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      },
+      {
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "kind": "cpu-gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 6,
+          "medianSpeedup": 1.3621,
+          "maxGpuCostPct": 2.61,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      }
+    ]
+  }
+}

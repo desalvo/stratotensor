@@ -90,7 +90,12 @@ def alignment_receipt(row, arrived, budget, anchors):
 
 class Direct(AcceleratorPipe):
     def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None,
-                 diagnostics=None, text_draft=False):
+                 diagnostics=None, text_draft=False, field_timing=False):
+        if field_timing and (text_draft or tuple(target[:3]) != PAIRED_TARGET or threads != 8
+                             or name not in ("Qwen3-4B-Q4_K_M", PAIRED_MOE)):
+            raise BadRequest("invalid field timing profile")
+        self.field_timing = field_timing
+        self.on_first = None
         self.name = name
         self.moe = name in QWEN_MOE
         self.routing = {}
@@ -115,6 +120,8 @@ class Direct(AcceleratorPipe):
                 env = dict(PATH="/usr/bin:/bin", HOME=str(folder), LC_ALL="C.UTF-8",
                            CUDA_VISIBLE_DEVICES=str(ordinal), CUDA_DEVICE_ORDER="PCI_BUS_ID",
                            LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
+            if field_timing:
+                env["STRATO_GGML_FIELD_TIMING"] = "1"
             self.audit = audit
             self.audit_ids = None
             env["STRATO_GGML_TEXT_DRAFT"] = str(int(text_draft))
@@ -273,7 +280,19 @@ class Direct(AcceleratorPipe):
             if policy=="snapshot" and v2:
                 snapshot_limit=snapshot_budget()
                 key=f" B {snapshot_limit}"
+        field = getattr(self, "field_timing", False)
+        deadline = time.monotonic() + 180 if field else None
         response = self.read(180, f"{budget} {len(raw)}{key}\n".encode() + raw)
+        if field and response.get("error") != "context":
+            try:
+                if set(response) != {"firstToken"} or response["firstToken"] is not True:
+                    raise HipBenchmarkError("generation")
+                if self.on_first is not None:
+                    self.on_first()
+                response = self.read(deadline-time.monotonic())
+            except BaseException:
+                self.close()
+                raise
         if draft is not None and response.get("error") != "context":
             # Never reuse a process left waiting for the second half of a frame.
             try:
@@ -484,6 +503,8 @@ class Direct(AcceleratorPipe):
                         response.get("prefillBlocks")!=(n+tile-1)//tile):
                     raise ValueError
                 self.audit_ids=(response["inputIds"],response["outputIds"])
+            if field:
+                self.audit_ids = response["inputIds"], response["outputIds"]
             text = bytes.fromhex(response["hex"]).decode(errors="replace")
             if (not text or type(count) is not int or not 1 <= count <= budget or type(stop) is not bool
                     or (not stop and count != budget) or type(n) is not int or not 1 <= n <= 4096-budget

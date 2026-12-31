@@ -1,5 +1,33 @@
 # Heterogeneous accelerator roadmap (candidate evaluation)
 
+## RC20 · Sustained tests on Strix Halo
+
+Run each campaign separately with Studio idle and the same weights, power limits and cooling. The new mode uses eight CPU threads, 20 measured samples per arm and a 7,200 second deadline per trial. Leave only qwen3-0.6b-FLM loaded on the NPU. No model is downloaded or loaded into Lemonade by this command.
+
+~~~bash
+sudo stratotensor-rc20-bench --sustained > stratotensor-rc20-sustained.json
+~~~
+
+- GGML HIP compares full computation with scoped reuse at about 256, 1,024 and 3,072 history tokens, using a 192-token reply budget. Inspect actual counts, input and decision hashes, available host memory and model allocation. An edit forces recomputation. Qwen4 requires the same scope and the entire evaluated sequence, including the previous reply.
+- Native HIP compares paired decode from RC18 with prompt widths 2, 4 and 8, with graphs off and on. Two passes reverse the order. The kit reports kernel metadata, maximum blocks per CU, local bytes per thread, logical reads and partial tiles. Physical memory traffic, register spills and achieved occupancy require a hardware profiler.
+- FLM compares split messages with a compact /no_think request. Document classes and label assignments change independently. A constant digit can only score half. A response must pass both syntax and meaning. The server may omit its template and internal timestamps. Missing observations stay null. Reported prefill duration is separate from the first SSE event, content and nonblank content. Only a drained connection counts as a reuse candidate.
+- CPU keeps intent selection. The GPU answers the public chat while FLM classifies a separate document. Compare chat alone, serial execution, parallel launch and release on the first actual GPU token. A device window, service CPU and DRM counters cover different scopes. A service-wide counter cannot identify a single request under other traffic.
+- Look for an improvement of at least 5% in both halves, equal outputs and at most 5% higher p95 chat latency. A missing client signal or incorrect labels prevent recommending overlap. The results never change Studio settings. Exit 2 means partial results, including unavailable counters. Exit 1 requires investigation.
+
+## RC20 · Prove prolungate su Strix Halo
+
+Eseguire le campagne una alla volta, con Studio a riposo e a parità di pesi, potenza e raffreddamento. La nuova modalità usa otto thread CPU, 20 misure per variante e un limite di 7.200 secondi per prova. Lasciare sulla NPU solo qwen3-0.6b-FLM. Il comando usa i pesi locali e lascia invariata la configurazione di Lemonade.
+
+~~~bash
+sudo stratotensor-rc20-bench --sustained > stratotensor-rc20-sustained.json
+~~~
+
+- GGML HIP confronta ricalcolo completo e riuso nella stessa chat con circa 256, 1.024 e 3.072 token di cronologia e un massimo di 192 token di risposta. Controllare i conteggi effettivi, le impronte degli ID in ingresso e in uscita, la memoria disponibile e quella assegnata al modello. Una modifica forza il ricalcolo. Qwen4 richiede una corrispondenza esatta dell’intera sequenza elaborata, inclusa la risposta precedente.
+- Native HIP confronta la decodifica accoppiata della RC18 con blocchi da 2, 4 e 8 posizioni, con e senza grafi. La seconda serie inverte l’ordine. Il kit riporta registri, massimo numero di blocchi per unità di calcolo, memoria locale per thread, letture logiche e blocchi parziali. Per il traffico fisico, gli spill dei registri e l’occupazione effettiva occorre un profilatore hardware.
+- FLM confronta messaggi separati e richiesta compatta con /no_think. Variamo documenti e associazioni fra classi e cifre. Una risposta costante vale al massimo il 50%. Verifichiamo formato e significato. Se il servizio omette il template o i tempi interni i campi restano nulli. La durata del prefill dichiarata dal servizio è separata dai tempi del primo evento SSE, del contenuto e del primo carattere diverso da uno spazio. Solo una connessione letta fino alla fine può essere riutilizzata.
+- La CPU seleziona l’intento. La GPU risponde alla chat di prova e FLM classifica un documento indipendente. Confrontare chat da sola, esecuzione seriale, partenza simultanea e partenza al primo token effettivo della GPU. Attività del dispositivo, CPU del servizio e contatori DRM hanno significati diversi. In presenza di altro traffico il contatore del servizio non identifica una singola richiesta.
+- Cercare un vantaggio di almeno il 5% in entrambe le metà, a parità di risultato, con aumento del p95 della chat entro il 5%. Se mancano i contatori del client o le etichette sono sbagliate, il kit esclude la raccomandazione di sovrapporre i lavori. Le impostazioni di Studio restano invariate. Codice 2 per risultati parziali, anche con contatori assenti. Il codice 1 richiede verifica.
+
 ## RC19 · Prompt processing and NPU work
 
 On gfx1151, `pairedPrefill` compares three fresh workers with paired decode and fused prompt processing. Only the middle worker sets `STRATO_HIP_PAIRED_PREFILL=1`. Its wave shares each input across matching gate and up weights over at most four positions. The down projection keeps eight positions per tile. Check the kernel counters, token IDs against the unfused baseline, unchanged placement and control drift within 10%. Both prompts must reach the first token at least 5% sooner than both controls, reduce wall time and keep decode throughput within 5% of each control or better. The default stays GGML HIP.
