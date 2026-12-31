@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`4d5135369c44f94e1d64202ee7dd475fadbcf265`](https://github.com/desalvo/stratotensor/commit/4d5135369c44f94e1d64202ee7dd475fadbcf265).
+Baseline source commit: [`b7ed1ee0955ea5562c660885d72b4d92b07169b3`](https://github.com/desalvo/stratotensor/commit/b7ed1ee0955ea5562c660885d72b4d92b07169b3).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`4d5135369c44f94e1d64202ee7dd475fadbcf265`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-239 and ST-240 · RC20 Early.98 · 31 December 2026
+
+[Signed source](https://github.com/desalvo/stratotensor/commit/b7ed1ee0955ea5562c660885d72b4d92b07169b3) · [34/34 checks](https://github.com/desalvo/stratotensor/actions/runs/52898293058) · [Installed kit](https://github.com/desalvo/stratotensor/actions/runs/52891624597) · [Signed upgrade and rollback](https://github.com/desalvo/stratotensor/actions/runs/52898431251/job/163767076470) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/52898871812/job/163769112526) · [Public Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/52899140619/job/163769386231) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/52899140619/job/163769857132)
+
+The [Early channel](https://desalvo.github.io/stratotensor/early-release/) serves build 98 from b7ed1ee. The two signatures and the inventory of 47 RPMs match. Builds 96 and 97 retained their original hashes. The Pages archive is 806,010,880 bytes. The kit supports the standard and diagnostic reports plus a separate extended run. Validate each file locally with `python3 -IB benchmarks/rc20_report.py REPORT.json` from the checkout containing the reader. This evidence checkpoint does not change installed payloads.
+
+La RC20 firmata è installabile con la configurazione Early 1-14. Seguire le [istruzioni di aggiornamento](https://github.com/desalvo/stratotensor/blob/b7ed1ee0955ea5562c660885d72b4d92b07169b3/packaging/fieldkit/LEGGIMI.md). Eseguire anche `sudo stratotensor-rc20-bench --sustained > stratotensor-rc20-sustained.json`. Per ST-176 servono i risultati fisici per misurare la latenza, l’attività dei client e il vantaggio sotto carico. Nessuna modifica al CT, nuovo tag o release stabile.
 
 ## ST-234 to ST-239 · 0.1.0 RC20 · 31 December 2026
 

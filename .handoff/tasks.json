@@ -4019,14 +4019,36 @@
   {
     "id": "ST-239",
     "title": "Qualify RC20, sign Early only and verify public Rocky upgrade, rollback and three-build retention",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
       "dnf/rc20.py",
       "dnf/check-rc20.sh",
       "dnf/test-rc20.py",
       ".github/workflows/rc20-fieldkit.yml",
       "packaging/fieldkit/LEGGIMI.md",
-      "benchmarks/test_fieldkit_rc20.py"
+      "benchmarks/test_fieldkit_rc20.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/52891624452",
+      "https://github.com/desalvo/stratotensor/actions/runs/52892845828",
+      "https://github.com/desalvo/stratotensor/actions/runs/52893891672",
+      "https://github.com/desalvo/stratotensor/actions/runs/52898293058",
+      "https://github.com/desalvo/stratotensor/actions/runs/52891624403",
+      "https://github.com/desalvo/stratotensor/actions/runs/52891624597",
+      "https://github.com/desalvo/stratotensor/actions/runs/52891624630",
+      "https://github.com/desalvo/stratotensor/actions/runs/52898431251/job/163767076470",
+      "https://github.com/desalvo/stratotensor/actions/runs/52898431251/job/163768128529",
+      "https://github.com/desalvo/stratotensor/actions/runs/52898871812/job/163769112526",
+      "https://github.com/desalvo/stratotensor/actions/runs/52899140619/job/163769386231",
+      "https://github.com/desalvo/stratotensor/actions/runs/52899140619/job/163769857132"
+    ]
+  },
+  {
+    "id": "ST-240",
+    "title": "Verify RC20 reports offline against the published source and recompute sustained scheduling decisions",
+    "status": "done",
+    "evidence": [
+      "benchmarks/rc20_report.py",
+      "benchmarks/test_rc20_report.py",
+      "benchmarks/rc19_report.py"
     ]
   }
 ]

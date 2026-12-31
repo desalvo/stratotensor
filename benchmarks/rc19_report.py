@@ -57,7 +57,11 @@ def prefill(metrics):
 
 
 def summarize(raw):
-    doc,out = previous._summarize(raw,SOURCE)
+    return _summarize(raw,SOURCE)
+
+
+def _summarize(raw,source):
+    doc,out = previous._summarize(raw,source)
     for row in doc["results"]:
         if row["status"]=="skipped":
             continue
