@@ -11,6 +11,7 @@ extern "C" bool strato_vector_dispatched();
 #endif
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <charconv>
 #include <string_view>
 #include <cstdio>
@@ -232,6 +233,9 @@ int run(int argc, char** argv) {
     const char * cache_mode = std::getenv("STRATO_GGML_KV");
     const bool adaptive = cache_mode && std::strcmp(cache_mode, "auto") == 0;
     bool q8 = cache_mode && std::strcmp(cache_mode, "q8_0") == 0;
+    // Opt-in canonical prefill. Reuse complete batches only: even a correct
+    // causal prefix can round differently if the last batch changes shape.
+    const bool canonical = flag("STRATO_GGML_CANONICAL");
     bool compact_supported = true;
     const char * mode = std::getenv("STRATO_GGML_GREEDY");
     const bool verify = mode && std::strcmp(mode, "verify") == 0;
@@ -324,6 +328,18 @@ int run(int argc, char** argv) {
     cached.reserve(context_size);
     std::string owner;
     int previous_prompt = 0, stable_prompt = 0;
+    // At most one private recurrent checkpoint. Never cut a recurrent
+    // sequence with seq_rm. The caller budgets host headroom after loading.
+    size_t checkpoint_limit = 0;
+    if (canonical && continuation) {
+        if (const char* cap = std::getenv("STRATO_GGML_CHECKPOINT_BYTES")) {
+            const char* end = cap + std::strlen(cap);
+            const auto parsed = std::from_chars(cap, end, checkpoint_limit);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || checkpoint_limit > 128u*1024*1024) return 6;
+        }
+    }
+    int boundary = 0;
+    std::vector<uint8_t> checkpoint;
     Clock::time_point last{};
     int budget = 0, len = 0;
     while (std::cin >> budget >> len) {
@@ -381,8 +397,11 @@ int run(int argc, char** argv) {
         }
         auto memory = llama_get_memory(ctx.get());
         // Require an exact continuation of the previous prompt on the same
-        // authenticated chat. Re-evaluate the last input for fresh logits.
+        // authenticated chat. A canonical worker restores only a full
+        // interior batch and evaluates the entire remainder for new logits.
         int reused = 0;
+        size_t required_checkpoint = 0, restored_checkpoint = 0;
+        bool checkpoint_failed = false;
         const bool same_chat = previous_prompt > 0 && n > previous_prompt && n <= context_size-budget &&
             !scope.empty() && owner == scope && Clock::now() - last < std::chrono::minutes(5);
         if (continuation && same_chat && pos >= previous_prompt && pos < n &&
@@ -390,11 +409,28 @@ int run(int argc, char** argv) {
                 std::equal(cached.begin(), cached.end(), ids.begin())) {
             // Every evaluated token, including the decoded reply, must still
             // be present. No suffix deletion, partial match or stale logits.
-            reused = pos;
+            if (!canonical) reused = pos;
+            else if (boundary > 0 && boundary < previous_prompt && boundary % tile == 0 &&
+                     !checkpoint.empty()) {
+                llama_memory_clear(memory, true);
+                if (llama_state_seq_set_data(ctx.get(),checkpoint.data(),checkpoint.size(),0)==checkpoint.size()
+                    && llama_memory_seq_pos_max(memory,0)==boundary-1) {
+                    reused = boundary;
+                    restored_checkpoint = checkpoint.size();
+                } else checkpoint_failed = true;
+            }
         } else if (rewind && same_chat) {
             while (reused < n-1 && reused < int(cached.size()) && cached[reused] == ids[reused]) ++reused;
-            if (reused < stable_prompt || !llama_memory_seq_rm(memory, 0, reused, -1)) reused = 0;
+            if (reused < stable_prompt) reused = 0;
+            if (canonical) reused = std::min(reused, previous_prompt-1)/tile*tile;
+            if (reused && (!llama_memory_seq_rm(memory,0,reused,-1) ||
+                           (canonical && llama_memory_seq_pos_max(memory,0)!=reused-1))) reused = 0;
         }
+        // Discard the consumed snapshot on every path, including a changed
+        // scope, an edit, expiry or an invalid request.
+        std::fill(checkpoint.begin(),checkpoint.end(),0);
+        std::vector<uint8_t>().swap(checkpoint);
+        boundary = 0;
         if (!reused) llama_memory_clear(memory, true);
         // Preserve only the verified portion. Erase every displaced ID even
         // on a scope change or invalid request. Refill only the new suffix.
@@ -410,8 +446,22 @@ int run(int argc, char** argv) {
         out.clear();
         pos = reused;
         const auto start = Clock::now();
+        const int save_at = canonical && continuation && !scope.empty() ? (n-1)/tile*tile : 0;
+        auto checkpoint_here = [&]() {
+            if (!save_at || pos!=save_at) return;
+            required_checkpoint = llama_state_seq_get_size(ctx.get(),0);
+            if (!required_checkpoint || required_checkpoint > checkpoint_limit) return;
+            try {
+                checkpoint.resize(required_checkpoint);
+                if (llama_state_seq_get_data(ctx.get(),checkpoint.data(),required_checkpoint,0)==required_checkpoint)
+                    boundary = pos;
+                else checkpoint_failed = true;
+            } catch (const std::bad_alloc&) { checkpoint_failed = true; }
+        };
+        checkpoint_here();
         for (int i = reused; i < n; i += tile) {
             if (!evaluate(ids.data() + i, std::min(tile, n - i), i + tile >= n)) return 10;
+            checkpoint_here();
         }
         const auto prompt_return = Clock::now();
         // D and S deliberately wait for the full proposal. A asks only
@@ -514,6 +564,7 @@ int run(int argc, char** argv) {
         }
         llama_token block[strato::Lookahead::limit+1]{};
         int offered = 0, row = 0, passes = 0;
+        std::vector<double> field_margins;
         while (static_cast<int>(out.size()) < budget) {
             const int output = offered ? row : -1;
             const llama_token token = graph ? llama_get_sampled_token_ith(ctx.get(), output)
@@ -528,6 +579,12 @@ int run(int argc, char** argv) {
                 const auto * scores = llama_get_sampled_logits_ith(ctx.get(), output);
                 if (!scores || llama_get_sampled_logits_count_ith(ctx.get(), output) != uint32_t(vocab_size)) return 15;
                 if (std::max_element(scores, scores + vocab_size) - scores != token) return 16;
+                if (field) {
+                    float runner = -INFINITY;
+                    for (int j=0;j<vocab_size;++j) if (j!=token) runner = std::max(runner,scores[j]);
+                    const double gap = double(scores[token])-runner;
+                    field_margins.push_back(std::isfinite(gap) ? gap : -1);
+                }
             }
             eos = llama_vocab_is_eog(vocab, token);
             if (eos) end_id = token;
@@ -786,6 +843,19 @@ int run(int argc, char** argv) {
             }
             if (replay) {
                 std::cout << R"(,"replayTokens":)" << replay_tokens << R"(,"replaySeconds":)" << replay_time;
+            }
+        }
+        if (field) {
+            std::cout << R"(,"alignedPrefix":)" << (canonical ? "true" : "false")
+                      << R"(,"checkpointRequired":)" << required_checkpoint
+                      << R"(,"checkpointSaved":)" << (boundary ? checkpoint.size() : 0)
+                      << R"(,"checkpointRestored":)" << restored_checkpoint
+                      << R"(,"checkpointFailed":)" << (checkpoint_failed ? "true" : "false");
+            if (verify) {
+                std::cout << R"(,"margins":[)";
+                for (size_t j=0;j<field_margins.size();++j)
+                    std::cout << (j ? "," : "") << field_margins[j];
+                std::cout << ']';
             }
         }
         if (audit || field) {

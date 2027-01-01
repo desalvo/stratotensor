@@ -114,7 +114,7 @@ def templates(m,ok):
     return dict(verified=True,eligible=report["eligible"],arms=result)
 
 
-def schedule(m,ok):
+def schedule(m,ok,*,qualified=True):
     arms=m["arms"]
     result={}
     signatures=set()
@@ -139,7 +139,7 @@ def schedule(m,ok):
                 check(name!="staggered" or milliseconds(r["submittedMs"])>=r["firstMs"])
     check(len(signatures)==1 and m["parity"] is True and m["quality"] is quality
           and m["clientActivity"] is active and (not ok or active and quality))
-    eligible=[name for name in ("parallel","staggered") if quality and active
+    eligible=[name for name in ("parallel","staggered") if qualified and quality and active
               and all(r["overlapMs"]>0 for r in arms[name]["rows"])
               and wins(arms["serial"],arms[name],"batchMs",("chatMs","firstMs"))
               and all(arms[name][k]["p95"]<=1.05*arms["chat"][k]["p95"] for k in ("chatMs","firstMs"))]

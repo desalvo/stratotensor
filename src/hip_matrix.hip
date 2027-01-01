@@ -398,14 +398,14 @@ __global__ void paired_swiglu(Projection gate,Projection up,const float* x,float
         if(!lane)hidden[row]=hip_pipeline::activation(static_cast<float>(pair.gate),static_cast<float>(pair.up));
     }
 }
-template<unsigned paired_width>
+template<unsigned paired_width,bool Complete=false>
 __global__ void paired_tiled_swiglu(Projection gate,Projection up,const float* x,float* hidden,
                                     unsigned cols,unsigned positions){
     const unsigned row=4*blockIdx.x+(threadIdx.x>>5);
     if(row>=gate.rows)return;
     const unsigned lane=threadIdx.x&31u;
     const unsigned first=blockIdx.y*paired_width;
-    const unsigned count=positions-first<paired_width?positions-first:paired_width;
+    const unsigned count=Complete ? paired_width : (positions-first<paired_width?positions-first:paired_width);
     const auto* a=gate.weights+row*gate.row_bytes;
     const auto* b=up.weights+row*up.row_bytes;
     hip_pipeline::Pair sums[paired_width];
@@ -533,6 +533,8 @@ struct HipProjectionContext::Impl {
     hipEvent_t start_event=nullptr,stop_event=nullptr;
     bool graphs=false,prefill_ffn=false,paired=false,paired_prefill=false;
     unsigned tile_width=hip_pipeline::paired_width;
+    unsigned graph_capacity=128;
+    bool specialize_full=false;
     template<unsigned Width> void tile_info() {
         // Query outside capture. A missing runtime estimate must not affect dispatch.
         hipFuncAttributes attributes{};
@@ -548,6 +550,15 @@ struct HipProjectionContext::Impl {
     }
     template<unsigned Width> void launch_tile(Group pair,float* scratch,unsigned hidden,unsigned cols,unsigned positions){
         const unsigned groups=(positions+Width-1)/Width;
+        // The aligned body uses a fixed loop bound. Keep a single guarded
+        // launch on tails so we never read padding or issue an extra kernel.
+        if constexpr(Width==4){
+            if(specialize_full && positions%Width==0){
+                hipLaunchKernelGGL(HIP_KERNEL_NAME(paired_tiled_swiglu<4,true>),dim3((hidden+3)/4,groups),
+                                   dim3(block_threads),0,stream,pair.part[0],pair.part[1],input,scratch,cols,positions);
+                return;
+            }
+        }
         hipLaunchKernelGGL(HIP_KERNEL_NAME(paired_tiled_swiglu<Width>),dim3((hidden+3)/4,groups),
                            dim3(block_threads),0,stream,pair.part[0],pair.part[1],input,scratch,cols,positions);
     }
@@ -557,6 +568,7 @@ struct HipProjectionContext::Impl {
     void clear_graphs()noexcept{
         for(auto& entry:captured)if(entry.second)(void)hipGraphExecDestroy(entry.second);
         captured.clear();
+        counters.graph_entries=0;
     }
     void start_profile(hipStream_t queue) {
         if(start_event)check(hipEventRecord(start_event,queue),"GPU start event");
@@ -610,8 +622,10 @@ struct HipProjectionContext::Impl {
         if(graphs){
             auto it=captured.find(key);
             if(it!=captured.end())executable=it->second;
-            else if(captured.size()<128){
+            else if(captured.size()<graph_capacity){
                 auto& slot=captured[key];
+                ++counters.graph_builds;
+                counters.graph_entries=static_cast<unsigned>(captured.size());
                 hipGraph_t graph=nullptr;
                 if(hipStreamBeginCapture(stream,hipStreamCaptureModeThreadLocal)==hipSuccess){
                     enqueue();
@@ -623,18 +637,25 @@ struct HipProjectionContext::Impl {
                 // A failed capture did not submit the captured operations.
                 // Disable further attempts. A failed launch is never retried.
                 if(!executable){graphs=false;(void)hipGetLastError();++counters.graph_failures;}
+            }else{
+                ++counters.graph_full;
+                counters.graph_tail_full+=combine_tile && positions%tile_width!=0;
             }
         }
         start_profile(stream);
         if(executable){
             check(hipGraphLaunch(executable,stream),"GPU FFN graph");
             ++counters.graph_runs;
-        }else enqueue();
+        }else {
+            ++counters.graph_direct;
+            enqueue();
+        }
         check(hipGetLastError(),"GPU FFN launch");
         end_profile(stream);
         if(combine)++counters.paired;
         if(combine_tile){
             ++counters.paired_prefill;
+            counters.tile_specialized+=specialize_full && tile_width==4 && positions%4==0;
             counters.tile_tails+=positions%tile_width!=0;
             counters.tile_graphs+=executable!=nullptr;
             const auto groups=(positions+tile_width-1)/tile_width;
@@ -714,6 +735,10 @@ struct HipProjectionContext::Impl {
                 workspace+=ib;
                 check(hipStreamCreateWithFlags(&stream,hipStreamNonBlocking),"GPU FFN stream");
                 graphs=enabled("STRATO_HIP_GRAPHS");
+                const char* graph_setting=std::getenv("STRATO_HIP_GRAPH_CAPACITY");
+                graph_capacity=graph_setting && std::strcmp(graph_setting,"160")==0 ? 160u : 128u;
+                counters.graph_capacity=graph_capacity;
+                specialize_full=enabled("STRATO_HIP_TILE_FULL");
                 paired=info.architecture=="gfx1151" && enabled("STRATO_HIP_PAIRED");
                 prefill_ffn=policy.fuse_prefill(enabled("STRATO_HIP_PREFILL_FFN"));
                 paired_prefill=paired && prefill_ffn && enabled("STRATO_HIP_PAIRED_PREFILL");

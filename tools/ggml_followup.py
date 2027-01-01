@@ -31,6 +31,10 @@ def summarize(rows):
     for r in rows:
         a,b = r["initial"],r["reply"]
         expected = a["prompt"]+a["generated"]-int(a["finish"]=="length")
+        if a.get("canonical"):
+            expected = (a["prompt"]-1)//512*512
+            if not expected:
+                return dict(status="prefix-miss")
         if a["reused"] or b["reused"]>=b["prompt"] or (r["mode"]=="full" and b["reused"]):
             return dict(status="unexpected-reuse")
         if r["mode"]=="append" and b["reused"]!=expected:
@@ -50,7 +54,7 @@ def measure(engine,rows):
         elapsed = (time.perf_counter()-start)*1000
         if "\ufffd" in r["text"] or not r["text"].strip():
             raise ValueError("unusable text")
-        return r["text"],dict(textSHA256=hashlib.sha256(r["text"].encode()).hexdigest(),
+        return r["text"],dict(canonical=getattr(engine,"canonical",False),textSHA256=hashlib.sha256(r["text"].encode()).hexdigest(),
                                prompt=r["prompt_tokens"],generated=r["native_generated_tokens"],
                                finish=r["finish_reason"],reused=r["reused_tokens"],
                                firstMs=engine.timings["firstMs"],callMs=elapsed)

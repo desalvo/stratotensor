@@ -1,0 +1,1058 @@
+{
+  "build": 98,
+  "commit": "b7ed1ee0955ea5562c660885d72b4d92b07169b3",
+  "architecture": "gfx1151",
+  "threads": 8,
+  "repeats": 3,
+  "budgetMiB": 40960,
+  "diagnostic": {
+    "commit": "b7ed1ee0955ea5562c660885d72b4d92b07169b3",
+    "sourceSha256": "06175648c70101e814c4e5f9103608321306033623896b62a9df8a04a7129e0f",
+    "counts": {
+      "ok": 0,
+      "skipped": 0,
+      "failed": 0,
+      "inconclusive": 3
+    },
+    "diagnostic": true,
+    "models": [
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "gpu-npu-draft",
+        "status": "inconclusive",
+        "generated": 192,
+        "tokenParity": true,
+        "controlMedianMs": 2647.173,
+        "clientVisibility": {
+          "gpu": "engine-unreported",
+          "npu": "device-without-drm-fields"
+        },
+        "adaptiveBypasses": 2,
+        "adaptiveMedianMs": 2651.177,
+        "contextExact": 0,
+        "drafts": {
+          "incremental": {
+            "medianMs": 2740.175,
+            "changePct": 3.51,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "batch": {
+            "medianMs": 2750.456,
+            "changePct": 3.9,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "prefix": {
+            "medianMs": 2723.339,
+            "changePct": 2.88,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          }
+        },
+        "independent": {
+          "correct": 0,
+          "trials": 4,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "hybrid": {
+          "correct": 8,
+          "trials": 8,
+          "cpuCorrect": 8,
+          "corrections": 4,
+          "cpuPreparationMs": 0.0266,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "service": {
+          "validWindows": 6,
+          "serviceCpuAboveControls": true,
+          "clientActivityConfirmed": false
+        },
+        "cpuExact": 2
+      },
+      {
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "kind": "gpu-npu-draft",
+        "status": "inconclusive",
+        "generated": 192,
+        "tokenParity": true,
+        "controlMedianMs": 4633.691,
+        "clientVisibility": {
+          "gpu": "engine-unreported",
+          "npu": "device-without-drm-fields"
+        },
+        "adaptiveBypasses": 2,
+        "adaptiveMedianMs": 4645.37,
+        "contextExact": 0,
+        "drafts": {
+          "incremental": {
+            "medianMs": 4727.589,
+            "changePct": 2.03,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "batch": {
+            "medianMs": 4721.115,
+            "changePct": 1.89,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          },
+          "prefix": {
+            "medianMs": 4721.227,
+            "changePct": 1.89,
+            "accepted": 0,
+            "proposed": 0,
+            "fasterWithAcceptance": false,
+            "clientActivityConfirmed": false
+          }
+        },
+        "independent": {
+          "correct": 0,
+          "trials": 4,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "hybrid": {
+          "correct": 8,
+          "trials": 8,
+          "cpuCorrect": 8,
+          "corrections": 4,
+          "cpuPreparationMs": 0.0259,
+          "valid": false,
+          "overlap": true,
+          "clientActivityConfirmed": false,
+          "pairSpeedup": null,
+          "faster": false
+        },
+        "service": {
+          "validWindows": 6,
+          "serviceCpuAboveControls": true,
+          "clientActivityConfirmed": false
+        },
+        "cpuExact": 2
+      }
+    ],
+    "backend": {
+      "comparable": true,
+      "clientVisibility": {
+        "npu": "device-without-drm-fields"
+      },
+      "sseFirstMs": {
+        "16": 1181.166,
+        "32": 1233.855
+      },
+      "state": "complete",
+      "proxy": {
+        "medianMs": 1176.375,
+        "reused": true,
+        "prefillSamples": 2,
+        "prefillMedianMs": 492.939
+      },
+      "direct": {
+        "medianMs": 1140.738,
+        "reused": true,
+        "prefillSamples": 2,
+        "prefillMedianMs": 490.957
+      }
+    },
+    "extraction": {
+      "correct": 0,
+      "trials": 8,
+      "comparable": false,
+      "compactFaster": false
+    },
+    "digitExtraction": {
+      "correct": 0,
+      "trials": 8,
+      "comparable": false,
+      "candidateCorrect": 0,
+      "controlCorrect": 0,
+      "digitsFaster": false
+    }
+  },
+  "full": {
+    "commit": "b7ed1ee0955ea5562c660885d72b4d92b07169b3",
+    "sourceSha256": "608e756d7e31863ca7452f4509b3a5fe5c920088b0f39da995197c4800260704",
+    "counts": {
+      "ok": 8,
+      "skipped": 0,
+      "failed": 0,
+      "inconclusive": 7
+    },
+    "diagnostic": false,
+    "models": [
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "gpu",
+        "status": "ok",
+        "pairedFFN": {
+          "observedBenefit": true,
+          "minimumDecodeGainPct": 9.21
+        },
+        "pairedPrefill": {
+          "observedBenefit": true,
+          "minimumFirstTokenReductionPct": 15.26
+        }
+      },
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 4,
+          "medianSpeedup": 1.5878,
+          "maxGpuCostPct": 4.96,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      },
+      {
+        "model": "Qwen3-4B-Q4_K_M",
+        "kind": "cpu-gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 6,
+          "medianSpeedup": 1.5958,
+          "maxGpuCostPct": 5.1,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      },
+      {
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "kind": "gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 4,
+          "medianSpeedup": 1.3544,
+          "maxGpuCostPct": 2.61,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      },
+      {
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "kind": "cpu-gpu-npu",
+        "status": "inconclusive",
+        "queue": {
+          "jobs": 6,
+          "medianSpeedup": 1.365,
+          "maxGpuCostPct": 2.46,
+          "overlap": true,
+          "clientsConfirmed": false,
+          "recommended": false
+        }
+      }
+    ]
+  },
+  "sustained": {
+    "sourceSha256": "3ee49881a9d716dddc4fcae723777d2913e8d0354381cae8bc91db16a6dec661",
+    "counts": {
+      "ok": 0,
+      "skipped": 0,
+      "inconclusive": 4,
+      "failed": 2
+    },
+    "exitCode": 1,
+    "models": [
+      {
+        "kind": "npu",
+        "model": null,
+        "summary": {
+          "verified": true,
+          "eligible": false,
+          "arms": {
+            "split": {
+              "correct": 10,
+              "valid": 15,
+              "elapsedMs": {
+                "early": 1143.8233844964998,
+                "late": 1141.7596324972692,
+                "median": 1142.707316997985,
+                "p95": 1215.3009949979605
+              },
+              "reused": 0
+            },
+            "compact": {
+              "correct": 5,
+              "valid": 5,
+              "elapsedMs": {
+                "early": 1147.061460003897,
+                "late": 1143.9810230003786,
+                "median": 1144.875044003129,
+                "p95": 1218.1043140008114
+              },
+              "reused": 0
+            }
+          }
+        },
+        "status": "inconclusive",
+        "reason": "classification-unconfirmed"
+      },
+      {
+        "kind": "gpu",
+        "model": "Qwen3-4B-Q4_K_M",
+        "summary": {
+          "choices": [
+            {
+              "inputCount": 36,
+              "parity": true,
+              "placementMatched": true,
+              "width": 0,
+              "graphs": false,
+              "eligible": false
+            },
+            {
+              "inputCount": 173,
+              "parity": true,
+              "placementMatched": true,
+              "width": 0,
+              "graphs": false,
+              "eligible": false
+            }
+          ],
+          "arms": [
+            {
+              "width": 0,
+              "graphs": false,
+              "samples": [
+                {
+                  "inputCount": 36,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 1705.995,
+                    "late": 1706.455,
+                    "median": 1706.455,
+                    "p95": 1710.42
+                  },
+                  "wallMs": {
+                    "early": 3915.0702674960485,
+                    "late": 3908.632545506407,
+                    "median": 3909.67605500191,
+                    "p95": 3922.8229250002187
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                },
+                {
+                  "inputCount": 173,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 8538.904999999999,
+                    "late": 8552.2,
+                    "median": 8546.939999999999,
+                    "p95": 8554.869999999999
+                  },
+                  "wallMs": {
+                    "early": 10964.914941003371,
+                    "late": 10965.113180995104,
+                    "median": 10965.113180995104,
+                    "p95": 10980.490400004783
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                }
+              ]
+            },
+            {
+              "width": 2,
+              "graphs": false,
+              "samples": [
+                {
+                  "inputCount": 36,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 1633.8650000000002,
+                    "late": 1630.495,
+                    "median": 1632.38,
+                    "p95": 1635.74
+                  },
+                  "wallMs": {
+                    "early": 3834.59980149928,
+                    "late": 3827.885865495773,
+                    "median": 3832.1319480019156,
+                    "p95": 3839.03236000333
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                },
+                {
+                  "inputCount": 173,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 8294.380000000001,
+                    "late": 8283.33,
+                    "median": 8290.685000000001,
+                    "p95": 8311.36
+                  },
+                  "wallMs": {
+                    "early": 10721.04920399579,
+                    "late": 10693.193314502423,
+                    "median": 10710.414455992577,
+                    "p95": 10736.70817600214
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                }
+              ]
+            },
+            {
+              "width": 4,
+              "graphs": false,
+              "samples": [
+                {
+                  "inputCount": 36,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 1596.62,
+                    "late": 1592.405,
+                    "median": 1595.915,
+                    "p95": 1597.4299999999998
+                  },
+                  "wallMs": {
+                    "early": 3797.27743499825,
+                    "late": 3788.045327994041,
+                    "median": 3794.7599744948093,
+                    "p95": 3805.174231994897
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                },
+                {
+                  "inputCount": 173,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 8154.28,
+                    "late": 8115.145,
+                    "median": 8138.195,
+                    "p95": 8163.49
+                  },
+                  "wallMs": {
+                    "early": 10588.527676503872,
+                    "late": 10518.056155000522,
+                    "median": 10556.470225499652,
+                    "p95": 10597.736590003478
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "graphs": false,
+              "samples": [
+                {
+                  "inputCount": 36,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 1704.2800000000002,
+                    "late": 1705.58,
+                    "median": 1704.675,
+                    "p95": 1708.3600000000001
+                  },
+                  "wallMs": {
+                    "early": 3912.6760059953085,
+                    "late": 3907.0357980017434,
+                    "median": 3907.7997134954785,
+                    "p95": 3919.9101489939494
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                },
+                {
+                  "inputCount": 173,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 8569.045,
+                    "late": 8626.974999999999,
+                    "median": 8596.255000000001,
+                    "p95": 8632.189999999999
+                  },
+                  "wallMs": {
+                    "early": 10999.320085000363,
+                    "late": 11053.15227650135,
+                    "median": 11020.846571998845,
+                    "p95": 11065.62783299887
+                  },
+                  "graphRuns": 0,
+                  "graphFailures": 0
+                }
+              ]
+            },
+            {
+              "width": 2,
+              "graphs": true,
+              "samples": [
+                {
+                  "inputCount": 36,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 1636.24,
+                    "late": 1633.6200000000001,
+                    "median": 1635.185,
+                    "p95": 1640.55
+                  },
+                  "wallMs": {
+                    "early": 3848.73047650035,
+                    "late": 3844.623335004144,
+                    "median": 3847.208450504695,
+                    "p95": 3858.5128790000454
+                  },
+                  "graphRuns": 1224,
+                  "graphFailures": 0
+                },
+                {
+                  "inputCount": 173,
+                  "confirmed": false,
+                  "firstMs": {
+                    "early": 8356.21,
+                    "late": 8314.954999999998,
+                    "median": 8343.349999999999,
+                    "p95": 8385.109999999999
+                  },
+                  "wallMs": {
+                    "early": 10794.293055005255,
+                    "late": 10735.757014997944,
+                    "median": 10778.422171002603,
+                    "p95": 10823.811373993522
+                  },
+                  "graphRuns": 1496,
+                  "graphFailures": 0
+                }
+              ]
+            },
+            {
+              "width": 4,
+              "graphs": true,
+              "samples": [
+                {
+                  "inputCount": 36,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 1600.645,
+                    "late": 1598.945,
+                    "median": 1599.945,
+                    "p95": 1603.38
+                  },
+                  "wallMs": {
+                    "early": 3813.1679860016447,
+                    "late": 3812.8382060021977,
+                    "median": 3813.1679860016447,
+                    "p95": 3824.1933929966763
+                  },
+                  "graphRuns": 1224,
+                  "graphFailures": 0
+                },
+                {
+                  "inputCount": 173,
+                  "confirmed": false,
+                  "firstMs": {
+                    "early": 8189.0,
+                    "late": 8175.18,
+                    "median": 8180.09,
+                    "p95": 8194.710000000001
+                  },
+                  "wallMs": {
+                    "early": 10631.209393002791,
+                    "late": 10607.232100504916,
+                    "median": 10619.150359496416,
+                    "p95": 10646.757672002423
+                  },
+                  "graphRuns": 1496,
+                  "graphFailures": 0
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "graphs": true,
+              "samples": [
+                {
+                  "inputCount": 36,
+                  "confirmed": true,
+                  "firstMs": {
+                    "early": 1706.6550000000002,
+                    "late": 1709.01,
+                    "median": 1707.8850000000002,
+                    "p95": 1712.8000000000002
+                  },
+                  "wallMs": {
+                    "early": 3918.234269498498,
+                    "late": 3921.5423460045713,
+                    "median": 3920.696051005507,
+                    "p95": 3929.191222996451
+                  },
+                  "graphRuns": 1224,
+                  "graphFailures": 0
+                },
+                {
+                  "inputCount": 173,
+                  "confirmed": false,
+                  "firstMs": {
+                    "early": 8635.045,
+                    "late": 8645.595,
+                    "median": 8641.99,
+                    "p95": 8651.84
+                  },
+                  "wallMs": {
+                    "early": 11077.57314999617,
+                    "late": 11091.05394949438,
+                    "median": 11084.734104508243,
+                    "p95": 11100.061278993962
+                  },
+                  "graphRuns": 1496,
+                  "graphFailures": 0
+                }
+              ]
+            }
+          ]
+        },
+        "status": "inconclusive",
+        "reason": "kernel-unconfirmed"
+      },
+      {
+        "kind": "gpu-followup",
+        "model": "Qwen3-4B-Q4_K_M",
+        "summary": [
+          {
+            "history": 256,
+            "edited": false,
+            "parity": false,
+            "eligible": false,
+            "hits": 20,
+            "firstMs": [
+              230.98,
+              141.49
+            ],
+            "totalMs": [
+              2820.07,
+              2734.04
+            ]
+          },
+          {
+            "history": 256,
+            "edited": true,
+            "parity": true,
+            "eligible": false,
+            "hits": 0,
+            "firstMs": [
+              230.1,
+              229.79
+            ],
+            "totalMs": [
+              2819.61,
+              2821.21
+            ]
+          },
+          {
+            "history": 1024,
+            "edited": false,
+            "parity": true,
+            "eligible": true,
+            "hits": 20,
+            "firstMs": [
+              599.44,
+              157.61
+            ],
+            "totalMs": [
+              3297.7,
+              2861.7
+            ]
+          },
+          {
+            "history": 1024,
+            "edited": true,
+            "parity": true,
+            "eligible": false,
+            "hits": 0,
+            "firstMs": [
+              603.96,
+              603.06
+            ],
+            "totalMs": [
+              3300.46,
+              3303.55
+            ]
+          },
+          {
+            "history": 3072,
+            "edited": false,
+            "parity": false,
+            "eligible": false,
+            "hits": 20,
+            "firstMs": [
+              1606.63,
+              181.2
+            ],
+            "totalMs": [
+              4554.88,
+              3126.78
+            ]
+          },
+          {
+            "history": 3072,
+            "edited": true,
+            "parity": true,
+            "eligible": false,
+            "hits": 0,
+            "firstMs": [
+              1604.16,
+              1606.54
+            ],
+            "totalMs": [
+              4548.2,
+              4554.68
+            ]
+          }
+        ],
+        "status": "failed",
+        "reason": "token-mismatch"
+      },
+      {
+        "kind": "gpu-npu",
+        "model": "Qwen3-4B-Q4_K_M",
+        "summary": {
+          "clientActivity": false,
+          "quality": false,
+          "eligible": [],
+          "arms": {
+            "chat": {
+              "chatMs": {
+                "early": 2695.47746850003,
+                "late": 2697.1055030007847,
+                "median": 2696.2036624972825,
+                "p95": 2709.377842998947
+              },
+              "firstMs": {
+                "early": 146.17045700288145,
+                "late": 146.91985849640332,
+                "median": 146.17045700288145,
+                "p95": 152.41192100802436
+              },
+              "batchMs": {
+                "early": 2697.9823679939727,
+                "late": 2700.0731344960514,
+                "median": 2698.6781715022516,
+                "p95": 2714.559415995609
+              }
+            },
+            "serial": {
+              "chatMs": {
+                "early": 2697.2958319965983,
+                "late": 2698.684577990207,
+                "median": 2698.5037774938974,
+                "p95": 2715.23508199607
+              },
+              "firstMs": {
+                "early": 143.6299799970584,
+                "late": 143.3978439963539,
+                "median": 143.6299799970584,
+                "p95": 150.9683249896625
+              },
+              "batchMs": {
+                "early": 3851.3802449961076,
+                "late": 3851.746540989552,
+                "median": 3851.746540989552,
+                "p95": 3873.481289992924
+              },
+              "documentMs": {
+                "early": 1146.9609160049004,
+                "late": 1144.0104130015243,
+                "median": 1144.9309730014647,
+                "p95": 1152.2060669958591
+              }
+            },
+            "parallel": {
+              "chatMs": {
+                "early": 2742.5247369974386,
+                "late": 2740.759705004166,
+                "median": 2741.4711404999252,
+                "p95": 2752.816605992848
+              },
+              "firstMs": {
+                "early": 147.4927144954563,
+                "late": 148.65814949735068,
+                "median": 148.65814949735068,
+                "p95": 155.75510800408665
+              },
+              "batchMs": {
+                "early": 2745.1163595032995,
+                "late": 2744.1749749996234,
+                "median": 2744.1749749996234,
+                "p95": 2753.834289003862
+              },
+              "documentMs": {
+                "early": 1872.3783000023104,
+                "late": 1827.0110599987675,
+                "median": 1827.2955790016567,
+                "p95": 2184.4756640057312
+              }
+            },
+            "staggered": {
+              "chatMs": {
+                "early": 2738.2415584943374,
+                "late": 2734.9873005005065,
+                "median": 2736.2911220043316,
+                "p95": 2741.7399259866215
+              },
+              "firstMs": {
+                "early": 142.83165550295962,
+                "late": 143.15654199162964,
+                "median": 142.89094100240618,
+                "p95": 148.82240099541377
+              },
+              "batchMs": {
+                "early": 2742.443037495832,
+                "late": 2740.515673503978,
+                "median": 2741.510494000977,
+                "p95": 2750.7532439922215
+              },
+              "documentMs": {
+                "early": 2098.567198998353,
+                "late": 2090.5084125042777,
+                "median": 2098.567198998353,
+                "p95": 2224.555289998534
+              }
+            }
+          }
+        },
+        "status": "inconclusive",
+        "reason": "classification-unconfirmed"
+      },
+      {
+        "kind": "gpu-followup",
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "summary": [
+          {
+            "history": 256,
+            "edited": false,
+            "parity": false,
+            "eligible": false,
+            "hits": 20,
+            "firstMs": [
+              489.43,
+              244.45
+            ],
+            "totalMs": [
+              4990.56,
+              4761.16
+            ]
+          },
+          {
+            "history": 256,
+            "edited": true,
+            "parity": true,
+            "eligible": false,
+            "hits": 0,
+            "firstMs": [
+              487.19,
+              486.47
+            ],
+            "totalMs": [
+              4987.11,
+              4987.82
+            ]
+          },
+          {
+            "history": 1024,
+            "edited": false,
+            "parity": false,
+            "eligible": false,
+            "hits": 20,
+            "firstMs": [
+              1093.28,
+              255.91
+            ],
+            "totalMs": [
+              5626.68,
+              4788.63
+            ]
+          },
+          {
+            "history": 1024,
+            "edited": true,
+            "parity": true,
+            "eligible": false,
+            "hits": 0,
+            "firstMs": [
+              1098.59,
+              1098.06
+            ],
+            "totalMs": [
+              5632.1,
+              5628.29
+            ]
+          },
+          {
+            "history": 3072,
+            "edited": false,
+            "parity": false,
+            "eligible": false,
+            "hits": 20,
+            "firstMs": [
+              2743.63,
+              265.05
+            ],
+            "totalMs": [
+              7332.06,
+              4853.39
+            ]
+          },
+          {
+            "history": 3072,
+            "edited": true,
+            "parity": true,
+            "eligible": false,
+            "hits": 0,
+            "firstMs": [
+              2747.72,
+              2745.88
+            ],
+            "totalMs": [
+              7336.93,
+              7334.43
+            ]
+          }
+        ],
+        "status": "failed",
+        "reason": "token-mismatch"
+      },
+      {
+        "kind": "gpu-npu",
+        "model": "Qwen4-35B-A3B-Q4_K_M",
+        "summary": {
+          "clientActivity": false,
+          "quality": false,
+          "eligible": [],
+          "arms": {
+            "chat": {
+              "chatMs": {
+                "early": 4676.531595992856,
+                "late": 4685.3595829961705,
+                "median": 4678.178888498223,
+                "p95": 4692.222770987428
+              },
+              "firstMs": {
+                "early": 271.5831659952528,
+                "late": 270.72810899699107,
+                "median": 271.0120800038567,
+                "p95": 274.26790399476886
+              },
+              "batchMs": {
+                "early": 4685.32861150743,
+                "late": 4690.944522000791,
+                "median": 4689.808377006557,
+                "p95": 4693.453049010714
+              }
+            },
+            "serial": {
+              "chatMs": {
+                "early": 4688.228730003175,
+                "late": 4689.311176502088,
+                "median": 4689.1953545055,
+                "p95": 4700.143794005271
+              },
+              "firstMs": {
+                "early": 260.9203985048225,
+                "late": 262.284994503716,
+                "median": 261.2583094960428,
+                "p95": 263.615681004012
+              },
+              "batchMs": {
+                "early": 5836.831293498108,
+                "late": 5841.050920003909,
+                "median": 5838.499872508692,
+                "p95": 5857.616288005374
+              },
+              "documentMs": {
+                "early": 1144.8867575018085,
+                "late": 1144.6149555049487,
+                "median": 1144.786038006714,
+                "p95": 1147.859035001602
+              }
+            },
+            "parallel": {
+              "chatMs": {
+                "early": 4706.63057549973,
+                "late": 4710.912603492034,
+                "median": 4709.593183499237,
+                "p95": 4723.260847997153
+              },
+              "firstMs": {
+                "early": 270.66824198846007,
+                "late": 271.82762199663557,
+                "median": 270.66824198846007,
+                "p95": 282.71380500518717
+              },
+              "batchMs": {
+                "early": 4707.75087599759,
+                "late": 4716.057981997437,
+                "median": 4713.75528700446,
+                "p95": 4726.754021001398
+              },
+              "documentMs": {
+                "early": 1544.045324495528,
+                "late": 1538.680909492541,
+                "median": 1544.045324495528,
+                "p95": 1612.9615870013367
+              }
+            },
+            "staggered": {
+              "chatMs": {
+                "early": 4714.556444501795,
+                "late": 4717.52698149794,
+                "median": 4715.690008997626,
+                "p95": 4724.604065995663
+              },
+              "firstMs": {
+                "early": 263.97936150897294,
+                "late": 263.26217198948143,
+                "median": 263.31307399232173,
+                "p95": 274.92451698344667
+              },
+              "batchMs": {
+                "early": 4717.34877450217,
+                "late": 4720.781664000242,
+                "median": 4718.551899495651,
+                "p95": 4735.535486004665
+              },
+              "documentMs": {
+                "early": 1531.5689269918948,
+                "late": 1544.4972005061572,
+                "median": 1532.8398464989732,
+                "p95": 1573.0700340063777
+              }
+            }
+          }
+        },
+        "status": "inconclusive",
+        "reason": "classification-unconfirmed"
+      }
+    ]
+  }
+}

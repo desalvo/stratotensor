@@ -90,7 +90,9 @@ def alignment_receipt(row, arrived, budget, anchors):
 
 class Direct(AcceleratorPipe):
     def __init__(self, state, name, threads, *, target, binary, digest, payload, sampling=None, audit=None,
-                 diagnostics=None, text_draft=False, field_timing=False):
+                 diagnostics=None, text_draft=False, field_timing=False, field_verify=False):
+        if field_verify and (not field_timing or audit is not None or sampling is not None):
+            raise BadRequest("invalid field verification profile")
         if field_timing and (text_draft or tuple(target[:3]) != PAIRED_TARGET or threads != 8
                              or name not in ("Qwen3-4B-Q4_K_M", PAIRED_MOE)):
             raise BadRequest("invalid field timing profile")
@@ -122,11 +124,17 @@ class Direct(AcceleratorPipe):
                            LD_LIBRARY_PATH="/usr/local/cuda-13.1/lib64:/usr/local/cuda/lib64")
             if field_timing:
                 env["STRATO_GGML_FIELD_TIMING"] = "1"
+            controlled = tuple(target[:3]) == PAIRED_TARGET and name in ("Qwen3-4B-Q4_K_M",PAIRED_MOE)
+            self.canonical = controlled and sampling is None and audit is None and not text_draft
+            if self.canonical:
+                env["STRATO_GGML_CANONICAL"] = "1"
             self.audit = audit
             self.audit_ids = None
             env["STRATO_GGML_TEXT_DRAFT"] = str(int(text_draft))
             self.sampling = sampling
             mode = {"host":"0", "graph":"1", "verify":"verify", "lookahead":"1"}.get(sampling, os.environ.get("STRATO_GGML_GREEDY", "1"))
+            if field_verify:
+                mode = "verify"
             if mode not in ("0", "1", "verify"):
                 mode = "0"
             env["STRATO_GGML_GREEDY"] = mode
@@ -143,9 +151,14 @@ class Direct(AcceleratorPipe):
                 # Match the measured math without exposing diagnostic token IDs.
                 env["STRATO_GGML_F16_FLASH"] = "1"
                 allow_append = (os.environ.get("STRATO_GGML_MOE_CONTINUE") == "1"
-                                and os.environ.get("STRATO_GGML_PREFIX","1") == "1")
+                                and os.environ.get("STRATO_GGML_PREFIX","0") == "1")
                 if allow_append:
                     env["STRATO_GGML_MOE_CONTINUE"] = "1"
+                    room = device_memory.available()
+                    # This estimate precedes model load, unlike draft snapshots.
+                    reserve = device_memory.worker_policy(state,moe=True)["reserveMiB"] * device_memory.MIB
+                    left = max(0,(room or 0) - (payload or 0) - reserve - 1024*device_memory.MIB)
+                    env["STRATO_GGML_CHECKPOINT_BYTES"] = str(min(128*device_memory.MIB,left))
             if audit is not None:
                 # Isolated benchmark or confirmed draft chat. Never reuse KV.
                 tile,vector = audit
@@ -201,8 +214,11 @@ class Direct(AcceleratorPipe):
             self.continuation = reply.get("continuation",False)
             if type(self.continuation) is not bool or (self.continuation and not allow_append):
                 raise HipBenchmarkError("startup")
+            # RC20 diverged on both public gfx1151 follow-up workloads.
+            # Require deliberate opt-in until the aligned path is qualified.
+            default_prefix = "0" if controlled else "1"
             self.prefix_capable = self.continuation or (
-                reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", "1") == "1")
+                reply.get("prefix") is True and os.environ.get("STRATO_GGML_PREFIX", default_prefix) == "1")
             self.warmup = reply.get("warmup",0)
             if type(self.warmup) not in (int,float) or not 0 <= self.warmup <= 120:
                 raise HipBenchmarkError("startup")
@@ -505,6 +521,11 @@ class Direct(AcceleratorPipe):
                 self.audit_ids=(response["inputIds"],response["outputIds"])
             if field:
                 self.audit_ids = response["inputIds"], response["outputIds"]
+                self.field_receipt = {k:response[k] for k in ("alignedPrefix","checkpointRequired",
+                    "checkpointSaved","checkpointRestored","checkpointFailed")}
+                self.field_margins = response.get("margins", [])
+                if self.canonical and (response["alignedPrefix"] is not True or reused % self.tile):
+                    raise ValueError
             text = bytes.fromhex(response["hex"]).decode(errors="replace")
             if (not text or type(count) is not int or not 1 <= count <= budget or type(stop) is not bool
                     or (not stop and count != budget) or type(n) is not int or not 1 <= n <= 4096-budget

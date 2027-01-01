@@ -13,11 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from decoder_bridge import fixture
 
 
-def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False, audit=False, tile=512, vector=False, append=False, field=False):
+def run(binary, device, model, mode, frames, ahead=False, budget=8, kv="default", warm=False, audit=False, tile=512, vector=False, append=False, field=False, canonical=False, cap=128*1024**2):
     data = b"".join(f"{budget} {len(prompt)}{(' ' + scope) if scope else ''}\n".encode() + prompt
                     for prompt, scope in frames)
     proc = subprocess.run([binary, device, model, "2"], input=data, capture_output=True,
-                          env=dict(os.environ, STRATO_GGML_FIELD_TIMING=str(int(field)), STRATO_GGML_CHECK_CONTINUE=str(int(append)),
+                          env=dict(os.environ, STRATO_GGML_CANONICAL=str(int(canonical)),
+                                   STRATO_GGML_CHECKPOINT_BYTES=str(cap), STRATO_GGML_FIELD_TIMING=str(int(field)), STRATO_GGML_CHECK_CONTINUE=str(int(append)),
                                    STRATO_GGML_AUDIT=str(int(audit)), STRATO_GGML_TILE=str(tile),
                                    STRATO_GGML_VECTOR=str(int(vector)), STRATO_GGML_WARMUP=str(int(warm)), STRATO_GGML_KV=kv, STRATO_GGML_GREEDY=mode, STRATO_GGML_LOOKAHEAD=str(int(ahead))), timeout=120, check=True)
     ready, *results = map(json.loads, proc.stdout.splitlines())
@@ -176,6 +177,15 @@ def main():
         timed = run(binary,"--cpu-check",model,"verify",seq[:4],append=True,field=True)
         assert [r["reused"] for r in timed] == [0,512,0,0]
         assert all(r["outputIds"]==timed[0]["outputIds"] and len(r["inputIds"])==r["prompt"] for r in timed)
+        for recurrent in (False, True):
+            turns=[(b"A"*600,a),(b"A"*640,a),(b"A"*680,b),(b"B"+b"A"*720,b)]
+            aligned=run(binary,"--cpu-check",model,"verify",turns,append=recurrent,field=True,canonical=True)
+            assert [r["reused"] for r in aligned]==[0,512,0,0]
+            assert all(len(r["margins"])==8 and r["alignedPrefix"] for r in aligned)
+            assert bool(aligned[1]["checkpointRestored"])==recurrent
+            assert all(r["outputIds"]==timed[0]["outputIds"] for r in aligned)
+        cold=run(binary,"--cpu-check",model,"verify",turns[:2],append=True,field=True,canonical=True,cap=0)
+        assert not cold[1]["reused"] and cold[0]["checkpointRequired"] and not cold[0]["checkpointSaved"]
         assert replies[8]["error"]=="context" and replies[1]["prefillBlocks"]==1
         assert all(r["hex"]=="41"*8 for r in replies if "error" not in r)
         checks = [run(binary, "--cpu-check", model, "verify", [(b"A"*1016,"")],

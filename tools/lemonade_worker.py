@@ -593,13 +593,15 @@ def _trace_frame(trace, frame):
     timings = frame.get("timings")
     if isinstance(timings, dict):
         for key, source in (("serviceIngressMs","service_ingress_ms"), ("prefillEndMs","prefill_end_ms"),
-                            ("internalFirstMs","first_token_ms")):
+                            ("internalFirstMs","first_token_ms"), ("queueMs","queue_ms"),
+                            ("tokenizeMs","tokenize_ms"), ("serverPrefillMs","prompt_ms"),
+                            ("firstSendMs","first_send_ms"), ("decodeMs","predicted_ms")):
             value = timings.get(source)
             if type(value) in (float,int) and 0 <= value <= 200000:
                 trace[key] = value
 
 
-def stream_draft(agent, messages, budget, deliver, *, fast=False, trace=None):
+def stream_draft(agent, messages, budget, deliver, *, fast=False, trace=None, binary_choice=False):
     """Restricted FLM chat. Only nonempty content deltas reach the private verifier."""
     import http.client
     import time
@@ -615,7 +617,8 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False, trace=None):
     first=prefill=None
     if trace is not None:
         trace.update(firstEventMs=None, firstUsefulMs=None, promptTokens=None, cachedTokens=None,
-                     serviceIngressMs=None, prefillEndMs=None, internalFirstMs=None, reasoningObserved=False)
+                     serviceIngressMs=None, prefillEndMs=None, internalFirstMs=None, reasoningObserved=False,
+                     queueMs=None, tokenizeMs=None, serverPrefillMs=None, firstSendMs=None, decodeMs=None)
     chunks=total=0
     tokens=None
     stopped=False
@@ -641,6 +644,12 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False, trace=None):
     if fast:
         body["chat_template_kwargs"] = {"enable_thinking":False}
         body["stream_options"] = {"include_usage":True}
+    if binary_choice:
+        if not fast or trace is None or budget!=16:
+            raise ValueError("isolated classification only")
+        # No user-supplied grammar or provider settings. A server may ignore
+        # this option. Only measured behaviour counts towards qualification.
+        body["grammar"] = "root ::= [12]"
     payload=json.dumps(body,ensure_ascii=False,separators=(",",":")).encode()
     prepared=time.monotonic()
     link=_draft_link(agent,binding,begin)
@@ -655,6 +664,8 @@ def stream_draft(agent, messages, budget, deliver, *, fast=False, trace=None):
         response=link.getresponse()
         headers=time.monotonic()
         kind=response.getheader("Content-Type","").partition(";")[0].strip().lower()
+        if binary_choice and response.status in (400,415,422,501):
+            raise _StreamFailure("grammar-unsupported")
         if response.status in (400,415,422,501):
             # One non-streaming retry only on explicit request rejection, never
             # after a delta or a broken stream. Keep legacy work bounded.

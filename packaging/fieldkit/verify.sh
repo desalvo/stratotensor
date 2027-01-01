@@ -8,7 +8,7 @@ sha256sum --strict -c SHA256SUMS
 packages=(/result/*.rpm)
 [[ ${#packages[@]} == 1 ]]
 pkg=${packages[0]}
-name=stratotensor-rc20
+name=stratotensor-rc21
 root=/usr/libexec/$name
 launcher=/usr/bin/$name-bench
 work=$(mktemp -d)
@@ -54,6 +54,8 @@ sys.path[:0] = [str(kit / "tools"), str(kit / "benchmarks/fieldkit")]
 sys.path[:0] = [str(kit / "benchmarks"),str(kit / "benchmarks/qwen")]
 import sustained
 import tiles
+import paired35
+assert callable(paired35.measure)
 assert sustained.SAMPLES == 20 and callable(tiles.compare)
 import flm_probe
 import lemonade_worker
@@ -61,7 +63,7 @@ assert Path(lemonade_worker.__file__) == kit / "tools/lemonade_worker.py"
 assert flm_probe.flm is lemonade_worker
 assert lemonade_worker._prefill_ms({"usage":{"prefill_duration_ttft":0.25}}) == 250
 assert (kit / "plugins/npu-lemonade/worker.py").read_bytes() == Path(lemonade_worker.__file__).read_bytes()
-print("Verified self-contained RC20 FLM adapter and prefill units")
+print("Verified self-contained RC21 FLM adapter and prefill units")
 PY
 "${guest[@]}" python3 -IB - "$root" <<'PY'
 from pathlib import Path

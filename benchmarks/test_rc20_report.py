@@ -40,13 +40,13 @@ class Reader(unittest.TestCase):
             report.rc19_report.summarize(json.dumps(other).encode())
 
     def test_queue_recomputed(self):
-        def sample(engine,worker,mode,index):
-            return dict(mode=mode,chatMs=10,firstMs=2,batchMs=21 if mode=="serial" else 15,generated=192,
+        def sample(engine,worker,mode,index,variant):
+            return dict(device={},fallback=False,servedCorrect=True,mode=mode,chatMs=10,firstMs=2,batchMs=21 if mode=="serial" else 15,generated=192,
                         inputSha256="a"*64,outputSha256="b"*64,intentSha256="c"*64,
                         documentMs=8,submittedMs=3,overlapMs=0 if mode=="serial" else 7,
                         clients=dict(gpu="active",npu="active"),correct=True,formatValid=True)
-        with patch.object(s,"scheduled",side_effect=sample):
-            trial=s.schedules(None,None)
+        with patch.object(s,"scheduled",side_effect=sample), patch.object(s,"binding_matches",return_value=True):
+            trial=s.schedules(None,None,dict(selected="split"))
         self.assertEqual(report.schedule(trial,True)["eligible"],["parallel","staggered"])
         for field,value in (("submittedMs",1),("correct",False),("clients",dict(gpu="active",npu="idle")),
                             ("outputSha256","d"*64),("overlapMs",0)):
@@ -78,7 +78,7 @@ class Reader(unittest.TestCase):
         def classify(provider,index,variant):
             return dict(state="sse",elapsedMs=3,firstEventMs=1,firstContentMs=1.5,requestMs=2,
                         stages=dict(reused=False),reasoningObserved=False,correct=bool(index%2),valid=True,
-                        message="not-for-export")
+                        digit=1,category="invoice",cpuMs=1,cpuCorrect=True,message="not-for-export")
         with patch.object(s.flm_probe,"endpoint",return_value=(("helper","model"),{})), \
              patch.object(s,"classify",side_effect=classify):
             trial=s.templates(SimpleNamespace())

@@ -203,6 +203,7 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                              <<",\"gpu_tile_blocks_per_cu\":"<<backend.gpu->counters().tile_blocks_per_cu
                              <<",\"gpu_tile_local_bytes\":"<<backend.gpu->counters().tile_local_bytes
                              <<",\"gpu_tile_tails\":"<<(backend.gpu->counters().tile_tails-backend.counters.tile_tails)
+                             <<",\"gpu_tile_specialized\":"<<(backend.gpu->counters().tile_specialized-backend.counters.tile_specialized)
                              <<",\"gpu_tile_weight_bytes\":"<<(backend.gpu->counters().tile_weight_bytes-backend.counters.tile_weight_bytes)
                              <<",\"gpu_tile_input_values\":"<<(backend.gpu->counters().tile_input_values-backend.counters.tile_input_values)
                              <<",\"gpu_tile_graphs\":"<<(backend.gpu->counters().tile_graphs-backend.counters.tile_graphs)
@@ -212,6 +213,12 @@ void emit_result(const ExecutionBackend& backend,double load,double generate,
                              <<",\"gpu_prefill_positions\":"<<(backend.gpu->counters().prefill_positions-backend.counters.prefill_positions)
                              <<",\"gpu_pipelined\":"<<(backend.gpu->counters().pipelined-backend.counters.pipelined)
                              <<",\"gpu_syncs\":"<<(backend.gpu->counters().syncs-backend.counters.syncs)
+                             <<",\"gpu_graph_full\":"<<(backend.gpu->counters().graph_full-backend.counters.graph_full)
+                             <<",\"gpu_graph_tail_full\":"<<(backend.gpu->counters().graph_tail_full-backend.counters.graph_tail_full)
+                             <<",\"gpu_graph_direct\":"<<(backend.gpu->counters().graph_direct-backend.counters.graph_direct)
+                             <<",\"gpu_graph_builds\":"<<(backend.gpu->counters().graph_builds-backend.counters.graph_builds)
+                             <<",\"gpu_graph_capacity\":"<<backend.gpu->counters().graph_capacity
+                             <<",\"gpu_graph_entries\":"<<backend.gpu->counters().graph_entries
                              <<",\"gpu_graph_runs\":"<<(backend.gpu->counters().graph_runs-backend.counters.graph_runs)
                              <<",\"gpu_graph_failures\":"<<(backend.gpu->counters().graph_failures-backend.counters.graph_failures)
                              <<",\"gpu_intervals\":"<<(backend.gpu->counters().intervals-backend.counters.intervals)

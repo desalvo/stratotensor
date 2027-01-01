@@ -3225,7 +3225,9 @@
       "benchmarks/rc19_report.py",
       "benchmarks/test_rc19_report.py",
       "benchmarks/field/strix-halo-rc19-97.json",
-      "benchmarks/fieldkit/sustained.py"
+      "benchmarks/fieldkit/sustained.py",
+      "benchmarks/field/strix-halo-rc20-98.json",
+      "benchmarks/test_fieldkit_rc21.py"
     ]
   },
   {
@@ -4049,6 +4051,73 @@
       "benchmarks/rc20_report.py",
       "benchmarks/test_rc20_report.py",
       "benchmarks/rc19_report.py"
+    ]
+  },
+  {
+    "id": "ST-241",
+    "title": "Align dense prefix batches and restore bounded recurrent snapshots only for exact continuations",
+    "status": "done",
+    "evidence": [
+      "src/ggml_worker.cpp",
+      "tools/studio_ggml.py",
+      "tests/ggml_direct.py"
+    ]
+  },
+  {
+    "id": "ST-242",
+    "title": "Compare identical 192-token 35B requests across GGML HIP and stock llama.cpp HIP",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/paired35.py",
+      "benchmarks/fieldkit/campaign.py"
+    ]
+  },
+  {
+    "id": "ST-243",
+    "title": "Test paired full HIP tiles and trace graph limits in both prompt orders",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/tiles.py",
+      "src/hip_matrix.hip",
+      "src/decode_model.cpp"
+    ]
+  },
+  {
+    "id": "ST-244",
+    "title": "Separate FLM role and hint effects, binary grammar, class bias and CPU control",
+    "status": "done",
+    "evidence": [
+      "benchmarks/fieldkit/sustained.py",
+      "tools/lemonade_worker.py"
+    ]
+  },
+  {
+    "id": "ST-245",
+    "title": "Bound draft admission by first-content p95 and check independent work on held-out documents",
+    "status": "done",
+    "evidence": [
+      "tools/xdna_parallel.py",
+      "benchmarks/fieldkit/accelerators.py",
+      "benchmarks/test_fieldkit_rc21.py"
+    ]
+  },
+  {
+    "id": "ST-246",
+    "title": "Read RC21 diagnostics offline and preserve failures from RC20 as aggregate evidence",
+    "status": "done",
+    "evidence": [
+      "benchmarks/rc21_report.py",
+      "benchmarks/field/strix-halo-rc20-98.json"
+    ]
+  },
+  {
+    "id": "ST-247",
+    "title": "Qualify RC21 on a single main SHA, verify signed Early installation, rollback and three-build retention",
+    "status": "pending",
+    "evidence": [
+      "dnf/rc21.py",
+      "dnf/check-rc21.sh",
+      ".github/workflows/rc21-fieldkit.yml"
     ]
   }
 ]

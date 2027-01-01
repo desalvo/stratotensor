@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""EL10 RC20. Run locally installed weights in isolated, serially scheduled trials."""
+"""EL10 RC21. Run locally installed weights in isolated, serially scheduled trials."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -187,7 +187,7 @@ class Sensors:
 def isolated(kind, config, timeout, sensors):
     # A worker may launch further native processes. Stop its whole group on
     # timeout, interruption or an unexpected exit before removing scratch.
-    with tempfile.TemporaryDirectory(prefix="rc20-") as tmp, tempfile.TemporaryFile() as output:
+    with tempfile.TemporaryDirectory(prefix="rc21-") as tmp, tempfile.TemporaryFile() as output:
         env = dict(PATH="/usr/bin:/bin", LC_ALL="C.UTF-8", TMPDIR=tmp, HOME=tmp,
                    STRATO_GPU_RESERVE_MIB=str(config["reserve_mib"]),
                    STRATO_GPU_MAX_MIB=str(config["budget_mib"]))
@@ -296,6 +296,8 @@ def campaign(args):
         trials = [("npu",None,None)]
         for name in names or [None]:
             reason = None if name in ready else "weights-unavailable"
+            if name==PAIRED[1]:
+                trials.append(("gpu-paired",name,reason))
             if name==PAIRED[0]:
                 trials.append(("gpu",name,reason))
             trials.extend((kind,name,reason) for kind in ("gpu-followup","gpu-npu"))
@@ -315,6 +317,12 @@ def campaign(args):
             row = result("failed", "worker-protocol")
         row.update(kind=kind, model=label, seconds=round(time.monotonic() - start, 3),
                    hostPeaks=sensors.peaks)
+        if sustained and kind=="npu":
+            probe=row["metrics"].get("templates",{})
+            if (row["status"]=="ok" and row["metrics"].get("npuClient")=="active"
+                    and probe.get("verified") and probe.get("selected") and probe.get("templateSha256")):
+                config["classification"]={k:probe[k] for k in
+                    ("selected","modelSha256","backendSha256","templateSha256")}
         report["results"].append(row)
         print(f"  {row['status']} ({row['reason']})", file=sys.stderr, flush=True)
         if interrupted:

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Bounded local FLM work during an isolated GGML target pass."""
 import json
+import math
 import re
 from time import perf_counter
 from threading import Event, Lock
@@ -243,6 +244,13 @@ def admission(gpu, budget):
         if (state.get("outrun") and state.get("forecast",0)<2
                 and min(48,budget)<=state["outrun"]):
             return "late"
+        # A long answer does not extend an already exhausted draft window.
+        # Estimate only from aligned probes on this resident model.
+        history = state.get("arrival", ())
+        if len(history)>=4 and state.get("forecast",0)<2:
+            p95=sorted(history)[math.ceil(.95*len(history))-1]
+            if p95 >= min(48,budget-2)*state["baseline"]:
+                return "late"
         window_ms = min(255, budget-2) * state["baseline"]
         if state.get("first", 0) >= window_ms and state.get("forecast", 0) < 2:
             return "late"
@@ -263,6 +271,7 @@ def observe(gpu, record, total, skipped, first_ms=None, *, timing=None):
                                  baseline=per_token, until=prev.get("until", now+120),
                                  level=prev.get("level", 0), first=prev.get("first", 0),
                                  misses=prev.get("misses",0), missBudget=prev.get("missBudget",0),
+                                 arrival=prev.get("arrival",[]),
                                  outrun=prev.get("outrun",0), forecast=prev.get("forecast", 0)+int(skipped=="late"))
         return
     baseline = prev.get("baseline", 0)
@@ -280,11 +289,17 @@ def observe(gpu, record, total, skipped, first_ms=None, *, timing=None):
     if misses==2:
         bound = min(bound,prev["missBudget"])
     timing = timing or {}
+    arrival=prev.get("arrival",[])
+    if (timing.get("alignmentEnabled") and type(first_ms) in (float,int)
+            and math.isfinite(first_ms) and 0<first_ms<=200000):
+        arrival=[*arrival[-19:],first_ms]
+    if record["accepted"]:
+        arrival=[]
     outrun = 0
     if (timing.get("alignmentEnabled") and not record.get("proposed") and not record["accepted"]
             and timing.get("draftAfter",0) >= timing.get("limit",49) and 3<=timing.get("limit",0)<=48):
         outrun = timing["limit"]
-    gpu.parallel_cost = dict(remaining=cooldown, baseline=baseline, until=now+120, outrun=outrun,
+    gpu.parallel_cost = dict(remaining=cooldown, arrival=arrival, baseline=baseline, until=now+120, outrun=outrun,
                              misses=misses, missBudget=bound if missed else 0,
                              good=0 if cooldown else good, first=first_ms or 0, forecast=0,
                              level=0 if useful else min(2, level+1))

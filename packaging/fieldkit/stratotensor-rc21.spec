@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
-Name: stratotensor-rc20
+Name: stratotensor-rc21
 Version: 0.1.0
-Release: 0.rc20.%{sequence}%{?dist}
-Summary: Standalone StratoTensor RC20 benchmark kit
+Release: 0.rc21.%{sequence}%{?dist}
+Summary: Standalone StratoTensor RC21 benchmark kit
 License: EUPL-1.2 AND MIT AND BSD-2-Clause AND Apache-2.0
 Provides: bundled(llama.cpp) = 13414
 URL: https://github.com/desalvo/stratotensor
@@ -20,6 +20,7 @@ Obsoletes: stratotensor-rc16 < 0.1.0-1
 Obsoletes: stratotensor-rc17 < 0.1.0-1
 Obsoletes: stratotensor-rc18 < 0.1.0-1
 Obsoletes: stratotensor-rc19 < 0.1.0-1
+Obsoletes: stratotensor-rc20 < 0.1.0-1
 
 # Keep ELF dependency checks for the CPU programs. The HIP workers in the
 # private plugin tree are optional and use a host-provided ROCm installation.

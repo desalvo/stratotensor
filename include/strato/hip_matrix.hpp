@@ -22,6 +22,8 @@ struct HipDeviceInfo {
 HipDeviceInfo hip_device_info(int ordinal);
 struct HipCounters {
     // Kernel metadata and logical reads. Hardware bus traffic is not inferred.
+    unsigned graph_capacity=0,graph_entries=0;
+    std::uint64_t graph_full=0,graph_direct=0,graph_builds=0,graph_tail_full=0,tile_specialized=0;
     unsigned tile_width=0,tile_registers=0,tile_blocks_per_cu=0;
     std::uint64_t tile_local_bytes=0,tile_tails=0,tile_weight_bytes=0,tile_input_values=0,tile_graphs=0;
     std::uint64_t fused=0,paired=0,paired_prefill=0,prefill_fused=0,prefill_positions=0,pipelined=0,syncs=0,graph_runs=0,graph_failures=0,intervals=0;

@@ -3,7 +3,7 @@
 # Run only in the isolated Rocky 10 build container, with approved source mounted read-only.
 set -euo pipefail
 export LC_ALL=C.UTF-8
-[[ $1 =~ ^[0-9]+([.]rc20)?$ ]]
+[[ $1 =~ ^[0-9]+([.]rc21)?$ ]]
 dnf -qy install python3 python3-pip rpm-build util-linux-core tar gzip
 root=/tmp/searx-build
 mkdir -p "$root"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
