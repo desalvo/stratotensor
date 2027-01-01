@@ -4,7 +4,7 @@
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`9d3e1ed96ca223765c6e3b507c845e18f1b796a7`](https://github.com/desalvo/stratotensor/commit/9d3e1ed96ca223765c6e3b507c845e18f1b796a7).
+Baseline source commit: [`380886d6086005b1ad4a5f2bf2a5ab32972ae7be`](https://github.com/desalvo/stratotensor/commit/380886d6086005b1ad4a5f2bf2a5ab32972ae7be).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,12 @@ Baseline source commit: [`9d3e1ed96ca223765c6e3b507c845e18f1b796a7`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-247 · RC21 CPU comparison · 1 January 2027
+
+The [first comparison](https://github.com/desalvo/stratotensor/actions/runs/53213217831/job/164786642416) on [380886d](https://github.com/desalvo/stratotensor/commit/380886d6086005b1ad4a5f2bf2a5ab32972ae7be) rejected the last successful Studio reference, RC20 Early.98, before installation. This candidate checks one matching server and one SHA-256 entry. The local fixtures cover RC11 through RC21 boundaries, including RC20, unexpected versions, duplicate files and changed bytes. The new revision requires the complete qualification sequence.
+
+La build 99 si è fermata prima della firma. Il confronto CPU usa l’ultimo RPM Studio verificato. Il controllo accetta la RC20 e la RC21 con il numero esatto della build ed esclude file ambigui o alterati. La qualifica sul nuovo commit è in attesa della CI.
 
 ## ST-241 to ST-247 · 0.1.0 RC21 candidate · 1 January 2027
 

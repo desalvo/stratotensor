@@ -4,6 +4,12 @@
 
 The [34 required jobs](../docs/rc-criteria.md) include all three Portable Studio platforms, the four-guest replay, five accelerator build targets and four dense model sizes. The JSON receipt identifies each accepted job. The [Qwen CPU comparison](https://github.com/desalvo/stratotensor/actions/workflows/qwen-comparison.yml) separately compares a previously built Studio RPM with local providers and the native candidate. A missing, failed or superseded mandatory check leaves the candidate open. This record never authorizes publication.
 
+## ST-247 · RC21 CPU comparison · 1 January 2027
+
+The [first comparison](https://github.com/desalvo/stratotensor/actions/runs/53213217831/job/164786642416) on [380886d](https://github.com/desalvo/stratotensor/commit/380886d6086005b1ad4a5f2bf2a5ab32972ae7be) rejected the last successful Studio reference, RC20 Early.98, before installation. This candidate checks one matching server and one SHA-256 entry. The local fixtures cover RC11 through RC21 boundaries, including RC20, unexpected versions, duplicate files and changed bytes. The new revision requires the complete qualification sequence.
+
+La build 99 si è fermata prima della firma. Il confronto CPU usa l’ultimo RPM Studio verificato. Il controllo accetta la RC20 e la RC21 con il numero esatto della build ed esclude file ambigui o alterati. La qualifica sul nuovo commit è in attesa della CI.
+
 ## ST-241 to ST-247 · 0.1.0 RC21 candidate · 1 January 2027
 
 [RC20 measured baseline](https://github.com/desalvo/stratotensor/blob/main/benchmarks/field/strix-halo-rc20-98.json) · [Test instructions](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/README.md) · [Prove in italiano](https://github.com/desalvo/stratotensor/blob/main/packaging/fieldkit/LEGGIMI.md)

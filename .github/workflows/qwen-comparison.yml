@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.handoff/virtual-rc.md', 'benchmarks/qwen/**', '.github/workflows/qwen-comparison.yml']
+    paths: ['.handoff/virtual-rc.md', 'benchmarks/qwen/**', 'rpm/verify-studio-input.py', '.github/workflows/qwen-comparison.yml']
 permissions:
   contents: read
   actions: read
@@ -38,31 +38,8 @@ jobs:
           trap 'rm -rf "$source_dir"' EXIT
           gh run download "$run" -n studio-server-el10-x86_64 -D "$source_dir"
           mkdir package
-          server="stratotensor-studio-server-0.1.0-0.early.$sequence.el10.x86_64.rpm"
-          {
-            cd "$source_dir"
-            shopt -s nullglob
-            files=(stratotensor-studio-server-*.x86_64.rpm)
-            [[ ${#files[@]} == 1 ]]
-            if [[ ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc11.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc12.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc13.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc14.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc15.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc16.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc17.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc18.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc19.el10.x86_64.rpm" ||
-               ${files[0]} == "stratotensor-studio-server-0.1.0-0.early.$sequence.rc21.el10.x86_64.rpm" ]]; then
-              server=${files[0]}
-            fi
-            [[ ${files[0]} == "$server" ]]
-            [[ -f "$server" && ! -L "$server" && -f SHA256SUMS && ! -L SHA256SUMS ]]
-            digest=$(awk -v file="$server" '$2 == file { print $1 }' SHA256SUMS)
-            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-            printf '%s  %s\n' "$digest" "$server" | sha256sum --strict -c -
-            cd "$GITHUB_WORKSPACE"
-          }
+          server=$(python3 -IB rpm/verify-studio-input.py "$source_dir" "$sequence")
+          echo "Verified CPU reference $server"
           mv "$source_dir/$server" package/
           echo "SERVER_RPM=$server" >> "$GITHUB_ENV"
           echo "SERVER_SHA=$revision" >> "$GITHUB_ENV"

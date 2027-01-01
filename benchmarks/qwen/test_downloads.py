@@ -19,6 +19,49 @@ from compare import long_request, score_long
 from qwen_download import LARGE, Downloads, ready, verified_path, Unavailable
 
 
+class StudioReference(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.script = Path(__file__).resolve().parents[2] / "rpm/verify-studio-input.py"
+        self.manifest = self.root / "SHA256SUMS"
+
+    def run_check(self, sequence):
+        return subprocess.run([sys.executable, "-IB", str(self.script), str(self.root), sequence],
+                              capture_output=True, text=True, timeout=10)
+
+    def prepare(self, version):
+        server = self.root / f"stratotensor-studio-server-0.1.0-0.early.{version}.el10.x86_64.rpm"
+        server.write_bytes(b"fixture")
+        digest = hashlib.sha256(server.read_bytes()).hexdigest()
+        self.manifest.write_text(f"{digest}  {server.name}\n")
+        return server
+
+    def test_reference_includes_last_green_build(self):
+        for version in ("80", "85.rc11", "97.rc19", "98.rc20", "100.rc21"):
+            with self.subTest(version=version):
+                server = self.prepare(version)
+                result = self.run_check(version.split(".")[0])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), server.name)
+                server.unlink()
+
+    def test_wrong_version_and_duplicate_or_tampered_reference(self):
+        for version in ("98.rc10", "98.rc22", "98.rc20.extra", "99.rc20"):
+            server = self.prepare(version)
+            self.assertNotEqual(self.run_check("98").returncode, 0)
+            server.unlink()
+        server = self.prepare("98.rc20")
+        self.manifest.write_text(self.manifest.read_text()*2)
+        self.assertNotEqual(self.run_check("98").returncode, 0)
+        self.prepare("98.rc20")
+        server.write_bytes(b"changed")
+        self.assertNotEqual(self.run_check("98").returncode, 0)
+        self.prepare("98.rc21")
+        self.assertNotEqual(self.run_check("98").returncode, 0)
+
+
 class Shards(unittest.TestCase):
     def test_local_replay_releases_workers_and_compares_every_answer(self):
         runtime = Mock()

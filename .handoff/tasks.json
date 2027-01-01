@@ -4113,11 +4113,15 @@
   {
     "id": "ST-247",
     "title": "Qualify RC21 on a single main SHA, verify signed Early installation, rollback and three-build retention",
-    "status": "pending",
+    "status": "in_progress",
     "evidence": [
       "dnf/rc21.py",
       "dnf/check-rc21.sh",
-      ".github/workflows/rc21-fieldkit.yml"
+      ".github/workflows/rc21-fieldkit.yml",
+      "https://github.com/desalvo/stratotensor/actions/runs/53213217831/job/164786642416",
+      "rpm/verify-studio-input.py",
+      ".github/workflows/qwen-comparison.yml",
+      "benchmarks/qwen/test_downloads.py"
     ]
   }
 ]
