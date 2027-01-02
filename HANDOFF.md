@@ -1,10 +1,10 @@
 # stratotensor — portable handoff
 
-**UAHP v1.0 • 2027-01-01**
+**UAHP v1.0 • 2027-01-02**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
 Authorized development branch: `main`  
-Baseline source commit: [`380886d6086005b1ad4a5f2bf2a5ab32972ae7be`](https://github.com/desalvo/stratotensor/commit/380886d6086005b1ad4a5f2bf2a5ab32972ae7be).
+Baseline source commit: [`3579e3cb4647560b12ffd379692047bbb620337f`](https://github.com/desalvo/stratotensor/commit/3579e3cb4647560b12ffd379692047bbb620337f).
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 
@@ -17,6 +17,14 @@ Baseline source commit: [`380886d6086005b1ad4a5f2bf2a5ab32972ae7be`](https://git
 The historical implementation estimate was 98/100. One point above 97 for five locally tested software changes across artifact, retrieval, MCP, cluster and comparison criteria. This is a judgment, not a weighted task count or RC pass rate. Physical qualification belongs to stable. The virtual CI matrix is measured independently. See [criteria and open evidence](docs/rc-criteria.md).
 
 [Prior application CI](https://github.com/desalvo/stratotensor/actions/runs/50349245587) passed with the revised profile selection. Use c13e5b5 or newer for that behavior. The [early.48 native packages](https://github.com/desalvo/stratotensor/actions/runs/50348224836) contain the earlier application at babf769. The updated trial kit uses the new application with unchanged native executables. No RC, tag or signed release.
+
+## ST-247 and ST-248 · RC21 Early.100 · 2027-01-02
+
+[Signed source](https://github.com/desalvo/stratotensor/commit/3579e3cb4647560b12ffd379692047bbb620337f) · [34/34 checks](https://github.com/desalvo/stratotensor/actions/runs/53219587688) · [Installed kit](https://github.com/desalvo/stratotensor/actions/runs/53213798468) · [Signing and rollback](https://github.com/desalvo/stratotensor/actions/runs/53220146739/job/164808560943) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/53220752400/job/164811234092) · [Public Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164811951112) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164813202897)
+
+The [Early channel](https://desalvo.github.io/stratotensor/early-release/) serves RC21 build 100 from 3579e3c. Both signatures match the pinned key. All 48 RPM entries in the signed inventory match the primary index. The RPMs for builds 97 and 98 kept their digests. The compressed Pages artifact is 793,128,382 bytes. Studio passed all 51 provider tests in CI. The qualification covers the source linked above. ST-176 still requires measurements on physical hardware.
+
+La RC21 firmata usa la configurazione Early 1-15. Seguire le [istruzioni di aggiornamento](https://github.com/desalvo/stratotensor/blob/3579e3cb4647560b12ffd379692047bbb620337f/packaging/fieldkit/LEGGIMI.md). Il [lettore dei risultati](https://github.com/desalvo/stratotensor/blob/main/benchmarks/rc21_report.py) verifica per impostazione predefinita la revisione pubblicata. Servono ancora i tre rapporti della macchina Strix Halo per valutare la parità delle risposte e i tempi di GPU e NPU. Il riuso della cronologia rimane sperimentale sui due profili misurati.
 
 ## ST-247 · RC21 CPU comparison · 1 January 2027
 

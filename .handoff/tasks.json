@@ -4113,8 +4113,20 @@
   {
     "id": "ST-247",
     "title": "Qualify RC21 on a single main SHA, verify signed Early installation, rollback and three-build retention",
-    "status": "in_progress",
+    "status": "done",
     "evidence": [
+      "https://github.com/desalvo/stratotensor/actions/runs/53213798578",
+      "https://github.com/desalvo/stratotensor/actions/runs/53216152897",
+      "https://github.com/desalvo/stratotensor/actions/runs/53216537854",
+      "https://github.com/desalvo/stratotensor/actions/runs/53219587688",
+      "https://github.com/desalvo/stratotensor/actions/runs/53213798489",
+      "https://github.com/desalvo/stratotensor/actions/runs/53213798468",
+      "https://github.com/desalvo/stratotensor/actions/runs/53213798540",
+      "https://github.com/desalvo/stratotensor/actions/runs/53220146739/job/164808560943",
+      "https://github.com/desalvo/stratotensor/actions/runs/53220146739/job/164810189655",
+      "https://github.com/desalvo/stratotensor/actions/runs/53220752400/job/164811234092",
+      "https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164811951112",
+      "https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164813202897",
       "dnf/rc21.py",
       "dnf/check-rc21.sh",
       ".github/workflows/rc21-fieldkit.yml",
@@ -4122,6 +4134,16 @@
       "rpm/verify-studio-input.py",
       ".github/workflows/qwen-comparison.yml",
       "benchmarks/qwen/test_downloads.py"
+    ]
+  },
+  {
+    "id": "ST-248",
+    "title": "Pin the offline RC21 report reader to the signed Studio release and reject the superseded build",
+    "status": "done",
+    "evidence": [
+      "benchmarks/rc21_report.py",
+      "benchmarks/test_rc21_report.py",
+      "https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164811951112"
     ]
   }
 ]

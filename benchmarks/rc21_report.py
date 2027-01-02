@@ -15,6 +15,8 @@ import sustained as s
 import tiles
 import paired35
 
+SOURCE = "3579e3cb4647560b12ffd379692047bbb620337f"
+
 
 def paired(m,ok):
     check(m["threads"]==8 and m["budget"]==192 and m["layers"]==41 and m["tile"]==512)
@@ -165,7 +167,7 @@ def schedule(m,ok,winner):
     return dict(result,selected=selected)
 
 
-def summarize(raw,source):
+def summarize(raw,source=SOURCE):
     check(len(raw)<=MAX_BYTES and re.fullmatch("[0-9a-f]{40}",source) and source!=old.SOURCE)
     doc=json.loads(raw,object_pairs_hook=old.unique,parse_constant=old.invalid_number)
     check(doc["schema"]=="stratotensor.fieldkit.v1" and doc["commit"]==source and doc["selfTest"] is False)
@@ -209,7 +211,8 @@ def summarize(raw,source):
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("report",type=Path)
-    cli.add_argument("--source",required=True,help="SHA from verified Studio COMMIT, independent of report")
+    cli.add_argument("--source",choices=(SOURCE,),default=SOURCE,
+                     help="Cross-check the installed Studio COMMIT against the verified RC21 build")
     args=cli.parse_args()
     try:
         with args.report.open("rb") as f:
