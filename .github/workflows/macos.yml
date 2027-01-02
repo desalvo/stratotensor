@@ -27,20 +27,23 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - run: python3 -B tests/test_ci_scope.py
+      - run: python3 -IB tests/test_xcode_27.py
       - id: detect
         env:
           BEFORE: ${{ github.event.before }}
         run: python3 -B .github/ci_scope.py >> "$GITHUB_OUTPUT"
   macos:
-    name: macOS 26 ARM64 build and model parser
+    name: Xcode 27 ARM64 build and model parser
     needs: scope
     if: github.event_name == 'workflow_dispatch' || needs.scope.outputs.suite != 'studio'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Verify Xcode 27 and macOS SDK
+        run: bash .github/scripts/check-xcode-27.sh macosx
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel 2
       - run: ctest --test-dir build -C Release --output-on-failure

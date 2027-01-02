@@ -23,12 +23,12 @@ ADDITIONAL = {BOOT: ("assurance",), CLUSTER: ("virtual-training",),
               QWEN: ("dense (8B)", "dense (14B)", "dense (32B)"), PERFORMANCE: ("sdk (hip)", "sdk (cuda)")}
 LINUX = ("ubuntu-24.04", "ubuntu-24.04-arm")
 OS = (*LINUX, "windows-2022")
-NATIVE = "macOS 26 ARM64 build and model parser"
+NATIVE = "Xcode 27 ARM64 build and model parser"
 REQUIRED = {
     BOOT: ("scope", "studio", "rust-ffi", "sanitizer", "bootstrap-gate",
            *(f"{job} ({os})" for os in OS for job in ("build", "model-parser"))),
     APPLE: ("scope", NATIVE, "rc-evidence"),
-    TRIAL: ("trial (ubuntu-24.04)", "trial (ubuntu-24.04-arm)", "trial (macos-26)"),
+    TRIAL: ("trial (ubuntu-24.04)", "trial (ubuntu-24.04-arm)", "trial (xcode-27)"),
     CLUSTER: ("distributed-training", "quorum"),
     PERFORMANCE: ("hosted", "hosted-cpu-baselines"),
     SIGNING: ("verify",),
@@ -46,10 +46,10 @@ STEPS = {
                                if os.startswith("ubuntu-") else ()) for os in OS},
     **{f"model-parser ({os})": ("Run cargo test --manifest-path rust/strato-model/Cargo.toml --locked --offline",)
        for os in OS},
-    NATIVE: CMAKE + ("Test the Rust model parser",),
+    NATIVE: ("Verify Xcode 27 and macOS SDK",) + CMAKE + ("Test the Rust model parser",),
     "rc-evidence": ("Require macOS and full Bootstrap CI on the same candidate",),
     "studio": ("Validate multilayer sparse pretraining and replay", "Studio browser conversation smoke"),
-    "trial (macos-26)": ("Select Python 3.12 on Apple Silicon", *PORTABLE),
+    "trial (xcode-27)": ("Verify Xcode 27 and macOS SDK", "Select Python 3.12 on Apple Silicon", *PORTABLE),
     "trial (ubuntu-24.04)": (*PORTABLE, "Exercise extracted Linux kit on Rocky 10",
                              "Verify install, restart and persistent RAG in a disposable systemd user session"),
     "trial (ubuntu-24.04-arm)": (*PORTABLE, "Alternate portable ARM64 decoders on the same host and compare token IDs"),

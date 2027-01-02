@@ -3,7 +3,7 @@ name: Portable Studio trial
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'ci/xcode-27']
     paths:
       - '.handoff/virtual-rc.md'
       - 'packaging/trial/**'
@@ -25,12 +25,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [xcode-27, ubuntu-24.04, ubuntu-24.04-arm]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Verify Xcode 27 and macOS SDK
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/check-xcode-27.sh macosx
       - name: Select Python 3.12 on Apple Silicon
         if: runner.os == 'macOS'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1

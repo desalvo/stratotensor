@@ -66,6 +66,15 @@ class Evidence(unittest.TestCase):
         self.assertIn("rc-evidence", result["workflows"][rc.APPLE]["jobs"])
         self.assertEqual(self.writes, [])
 
+    def test_xcode_sdk_proof_required_on_both_mac_jobs(self):
+        for flow, label in ((rc.APPLE, rc.NATIVE), (rc.TRIAL, "trial (xcode-27)")):
+            job = next(item for item in self.jobs[self.runs[flow]["id"]] if item["name"] == label)
+            step = next(s for s in job["steps"] if s["name"] == "Verify Xcode 27 and macOS SDK")
+            step["conclusion"] = "skipped"
+            with self.assertRaises(rc.Blocked):
+                rc.check(SHA, extended=True)
+            step["conclusion"] = "success"
+
     def test_extended_mixed_history_is_read_only(self):
         self.runs[rc.CLUSTER]["event"] = "workflow_dispatch"
         # An older failure and an unrelated trigger cannot replace the latest eligible run.
@@ -79,7 +88,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual([len(flows[f]["jobs"]) for f in rc.EXTRA], [3, 2, 4])
         self.assertEqual(flows[rc.CLUSTER]["event"], "workflow_dispatch")
         self.assertEqual(flows[rc.TRIAL]["event"], "push")
-        self.assertIn("trial (macos-26)", flows[rc.TRIAL]["jobs"])
+        self.assertIn("trial (xcode-27)", flows[rc.TRIAL]["jobs"])
         self.assertIn("packages (ubuntu-24.04-arm)", flows[rc.PREVIEW]["jobs"])
         with self.assertRaises(rc.Blocked):
             rc.check(SHA, start=True, extended=True)

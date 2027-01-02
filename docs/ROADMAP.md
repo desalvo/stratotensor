@@ -1,5 +1,11 @@
 # 0.1.0 roadmap
 
+## ST-249 · Xcode 27 · 2027-01-02
+
+Validate Xcode 27 and the macOS SDK on Apple Silicon before CMake, Rust, the Metal probe and the portable trial. Require both SDK checks in the RC evidence reader. This branch carries no DNF or Pages publication.
+
+Prima delle prove CMake, Rust, Metal e Studio portatile su Apple Silicon si controllano Xcode 27 e SDK macOS 27. La verifica della RC richiede entrambi i controlli. Questo ramo non pubblica su DNF o Pages.
+
 ## ST-247 and ST-248 · RC21 Early.100 · 2027-01-02
 
 [Signed source](https://github.com/desalvo/stratotensor/commit/3579e3cb4647560b12ffd379692047bbb620337f) · [34/34 checks](https://github.com/desalvo/stratotensor/actions/runs/53219587688) · [Installed kit](https://github.com/desalvo/stratotensor/actions/runs/53213798468) · [Signing and rollback](https://github.com/desalvo/stratotensor/actions/runs/53220146739/job/164808560943) · [Pages](https://github.com/desalvo/stratotensor/actions/runs/53220752400/job/164811234092) · [Public Rocky 10](https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164811951112) · [Retention](https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164813202897)

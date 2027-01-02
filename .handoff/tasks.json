@@ -4145,5 +4145,18 @@
       "benchmarks/test_rc21_report.py",
       "https://github.com/desalvo/stratotensor/actions/runs/53221185347/job/164811951112"
     ]
+  },
+  {
+    "id": "ST-249",
+    "status": "in_progress",
+    "title": "Verify Xcode 27 on Apple Silicon and preserve existing platform checks.",
+    "evidence": [
+      ".github/workflows/macos.yml",
+      ".github/workflows/trial.yml",
+      "tools/rc_checks.py",
+      "tests/test_rc_checks.py",
+      ".github/scripts/check-xcode-27.sh",
+      "tests/test_xcode_27.py"
+    ]
   }
 ]

@@ -3,8 +3,16 @@
 **UAHP v1.0 • 2027-01-02**
 
 Repository: [desalvo/stratotensor](https://github.com/desalvo/stratotensor)  
-Authorized development branch: `main`  
-Baseline source commit: [`3579e3cb4647560b12ffd379692047bbb620337f`](https://github.com/desalvo/stratotensor/commit/3579e3cb4647560b12ffd379692047bbb620337f).
+Authorized development branch: `ci/xcode-27`
+Baseline source commit: [`37ddd830a36b452656e5e8fb1cc3e99e14c413ff`](https://github.com/desalvo/stratotensor/commit/37ddd830a36b452656e5e8fb1cc3e99e14c413ff).
+
+## ST-249 · Xcode 27 · 2027-01-02
+
+Validate Xcode 27 and the macOS SDK on Apple Silicon before CMake, Rust, the Metal probe and the portable trial. Require both SDK checks in the RC evidence reader. This branch carries no DNF or Pages publication.
+
+Prima delle prove CMake, Rust, Metal e Studio portatile su Apple Silicon si controllano Xcode 27 e SDK macOS 27. La verifica della RC richiede entrambi i controlli. Questo ramo non pubblica su DNF o Pages.
+
+The baseline 37ddd83 passed Bootstrap and macOS validation. Check both new ARM64 jobs on ci/xcode-27. The existing main RC receipts and the released Studio build remain unchanged.
 
 [Current virtual RC evidence](.handoff/virtual-rc.md) · [Check the receipt for the exact main commit](https://github.com/desalvo/stratotensor/actions/workflows/virtual-rc.yml)
 

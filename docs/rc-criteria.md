@@ -1,5 +1,11 @@
 # First release candidate acceptance
 
+## ST-249 · Xcode 27 · 2027-01-02
+
+Validate Xcode 27 and the macOS SDK on Apple Silicon before CMake, Rust, the Metal probe and the portable trial. Require both SDK checks in the RC evidence reader. This branch carries no DNF or Pages publication.
+
+Prima delle prove CMake, Rust, Metal e Studio portatile su Apple Silicon si controllano Xcode 27 e SDK macOS 27. La verifica della RC richiede entrambi i controlli. Questo ramo non pubblica su DNF o Pages.
+
 No RC tag is permitted until the required functionality and evidence exist. RC2 through RC21 are development checkpoints. RC9, RC10 and RC11 share one verification cycle. The receipt is bound to the exact candidate.
 
 ## ST-247 and ST-248 · RC21 Early.100 · 2027-01-02
